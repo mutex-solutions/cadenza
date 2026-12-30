@@ -5,6 +5,7 @@ import {
   NoteClosed,
   NoteHold,
   NoteWaits,
+  readVersion,
   serverHas,
   unsavedWords,
   whileSignedIn,
@@ -12,7 +13,10 @@ import {
   type NoteHoldState,
 } from "@cadenza/app-state";
 import { ApiError, type Client, PlainError, steadyNow } from "@cadenza/app-transport";
+import type { DraftInput, DraftOutput, PublishDraftQuery } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { cameIn } from "../../../app/kept.ts";
+import { behind, HOME, isAnother, noteServer, servers } from "../../../app/unsentWords.ts";
 
 /** What is kept in the browser for one editor. */
 export interface KeptNote {
@@ -53,9 +57,45 @@ export async function claim(editor: string, wait = 0): Promise<(() => void) | nu
   });
 }
 
+/** Check this page, not the server another tab may already have recorded. */
+export async function stillHere(client: Client, scope: string): Promise<boolean> {
+  const owner = scope === HOME && cameIn.get(client);
+  const me = owner ? await client.call("me") : undefined;
+  if (me && me.owner_id !== owner) return false;
+  const id = (me ?? (await readVersion(client))).server_id;
+  if (behind(scope, id)) return false;
+  if (!servers.get(scope)) noteServer(scope, id);
+  return true;
+}
+
 /** The client for text of whoever is signed in now: it asks nothing more once they signed out. */
 export function untilForgotten(client: Client, scope: string, mark = forgottenMark(scope)): Client {
-  return whileSignedIn(client, () => forgottenMark(scope) === mark);
+  const own = whileSignedIn(client, () => forgottenMark(scope) === mark);
+  let created: DraftOutput | undefined;
+  const call: Client["call"] = async (...args) => {
+    const [name, options] = args;
+    // On hide there is no time for a read. Only a bodyless keep of this editor's own already acknowledged
+    // new draft can go in that case. The server must have that exact random draft id and revision.
+    // The immediate keep can start at pagehide, before visibility changes.
+    const leaving = options?.keepalive && "skipProbe" in options && options.skipProbe;
+    if (name === "draft-publish" && created && (leaving || document.visibilityState === "hidden")) {
+      const { params, query } = options as { params: { id: string }; query?: PublishDraftQuery };
+      const id = servers.get(scope)?.split(" ")[1];
+      if (!isAnother(scope, id) && query?.keep && params.id === created.id && query.revision === created.revision) return own.call(...args);
+    }
+    if (name === "draft-save" || name === "note-save" || name === "draft-publish") {
+      if (forgottenMark(scope) !== mark || !(await stillHere(client, scope))) throw new PlainError("What you typed isn't saved yet.");
+    }
+    // Check the editor's own mark after waiting: the page could have changed servers in the meantime.
+    const result = await own.call(...args);
+    if (name === "draft-save") {
+      const saved = result as DraftOutput;
+      const input = options?.body as DraftInput;
+      created = !saved.artifact_id && (input.new_id === saved.id || created?.id === saved.id) ? saved : undefined;
+    }
+    return result;
+  };
+  return { ...own, call };
 }
 
 // A new pass (including a reconnect) must not ask this source again before its deadline.
@@ -101,16 +141,19 @@ async function sendOne(client: Client, scope: string, editor: string): Promise<v
  * for the person. @internal Exported for its tests.
  */
 export function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
-  const pass = sendKept(client, scope, note, say).finally(() => passes.delete(pass));
-  passes.add(pass);
+  const active = passes.get(scope) ?? new Set<Promise<number>>();
+  passes.set(scope, active);
+  const pass = sendKept(client, scope, note, say).finally(() => {
+    active.delete(pass);
+    if (!active.size) passes.delete(scope);
+  });
+  active.add(pass);
   return pass;
 }
 
-/** The passes of this page that are sending now. */
-const passes = new Set<Promise<number>>();
-
-/** When this page's own sending has ended: until then it holds the places of the texts it sends. */
-export const sendingEnded = (): Promise<unknown> => Promise.allSettled([...passes]);
+/** Only passes for the editor's source can hold its text. */
+const passes = new Map<string, Set<Promise<number>>>();
+export const sendingEnded = (scope: string): Promise<unknown> => Promise.allSettled(passes.get(scope) ?? []);
 
 async function sendKept(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
   let left = 0;
@@ -155,23 +198,23 @@ interface Sources {
   scope(id: string): { client: Client } | undefined;
 }
 
-/** The same for this server and every other source that is signed in and has notes: an older one would publish. */
-export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void) {
-  let until = Infinity;
-  let other = false;
-  async function pass(id: string, target: Client) {
-    if (!unsentNotes(id).length) return;
-    if (!limited(target) && (id === "home" || (await serverHas(target, "notes")))) await sendUnsentNotes(target, id, undefined, say);
-    const deadline = deadlines.get(target);
-    if (deadline && deadline > steadyNow()) until = Math.min(until, deadline);
-    else if (unsentNotes(id).length) other = true;
+/** An older source without notes would publish instead of saving. Each write still checks its own server. */
+export async function sendSourceNotes(client: Client, sources: Sources, id: string, say?: (message: string) => void) {
+  if (id !== HOME && !sources.getState().sources.some(({ source }) => source.id === id)) return;
+  const target = id === HOME ? client : sources.scope(id)?.client;
+  if (!target || !unsentNotes(id).length) return;
+  if (!limited(target)) {
+    const ready = id === HOME ? await stillHere(target, id).catch(() => false) : await serverHas(target, "notes");
+    if (ready) await sendUnsentNotes(target, id, undefined, say);
   }
-  await pass("home", client);
-  for (const { source } of sources.getState().sources) {
-    const scope = sources.scope(source.id);
-    if (scope) await pass(source.id, scope.client);
-  }
-  return Number.isFinite(until) ? { until, other } : undefined;
+  const until = deadlines.get(target);
+  if (until && until > steadyNow()) return { until };
+}
+
+/** @internal One pass over all sources for tests. */
+export async function sendAllUnsentNotes(client: Client, sources: Sources) {
+  const ids = [HOME, ...sources.getState().sources.map(({ source }) => source.id)];
+  await Promise.all(ids.map((id) => sendSourceNotes(client, sources, id)));
 }
 
 /** Which note a kept text belongs to. */

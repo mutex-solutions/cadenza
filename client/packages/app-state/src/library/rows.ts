@@ -1,6 +1,7 @@
 // The library as one flat list of headings and rows: Starred, then a band per source when there are several,
 // and inside each source the Group by choice. By date, what needs you on any source stands before all of it.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
+import { sourceHint } from "../sources/sourceWords.ts";
 import { groupKey } from "./boxKeys.ts";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
@@ -45,7 +46,7 @@ export type LibraryRow =
   | { kind: "starred"; key: string }
   /** By date: "Needs you", "Today", "November 2026". */
   | { kind: "day"; key: string; title: string; need: boolean }
-  | { kind: "band"; key: string; sourceId: string; name: string; detail: string; signedOut: boolean }
+  | { kind: "band"; key: string; sourceId: string; name: string; hint?: string; detail: string; signedOut: boolean }
   | {
       kind: "group";
       key: string;
@@ -89,6 +90,8 @@ export interface LibraryRowOptions {
   sourceNames?: boolean;
   /** Five rows per box, then more; off (every row shows) while filtering, searching or without a view. */
   limited?: boolean;
+  /** Something is typed in the search: one list per source, whatever the grouping. */
+  searching?: boolean;
   /** The groups folded by hand, by the key of their row; only asked while `limited`. */
   folded?: (key: string) => boolean;
   /** Artifacts whose row always shows while `limited`, whatever is folded: the open one, and the one Show brought. */
@@ -99,6 +102,7 @@ interface Ctx {
   lib: SourceLibrary;
   now: number;
   many: boolean;
+  hint?: string;
   out: LibraryRow[];
   opts: LibraryRowOptions;
   /** The rows of this source that always show. */
@@ -260,10 +264,18 @@ function dateRows(all: readonly Ctx[]): void {
   });
 }
 
-function pushBand({ lib, many, out }: Ctx): void {
+function pushBand({ lib, many, out, hint }: Ctx): void {
   if (!many) return;
   const { id, name } = lib.source;
-  out.push({ kind: "band", key: `band/${id}`, sourceId: id, name, detail: bandDetail(lib), signedOut: !lib.signedIn });
+  out.push({
+    kind: "band",
+    key: `band/${id}`,
+    sourceId: id,
+    name,
+    ...(hint && { hint }),
+    detail: bandDetail(lib),
+    signedOut: !lib.signedIn,
+  });
 }
 
 /** Gives each row what the headings above it say. */
@@ -286,7 +298,16 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
 function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
-  const ctx = (lib: SourceLibrary): Ctx => ({ lib, now: opts.now, many, out, opts, always: alwaysOf(lib, opts) });
+  const names = libs.map((l) => l.source);
+  const ctx = (lib: SourceLibrary): Ctx => ({
+    lib,
+    hint: many ? sourceHint(names, lib.source) : undefined,
+    now: opts.now,
+    many,
+    out,
+    opts,
+    always: alwaysOf(lib, opts),
+  });
   // In a search or filter the star stays beside its row, whatever the grouping.
   const found = opts.limited === false;
   const sectionsOf = (lib: SourceLibrary, items: LibraryItem[]) =>
@@ -301,7 +322,7 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
     dateRows(libs.map(ctx));
     return out;
   }
-  const flat = groupBy === "none" || groupBy === "date";
+  const flat = !!opts.searching || groupBy === "none" || groupBy === "date";
   // Starred stands above every source, also in the one flat list.
   const stars = libs.map((lib) => (lib.signedIn && !found ? starredOf(lib) : []));
   if (stars.some((rows) => rows.length)) {

@@ -18,6 +18,9 @@ jest.mock("expo-linking", () => ({
 const mockShare: { shared: object | null; failed: boolean; reset: jest.Mock } = { shared: null, failed: false, reset: jest.fn() };
 jest.mock("../native/sharedIn", () => ({ useSharedIn: () => ({ ...mockShare }) }));
 
+const mockArrived = jest.fn();
+jest.mock("../native/sharedFiles", () => ({ sharedFiles: { arrived: () => mockArrived() } }));
+
 jest.mock("../native/notifications", () => ({
   onRelayPush: () => () => undefined,
   onNotificationTap: () => () => undefined,
@@ -49,6 +52,7 @@ afterEach(() => {
   mockShare.failed = false;
   mockShare.reset = jest.fn();
   mockClear.mockClear();
+  mockArrived.mockClear();
 });
 
 describe("useIncoming", () => {
@@ -99,6 +103,8 @@ describe("useIncoming", () => {
     const ui = await render(<Probe ready sources={false} onLink={jest.fn()} onFiles={onFiles} />);
     expect(onFiles).not.toHaveBeenCalled();
     expect(mockShare.reset).not.toHaveBeenCalled();
+    // Its week starts as it comes, not when it can be uploaded.
+    expect(mockArrived).toHaveBeenCalledTimes(1);
     await ui.rerender(<Probe ready sources onLink={jest.fn()} onFiles={onFiles} />);
     await waitFor(() => expect(onFiles).toHaveBeenCalledTimes(1));
     expect(mockShare.reset).toHaveBeenCalled();

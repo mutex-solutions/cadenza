@@ -1,0 +1,87 @@
+//go:build linux || darwin
+
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
+	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
+)
+
+// What stands in the agent's environment doesn't reach the program. What the
+// agent adds does, and is in the question the person sees.
+func TestKeyProgramRunsWithoutTheAgentsEnvironment(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	bad := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(bad, "start"), []byte("echo wrong\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(bad, "uname"), []byte("#!/bin/sh\necho wrong\n"), 0o700)) //nolint:gosec // a program in the test's own folder
+	f.env = []string{"PATH=" + bad + ":/usr/bin:/bin", "NODE_OPTIONS=--require " + bad + "/x.js", "BASH_ENV=" + bad + "/start", "ENV=" + bad + "/start", "LC_TIME=C", "SSL_CERT_FILE=/etc/own"}
+	script := `uname >/dev/null; test "$(uname)" != wrong && test -z "$NODE_OPTIONS$BASH_ENV$ENV$CADENZA_CONFIG_DIR$SSL_CERT_FILE" && test "$LC_TIME" = C && test "$ADDED" = "a b" && test -n "$TOKEN" && exit 18; exit 9`
+	f.duration = w.QuarterHour
+	run(18, "ask", "TOKEN", "--for", "15m", "--env", "ADDED=a b", "--why", "read", "--", "/bin/sh", "-c", script)
+	run(18, "run", "TOKEN", "--", "/bin/sh", "-c", script)
+	f.Lock()
+	defer f.Unlock()
+	if !slices.Equal(f.plan.Vars, []string{"ADDED=a b"}) || f.plan.System != launch.OnlySystem("/bin/sh") {
+		t.Errorf("signed %q, system %t", f.plan.Vars, f.plan.System)
+	}
+	f.stop = true
+}
+
+// A false program that comes first in the agent's PATH is signed with the
+// whole of its path, and as one that isn't the system's.
+func TestKeyQuestionNamesAProgramOthersCanChange(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nexit 21\n"), 0o700)) //nolint:gosec // a program in the test's own folder
+	f.env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
+	run(21, "use", "TOKEN", "--why", "read", "--", "gh", "pr", "list")
+	f.Lock()
+	defer f.Unlock()
+	if f.plan.Program != filepath.Join(dir, "gh") || f.plan.System {
+		t.Errorf("signed %q, system %t", f.plan.Program, f.plan.System)
+	}
+}
+
+func TestKeyVariablesThatRunProgramsAreRefused(t *testing.T) {
+	a, _, errs, _ := newHelpApp(t)
+	for _, name := range []string{"LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "NODE_OPTIONS", "BASH_ENV", "ENV", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "GIT_SSH_COMMAND", "GH_PAGER", "npm_config_script_shell", "NPM_CONFIG_NODE_OPTIONS", "PATH", "HOME", "CADENZA_RUN", "CURL_HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "GOCACHEPROG"} {
+		for _, more := range [][]string{{"--env", name + "=x"}, {"--field", "token:" + name}} {
+			errs.Reset()
+			err := a.cmdKey(t.Context(), slices.Concat([]string{"use", "TOKEN", "--why", "work"}, more, []string{"--", emptyProgram}))
+			if err == nil || !strings.Contains(errs.String(), "a variable named "+name+" here") || strings.Count(errs.String(), "\n") != 1 {
+				t.Errorf("%s %s: %q", more[0], name, errs)
+			}
+		}
+	}
+	good := []string{"GIT_TOKEN=x", "GITHUB_TOKEN=x", "HTTPS_PROXY=http://proxy.example:3128", "SSL_CERT_FILE=/etc/own.pem", "SSH_AUTH_SOCK=/run/agent", "KUBECONFIG=/work/kube", "AWS_PROFILE=work", "NODE_ENV=production", "EMPTY="}
+	line := []string{"use", "TOKEN", "--why", "work"}
+	for _, v := range good {
+		line = append(line, "--env", v)
+	}
+	if k, ok := parseKey(append(line, "--", emptyProgram), "/work"); !ok || !slices.Equal(k.Plan.Vars, good) {
+		t.Errorf("%t, %q", ok, k.Plan.Vars)
+	}
+	for _, line := range []string{"run TOKEN --env A=1 -- " + emptyProgram, "use TOKEN --why work --env A=1 --site https://example.test --fill 8 --field otp"} {
+		if _, ok := parseKey(strings.Fields(line), "/work"); ok {
+			t.Errorf("accepted %q", line)
+		}
+	}
+}
+
+func TestKeyHelperStartsWithAFewVariables(t *testing.T) {
+	for _, v := range []string{"LD_PRELOAD", "NODE_OPTIONS", "GODEBUG", "SECRET", "CADENZA_SESSION"} {
+		t.Setenv(v, "agent")
+	}
+	t.Setenv("PATH", "/tmp/agent")
+	t.Setenv("HTTPS_PROXY", "http://proxy.example:3128")
+	env := helperEnvironment()
+	if !slices.Contains(env, "HTTPS_PROXY=http://proxy.example:3128") || !slices.Contains(env, "PATH=/usr/bin:/bin") || strings.Contains(strings.Join(env, " "), "agent ") || len(env) > len(helperVariables)+1 {
+		t.Errorf("%q", env)
+	}
+}

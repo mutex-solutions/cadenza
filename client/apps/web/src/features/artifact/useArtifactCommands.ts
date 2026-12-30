@@ -6,7 +6,7 @@ import { S } from "@cadenza/strings";
 import type { KeyId } from "@cadenza/keys";
 import { requestedAction, type ArtifactAction } from "../../app/actions.ts";
 import { copyText } from "../../app/clipboard.ts";
-import { useKeys, type KeyHandlers } from "../../app/keys.tsx";
+import { useAwaitedKeys, useKeys, type KeyHandlers } from "../../app/keys.tsx";
 import { navigate, PathBase, useSearch } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest, pressPageButton } from "./keys.ts";
@@ -29,6 +29,24 @@ const MENU_KEY_IDS: Record<string, KeyId> = {
   r: "request",
   d: "delete",
 };
+
+/**
+ * What the page takes only once it knows whose the artifact is. Not a, n and q: they answer at once, and the card they
+ * would answer may not have been on the page when the key was pressed.
+ */
+const KNOWN_LATER: readonly KeyId[] = [
+  "comment",
+  "edit",
+  "share",
+  "who-can-read",
+  "export",
+  "copy-id",
+  "request",
+  "delete",
+  "pick",
+  "question-next",
+  "question-prev",
+];
 
 /** A key of the reading pane: with focus in the sidebar or a list, the key stays theirs. */
 function inPane(run: (e: KeyboardEvent) => boolean | void): (e: KeyboardEvent) => boolean | void {
@@ -172,5 +190,6 @@ export function useArtifactCommands(state: MenuState, commands: Commands) {
     undo: (event) => toaster.undo(!!event.key),
   };
   useKeys(enabled ? handlers : {});
+  useAwaitedKeys(ready ? undefined : KNOWN_LATER);
   return menu;
 }

@@ -42,16 +42,7 @@ function clip(text: string, limit: number, size: (letter: string) => number): st
 export const clipChars = (text: string, limit: number): string =>
   text.length <= limit ? text : clip(text, limit, (one) => Array.from(one).length);
 
-/** The start of a text in at most limit characters as people see them, with … when there is more. */
-export function shortened(text: string, limit: number): string {
-  const all = text.length <= limit ? [] : seenLetters(text);
-  return all.length <= limit ? text : `${all.slice(0, limit).join("").trimEnd()}…`;
-}
-
-const bytes = (text: string): number => new TextEncoder().encode(text).length;
-
-/** Whether the server takes a title of up to limit characters: it also counts 16 bytes for each. */
-export const titleFits = (title: string, limit: number): boolean => seenLetters(title).length <= limit && bytes(title) <= 16 * limit;
+export const bytes = (text: string): number => new TextEncoder().encode(text).length;
 
 /** The start of a title in up to limit characters, as the server cuts it. */
 export function clipTitle(title: string, limit: number): string {

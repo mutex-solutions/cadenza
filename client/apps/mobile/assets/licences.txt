@@ -440,6 +440,16 @@ npm @expo/dom-webview@58.0.2
     MIT, https://www.npmjs.com/package/@expo/dom-webview/v/58.0.2
 npm @expo/log-box@58.0.15
     MIT, https://www.npmjs.com/package/@expo/log-box/v/58.0.15
+npm @hpke/chacha20poly1305@1.8.1
+    MIT, https://www.npmjs.com/package/@hpke/chacha20poly1305/v/1.8.1
+npm @hpke/common@1.13.0
+    MIT, https://www.npmjs.com/package/@hpke/common/v/1.13.0
+npm @hpke/core@1.10.1
+    MIT, https://www.npmjs.com/package/@hpke/core/v/1.10.1
+npm @hpke/dhkem-x25519@1.8.1
+    MIT, https://www.npmjs.com/package/@hpke/dhkem-x25519/v/1.8.1
+npm @hpke/hybridkem-x-wing@0.7.1
+    MIT, https://www.npmjs.com/package/@hpke/hybridkem-x-wing/v/0.7.1
 npm @lezer/common@1.5.7
     MIT, https://www.npmjs.com/package/@lezer/common/v/1.5.7
 npm @lezer/highlight@1.2.5
@@ -466,16 +476,12 @@ npm @replit/codemirror-vim@6.4.0
     MIT, https://www.npmjs.com/package/@replit/codemirror-vim/v/6.4.0
 npm @ungap/structured-clone@1.4.0
     ISC, https://www.npmjs.com/package/@ungap/structured-clone/v/1.4.0
-npm abort-controller@3.0.0
-    MIT, https://www.npmjs.com/package/abort-controller/v/3.0.0
 npm base64-js@1.5.1
     MIT, https://www.npmjs.com/package/base64-js/v/1.5.1
 npm crelt@1.0.7
     MIT, https://www.npmjs.com/package/crelt/v/1.0.7
 npm escape-string-regexp@4.0.0
     MIT, https://www.npmjs.com/package/escape-string-regexp/v/4.0.0
-npm event-target-shim@5.0.1
-    MIT, https://www.npmjs.com/package/event-target-shim/v/5.0.1
 npm expo-application@58.1.2
     MIT, https://www.npmjs.com/package/expo-application/v/58.1.2
 npm expo-asset@58.0.21
@@ -538,12 +544,12 @@ npm expo-web-browser@58.1.0
     MIT, https://www.npmjs.com/package/expo-web-browser/v/58.1.0
 npm expo@58.1.1
     MIT, https://www.npmjs.com/package/expo/v/58.1.1
-npm flow-enums-runtime@0.0.6
-    MIT, https://www.npmjs.com/package/flow-enums-runtime/v/0.0.6
 npm invariant@2.2.4
     MIT, https://www.npmjs.com/package/invariant/v/2.2.4
 npm memoize-one@5.2.1
     MIT, https://www.npmjs.com/package/memoize-one/v/5.2.1
+npm mlkem@2.7.2
+    MIT, https://www.npmjs.com/package/mlkem/v/2.7.2
 npm nullthrows@1.1.1
     MIT, https://www.npmjs.com/package/nullthrows/v/1.1.1
 npm react-native-safe-area-context@5.11.1
@@ -915,7 +921,6 @@ SOFTWARE.
 ================================================================================
 android com.facebook.infer.annotation:infer-annotation@0.18.0 (facebook)
 android com.facebook.yoga:proguard-annotations@1.19.0 (facebook)
-npm flow-enums-runtime@0.0.6 (LICENSE)
 
 MIT License
 
@@ -2972,6 +2977,111 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
+npm @hpke/chacha20poly1305@1.8.1 (LICENSE)
+
+MIT License
+
+Copyright (c) 2023 Ajitomi Daisuke
+Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+Copyright (c) 2016 Thomas Pornin <pornin@bolet.org>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+npm @hpke/common@1.13.0 (LICENSE)
+
+MIT License
+
+Copyright (c) 2024 Ajitomi Daisuke
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+npm @hpke/core@1.10.1 (LICENSE)
+npm @hpke/hybridkem-x-wing@0.7.1 (LICENSE)
+npm mlkem@2.7.2 (LICENSE)
+
+MIT License
+
+Copyright (c) 2023 Ajitomi Daisuke
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+npm @hpke/dhkem-x25519@1.8.1 (LICENSE)
+
+MIT License
+
+Copyright (c) 2023 Ajitomi Daisuke
+Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
 npm @lezer/common@1.5.7 (LICENSE)
 npm @lezer/highlight@1.2.5 (LICENSE)
 npm @lezer/lr@1.4.13 (LICENSE)
@@ -3119,31 +3229,6 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ================================================================================
-npm abort-controller@3.0.0 (LICENSE)
-
-MIT License
-
-Copyright (c) 2017 Toru Nagashima
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-================================================================================
 npm base64-js@1.5.1 (LICENSE)
 
 The MIT License (MIT)
@@ -3203,31 +3288,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-================================================================================
-npm event-target-shim@5.0.1 (LICENSE)
-
-The MIT License (MIT)
-
-Copyright (c) 2015 Toru Nagashima
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ================================================================================
 npm expo-share-intent@9.0.0 (LICENSE)

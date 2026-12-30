@@ -12,6 +12,7 @@
     "./api": "./src/api.gen.ts",
     "./laterApi": "./src/api.later.gen.ts",
     "./startClient": "./src/client.ts",
+    "./keyText": "./src/keyText.ts",
     "./keysApi": "./src/api.keys.gen.ts",
     "./test/fakes": "./src/test/fakes.ts"
   },

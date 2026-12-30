@@ -72,3 +72,10 @@ describe("LibraryMenuSheet", () => {
     expect(screen.queryByTestId("menu-pair")).toBeNull();
   });
 });
+
+it("names matching sources by current address in the menu", async () => {
+  const moved = { ...HOME, url: "http://cz.local:9090", signedIn: true };
+  const fns = await show({ sources: [moved, { ...aSource("http://cz.local:8080", HOME.name), signedIn: false }] });
+  await fireEvent.press(screen.getByRole("button", { name: /homelab.*cz.local:9090/ }));
+  expect(fns.onSource).toHaveBeenCalledWith(HOME.id);
+});

@@ -30,10 +30,11 @@ export {
   undoableApprovals,
   undoApprovals,
   waitingAnswer,
+  whileSendingComment,
 } from "./queue.ts";
 export { begunComments, begunSpot, type BegunComment } from "./queue.ts";
 export type { ProposalDecision, QueuedComment, WordsStore } from "./queue.ts";
-export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, type Pressed, type ReviewDecision } from "./send.ts";
+export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, waitsStill, type Pressed, type ReviewDecision } from "./send.ts";
 export {
   approvedLine,
   askedLine,

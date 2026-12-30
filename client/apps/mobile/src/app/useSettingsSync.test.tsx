@@ -57,7 +57,7 @@ const home: Source = { id: "home:7380", name: "Home", url: "http://home:7380", a
 const acme: Source = { id: "acme.example", name: "Acme", url: "https://acme.example", addedAt: 0 };
 const look: LookPrefs = { style: "studio", scheme: "ink", font: "geist", textSize: "m" } as unknown as LookPrefs;
 
-function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
+function setup(server: ReturnType<typeof fakeServer>, list: Source[], appearance: "light" | "auto" = "light") {
   const ref: { current: SettingsSync | null } = { current: null };
   const sources = {
     list,
@@ -68,9 +68,9 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
   } as unknown as Sources;
   const setAppearance = jest.fn();
   const setLook = jest.fn();
-  function Probe(p: { list: Source[] }) {
+  function Probe(p: { list: Source[]; dark?: boolean }) {
     ref.current = useSettingsSync({
-      appearance: "light",
+      appearance: p.dark ? "dark" : appearance,
       setAppearance,
       look,
       setLook,
@@ -150,6 +150,112 @@ describe("useSettingsSync", () => {
     await view.unmount();
   });
 
+  it.each([
+    ["light", "auto"],
+    ["auto", "light"],
+  ] as const)("uses synced appearance once on a zero tie (phone %s, source %s)", async (local, remote) => {
+    const server = fakeServer({ appearance: { appearance: { v: remote, t: 0 }, font: { v: "plex", t: 0 } } });
+    const { ref, setAppearance, setLook, Probe } = setup(server, [home], local);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      expect(await ref.current!.turnOn(home.url, ["appearance"])).toBe(true);
+      await ref.current!.join("theirs");
+    });
+    await act(() => ref.current!.syncNow());
+    expect(server.sent.appearance![0]!.appearance).toMatchObject({ v: local, t: 0 });
+    expect(setAppearance.mock.calls).toEqual([[remote]]);
+    expect(setLook.mock.calls).toEqual([[{ font: "plex" }]]);
+
+    // The probe still supplies the same local values. A routine tie must not apply them again.
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance).toHaveBeenCalledTimes(1);
+    expect(setLook).toHaveBeenCalledTimes(1);
+  });
+
+  async function firstMerge(notifications = false) {
+    const server = fakeServer({ appearance: { appearance: { v: "auto", t: 0 }, font: { v: "plex", t: 0 } } });
+    const phone = setup(server, [home]);
+    const { Probe, ref } = phone;
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => {
+      expect(await ref.current!.turnOn(home.url, notifications ? ["appearance", "notifications"] : ["appearance"])).toBe(true);
+      await ref.current!.join("theirs");
+    });
+    const answer = server.call.getMockImplementation()!;
+    server.call.mockImplementationOnce(answer); // me
+    return { ...phone, view, server, answer };
+  }
+
+  it("keeps the first choice after an offline merge until reconnect succeeds", async () => {
+    const { server, ref, setAppearance } = await firstMerge();
+    server.call.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await expect(ref.current!.syncNow()).rejects.toThrow("offline");
+    });
+    expect(ref.current!.last).toBe(0);
+    await act(() => ref.current!.syncNow());
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance.mock.calls).toEqual([["auto"]]);
+  });
+
+  it.each(["disable", "source", "category"])("drops the pending appearance preference on %s", async (event) => {
+    const { ref } = await firstMerge(true);
+    const { choice, setChoice } = ref.current!;
+    await act(() =>
+      setChoice({
+        ...choice,
+        on: event !== "disable",
+        through: event === "source" ? acme.url : home.url,
+        categories: event === "category" ? ["notifications"] : choice.categories,
+      }),
+    );
+    expect(JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!)).not.toHaveProperty("appearanceJoin");
+  });
+
+  it("does not repeat a successful appearance merge when notifications fail", async () => {
+    const { server, answer, ref, setAppearance } = await firstMerge(true);
+    server.call.mockImplementationOnce(answer).mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await expect(ref.current!.syncNow()).rejects.toThrow("offline");
+    });
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance.mock.calls).toEqual([["auto"]]);
+  });
+
+  it.each(["edit", "disable", "source", "category", "unmount", "success"])("a slow first appearance reply after %s", async (event) => {
+    const { server, answer, ref, Probe, view, setAppearance, setLook } = await firstMerge(true);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.call.mockImplementationOnce(async (...args) => {
+      const out = await answer(...args);
+      await gate;
+      return out;
+    });
+    let round!: Promise<void>;
+    await act(async () => void (round = ref.current!.syncNow()));
+    expect(server.sent.appearance![0]!.appearance).toMatchObject({ v: "light", t: 0 });
+    const { choice, setChoice } = ref.current!;
+    if (event === "edit") await view.rerender(<Probe list={[home]} dark />);
+    if (event === "disable") await act(() => setChoice({ ...choice, on: false }));
+    if (event === "source") await act(() => setChoice({ ...choice, through: acme.url }));
+    if (event === "category") await act(() => setChoice({ ...choice, categories: ["notifications"] }));
+    if (event === "unmount") await view.unmount();
+    await act(async () => {
+      release();
+      await round;
+    });
+    expect(setAppearance.mock.calls).toEqual(event === "success" ? [["auto"]] : []);
+    if (event === "edit" || event === "success") {
+      expect(setLook.mock.calls).toEqual([[{ font: "plex" }]]);
+      await act(() => ref.current!.syncNow());
+      if (event === "edit") expect(server.docs.appearance!.appearance?.v).toBe("dark");
+    } else {
+      expect(setLook).not.toHaveBeenCalled();
+      expect(server.sent.notifications).toBeUndefined();
+      expect(ref.current!.last).toBe(0);
+    }
+  });
+
   it("uses only the parts of a synced look this app knows", async () => {
     const by = "laptop";
     const server = fakeServer({
@@ -188,6 +294,21 @@ describe("useSettingsSync", () => {
     await view.unmount();
   });
 
+  it("does not carry a pending appearance choice into another account", async () => {
+    const server = fakeServer({ appearance: { appearance: { v: "auto", t: 0 } } });
+    const { ref, setAppearance, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["appearance"]);
+      await ref.current!.join("theirs");
+    });
+    server.who.account = "ben";
+    await act(() => ref.current!.syncNow());
+    expect(server.sent.appearance).toBeUndefined();
+    expect(setAppearance).not.toHaveBeenCalled();
+    expect(ref.current!.choice).toEqual(SYNC_OFF);
+  });
+
   it("turns off, sending nothing, when someone else signs in to the source", async () => {
     const server = fakeServer();
     const { ref, Probe } = setup(server, [home, acme]);
@@ -203,8 +324,8 @@ describe("useSettingsSync", () => {
     await view.unmount();
   });
 
-  it("can keep this phone's settings instead", async () => {
-    const server = fakeServer({ appearance: { appearance: { v: "dark", t: 5, by: "laptop" } } });
+  it.each([0, 5])("can keep this phone's settings instead (source stamp %i)", async (t) => {
+    const server = fakeServer({ appearance: { appearance: { v: "dark", t, by: "laptop" } } });
     const { ref, setAppearance, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
     await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));

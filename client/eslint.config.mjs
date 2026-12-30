@@ -110,8 +110,8 @@ export default tseslint.config(
         "error",
         askedInOnePlace,
         // The answer to one question may be older than what is known: nobody looks for keys in it.
-        { selector: "CallExpression[callee.property.name] > Literal.arguments[value='agent-keys']", message: keysDecidedInOnePlace },
-        { selector: "ArrayExpression > Literal[value='agent-keys']", message: keysDecidedInOnePlace },
+        { selector: "CallExpression[callee.property.name] > Literal.arguments[value='agent-keys-v2']", message: keysDecidedInOnePlace },
+        { selector: "ArrayExpression > Literal[value='agent-keys-v2']", message: keysDecidedInOnePlace },
         { selector: "ImportSpecifier[imported.name=/^(whenHeard|lastHeard|lastAnswer)$/]", message: keysDecidedInOnePlace },
       ],
     },

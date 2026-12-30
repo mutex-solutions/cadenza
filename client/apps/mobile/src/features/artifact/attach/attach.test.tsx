@@ -161,7 +161,7 @@ describe("files with an answer", () => {
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
   });
 
-  it("go up by themselves once the connection is back, while the answer waits for Send, and the lines go away", async () => {
+  it("go up by themselves once the connection is back, while the answer waits for Send, and only their line goes", async () => {
     upload.mockRejectedValue(offline());
     const s = await answering();
     await attach("Files", a("plan.pdf"));
@@ -174,7 +174,8 @@ describe("files with an answer", () => {
     upload.mockClear();
     await s.becomes({ connection: "polling" });
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
-    expect(screen.queryByText(/Nothing was sent|waiting for a connection/)).toBeNull();
+    expect(screen.queryByText(/waiting for a connection/)).toBeNull();
+    expect(screen.getAllByText(/Nothing was sent/).length).toBeGreaterThan(0);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(s.sent("answer")).toEqual([]);
     await fireEvent.press(screen.getByTestId("answer-send"));

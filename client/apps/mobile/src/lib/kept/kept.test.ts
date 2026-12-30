@@ -54,6 +54,27 @@ describe("the saved copy on the phone", () => {
     expect(await kept.load("work")).toBeUndefined();
   });
 
+  it("a background page finishing last cannot overwrite the ordinary library", async () => {
+    const disk = fakeDisk();
+    const open = () => keptLibraries(() => disk, ["home"]);
+    const early = open();
+    await open().save("home", { items: [], machines: [], at: 2 });
+    await early.save("home", { items: [], machines: [], at: 1, fallback: true });
+    expect((await open().load("home"))?.at).toBe(2);
+  });
+
+  it("changing a read mark on a fallback keeps it separate from a newer library", async () => {
+    const disk = fakeDisk();
+    const kept = keptLibraries(() => disk, ["home"]);
+    await kept.save("home", { items: [], machines: [], at: 1, fallback: true });
+    const before = await kept.load("home");
+    if (!before) throw new Error("No first page");
+    await kept.save("home", { items: [], machines: [], at: 2 });
+    // As readKept does when its read finishes after a refresh.
+    await kept.save("home", { ...before, items: [] });
+    expect((await kept.load("home"))?.at).toBe(2);
+  });
+
   it("opens each source's folder once, at the start, so a library that loads after a sign-out isn't written back", async () => {
     const opened: string[] = [];
     const disk = fakeDisk();

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Source } from "@cadenza/app-state";
+import { sourceHint, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
 import type { Screen } from "../../lib/nav";
@@ -131,6 +131,7 @@ function ServerRow({ source: s, onPress }: { source: Source; onPress: () => void
     <SettingRow
       icon="server"
       title={s.name}
+      hint={sourceHint(sources.list ?? [], s)}
       value={!conn?.signedIn ? W.signedOut : (trouble ?? sources.modes?.[s.id])}
       bad={!!trouble}
       chevron

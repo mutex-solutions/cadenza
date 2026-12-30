@@ -114,7 +114,10 @@ func (r *repo) RenewSigninDevice(ctx context.Context, rn access.DeviceRenewal) (
 
 func (r *repo) EndSigninDevice(ctx context.Context, account kernel.OwnerID, id string, at time.Time) (bool, error) {
 	n, err := r.q.SigninEndDevice(ctx, db.SigninEndDeviceParams{OwnerID: string(account), ID: id, EndedAt: nullMS(&at)})
-	return n > 0, wrap(err, "end device")
+	if err != nil || n == 0 {
+		return false, wrap(err, "end device")
+	}
+	return true, r.signInsEnded(ctx, account, at, []string{id})
 }
 
 func (r *repo) ClearSigninDeviceParent(ctx context.Context, account kernel.OwnerID, id string) error {
@@ -123,8 +126,12 @@ func (r *repo) ClearSigninDeviceParent(ctx context.Context, account kernel.Owner
 }
 
 func (r *repo) EndOtherSigninDevices(ctx context.Context, account kernel.OwnerID, keep string, at time.Time) (int, error) {
-	n, err := r.q.SigninEndOtherDevices(ctx, db.SigninEndOtherDevicesParams{OwnerID: string(account), Keep: keep, EndedAt: nullMS(&at)})
-	return int(n), wrap(err, "end other devices")
+	ids, err := r.q.SigninEndOtherDevices(ctx, db.SigninEndOtherDevicesParams{OwnerID: string(account), Keep: keep, EndedAt: nullMS(&at)})
+	r.returned(err, len(ids))
+	if err := r.ended(err); err != nil {
+		return 0, wrap(err, "end other devices")
+	}
+	return len(ids), r.signInsEnded(ctx, account, at, ids)
 }
 
 func (r *repo) ListSigninDevices(ctx context.Context, account kernel.OwnerID, now time.Time) ([]accessdomain.Device, error) {

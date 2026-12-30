@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -34,7 +35,7 @@ const onCommandLine = "on the server's command line"
 func (s *Signin) RemoveOwnerPasskeys(ctx context.Context) (OwnerPasskeysRemoved, error) {
 	var out OwnerPasskeysRemoved
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
-		o, err := r.GetOwner(ctx)
+		o, err := lockedOwner(ctx, r)
 		if err != nil {
 			return err
 		}
@@ -77,6 +78,16 @@ func (s *Signin) RemoveOwnerPasskeys(ctx context.Context) (OwnerPasskeysRemoved,
 		return OwnerPasskeysRemoved{}, err
 	}
 	return out, nil
+}
+
+// lockedOwner is the server's owner, with the lock that every end of a sign-in
+// takes first.
+func lockedOwner(ctx context.Context, r Repo) (*accessdomain.Owner, error) {
+	o, err := r.GetOwner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return o, r.LockOwner(ctx, o.ID)
 }
 
 // ownerEmailCode makes sure an emailed code can sign the owner in.

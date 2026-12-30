@@ -43,11 +43,14 @@ export function sizedToContainer(spec: unknown): unknown {
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) return spec;
   const s = spec as Record<string, unknown>;
   if ("marks" in s || COMPOSED.some((k) => k in s)) return spec;
-  return {
-    ...s,
-    ...("width" in s ? {} : { width: "container", autosize: s.autosize ?? { type: "fit-x", contains: "padding" } }),
-    ...("height" in s ? {} : { height: DEFAULT_HEIGHT }),
-  };
+  // Vega-Lite expands these channels into facets. A container width would leave their cells zero pixels wide.
+  const { encoding } = s;
+  if (!("width" in s) && encoding && typeof encoding === "object" && ("column" in encoding || "row" in encoding || "facet" in encoding)) {
+    return spec;
+  }
+  const sized = { height: DEFAULT_HEIGHT, ...s };
+  if ("width" in s) return sized;
+  return { ...sized, width: "container", autosize: s.autosize ?? { type: "fit-x", contains: "padding" } };
 }
 
 /** Takes down the chart an element had: it listens to the window's size. */
@@ -75,6 +78,12 @@ export async function renderChart(
   if (madeTooMany(drawn.view)) {
     drawn.finalize();
     throw new Error("the chart makes too many rows");
+  }
+  // Its values stand beside it as a table (blocks/chartWords.ts). Only the picture: a chart can have fields of its own.
+  if (el.dataset.said === "") {
+    el.querySelector("svg")?.setAttribute("aria-hidden", "true");
+    // Vega calls the box around it a picture too.
+    for (const name of ["role", "aria-label", "aria-roledescription"]) el.removeAttribute(name);
   }
   const stop = () => {
     signal?.removeEventListener("abort", stop);

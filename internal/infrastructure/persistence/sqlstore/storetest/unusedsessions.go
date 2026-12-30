@@ -171,7 +171,7 @@ func sessionsWithOneRow(t *testing.T, s Store, mID, artifact string, with func(f
 		kept["asked for a key"] = with(func(id string) {
 			must(t, keys.Keys().InTx(ctx, func(k keyuse.Repo) error {
 				return k.AddKeyRequest(ctx, &keydomain.Request{ID: kernel.NewID("kr"), Owner: owner, MachineID: mID, SessionID: id, HelperID: "h_1",
-					Key: "k_1", Body: "r", Sig: "g", AskedAt: t0, Deadline: t0.Add(time.Hour), State: keydomain.RequestWaiting, Warned: "unknown"})
+					Key: "k_1", Body: "r", Sig: "g", AskedAt: t0, Deadline: t0.Add(time.Hour), State: keydomain.RequestWaiting})
 			}))
 		})
 	}

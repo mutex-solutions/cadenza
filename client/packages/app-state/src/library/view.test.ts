@@ -441,6 +441,44 @@ describe("what you do yourself", () => {
     expect(t.store.getState().items[0]?.starred).toBe(true);
   });
 
+  it("unstarred under Starred, Undo puts it back in its place at once, and no answer makes it wait as new", async () => {
+    const t = setup(run(3, "a", { starred: true }));
+    const { call } = t.server.client;
+    let refuse = false;
+    vi.spyOn(t.server.client, "call").mockImplementation((async (name: string, o: { params: { id: string } }) => {
+      if (name !== "star" && name !== "unstar") return call(name as never, o as never);
+      if (refuse) throw new ApiError("internal", "No", 500);
+      t.server.put(o.params.id, { starred: name === "star" });
+      return undefined;
+    }) as never);
+    t.store.setFilters({ ...NO_FILTERS, star: true });
+    await vi.runAllTimersAsync();
+    await t.store.setStar("a2", false);
+    await t.store.reload();
+    expect(t.shown()).toEqual(["a1", "a3"]);
+
+    const undo = t.store.setStar("a2", true);
+    expect(t.shown()).toEqual(["a1", "a2", "a3"]);
+    await undo;
+    await t.store.reload();
+    expect([t.shown(), t.waiting()]).toEqual([["a1", "a2", "a3"], []]);
+
+    // An answer from before the server knew of the Undo takes the row off once more: the next one brings it back.
+    await t.store.setStar("a2", false);
+    await t.store.setStar("a2", true);
+    t.server.put("a2", { starred: false });
+    await t.store.reload();
+    t.server.put("a2", { starred: true });
+    await t.store.reload();
+    expect([t.shown(), t.waiting()]).toEqual([["a1", "a2", "a3"], []]);
+
+    // Refused, it is gone again.
+    await t.store.setStar("a2", false);
+    refuse = true;
+    await expect(t.store.setStar("a2", true)).rejects.toThrow("No");
+    expect(t.shown()).toEqual(["a1", "a3"]);
+  });
+
   it("leaves the list when you archive it, also one of archived ones when you restore it", async () => {
     const t = setup(run(2, "a"));
     await t.store.reload();

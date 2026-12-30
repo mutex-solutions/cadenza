@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
-import { restWhenHidden } from "./restWhenHidden.ts";
 import { whenOnline } from "./whenOnline.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
@@ -12,14 +11,7 @@ import { flushSync } from "react-dom";
 
 // The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
 const signin = () => import("../features/signin/index.ts");
-const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })));
-const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
-const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
-const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
-const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
-// On its own: the pages above come with much that nobody signed in needs.
-const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
-const SigninFailed = lazy(() => signin().then((m) => ({ default: m.SigninFailed })));
+const SignedOutScreens = lazy(() => signin().then((m) => ({ default: m.SignedOutScreens })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 // Files dropped before it is here are kept by start.js.
 const NoFiles = lazy(() => import("../features/artifact/upload/NoFiles.tsx").then((m) => ({ default: m.NoFiles })), byItself());
@@ -34,8 +26,8 @@ import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
+import { onKeysPage } from "./keysPage.ts";
 import { forgetWords } from "./unsentWords.ts";
-import { useUnsavedCanvases } from "./useUnsavedCanvases.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
@@ -123,17 +115,11 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
-  await enterAccount(services, me.owner_id);
+  await enterAccount(services, me.owner_id, me.server_id);
   setMe(me);
   noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
-}
-
-/** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ dropped, ...page }: { onDone: () => void; back: number; dropped: boolean }) {
-  const [link] = useState(() => location.pathname === "/signin/email");
-  return link && !dropped ? <EmailLinkPage onDone={page.onDone} /> : <SigninPage {...page} dropped={dropped} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -154,50 +140,6 @@ function useServer() {
   return { hear, version };
 }
 
-function useReconnect(
-  enabled: boolean,
-  turn: { current: number },
-  hear: ReturnType<typeof useServer>["hear"],
-  check: () => Promise<void>,
-  setUnheard: (value: boolean) => void,
-  setMe: (me: Output<"me">) => void,
-) {
-  const services = useServices();
-  // The server is back: the app learns behind the screens what it could not ask as it opened.
-  useEffect(() => {
-    if (!enabled) return;
-    const mine = turn.current;
-    let live = true;
-    let checking = false;
-    const stop = services.onChange(async () => {
-      const mark = read(SIGNED_IN);
-      if (!mark || checking) return;
-      const current = () => live && mine === turn.current && mark === read(SIGNED_IN);
-      checking = true;
-      try {
-        await hear(current);
-        if (!current()) return;
-        const me = await services.client.call("me");
-        if (!current()) return;
-        // Reconnecting checks the existing sign-in. Only a full check may start another one.
-        if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
-        services.sources.setAccount(me.owner_id);
-        setMe(me);
-        noteSession(me);
-        setUnheard(false);
-      } catch {
-        // The next change tries again.
-      } finally {
-        checking = false;
-      }
-    });
-    return () => {
-      live = false;
-      stop();
-    };
-  }, [check, enabled, hear, services, setMe, setUnheard, turn]);
-}
-
 function useLiveSources(signedIn: boolean, services: Services) {
   const { sync } = services;
   useEffect(() => {
@@ -210,7 +152,6 @@ function useLiveSources(signedIn: boolean, services: Services) {
     withFirstScreen(() => {
       if (active) void sync.start();
     });
-    const stopResting = restWhenHidden(sync);
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
     const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
@@ -219,16 +160,10 @@ function useLiveSources(signedIn: boolean, services: Services) {
       services.sources.retrySignOuts();
       services.sources.askNow();
     });
-    const storage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
-    };
-    window.addEventListener("storage", storage);
     return () => {
       stopAsking();
-      window.removeEventListener("storage", storage);
       active = false;
       stopGrouping();
-      stopResting();
       unstarted?.();
       sync.stop();
       services.sources.stop();
@@ -337,14 +272,14 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
-  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setMe);
-
   useEffect(() => {
-    const elsewhere = (e: StorageEvent) =>
+    const elsewhere = (e: StorageEvent) => {
+      if (auth === "in" && (!e.key || e.key.startsWith("cadenza.source"))) services.sources.signedInElsewhere();
       void signedOut().then((m) => m.changedElsewhere(e, sync, resetSession, auth === "login" ? check : undefined));
+    };
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
-  }, [auth, check, resetSession, sync]);
+  }, [auth, check, resetSession, services, sync]);
 
   const back = useOwedSignOut(client, auth, check);
 
@@ -366,23 +301,35 @@ function SignedIn() {
     return () => void kept.then((stop) => stop?.());
   }, [auth]);
 
+  // Keep the first catch-up after an offline start, even while the background file loads.
+  const caughtUp = useRef(false);
   // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
-    if (auth !== "in" || !later) return;
-    let stop: (() => void) | undefined;
+    if (auth !== "in" || (!later && !unheard)) return;
+    let stop = unheard
+      ? services.onChange(() => {
+          caughtUp.current = true;
+        })
+      : undefined;
     let live = true;
     void quietly(() => import("./background.ts")).then((m) => {
-      if (live) stop = m.startBackground(client, services);
+      if (!live) return;
+      stop?.();
+      stop = m.startBackground(client, services, { turn, hear: unheard ? hear : undefined, check, setUnheard, setMe, caughtUp, later });
     });
     return () => {
       live = false;
       stop?.();
     };
-  }, [auth, client, services, later]);
-
-  useUnsavedCanvases(auth === "in", services);
+  }, [auth, check, client, hear, services, later, unheard]);
 
   useLiveSources(auth === "in", services);
+
+  // Signing in has a page of its own, with the check for people and the providers that a page for keys keeps out.
+  const elsewhere = auth !== "in" && auth !== "checking" && auth !== "error" && onKeysPage();
+  useEffect(() => {
+    if (elsewhere) location.replace(`/signin?return=${encodeURIComponent(location.pathname)}`);
+  }, [elsewhere]);
 
   /** The server signed somebody in, and then knew nobody: the browser kept no cookie. */
   const [dropped, setDropped] = useState(false);
@@ -421,25 +368,10 @@ function SignedIn() {
     };
   }, [client, resetSession, role, services]);
 
-  switch (auth) {
-    case "checking":
-      return <p className="muted lib-msg">{S.app.loading}</p>;
+  const shown: Auth = elsewhere ? "checking" : auth;
+  switch (shown) {
     case "setup":
-      return (
-        <BeforeApp>
-          {version?.setup_by_email ? (
-            <OwnerSetup legal={version?.legal} onDone={signedIn} />
-          ) : (
-            <Login
-              setup
-              tokenNeeded={version?.setup_token_needed ?? false}
-              local={version?.mode === "local"}
-              legal={version?.legal}
-              onDone={signedIn}
-            />
-          )}
-        </BeforeApp>
-      );
+    case "login":
     case "app":
     case "other":
     case "failed": {
@@ -449,24 +381,20 @@ function SignedIn() {
       };
       return (
         <BeforeApp>
-          {auth === "app" ? (
-            <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
-          ) : auth === "other" ? (
-            <OtherAccount onSignOut={session.logout} onStay={stay} />
-          ) : (
-            <SigninFailed onStay={stay} />
-          )}
+          <SignedOutScreens
+            screen={shown}
+            dropped={dropped}
+            version={version}
+            back={back}
+            onDone={signedIn}
+            onSignOut={session.logout}
+            onStay={stay}
+          />
         </BeforeApp>
       );
     }
     case "name":
       return <BeforeApp>{nameScreen}</BeforeApp>;
-    case "login":
-      return (
-        <BeforeApp>
-          <AtSignIn onDone={signedIn} back={back} dropped={dropped} />
-        </BeforeApp>
-      );
     case "error":
       return (
         <BeforeApp>
@@ -478,12 +406,20 @@ function SignedIn() {
           </AuthPage>
         </BeforeApp>
       );
+    // Together: a key pressed while the app says Loading… is for the screen that comes. Any other screen drops it.
+    case "checking":
     case "in":
       return (
         <SessionProvider value={session}>
-          <KeyProvider>
-            <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
-            <Shell />
+          <KeyProvider ready={auth === "in"}>
+            {auth === "in" ? (
+              <>
+                <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
+                <Shell />
+              </>
+            ) : (
+              <p className="muted lib-msg">{S.app.loading}</p>
+            )}
           </KeyProvider>
         </SessionProvider>
       );

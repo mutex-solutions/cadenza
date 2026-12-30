@@ -15,7 +15,7 @@ import type { Asked } from "./order.ts";
 export interface WordsStore {
   read(key: string): Words;
   /** Words without anything in them go. */
-  keep(key: string, words: Words): void;
+  keep(key: string, words: Words, spot?: Spot): void;
   /** Resolves once what was kept is on the device, and fails when it isn't. For a store that writes behind. */
   saved?(): Promise<void>;
 }
@@ -218,27 +218,34 @@ export function keepComment(store: WordsStore, postId: string, comment: Omit<Que
 const keptOf = (files: readonly FileRef[] = []) =>
   files.length ? { files: filesText(files.map(({ sha256: id, name, size, type }) => ({ id, name, size, type }))) } : {};
 
-/** The comments written on any version and not sent. The ones that wait to go with a decision share a key. */
-function unsentComments(view: ThreadView, read: (key: string) => Words, why: string): Unsent[] {
+/** Unfinished comments survive the review that opened them. Collected ones still have Send all on their version. */
+function unsentComments(view: ThreadView, read: (key: string) => Words, viewsOnly = false): Unsent[] {
+  const latest = view.posts.at(-1)?.id;
+  const reviews = new Set(view.questions.filter((q) => q.review).map((q) => q.post_id));
+  const why = viewsOnly ? answerWords.unsent.viewsOnly : answerWords.unsent.newVersion;
   return view.posts.flatMap((post) => {
+    if (!viewsOnly && (post.id === latest || !reviews.has(post.id))) return [];
     const one = read(wordsKey.comment(post.id));
-    const waiting = commentsOf(read, post.id).map((c) => textOf({ text: c.text, part: c.part, ...keptOf(c.files) }, post));
+    const waiting = viewsOnly ? commentsOf(read, post.id).map((c) => textOf({ text: c.text, part: c.part, ...keptOf(c.files) }, post)) : [];
     const texts: [key: string, text: string][] = [
       [wordsKey.comment(post.id), !one.sending && written(one) ? textOf(one, post) : ""],
-      ...spotDrafts(read, post.id).map(({ id, text, files, artifacts }): [string, string] => [
-        `${wordsKey.spots(post.id)}/${id}`,
-        textOf({ text, part: id, artifacts, files: filesText(files ?? []) }, post),
-      ]),
+      ...spotDrafts(read, post.id)
+        .filter((d) => !spotArrived(d, view) && !sending.has(d.send_id ?? ""))
+        .map((draft): [string, string] => {
+          const { id, text, files, artifacts } = draft;
+          const words = textOf({ text, artifacts, files: filesText(files ?? []) });
+          return [`${wordsKey.spots(post.id)}/${id}`, `${aboutSpot(spotOf(draft), post)}: ${words}`];
+        }),
       [wordsKey.comments(post.id), waiting.join("\n\n")],
     ];
     return texts.filter(([, text]) => text).map(([key, text]) => ({ key, text, why }));
   });
 }
 
-/** unsentWords, and with viewsOnly the comments too: none of them can be sent then, whatever version they are on. */
+/** Also show comments from a closed review, even after reopening on the latest version. */
 export function leftWords(...[view, read, postId, owner, viewsOnly]: Parameters<typeof unsentWords>): ReturnType<typeof unsentWords> {
   const { unsent, arrived } = unsentWords(view, read, postId, owner, viewsOnly);
-  const comments = viewsOnly ? unsentComments(view, read, answerWords.unsent.viewsOnly) : [];
+  const comments = unsentComments(view, read, viewsOnly);
   return { unsent: [...unsent, ...comments.filter((c) => !arrived.includes(c.key))], arrived };
 }
 
@@ -313,11 +320,11 @@ export function onSpots(store: WordsStore): WordsStore {
         ...(failed ? { failed } : {}),
       };
     },
-    keep: (key, words) => {
+    keep: (key, words, pointed) => {
       const at = split(key);
       if (!at) return store.keep(key, words);
       const { text, send_id, body, sending, failed, files, artifacts } = words;
-      const { spot } = draftAt((k) => store.read(k), ...at) ?? {};
+      const spot = pointed ?? draftAt((k) => store.read(k), ...at)?.spot;
       putDraft(store, at[0], {
         id: at[1],
         ...(spot ? { spot } : {}),
@@ -342,6 +349,18 @@ export function moveSpotDraft(store: WordsStore, postId: string, from: Spot, to:
   if (!draft || draftOn(read, postId, to)) return;
   putDraft(store, postId, { id: spotPart(to), spot: to, text: draft.text, ...withIt(draft) });
   putDraft(store, postId, { id: spotPart(from), text: "" });
+}
+
+// Spot drafts share a stored list. A pending request belongs to this app run only, never to a reopened list.
+const sending = new Set<string>();
+
+export async function whileSendingComment<T>(id: string, send: () => Promise<T>): Promise<T> {
+  sending.add(id);
+  try {
+    return await send();
+  } finally {
+    sending.delete(id);
+  }
 }
 
 /** The comment on a part as it is sent: with an id that is kept, so pressing Send again after a lost answer sends it once. */
@@ -416,6 +435,10 @@ function spotOf({ id, spot }: SpotDraft): Spot {
   return { attachment: Number(attachment ?? id), ...(block ? { block } : {}), ...(picture?.[1] ? { quote: picture[1] } : {}) };
 }
 
+function aboutSpot(spot: Spot, post: PostView): string {
+  return spot.attachment < 0 ? placeName({ label: (spot.block ?? "").replace(/^text:/, "") }) : describeSpot(spot, post);
+}
+
 const isPoint = (s: Spot) => s.x !== undefined || s.line !== undefined || s.time_ms !== undefined;
 
 /** Where a comment goes when its part is chosen again: the exact spot its words were begun on, if there was one. */
@@ -454,7 +477,7 @@ export function begunComments(view: Pick<ThreadView, "posts">, read: (key: strin
           key: `${wordsKey.spots(post.id)}/${draft.id}`,
           postId: post.id,
           text: said(draft.text, draft.files),
-          about: heading === undefined ? describeSpot(spot, post) : placeName({ label: heading }),
+          about: aboutSpot(spot, post),
           place: heading === undefined ? { label: describeSpot({ attachment, block }, post), spot } : { label: heading },
         };
       }),

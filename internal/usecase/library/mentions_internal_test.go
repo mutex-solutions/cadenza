@@ -12,6 +12,7 @@ import (
 )
 
 type mentionLog struct {
+	writer   kernel.OwnerID
 	waiting  int
 	previous *Post
 	saved    []Mention
@@ -20,7 +21,8 @@ type mentionLog struct {
 func (l *mentionLog) MentionPreviousPost(context.Context, *Post) (*Post, error) {
 	return l.previous, nil
 }
-func (l *mentionLog) MentionsWaiting(context.Context, kernel.OwnerID) (int, error) {
+func (l *mentionLog) MentionsWaiting(_ context.Context, writer kernel.OwnerID) (int, error) {
+	l.writer = writer
 	return l.waiting, nil
 }
 func (l *mentionLog) QueueMention(_ context.Context, m Mention) error {
@@ -102,5 +104,12 @@ func TestOneSaveLooksUpABoundedNumberOfNames(t *testing.T) {
 		if len(log.saved) != tc.want || len(reply.mentions) != tc.want {
 			t.Errorf("a reply with %d names queued %d", tc.inText, len(log.saved))
 		}
+	}
+}
+
+func TestNamesWaitForTheWriterNotTheArtifactOwner(t *testing.T) {
+	log := &mentionLog{}
+	if err := queueWords(t.Context(), log, Mention{Owner: "owner", By: ByPerson("guest")}, []string{"@bao"}, nil); err != nil || log.writer != "guest" {
+		t.Fatalf("writer %q: %v", log.writer, err)
 	}
 }

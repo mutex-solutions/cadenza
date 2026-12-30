@@ -26,6 +26,15 @@
   font: 400 0.8125rem/1.125rem var(--mono);
   color: var(--muted);
 }
+.src-duplicate {
+  flex-wrap: wrap;
+}
+.src-duplicate h2,
+.src-duplicate .src-line {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .src-out h2 {
   color: var(--muted);
 }
@@ -129,6 +138,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+.src-row:has(small) {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.src-name small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  color: var(--muted);
 }
 .sidebar .src-name {
   flex: 1;

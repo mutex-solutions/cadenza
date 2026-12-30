@@ -46,6 +46,8 @@ const (
 type Deps struct {
 	// ServerName is how this server names itself to sources it connects to.
 	ServerName string
+	// ServerID is the server's own id (Version.ServerID).
+	ServerID string
 	// Addresses reports reachable addresses and LAN discovery in Local mode;
 	// used is the address the asking client reached the server at.
 	Addresses     func(used string) ([]spec.ServerAddress, *spec.Discovery)
@@ -345,9 +347,9 @@ func attemptsPerMinute(endpoint string) int {
 		return 60
 	case "report", "report-counter":
 		return reportsPerMinute
-	case "key-check": // a helper asks every second while a key is in use: 50 at once behind one address
+	case "key-check": // asked every second while a request waits: 50 at once behind one address
 		return 3000
-	case "key-end": // sent again after 1, 2 and 4 seconds, then every 30
+	case "key-end", "key-start", "key-report": // a start, its reports every 30 s and its end; each has a budget of its own
 		return 600
 	}
 	return 10

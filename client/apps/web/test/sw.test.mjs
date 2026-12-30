@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
-function load({ fetchImpl, wins = [] } = {}) {
+/** from: the address of the page that asks. */
+function load({ fetchImpl, wins = [], from = "https://cz.test/" } = {}) {
   const handlers = {};
   const store = new Map();
   const cache = { addAll: vi.fn(async () => {}), put: vi.fn(async (k, v) => store.set(typeof k === "string" ? k : k.url, v)) };
@@ -24,7 +25,12 @@ function load({ fetchImpl, wins = [] } = {}) {
     addEventListener: (t, f) => (handlers[t] = f),
     skipWaiting: vi.fn(),
     registration: { showNotification: vi.fn(async () => {}) },
-    clients: { claim: vi.fn(async () => {}), matchAll: vi.fn(async () => wins), openWindow: vi.fn(async () => {}) },
+    clients: {
+      get: vi.fn(async () => ({ url: from })),
+      claim: vi.fn(async () => {}),
+      matchAll: vi.fn(async () => wins),
+      openWindow: vi.fn(async () => {}),
+    },
   };
   new Function("self", "caches", "fetch", "Response", source)(self, caches, fetchImpl ?? vi.fn(), Response);
   return { handlers, self, caches, cache, store };
@@ -293,6 +299,53 @@ describe("service worker", () => {
     await e.responded;
     await new Promise((r) => setTimeout(r, 0));
     expect(cache.put).toHaveBeenCalledWith(req, expect.any(Response));
+  });
+
+  it("answers for no page for keys, not even while the server is away, and keeps none as the shell", () => {
+    const { handlers, store } = load();
+    store.set("/", new Response('<div id="root"></div>'));
+    for (const path of ["/settings/agent-keys", "/settings/agent-keys/kr_1"]) {
+      const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
+      handlers.fetch(e);
+      expect(e.responded).toBeUndefined();
+    }
+  });
+
+  it("keeps the page for keys under no name of its file: it isn't the app's shell", async () => {
+    for (const path of ["/keys-page", "/keys%2Dpage"]) {
+      const page = new Response('<meta name="cadenza-page" content="keys" /><div id="root"></div>');
+      const { handlers, cache } = load({ fetchImpl: vi.fn(async () => page) });
+      const e = event({ request: { method: "GET", url: `https://cz.test${path}`, mode: "navigate" } });
+      handlers.fetch(e);
+      expect(await e.responded).toBe(page);
+      expect(cache.put).not.toHaveBeenCalled();
+    }
+  });
+
+  it("gives such a page only what the server or its own hashes confirm: never a kept file, and it keeps none", async () => {
+    const fresh = new Response("js", { headers: { "content-type": "text/javascript" } });
+    const url = "https://cz.test/assets/index-abc.js";
+    for (const [from, kept] of [
+      ["https://cz.test/settings/agent-keys/kr_1", false],
+      ["https://cz.test/settings", true],
+    ]) {
+      const { handlers, store, cache } = load({ fetchImpl: vi.fn(async () => fresh), from });
+      const old = new Response("other");
+      store.set(url, old);
+      const e = event({ clientId: "c1", request: { method: "GET", url, mode: "cors" } });
+      handlers.fetch(e);
+      expect(await e.responded).toBe(kept ? old : fresh);
+      expect(cache.put).not.toHaveBeenCalled();
+    }
+  });
+
+  it("neither answers nor keeps a style under the address those pages load it from", () => {
+    const { handlers, store } = load({ from: "https://cz.test/settings" });
+    const url = "https://cz.test/assets/index-abc.css?keys";
+    store.set(url, new Response("other"));
+    const e = event({ clientId: "c1", request: { method: "GET", url, mode: "no-cors" } });
+    handlers.fetch(e);
+    expect(e.responded).toBeUndefined();
   });
 
   it("drops old caches on activate", async () => {

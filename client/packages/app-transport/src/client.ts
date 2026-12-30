@@ -43,6 +43,8 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
     signal?: AbortSignal;
     /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
     keepalive?: boolean;
+    /** Send without probing first when the device reports it is offline. */
+    skipProbe?: boolean;
     /** Send immediately and return a rate limit instead of waiting to retry. */
     noWait?: boolean;
     /** Only for the session with this CSRF value: the server refuses the change when the browser has another one by then. */
@@ -211,15 +213,18 @@ function queryString(query?: object): string {
 const isAway = (status: number) => status === 404 || (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
 
 /** Something in between answered, not Cadenza: like no answer at all, so the apps show what they kept and try again. */
-const answeredByAnother = (name: EndpointName) =>
+const answeredByAnother = (name: EndpointName, retryAfter?: number) =>
   // The proxy may have passed a change on before it gave up.
-  onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment") : noAnswer(name);
+  onlyReads(name)
+    ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment", undefined, { retryAfter })
+    : noAnswer(name);
 
 /**
  * A server whose database is away can answer nothing for now, so the apps do as without it: they show what they kept,
  * keep what was written and try again. Its words stay: they say what happened to a change.
  */
-const withoutDatabase = (e: ApiError) => new ApiError("offline", e.message, 0, e.fix, undefined, { reason: e.reason });
+const withoutDatabase = (e: ApiError) =>
+  new ApiError("offline", e.message, 0, e.fix, undefined, { reason: e.reason, retryAfter: e.retryAfter });
 
 /** Bearer mode sends no cookies; cookie mode sends the session cookie, also to an API on another origin (split mode). */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
@@ -245,6 +250,7 @@ interface CallParts {
   query?: object;
   signal?: AbortSignal;
   keepalive?: boolean;
+  skipProbe?: boolean;
   noWait?: boolean;
   session?: string;
   last?: () => object | undefined;
@@ -385,12 +391,12 @@ function shownFeatures(name: EndpointName, authors: boolean, drawings: boolean, 
 
 function initOf(name: EndpointName, o: RequestParts, headers: Record<string, string>, credentials: RequestCredentials): RequestInit {
   const { body, signal } = o;
-  const keepalive = o.keepalive && typeof body === "string" && body.length <= KEEPALIVE_CHARS;
+  const keepalive = o.keepalive && (body === undefined || (typeof body === "string" && body.length <= KEEPALIVE_CHARS));
   return { method: endpointOf(name).method, headers, body, signal, ...(keepalive ? { keepalive } : {}), credentials };
 }
 
 /** Whether a change asks if the server is there when the device says it is offline. A page that goes away has no time to. */
-const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && changes(name);
+const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && !o.skipProbe && changes(name);
 
 function checkSession(sent: SentParts) {
   if (!sent.same(true)) throw someoneElse();
@@ -461,7 +467,7 @@ export function createClient(opts: ClientOptions = {}): Client {
         }
       }
       if (err.reason?.startsWith("database_away")) throw withoutDatabase(err);
-      throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
+      throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name, err.retryAfter) : err;
     }
     const out = await readOutput(name, res);
     if (name === "version" && opts.showsDrawings) templates = !!(out as Output<"version">)?.features?.includes("templates");

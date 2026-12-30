@@ -36,6 +36,8 @@ import { ConnectRow } from "./ConnectRow.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
 import { HostSelect } from "./HostSelect.tsx";
 import type { Shared } from "./shared.ts";
+import { HostRetry } from "./HostRetry.tsx";
+import { useQuietSpace } from "./useQuietSpace.ts";
 import { useHostCan } from "./useHostCan.ts";
 import type { NewPage } from "./useNewPage.ts";
 import { useSending } from "./useSending.ts";
@@ -79,7 +81,7 @@ export function PublishPane({
   const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
   // Until the hosts arrive, use the place we published to. This server's public address may differ from this tab's.
   const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : (place ?? before.current));
-  const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
+  const { can, error, retry } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   const [publisher] = useState(() => new Publisher(client));
   // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
   const [changing, setChanging] = useState<{ page?: SentCopy }>();
@@ -117,6 +119,7 @@ export function PublishPane({
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
   const destination = (page ? page.host_id : (place ?? before.current)?.hostId) ?? "";
   const hostId = at?.here ? "" : destination;
+  const room = useQuietSpace(!!data.give && !!hostId && !can);
   const tell = useAction(async (people: PeopleList, line: NameLine) =>
     over()
       ? undefined
@@ -171,7 +174,7 @@ export function PublishPane({
       }
     : choicesLine(wanted, places.length > 1 ? place : undefined);
   const changeRow = (
-    <div className="cell-g">
+    <div ref={room.start} className="cell-g">
       <Cell line={words.line} more={words.more}>
         <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging({ page })}>
           Change
@@ -180,6 +183,7 @@ export function PublishPane({
     </div>
   );
   const telling = data.give && !!can?.tell;
+  const reserve = data.give && hostId && !telling ? room.reserve ? <HostRetry error={error} retry={retry} /> : "unavailable" : undefined;
   const copyButton = (
     <Button variant={telling ? "sec" : "pri"} busy={copy.busy} disabled={sending.busy} onClick={() => void copy.run()}>
       {isCopied ? "Copied" : page ? "Copy link" : "Publish and copy link"}
@@ -203,11 +207,13 @@ export function PublishPane({
           {note ? ` ${note}` : ""}
         </p>
       )}
-      {telling ? (
+      {telling || reserve ? (
         <PeopleForm
           sending={sending}
           here={addressOf(here.url)}
           tell
+          server={at?.address}
+          reserve={reserve}
           lately={here.mode === "public" && !!at?.here}
           limit={limitLine(sending.people, at?.here ? "" : (at?.address ?? ""), data.left)}
           beside={copyButton}
@@ -230,6 +236,7 @@ export function PublishPane({
       {copied && !copied.ok && copied.link === page?.link && <ByHand link={copied.link} />}
       <ErrorText error={copy.error ?? update.error ?? tell.error ?? unread} />
       {list}
+      {!reserve && <HostRetry error={error} retry={retry} />}
       {changing &&
         (changing.page ? (
           still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />

@@ -1,8 +1,18 @@
 // What the Recently viewed list says about its entries. The web app loads it with that list, after its first screen.
+import { sourceWords, type NamedSource } from "../sources/sourceWords.ts";
 import { shortAgo } from "../library/wording.ts";
 import type { RecentEntry, RecentKind } from "./recent.ts";
 
 const KIND_LABEL: Record<RecentKind, string> = { artifact: "Artifact", public: "Public page", shared: "Shared with you" };
+
+/** Resolve duplicate names at display time: a source may have moved since the artifact was opened. */
+export function recentSource(e: RecentEntry, sources: readonly NamedSource[]): RecentEntry {
+  if (e.kind !== "artifact") return e;
+  const source = sources.find((s) => s.id === (e.source ?? ""));
+  if (!source) return e;
+  const where = sourceWords(sources, source);
+  return where === source.name ? e : { ...e, where };
+}
 
 /** The title a row shows; a link opened before its title was known says what it is. */
 export function recentTitle(e: RecentEntry): string {

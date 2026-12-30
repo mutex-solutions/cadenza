@@ -48,6 +48,25 @@ func (r *repo) GetAccount(ctx context.Context, id kernel.OwnerID) (*account.Acco
 	return accountOf(a), nil
 }
 
+func (r *repo) GetTwoAccounts(ctx context.Context, a, b kernel.OwnerID) (first, second *account.Account, err error) {
+	rows, err := r.q.GetTwoAccounts(ctx, db.GetTwoAccountsParams{First: string(a), Second: string(b)})
+	if err != nil {
+		return nil, nil, wrap(err, "read two accounts")
+	}
+	for _, row := range rows {
+		switch kernel.OwnerID(row.ID) {
+		case a:
+			first = accountOf(row)
+		case b:
+			second = accountOf(row)
+		}
+	}
+	if first == nil || second == nil {
+		return nil, nil, notFound(sql.ErrNoRows, "account")
+	}
+	return first, second, nil
+}
+
 func (r *repo) GetAccountByEmail(ctx context.Context, email string) (*account.Account, error) {
 	a, err := r.q.GetAccountByEmail(ctx, email)
 	if err := notFound(err, "account"); err != nil {

@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,29 @@ func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineLi
 	return out, nil
 }
 
+// pairedName chooses a free name while the account is locked.
+func pairedName(ctx context.Context, r Repo, owner kernel.OwnerID, base string) (string, error) {
+	machines, err := r.ListMachines(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	name := base
+	for n := 2; ; n++ {
+		taken := false
+		for _, m := range machines {
+			if !m.Removed() && strings.EqualFold(m.Name, name) {
+				taken = true
+				break
+			}
+		}
+		if !taken {
+			return name, nil
+		}
+		suffix := " " + strconv.Itoa(n)
+		name = strings.TrimSpace(kernel.ClipChars(base, maxName-len(suffix))) + suffix
+	}
+}
+
 // RenameMachine changes a machine's display name. Two computers with one
 // name cannot be told apart in the list, so a name another one has is refused.
 func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
@@ -36,6 +60,9 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 		return kernel.Invalid("the name is empty")
 	}
 	return s.changeMachine(ctx, owner, id, func(r Repo, _ time.Time) ([]EndedAccess, error) {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return nil, err
+		}
 		others, err := r.ListMachines(ctx, owner)
 		if err != nil {
 			return nil, err

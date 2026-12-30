@@ -31,8 +31,8 @@ type Repo interface {
 	// Web sessions of devices approved in Local mode (device approval).
 	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
 	GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error)
-	DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID) error
-	DeleteWebSession(ctx context.Context, tokenHash string) error
+	DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID, at time.Time) error
+	DeleteWebSession(ctx context.Context, tokenHash string, at time.Time) error
 
 	SigninRepo
 
@@ -76,8 +76,9 @@ type Repo interface {
 	// Conflict error if it moved on meanwhile.
 	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
 	// DeleteOldPairings deletes the pairings whose code expired before a time,
-	// except approved ones whose machine has not fetched its key.
-	DeleteOldPairings(ctx context.Context, before time.Time) (int, error)
+	// and the approved ones whose machine has not fetched its key by a later
+	// time, with that machine. It counts the pairings.
+	DeleteOldPairings(ctx context.Context, before, uncollectedBefore time.Time) (int, error)
 	// DeleteKeysWithoutAccount deletes the machines, with their keys, and the
 	// keys of other servers whose account doesn't exist, and counts both.
 	DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error)
@@ -87,7 +88,8 @@ type Repo interface {
 	// with this agent session id, or wake an idle one, in one read. A live session was used after
 	// usedSince.
 	BeforeNewSession(ctx context.Context, machineID, agent, externalID string, usedSince time.Time) (BeforeNewSession, error)
-	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
+	// GetAgentSessionByKeyHash reads a session and its machine at one moment.
+	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, *accessdomain.Machine, error)
 	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 	// GetAgentSessionNamed is GetAgentSession with the name of the session's
 	// machine, "" when the machine is gone, in one read.
@@ -108,8 +110,9 @@ type Repo interface {
 	DeleteUnusedSessions(ctx context.Context, before time.Time, limit int) (int, error)
 
 	// EndSessionAccess removes what the permission context gave a session:
-	// its grants, and its open access requests and requests to
-	// publish or send (closed as expired). It runs in the revoke's transaction.
+	// its grants, and its open access requests and requests to publish or
+	// send (closed as expired). It runs in the revoke's transaction, under the
+	// machine's LockRequests, so a revoked session keeps nothing.
 	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]EndedAccess, error)
 	// EndMachineAccess does the same for a machine being removed: the grants
 	// to it and to its sessions go, and its sessions' open access requests

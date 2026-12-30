@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { EMPTY_FILTER, webUrl, type AddressPlace } from "@cadenza/app-state";
+import { sourceWords, EMPTY_FILTER, webUrl, type AddressPlace } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFolds } from "../../modules/cadenza-fold";
 import { AccessSheet } from "../features/artifact/AccessSheet";
@@ -47,6 +47,8 @@ export function Home(props: {
   open: { source: string; id: string; at?: AddressPlace; version?: number; place?: ReadingPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
+  /** Takes an upload that arrived out of the sheet; false when other files wait in it by now. */
+  endUpload: (u: PendingUpload) => boolean;
 }) {
   const { colors } = useTheme();
   const shell = useShell();
@@ -128,14 +130,15 @@ export function Home(props: {
       <View style={styles.fill}>
         <AppBar onAdd={() => setSheet("create")} onMore={() => setSheet("menu")} onNote={() => void makeNew("canvas")} />
         {sources.updateFor && shell.dismissUpdate ? (
-          <UpdateNotice sourceName={sources.updateFor.name} onDismiss={shell.dismissUpdate} />
+          <UpdateNotice sourceName={sourceWords(sources.list, sources.updateFor)} onDismiss={shell.dismissUpdate} />
         ) : null}
         {library(false)}
       </View>
     );
   } else {
     const o = props.open;
-    const name = (sources.list?.length ?? 0) > 1 ? sources.conns[o.source]?.source.name : undefined;
+    const current = sources.conns[o.source]?.source;
+    const name = current && (sources.list?.length ?? 0) > 1 ? sourceWords(sources.list, current) : undefined;
     const artifact = (
       <SourceScope sourceId={o.source}>
         <ArtifactScreen
@@ -198,7 +201,7 @@ export function Home(props: {
         onClose={() => setSheet(null)}
         onSettings={() => nav({ type: "push", screen: { name: "settings" } })}
         onSource={(id) => nav({ type: "push", screen: { name: "source-settings", source: id } })}
-        sources={(sources.list ?? []).map((x) => ({ id: x.id, name: x.name, signedIn: !!sources.conns[x.id]?.signedIn }))}
+        sources={(sources.list ?? []).map((x) => ({ id: x.id, name: x.name, url: x.url, signedIn: !!sources.conns[x.id]?.signedIn }))}
         onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
         onNotifications={firstSignedIn ? () => nav({ type: "push", screen: { name: "notifications" } }) : undefined}
         onPair={firstSignedIn ? () => setPairing(true) : undefined}
@@ -222,9 +225,10 @@ export function Home(props: {
         pending={props.upload}
         onClose={() => props.setUpload(null)}
         onDone={(source, id) => {
-          props.setUpload(null);
+          const free = !props.upload || props.endUpload(props.upload);
           sources.library.returned(source, id);
-          nav({ type: "open", source, id });
+          // Other files wait in the sheet: it stays where it is.
+          if (free) nav({ type: "open", source, id });
         }}
       />
       <PlaceSheet

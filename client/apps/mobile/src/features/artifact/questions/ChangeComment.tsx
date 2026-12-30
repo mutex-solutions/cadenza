@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { filesMayWait, keepComment, keptOf, questionWords, queuedOf, type QueuedComment, type WordsStore } from "@cadenza/app-state";
+import {
+  filesMayWait,
+  keepComment,
+  keptOf,
+  questionWords,
+  queuedOf,
+  saidIn,
+  type QueuedComment,
+  type WordsStore,
+} from "@cadenza/app-state";
 import { useSendError } from "../../../app/useWhenBack";
 import { useApp } from "../../../context";
 import { Button } from "../../../ui/Button";
@@ -15,8 +24,8 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
   const { comment, onClose } = props;
   const [text, setText] = useState(comment.text);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useSendError();
   const [files, setFiles] = useState(() => keptOf(comment.files));
+  const [error, setError] = useSendError(saidIn({ text, files }));
   // Read at once by what goes up, so it isn't the state of the last render.
   const [now] = useState(() => ({ files, closed: false, kept: false }));
   const place = useMemo(

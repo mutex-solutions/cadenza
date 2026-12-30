@@ -192,7 +192,7 @@ type MentionResult struct{ Handle, State string }
 // take the fast path. A stranger and a nonexistent name stay indistinguishable.
 // A delivery failure must not turn a successful post into a failed one.
 func (s *Service) PostMentions(ctx context.Context, a library.Actor, post library.ShowOutput) []MentionResult {
-	if !s.publicMode() {
+	if post.NoNames || !s.publicMode() {
 		return nil
 	}
 	jobs, err := s.postMentions(ctx, a, post)

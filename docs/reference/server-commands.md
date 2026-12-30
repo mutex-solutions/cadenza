@@ -238,9 +238,13 @@ made before the update. Everything since then is undone, **also what people clos
 switched off, let expire or reset, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
 command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
 
-**Sign-ins and machines.** Use the same program or Docker image (v0.3.12 or later) for all three
+**Sign-ins and machines.** Use the same program or Docker image (v0.3.26 or later) for all three
 `open-links` commands: `save`, `check` and `close`. An earlier list cannot check sign-ins or machines.
 If you get that warning, keep the server stopped and save a new list from the later database (see below).
+
+**Invitations and libraries.** Since v0.3.26, the list also has the addresses that stopped all invitations, the
+invitations that still work and the copies and pages people turned down or took out of their library. An
+earlier list gives a warning about them.
 
 **Shared artifacts.** Since v0.3.10, `open-links` checks share links and people separately. Closing a link
 alone does not remove people who joined.
@@ -260,6 +264,7 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    - Mac: `launchctl bootout gui/$(id -u)/solutions.mutex.cadenza-server`
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
    Keep the file private like a backup. It identifies people with access, people who left and those the owner removed.
+   It has the email addresses that want no invitations.
    It stores a mark of each share link, not the full link or token. If people here publish or send through
    other servers, also follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
@@ -273,21 +278,24 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    `links`, `accounts`, and as `older` the links that show another text than they did, or whose end was set since: an
    earlier version than v0.3.9 knows no end, so they stay open for good.
    `access` counts sign-ins, machines, agent sessions and host keys to end, removed passkeys, used recovery
-   codes and any owner password that changed since the backup.
+   codes, invitations that were taken back or used, and any owner password that changed since the backup.
+   `invite_stops` counts the addresses that stopped invitations since, or allowed them again. `library` lists copies
+   and pages that people had turned down or taken out of their library, or that were taken back from them.
    `shares` lists people, invitations and share links to close or limit. `missing_shares` lists access the backup
    lacks, including reset links. Nothing grants it again. If an invitation is pending again, the person must
    accept again. There is no need to send a new invitation. If an older list gives a warning, keep the server
    isolated and compare **Who can see it** and **Links** with owners by hand. Check blocks and **Keep up to date** too.
 6. **Close them**, with the later version: `./cadenza-server-new open-links close open-links.json`. It removes the
    `links`, disables the `accounts` and ends the access listed under `access`. Some devices may need to sign in
-   again. If `owner_password` appears, set a fresh password with `cadenza-server owner reset-password` after closing.
+   again. It stops and allows invitations as they were, and takes what `library` lists out again. Somebody whose
+   invitation was used since needs a new one. If `owner_password` appears, set a fresh password with `cadenza-server owner reset-password` after closing.
    It also removes people who no longer had access, deletes closed or renewed
    share links and keeps the lower role and earlier end. An owner's removal or explicit **Can view** limit still
    applies to later links. Someone who left can accept an open link again. `people_removed` counts memberships
    and invitations closed, not restrictions added for people already out.
    Pass the notices to owners. They can invite people again by name. Links under `older` stay open. Use `--older`
    to remove them too, for example when somebody took something private out of a page. Run `check` again:
-   `links`, `accounts`, `shares` and `access` must be empty, with no warning about an earlier list.
+   `links`, `accounts`, `shares`, `library`, `invite_stops` and `access` must be empty, with no warning about an earlier list.
    Do not reuse the list after people change sharing again.
 7. **Start the earlier version** only after the access checks above. Open a link you know. What starts the service:
    - Linux: `systemctl --user start cadenza-server`
@@ -300,7 +308,7 @@ in a folder you mount. The image runs as user 65532, so give that folder to it, 
 ```sh
 mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
 docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
-  ghcr.io/mutex-solutions/cadenza:v0.3.12 open-links save /work/open-links.json
+  ghcr.io/mutex-solutions/cadenza:v0.3.26 open-links save /work/open-links.json
 ```
 
 **You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
@@ -317,8 +325,17 @@ What to do by hand afterwards:
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
 - **Check agent permissions and blocks by hand.** Ask everyone to review **Settings → Devices** and sign out
   anything they don't recognize.
-- **Withdrawn server invites work again**, and people have their earlier account roles, so somebody who is no longer an admin is one again. Look
-  through **Admin → Invites** and **Admin → Users**.
+- **Account roles and email addresses** are the earlier ones: somebody who is no longer an admin is one again, and who changed
+  their email signs in with the old address again. Look through **Admin → Users**.
+- **Partly used invite links** have as many places left as they had at backup time. Under **Admin → Invites**, end
+  any that now have too many places and make new links for the remaining places.
+- **Server settings** are the earlier ones: ways to sign in that you turned off, limits and how long archived artifacts stay.
+- **Who may share with somebody** is as it was: ask people to look at **Who can share** and the people they always accept or allowed.
+- **Pages and artifacts that were taken down**: reports that came in since are gone. Take a reported artifact down again.
+- **Deleted artifacts are back**, with their versions and drafts. Their owners delete them again.
+- **Keep up to date** runs again where somebody turned it off.
+- **Notifications** reach devices again where somebody turned them off.
+- **Disconnected share hosts** are connected again.
 - **Copies and pages on other servers** stay as they are there; see the next section.
 
 ## A restore was cut off

@@ -344,9 +344,7 @@ func traceEntry(l *library.TraceLine, people map[kernel.OwnerID]*Person) TraceEn
 		if e.About != nil {
 			about := *e.About
 			about.ID = ""
-			if about.Handle != "" {
-				about.Name = ""
-			}
+			about.Name = ""
 			e.About = &about
 		}
 	}

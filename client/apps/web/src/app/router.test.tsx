@@ -87,3 +87,31 @@ describe("a screen whose address is renamed", () => {
     expect(shown()).toBe(`/new/d_1 ${visit}`);
   });
 });
+
+describe("the addresses of keys for agents", () => {
+  const loads = () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+    const replace = vi.spyOn(location, "replace").mockImplementation(() => undefined);
+    return () => [assign.mock.calls, replace.mock.calls];
+  };
+
+  it("are entered and left by loading the page, and nowhere else is", () => {
+    const loaded = loads();
+    navigate("/settings");
+    navigate("/settings/agent-keysmith");
+    expect(loaded()).toEqual([[], []]);
+    navigate("/settings/agent-keys/kr_1");
+    navigate("/settings/agent-keys", { replace: true });
+    expect(loaded()).toEqual([[["/settings/agent-keys/kr_1"]], [["/settings/agent-keys"]]]);
+    expect(location.pathname).toBe("/settings/agent-keysmith");
+  });
+
+  it("are one page together, which every other address leaves", () => {
+    history.replaceState(null, "", "/settings/agent-keys");
+    const loaded = loads();
+    navigate("/settings/agent-keys/kr_1");
+    expect([location.pathname, loaded()]).toEqual(["/settings/agent-keys/kr_1", [[], []]]);
+    navigate("/");
+    expect([location.pathname, loaded()]).toEqual(["/settings/agent-keys/kr_1", [[["/"]], []]]);
+  });
+});

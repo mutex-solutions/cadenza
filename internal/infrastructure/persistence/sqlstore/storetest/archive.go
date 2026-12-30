@@ -35,6 +35,7 @@ func ownerRecord(id string) *accessdomain.Owner {
 // returns the id of the thread carrying its post, reply and file.
 func fillAccount(t *testing.T, s Store) string {
 	t.Helper()
+	haveAccount(s, owner)
 	buildLibraryFixture(t, s)
 	r := s.Library()
 	mID, sID := seed(t, s)

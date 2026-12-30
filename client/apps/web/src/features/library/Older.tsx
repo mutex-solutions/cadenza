@@ -1,13 +1,13 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import type { OlderSessions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
-import { Block, More, type PartProps } from "./LibraryGroups.tsx";
+import { More, type PartProps } from "./LibraryGroups.tsx";
 import { WaitLine } from "./WaitLine.tsx";
 
 /** A CLI's old sessions under one line, which opens in place. */
-export function Older({ older, ...part }: PartProps & { older: OlderSessions }) {
+export function Older({ older, ...part }: Omit<PartProps, "now"> & { older: OlderSessions; pins: ReactNode }) {
   const { library } = useServices();
   const list = useRef<HTMLDivElement>(null);
   return (
@@ -21,9 +21,7 @@ export function Older({ older, ...part }: PartProps & { older: OlderSessions }) 
       </button>
       {older.open && (
         <div ref={list}>
-          {older.blocks.map((b) => (
-            <Block key={b.key} block={b} {...part} />
-          ))}
+          {part.children}
           <More
             box={older.key}
             shown={older.blocks.length}
@@ -36,7 +34,7 @@ export function Older({ older, ...part }: PartProps & { older: OlderSessions }) 
           />
         </div>
       )}
-      {older.pins.length > 0 && <ul className="group">{older.pins.map((it) => part.row(it, part.where))}</ul>}
+      {part.pins}
     </div>
   );
 }

@@ -135,11 +135,12 @@ async function startOver(): Promise<void> {
 /** Starts over once for all files. */
 const leave = (): Promise<void> => (leaving ??= startOver());
 
-/** The entry script a page runs, when it is Cadenza's: only that one also asks for /config.js. */
-function entryOf(page: Document): string | null {
-  const entry = page.querySelector('script[type="module"][src]');
-  return page.querySelector('script[src="/config.js"]') && entry && entry.getAttribute("src");
-}
+/** The entry script this page runs. */
+const entryHere = () => document.querySelector('script[type="module"][src]')?.getAttribute("src");
+
+/** The same of a page as text, when it is Cadenza's: only that one also asks for /config.js. No page is made of it. */
+const entryIn = (html: string): string =>
+  (html.includes('<script src="/config.js"') && /<script type="module"[^>]* src="([^"]+)"/.exec(html)?.[1]) || "";
 
 /** True for something this address sent from that folder: not a file of another one, and not one that failed. */
 const arrived = (e: PerformanceEntry, folder: string): boolean =>
@@ -178,7 +179,7 @@ async function askForEntry(signal: AbortSignal): Promise<string | null> {
     const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: request.signal });
     // Traefik answers 404 while the server restarts.
     if (res.status >= 500 || res.status === 404) return null;
-    return entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) ?? "";
+    return entryIn(await res.text());
   } catch {
     return null;
   } finally {
@@ -214,7 +215,7 @@ async function untilAnswer(signal: AbortSignal): Promise<Answer> {
   }
   if (signal.aborted) return "here";
   heard(null);
-  if (entry !== entryOf(document)) return "old";
+  if (entry !== entryHere()) return "old";
   if (!waited) return "here";
   for (const giveUp of [...underWay]) giveUp();
   return "back";

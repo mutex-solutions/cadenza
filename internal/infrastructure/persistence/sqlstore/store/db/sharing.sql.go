@@ -502,9 +502,10 @@ func (q *Queries) CreateShareHost(ctx context.Context, arg CreateShareHostParams
 }
 
 const createShareInvite = `-- name: CreateShareInvite :exec
-INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only)
+INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9)
+  ?7, ?8, ?9,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = ?2), ''))
 `
 
 type CreateShareInviteParams struct {
@@ -1639,7 +1640,7 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 }
 
 const listOpenShareInvitesTo = `-- name: ListOpenShareInvitesTo :many
-SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE email = ?1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > ?2
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name FROM share_invites WHERE email = ?1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > ?2
 ORDER BY created_at, id
 `
 
@@ -1667,6 +1668,7 @@ func (q *Queries) ListOpenShareInvitesTo(ctx context.Context, arg ListOpenShareI
 			&i.ExpiresAt,
 			&i.ClaimedAt,
 			&i.EmailOnly,
+			&i.SenderName,
 		); err != nil {
 			return nil, err
 		}
@@ -2742,7 +2744,7 @@ func (q *Queries) SetSentTakenDown(ctx context.Context, arg SetSentTakenDownPara
 }
 
 const shareInviteByHash = `-- name: ShareInviteByHash :one
-SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE token_hash = ?1
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name FROM share_invites WHERE token_hash = ?1
 `
 
 func (q *Queries) ShareInviteByHash(ctx context.Context, tokenHash string) (ShareInvite, error) {
@@ -2758,6 +2760,7 @@ func (q *Queries) ShareInviteByHash(ctx context.Context, tokenHash string) (Shar
 		&i.ExpiresAt,
 		&i.ClaimedAt,
 		&i.EmailOnly,
+		&i.SenderName,
 	)
 	return i, err
 }

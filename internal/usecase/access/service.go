@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"sync/atomic"
@@ -128,6 +129,9 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 		if err != nil {
 			return err
 		}
+		if err := r.LockOwner(ctx, o.ID); err != nil {
+			return err
+		}
 		if err := r.UpdateOwnerPassword(ctx, o.ID, hash); err != nil {
 			return err
 		}
@@ -205,7 +209,7 @@ func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.
 }
 
 func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.Principal, error) {
-	as, err := s.store.GetAgentSessionByKeyHash(ctx, kernel.HashSecret(token))
+	as, m, err := s.store.GetAgentSessionByKeyHash(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("unknown session key")
 	}
@@ -213,10 +217,6 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	if err := s.checkGate(as.Owner); err != nil {
-		return nil, err
-	}
-	m, err := s.store.GetMachine(ctx, as.Owner, as.MachineID)
-	if err != nil {
 		return nil, err
 	}
 	// Removing a machine revokes its sessions: say what to do about that.
@@ -393,12 +393,9 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := s.checkStillThere(ctx, r, owner); err != nil {
 			return err
 		}
-		name = clipName(name)
-		if name == "" {
-			name = p.Hostname
-		}
-		if name == "" {
-			name = "machine"
+		name, err = pairedName(ctx, r, owner, cmp.Or(clipName(name), p.Hostname, "machine"))
+		if err != nil {
+			return err
 		}
 		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now,
 			// Placeholder hash until the machine claims its key; no key matches it.

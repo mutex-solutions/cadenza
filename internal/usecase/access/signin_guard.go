@@ -23,15 +23,14 @@ func (s *Signin) SecurityChange(ctx context.Context, p *accessdomain.Principal) 
 	return s.RecentSignIn(ctx, p)
 }
 
-// byCode reports whether p's device, or a sign-in it was handed from, was
-// approved by code.
-func (s *Signin) byCode(ctx context.Context, p *accessdomain.Principal) (bool, error) {
-	id := p.DeviceID
+// approvedByCode reports whether a device, or a sign-in it was handed from,
+// was approved by code.
+func approvedByCode(ctx context.Context, r parentReader, id string) (bool, error) {
 	for hops := 0; id != "" && hops < 4; hops++ {
 		if strings.HasPrefix(id, accessdomain.ParentWebSession) {
 			return false, nil
 		}
-		d, err := s.d.Store.GetSigninDevice(ctx, id)
+		d, err := r.GetSigninDevice(ctx, id)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
 		}

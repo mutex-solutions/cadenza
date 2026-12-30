@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  sourceWords,
   canUndoAnswer,
   newestOnly,
   ofSignedIn,
@@ -134,7 +135,9 @@ export function useShareRequests() {
   const actions = useShareActions(conns, load, setError);
 
   const listed = (pick: (items: SharedItem[]) => SharedItem[]): ReceivedShare[] =>
-    (sources.list ?? []).flatMap((s) => pick(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: s.name, item })));
+    (sources.list ?? []).flatMap((s) =>
+      pick(bySource[s.id] ?? []).map((item) => ({ sourceId: s.id, sourceName: sourceWords(sources.list, s), item })),
+    );
   const requests = listed(shareRequests);
   /** The public pages you were told about and took: the library's rows are copies only. */
   const pages = listed((items) => items.filter((i) => i.what === "page" && i.state === "accepted"));

@@ -214,6 +214,16 @@ describe("an open artifact", () => {
     expect(by).not.toHaveBeenCalled();
   });
 
+  it("typing while / opens the hidden sidebar goes to search, without scrolling", async () => {
+    const { by } = await open();
+    press("L");
+    expect(document.querySelector(".sidebar input")).toBeNull();
+    press("/", "j", "n");
+    await waitFor(() => expect(focused().matches(".sidebar input[type=search]")).toBe(true));
+    expect((focused() as HTMLInputElement).value).toBe("jn");
+    expect(by).not.toHaveBeenCalled();
+  });
+
   it("/ goes to the sidebar's search; esc leaves the field and keys work again", async () => {
     const { by } = await open();
     press("/");

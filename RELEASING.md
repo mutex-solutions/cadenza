@@ -84,6 +84,12 @@ the number (it compares commits, so commit first): `go run ./cmd/cadenza-check p
    gh workflow run macos.yml --ref release/vX.Y
    ```
 
+   Start the CLI's tests on Windows too, and look at the result. The release doesn't check that they passed:
+
+   ```sh
+   gh workflow run windows-cli.yml --ref release/vX.Y
+   ```
+
 4. Tag and push:
 
    ```sh

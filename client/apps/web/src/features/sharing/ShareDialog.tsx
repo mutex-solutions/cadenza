@@ -1,4 +1,5 @@
 /** Share: what it reads and follows while it is open, and which of its two forms this server can do. */
+import { sourceNames } from "../sources/sourceNames.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { watchShareCopies, type ShareCopies, type ShareCopiesWatch, type ShareSource } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -41,7 +42,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
     return current.stop;
   }, [client, id, sync, first, sources, source]);
   const here: ShareSource = {
-    name: source?.name ?? sources.getState().homeName,
+    name: sourceNames(sources.getState()).name(source?.id ?? "") ?? source?.name ?? sources.getState().homeName,
     url: source?.url ?? location.origin,
     mode: data?.mode,
     hostedOff: data?.hostedOff,
@@ -70,7 +71,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
       ) : (
         <>
           {!error && <p className="cz-hint">Loading…</p>}
-          <ErrorText error={error} />
+          <ErrorText error={error} onRetry={reload} />
           {/* It needs none of the answers. */}
           {!!error && !what.showPeople && <OwnLink link={link} here={here} />}
         </>

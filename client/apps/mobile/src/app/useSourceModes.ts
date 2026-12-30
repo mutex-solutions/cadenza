@@ -1,6 +1,7 @@
 // What each source's server says it is.
 import { useEffect, useState } from "react";
 import { askVersion, HOSTED_URL, sourceId, type Source, type SourcesLibraryStore } from "@cadenza/app-state";
+import type { SourceStore } from "../lib/sourceStore";
 import { versionOlder } from "../lib/versionOlder";
 import { runningVersion } from "../native/appVersion";
 import type { SourceConn } from "./connections";
@@ -22,7 +23,12 @@ type Library = Pick<SourcesLibraryStore, "getState" | "subscribe" | "setMode">;
  * whether it has Cadenza Hosted turned off, and the oldest app it serves. One that gave no answer is asked again when
  * the library reaches it, and after a pull. The library gets the mode without loading anew.
  */
-export function useSourceModes(list: Source[] | undefined, conns: Record<string, SourceConn>, library: Library): SourceAbout {
+export function useSourceModes(
+  list: Source[] | undefined,
+  conns: Record<string, SourceConn>,
+  library: Library,
+  store: SourceStore,
+): SourceAbout {
   const [modes, setModes] = useState<Record<string, string>>({});
   const [hostedOff, setHostedOff] = useState<Record<string, boolean>>({});
   const [minApp, setMinApp] = useState<Record<string, string>>({});
@@ -42,6 +48,8 @@ export function useSourceModes(list: Source[] | undefined, conns: Record<string,
             (v) => {
               waiting.delete(id);
               if (!live) return;
+              // The first start after an upgrade may already be signed in. Never replace a known id here.
+              if (c.signedIn && v.server_id) void store.rememberServer(id, v.server_id, true).catch(() => undefined);
               setMinApp((m) => (m[id] === v.min_app_version ? m : { ...m, [id]: v.min_app_version }));
               // The hosted service is known by name; it has no mode to show.
               if (id === sourceId(HOSTED_URL)) return;
@@ -73,7 +81,7 @@ export function useSourceModes(list: Source[] | undefined, conns: Record<string,
       live = false;
       unsubscribe();
     };
-  }, [conns, library]);
+  }, [conns, library, store]);
   useEffect(() => {
     for (const [id, mode] of Object.entries(modes)) library.setMode(id, mode);
   }, [library, modes]);

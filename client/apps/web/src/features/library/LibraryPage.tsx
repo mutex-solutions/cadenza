@@ -10,7 +10,7 @@ import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
 import { LibraryList } from "./LibraryList.tsx";
 import { LibraryMenu } from "./LibraryMenu.tsx";
-import { GroupByMenu, NeedsYouNews, NewPill, RecentList } from "./lazy.tsx";
+import { GroupByMenu, LibraryKeys, NeedsYouNews, NewPill, RecentList } from "./lazy.tsx";
 import { ResultLine } from "./ResultLine.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { useAboveRows } from "./aboveRows.ts";
@@ -79,6 +79,7 @@ export default function LibraryPage() {
               <>
                 {Devices && <Devices known={devices} />}
                 {Requests && <Requests known={fresh} />}
+                <LibraryKeys />
                 <Suspense fallback={null}>{later && <AgentPublishNotice />}</Suspense>
               </>
             )}

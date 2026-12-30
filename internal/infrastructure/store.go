@@ -47,6 +47,8 @@ type Store interface {
 	// SearchFill reads the artifacts search can't look inside yet, while the
 	// server runs.
 	SearchFill() *sqlstore.SearchFill
+	// LeftBehind deletes what is stored under accounts that were deleted.
+	LeftBehind() *sqlstore.LeftBehind
 	Ping(ctx context.Context) error
 	// LastWrite is when a write last succeeded in this process, whoever made
 	// it; zero before the first.

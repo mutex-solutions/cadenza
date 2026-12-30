@@ -11,7 +11,7 @@ const NARROW = 480;
  * The app's chart look, read from the viewer's CSS variables so a chart follows the theme.
  * @internal Exported for its tests.
  */
-export function themedConfig(el: HTMLElement): Record<string, unknown> {
+export function themedConfig(el: HTMLElement, spec?: unknown): Record<string, unknown> {
   const css = el.ownerDocument.defaultView?.getComputedStyle?.(el);
   const colors = themeColors(el);
   const { ink, muted, line } = colors;
@@ -19,6 +19,10 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
   const scale = textScale(el);
   const size = Math.round(11 * scale);
   const narrow = el.clientWidth > 0 && el.clientWidth < NARROW * scale;
+  const encoding = (spec as { encoding?: { row?: unknown; column?: unknown; x?: { type?: string } } } | null)?.encoding;
+  const split = !!(encoding?.row || encoding?.column);
+  // A split plot can be narrow even on a wide page. Leave one line of room for each category name.
+  const categories = split && (encoding.x?.type === "nominal" || encoding.x?.type === "ordinal");
   const axis = {
     domainColor: line,
     gridColor: line,
@@ -36,7 +40,7 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
   return {
     background: "transparent",
     font,
-    view: { stroke: null },
+    view: { stroke: null, ...(split && { continuousHeight: 110, discreteWidth: { step: Math.max(20, size + 5) } }) },
     mark: { color: ink },
     bar: { color: ink, cornerRadiusEnd: 2, discreteBandSize: { band: 0.55 } },
     line: { color: ink, strokeWidth: 2 },
@@ -50,7 +54,7 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
     header: { labelColor: muted, titleColor: muted, labelFont: font, titleFont: font, labelFontSize: size, titleFontSize: size },
     axis,
     // Large names side by side would run into one another in a narrow place.
-    axisX: { labelAngle: narrow && scale > 1.3 ? -45 : 0, domain: true, ticks: false, grid: false },
+    axisX: { labelAngle: categories ? -90 : narrow && scale > 1.3 ? -45 : 0, domain: true, ticks: false, grid: false },
     axisY: { domain: false, ticks: false, labelPadding: 6 },
     legend: {
       labelColor: muted,

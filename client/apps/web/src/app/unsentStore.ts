@@ -2,12 +2,28 @@
 // tab shares them: a tab notices that they were forgotten by the source's mark (unsentWords.ts). Each carries the sign-in
 // it was written under, and what carries another one is never read.
 import { read, write } from "./kept.ts";
-import { forgetWords, kept, markOf, OLD_ANSWERS, placeOf, PREFIX, readOwn, signed, signInAt, UNKNOWN } from "./unsentWords.ts";
+import {
+  bare,
+  forgetWords,
+  kept,
+  markOf,
+  nameOfPlace,
+  noteServer,
+  OLD_ANSWERS,
+  placeOf,
+  PREFIX,
+  readOwn,
+  signed,
+  signInAt,
+  UNKNOWN,
+} from "./unsentWords.ts";
 
 /** "note" is the text of a canvas that saves itself (keptNotes.ts), "form" a filled-in template or block. */
 type Kind = "answer" | "draft" | "note" | "drawing" | "form";
 
 const nameOf = (source: string, kind: Kind, key: string) => `${placeOf(source)}${kind}/${key}`;
+
+export const OLD_SERVER_NOTICE = "Another server is at this address now. Unsent notes for the old one stay in this browser.";
 
 export const words = {
   nameOf,
@@ -15,9 +31,13 @@ export const words = {
   /** by: the sign-in the text was written under. False when the browser has no room or storage, or that one is over. */
   keep(source: string, kind: Kind, key: string, text: string, by = signInAt(markOf(source))): boolean {
     // Nobody can say whose text is there, so it is not written over.
-    if (by === UNKNOWN || signInAt(markOf(source)) === UNKNOWN) return false;
-    write(nameOf(source, kind, key), signed(text, by));
-    return readOwn(source, nameOf(source, kind, key)) === text;
+    if (by.startsWith(UNKNOWN) || markOf(source).startsWith(UNKNOWN)) return false;
+    // Late words go to the server they were written for, whichever is there now.
+    const [signIn = "", server = ""] = by.split("|");
+    const place = `${bare(source)}|${server}`;
+    const name = nameOf(place, kind, key);
+    write(name, signed(text, signIn));
+    return readOwn(place, name) === text;
   },
   /** Another sign-in's under the same name stays. */
   drop(source: string, kind: Kind, key: string): void {
@@ -31,8 +51,8 @@ export const words = {
       return text === null ? [] : [[k.slice(prefix.length), text]];
     });
   },
-  /** The sources something may be kept for. */
-  sources: (): string[] => [...new Set(kept(PREFIX).map((k) => decodeURIComponent(k.slice(PREFIX.length).split("/")[0] ?? "")))],
+  /** The sources something may be kept for. A server that isn't there now has its own name (unsentWords.ts). */
+  sources: (): string[] => [...new Set(kept(PREFIX).map(nameOfPlace))],
 };
 
 /** What a tab opened before 0.3.5 holds of an answer. */
@@ -48,10 +68,14 @@ export function dropOldAnswer(key: string): void {
   if (oldAnswer(key) !== null) sessionStorage.removeItem(OLD_ANSWERS + key);
 }
 
-/** Someone signed in to another source: what anyone else wrote there goes. Without a name it may be anyone. */
-export function enterSource(source: string, account: string | undefined): void {
-  const who = `${placeOf(source)}who`;
-  if (account && read(who) === account) return;
-  forgetWords(source);
+/**
+ * Someone signed in to another source: what anyone else wrote there goes. Without a name it may be anyone. server is its
+ * own id: at another server than before, what this person wrote waits in its place for the one it was for.
+ */
+export function enterSource(source: string, account: string | undefined, server?: string): void {
+  // One account name for the address, as before. Changing servers needs no room for a second name.
+  const who = `${placeOf(`${source}|`)}who`;
+  if (!account || read(who) !== account) forgetWords(source);
+  noteServer(source, server);
   if (account) write(who, account);
 }

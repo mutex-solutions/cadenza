@@ -1,5 +1,6 @@
 // The library reads its own rows. Load the live connection alongside them, once signed in, or on a direct thread read.
 import { deleteSavedCopy, emptySyncState, type SyncEngine, type SyncState } from "@cadenza/app-transport";
+import type { Hearers } from "./heard.ts";
 import { untilLoaded } from "./staleChunks.ts";
 
 export type HomeSync = Omit<SyncEngine, "firstReads" | "refreshInbox">;
@@ -21,16 +22,16 @@ function stateListeners() {
 /** What a thread's screen asks of the connection, once that is here. */
 function threadReads(read: <T>(run: (engine: SyncEngine) => Promise<T>) => Promise<T>) {
   return {
-    openThread: (id: string) => read((engine) => engine.openThread(id)),
+    openThread: (id: string, retry?: AbortSignal) => read((engine) => engine.openThread(id, retry)),
     refreshThread: (id: string) => read((engine) => engine.refreshThread(id)),
     markRead: (id: string) => read((engine) => engine.markRead(id)),
   };
 }
 
-export function homeSync(
-  onChange: SyncEngine["onChange"],
-  options: ConstructorParameters<typeof SyncEngine>[0],
-): HomeSync & { followFrom(after: number): void } {
+type Options = ConstructorParameters<typeof SyncEngine>[0];
+type HomeConnection = HomeSync & { followFrom(after: number): void };
+
+export function homeSync(onChange: SyncEngine["onChange"], options: Options, hearers: () => Hearers): HomeConnection {
   let live: SyncEngine | undefined;
   let loading: Promise<SyncEngine> | undefined;
   let session = 0;
@@ -40,8 +41,8 @@ export function homeSync(
   const { tell, subscribe } = stateListeners();
 
   function load() {
-    return (loading ??= untilLoaded(() => import("./live.ts")).then(({ connect }) => {
-      live = connect(options);
+    return (loading ??= untilLoaded(() => import("./live.ts")).then(({ connect, heard }) => {
+      live = connect({ ...options, ...heard(options.client, hearers()) });
       live.subscribe(tell);
       if (resting) live.rest();
       return live;

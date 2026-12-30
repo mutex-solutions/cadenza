@@ -104,7 +104,7 @@ function New({ place, onFirst, startsOnlyYou = true }: { place?: Place; onFirst?
     <View style={styles.signed}>
       <Icon name={signOf(line)} size={16} color={colors.muted} />
       {place && onFirst ? (
-        <LinkButton label={line} onPress={onFirst} testID="note-who" />
+        <LinkButton shrink label={line} onPress={onFirst} testID="note-who" />
       ) : (
         <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
           {line}
@@ -129,7 +129,7 @@ function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers &
     <View style={styles.kept}>
       <View style={styles.signed}>
         {accessText && !link && label !== unknownReaders(failed) ? <Icon name={signOf(accessText)} size={16} color={colors.muted} /> : null}
-        <LinkButton label={label} onPress={onOpen} testID="note-who" />
+        <LinkButton shrink label={label} onPress={onOpen} testID="note-who" />
       </View>
       {wait && link ? (
         <View style={styles.wait}>

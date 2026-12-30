@@ -15,6 +15,7 @@ import {
   notifyKey,
   notifySettingsKey,
   personKey,
+  serverKey,
   shareDestKey,
   signInKey,
   staysHere,
@@ -97,6 +98,8 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     const registration: DeviceRegistration = { deviceId: saved.deviceId };
     if (saved.route && ROUTES.includes(saved.route)) registration.route = saved.route;
     if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
+    if (Array.isArray(saved.previousRelayServers))
+      registration.previousRelayServers = saved.previousRelayServers.filter((name) => typeof name === "string" && name);
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
     if (typeof saved.tokenHash === "string" && saved.tokenHash) registration.tokenHash = saved.tokenHash;
@@ -149,6 +152,15 @@ function tokenWrites(store: SecureStoreLike) {
     return done;
   };
   return {
+    serverOf: async (id: string) => {
+      await writing.get(id)?.catch(() => undefined);
+      return store.getItemAsync(serverKey(id));
+    },
+    rememberServer: (id: string, server: string, firstOnly = false) =>
+      inOrder(id, async () => {
+        if (firstOnly && (await store.getItemAsync(serverKey(id)))) return;
+        await store.setItemAsync(serverKey(id), server);
+      }),
     setToken: (id: string, t: SourceToken) => inOrder(id, () => store.setItemAsync(tokenKey(id), JSON.stringify(t))),
     dropToken: (id: string) => inOrder(id, () => store.deleteItemAsync(tokenKey(id))),
   };
@@ -177,6 +189,11 @@ async function markOf(account: string, salt = Math.random().toString(36).slice(2
 async function samePerson(store: SecureStoreLike, id: string, account: string): Promise<boolean> {
   const [last, mark] = await Promise.all([store.getItemAsync(accountKey(id)), store.getItemAsync(personKey(id))]);
   return last ? last === account : !!mark && mark === (await markOf(account, mark.split(".")[0]));
+}
+
+async function sameAccount(store: SecureStoreLike, id: string, other: string): Promise<boolean> {
+  const account = await store.getItemAsync(accountKey(id));
+  return !!account && (await samePerson(store, other, account));
 }
 
 async function nameAccount(store: SecureStoreLike, id: string, account: string): Promise<void> {
@@ -254,13 +271,20 @@ async function readTokens(store: SecureStoreLike, text: string): Promise<SavedSo
 }
 
 /** Notifications from each source on this phone: its registration and the person's answer. What they mean together: notifyState. */
-function notifyRecords(store: SecureStoreLike) {
+function notifyRecords(store: SecureStoreLike, signInOf: (id: string) => number) {
   return {
     getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
     /** Whether notifications were on here when this person's sign-in ended. */
     wantsDevice: (id: string) => store.getItemAsync(deviceKey(id)).then((d) => d === WANTED),
     async setDevice(id: string, registration: DeviceRegistration): Promise<void> {
-      await store.setItemAsync(deviceKey(id), JSON.stringify(registration));
+      const turn = signInOf(id);
+      const old = parseDevice(await store.getItemAsync(deviceKey(id)));
+      if (turn !== signInOf(id)) return;
+      const names = new Set(old?.previousRelayServers);
+      if (old?.relayServer) names.add(old.relayServer);
+      if (registration.relayServer) names.delete(registration.relayServer);
+      const saved = names.size ? { ...registration, previousRelayServers: [...names] } : registration;
+      await store.setItemAsync(deviceKey(id), JSON.stringify(saved));
       // On again: an earlier Not now or Off is over.
       await store.deleteItemAsync(notifyKey(id)).catch(() => undefined);
     },
@@ -361,7 +385,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
   const leftListeners = new Set<OnLeft>();
   const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
 
-  const { setToken, dropToken } = tokenWrites(store);
+  const { setToken, dropToken, serverOf, rememberServer } = tokenWrites(store);
   const { signInOf, nextTurn } = signInTurns();
   const settings = notifySettingsKept(store, signInOf);
 
@@ -371,6 +395,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     forgetLeftovers: (id: string) => allDone([dropToken(id), ...WORDS_KEYS.map((k) => store.deleteItemAsync(k(id)))]),
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
     setToken,
+    serverOf,
+    rememberServer,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
       nextTurn(id);
@@ -383,16 +409,18 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     },
     /** Whether account is the one last signed in to the source. */
     isAccount: (id: string, account: string) => samePerson(store, id, account),
+    /** Whether both sources are one account, so two addresses of one server. */
+    sameAccount: (id: string, other: string) => sameAccount(store, id, other),
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
      * the source here before (listed: it was in the list already): how they shared is forgotten, and onLeft hears.
      * Rejects, with the last person still named, when the phone can't delete what they wrote: then nobody may sign in.
      */
-    async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
+    async signedInAs(id: string, account: string, listed: boolean, anotherServer = false): Promise<boolean> {
       nextTurn(id);
       try {
         const last = await store.getItemAsync(accountKey(id));
-        if (account ? await samePerson(store, id, account) : !last && !listed) {
+        if (!anotherServer && (account ? await samePerson(store, id, account) : !last && !listed)) {
           await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
           if (account && !last) await nameAccount(store, id, account);
           return false;
@@ -426,7 +454,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       return () => void leftListeners.delete(f);
     },
     ...owedList(store),
-    ...notifyRecords(store),
+    ...notifyRecords(store, signInOf),
     ...settings.records,
     /** Changes with every sign-in and sign-out of a source. */
     signInOf,

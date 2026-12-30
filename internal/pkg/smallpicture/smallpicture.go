@@ -27,6 +27,11 @@ const (
 	// progressiveBytes is what a pixel of a progressive JPEG takes at most: its
 	// numbers, four bytes for each of three colours, beside the picture.
 	progressiveBytes = 16
+	// convertedBytes is what a pixel of a JPEG in CMYK or RGB takes: its colours
+	// are read first and then written into a second picture. A progressive one
+	// has the numbers of up to four colours as well.
+	convertedBytes            = 8
+	convertedProgressiveBytes = 24
 )
 
 var (
@@ -63,9 +68,8 @@ func Make(raw []byte) (data []byte, contentType string, err error) {
 	var m marks
 	perPixel := pixelBytes(cfg.ColorModel)
 	if contentType == "image/jpeg" {
-		if m = marksOf(raw); m.progressive {
-			perPixel = progressiveBytes
-		}
+		m = marksOf(raw)
+		perPixel = jpegBytes(cfg.ColorModel, m.progressive)
 	}
 	if int64(cfg.Width)*int64(cfg.Height)*perPixel > maxDecoded {
 		return nil, "", ErrTooLarge
@@ -83,6 +87,19 @@ func Make(raw []byte) (data []byte, contentType string, err error) {
 		return nil, "", err
 	}
 	return out.Bytes(), "image/jpeg", nil
+}
+
+func jpegBytes(m color.Model, progressive bool) int64 {
+	converted := m == color.CMYKModel || m == color.RGBAModel
+	switch {
+	case converted && progressive:
+		return convertedProgressiveBytes
+	case converted:
+		return convertedBytes
+	case progressive:
+		return progressiveBytes
+	}
+	return pixelBytes(m)
 }
 
 func pixelBytes(m color.Model) int64 {

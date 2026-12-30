@@ -147,12 +147,56 @@ func keyRowsStayed(t *testing.T, d *sql.DB) {
 	t.Helper()
 	var n int
 	var round int64
-	var warned, approved string
-	if err := d.QueryRowContext(t.Context(), `SELECT COUNT(*), MIN(round), MIN(warned), MIN(approved_by) FROM key_helpers`).Scan(&n, &round, &warned, &approved); err != nil ||
-		n != 1 || round != 1 || warned != "no" || approved != "[]" {
-		t.Errorf("after the second time: %d rows, round %d, warned %q, approved by %q, %v", n, round, warned, approved, err)
+	var approved string
+	if err := d.QueryRowContext(t.Context(), `SELECT COUNT(*), MIN(round), MIN(approved_by) FROM key_helpers`).Scan(&n, &round, &approved); err != nil ||
+		n != 1 || round != 1 || approved != "[]" {
+		t.Errorf("after the second time: %d rows, round %d, approved by %q, %v", n, round, approved, err)
 	}
 	if v, err := SchemaVersion(t.Context(), d); err != nil || v < 77 {
 		t.Errorf("schema version %d, %v", v, err)
 	}
+}
+
+func TestKeyUpgradeRetiresAnswersAndPurgeDropsRuns(t *testing.T) {
+	eachEngine(t, "cadenza_key_upgrade_test", func(t *testing.T, d *sql.DB, engine string) {
+		ctx := t.Context()
+		migrate := func(n int64) {
+			t.Helper()
+			if err := MigrateTo(ctx, d, engine, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exec := func(q string) {
+			t.Helper()
+			if _, err := d.ExecContext(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		count := func(q string, want int) {
+			t.Helper()
+			var got int
+			if err := d.QueryRowContext(ctx, q).Scan(&got); err != nil || got != want {
+				t.Fatalf("count %d want %d: %v", got, want, err)
+			}
+		}
+		if engine == "sqlite" {
+			exec("PRAGMA foreign_keys=ON")
+		}
+		migrate(91)
+		for _, machine := range []string{"m", "m2"} { // one identity, removed on two computers
+			exec(`INSERT INTO key_helpers(owner_id,machine_id,helper_id,verify_key,statement,signature,state,created_at,changed_at) VALUES ('o','` + machine + `','h','gone','s','g','removed',1,5)`)
+		}
+		exec(`INSERT INTO key_helpers(owner_id,machine_id,helper_id,verify_key,statement,signature,state,created_at,changed_at) VALUES ('o','m3','h3','here','s','g','allowed',1,5)`)
+		exec(`INSERT INTO key_requests(id,owner_id,machine_id,session_id,helper_id,verify_key,request,signature,asked_at,deadline_at,state,sealed) VALUES ('r','o','m','s','h','k','b','g',1,2,'sent','ciphertext')`)
+		migrate(95)
+		if v, err := SchemaVersion(ctx, d); err != nil || v != 95 {
+			t.Fatalf("after adding key runs: schema version %d, want 95: %v", v, err)
+		}
+		count(`SELECT COUNT(*) FROM key_removed_helpers WHERE owner_id='o' AND verify_key='gone' AND removed_at=5`, 1)
+		count(`SELECT COUNT(*) FROM key_removed_helpers`, 1)
+		count(`SELECT COUNT(*) FROM key_requests WHERE state='closed' AND closed_at IS NOT NULL AND sealed IS NULL AND result='upgraded'`, 1)
+		exec(`INSERT INTO key_runs(owner_id,request_id,attempt,kind,authorized_at) VALUES ('o','r',1,'auto',1)`)
+		exec(`DELETE FROM key_requests WHERE state='closed'`)
+		count(`SELECT COUNT(*) FROM key_runs`, 0)
+	})
 }

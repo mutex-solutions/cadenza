@@ -51,7 +51,7 @@ env:
     timeout: 15000
 - tapOn:
     id: "row-name"
-- assertVisible: "You can change again in 30 days."
+- assertVisible: "@first.${TAG} stays yours for 90 days. You can change again in 30 days."
 - takeScreenshot: settings-name-2-change
 - tapOn:
     id: "name-field"

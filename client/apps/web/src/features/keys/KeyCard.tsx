@@ -1,109 +1,127 @@
-/** One request that waits: what it is for, the field, Send and Refuse. The rules are in @cadenza/app-state/keys/card. */
-import { useEffect, useRef, useState } from "react";
-import { cardWords, firstCardView, RequestCard, stopLine, usableKey } from "@cadenza/app-state/keys/card";
-import { strongest } from "@cadenza/key-card";
-import { S } from "@cadenza/strings";
+/** One request that waits: who asks, for what, how the values get there, and the fields. Only checked words stand here. */
+import { choicesFor, type CardView, type RequestCard } from "@cadenza/app-state/keys/card";
+import type { KnownRow } from "@cadenza/app-state/keys/known";
+import type { Duration, SignedRequest } from "@cadenza/app-state/keys/parts";
+import { agentOf, asksText, couldText, howText, isPasskey, staysTexts, titleOf } from "@cadenza/app-state/keys/plan";
+import { choiceEnd } from "@cadenza/app-state/keys/times";
 import { agentKeys } from "@cadenza/strings/agentKeys";
-import { Button, ErrorText, Icon } from "@cadenza/ui-web";
-import { useServices } from "../../app/services.tsx";
-import { KeyField } from "./KeyField.tsx";
-import type { RequestSlot } from "./slots.ts";
-import "./KeyCard.css";
+import { ErrorText, Icon, Segmented } from "@cadenza/ui-web";
+import { KeyCommand } from "./KeyCommand.tsx";
+import { KeyFields } from "./KeyFields.tsx";
+import { AgentSays, broken, KeyHead } from "./KeyHead.tsx";
+import { useLargeText } from "./useLargeText.ts";
+import { useNow } from "./useNow.ts";
 
-export function KeyCard({ row, reload, show, onOpenComputer, crypto, pins, store }: RequestSlot) {
-  const { client } = useServices();
-  const [view, setView] = useState(firstCardView);
-  const card = useRef<RequestCard<typeof store>>(undefined);
-  const latest = useRef({ row, reload, show });
-  useEffect(() => {
-    latest.current = { row, reload, show };
-  });
-  // One card for one request: another id, or another server, starts with an empty field.
-  useEffect(() => {
-    const mine = new RequestCard({
-      client,
-      row: latest.current.row,
-      tools: { crypto, pins, store },
-      strongest,
-      reload: () => latest.current.reload(),
-      show: (now) => latest.current.show(now),
-      tell: setView,
-    });
-    card.current = mine;
-    void mine.open();
-    const seen = () => (document.hidden ? mine.leave() : mine.back());
-    const left = () => mine.leave();
-    document.addEventListener("visibilitychange", seen);
-    // A page the browser keeps for Back keeps its fields too.
-    window.addEventListener("pagehide", left);
-    return () => {
-      document.removeEventListener("visibilitychange", seen);
-      window.removeEventListener("pagehide", left);
-      mine.close();
-    };
-  }, [client, row.id, crypto, pins, store]);
+const words = agentKeys.card;
 
-  const { step, face, typed, stop, error } = view;
-  const sending = step === "sending";
-  const warning = face && face.warn !== "no" ? agentKeys[face.warn === "yes" ? "admin" : "unknown"] : undefined;
+export function KeyCard({ known, request, view, card }: { known: KnownRow; request: SignedRequest; view: CardView; card: RequestCard }) {
+  const { computer, row } = known;
+  const fill = request.method === "fill";
+  const large = useLargeText();
+  const now = useNow();
+  const end = choiceEnd(request.asked, view, now);
   return (
-    <article className="key-card" aria-label={agentKeys.key} aria-busy={step === "checking" || undefined}>
-      {face && (
-        <>
-          <h2>
-            <Icon name="machine" size={20} />
-            <span>{cardWords.asks(face.name)}</span>
-          </h2>
-          <p className="key-addr">{face.address}</p>
-          <p>{agentKeys.use(face.name, face.address, face.until)}</p>
-          {warning && (
-            <p className="key-warn" role="alert">
-              <b>{warning.title(face.name)}</b> {warning.text}
-            </p>
-          )}
-        </>
-      )}
-      {step === "open" && face && (
-        <>
-          <p className="key-web">{agentKeys.webOnly(face.name)}</p>
-          <KeyField
-            label={face.label || agentKeys.key}
-            value={typed}
-            onChange={(e) => card.current?.type(e.target.value)}
-            error={typed && !usableKey(typed) ? cardWords.badKey : undefined}
-          />
-        </>
-      )}
-      {stop && stop !== "failed" && <p role="status">{stopLine(stop, view.name)}</p>}
-      <ErrorText error={error} />
-      <div className="key-buttons">
-        {stop !== "over" && stop !== "unsure" && stop !== "late" && (
-          <Button onClick={() => void card.current?.refuse()} disabled={sending}>
-            {agentKeys.refuse}
-          </Button>
-        )}
-        {(stop === "failed" || stop === "unsure") && (
-          <Button onClick={() => void card.current?.open()}>{stop === "unsure" ? cardWords.check : S.names.again}</Button>
-        )}
-        {(step === "open" || sending) && face && (
-          <Button variant="pri" busy={sending} disabled={!sending && !usableKey(typed)} onClick={() => void card.current?.send()}>
-            {agentKeys.send}
-          </Button>
-        )}
+    <article
+      className="key-card"
+      aria-labelledby="key-asks"
+      data-tight={(fill && large) || undefined}
+      data-large={(!fill && large) || undefined}
+    >
+      <div id="key-asks">
+        <KeyHead
+          above={{ before: `${agentOf(request)} on `, computer, after: ` ${asksText(request)}` }}
+          machine={row.machine}
+          title={titleOf(request)}
+          computer={computer}
+          below={request.submit ? words.submits : undefined}
+        />
       </div>
-      {face && face.says.length > 0 && (
-        <section className="key-says">
-          <h3>{agentKeys.agentSays}</h3>
-          {face.says.map((words, i) => (
-            <p key={i}>
-              “<bdi>{words}</bdi>”
-            </p>
-          ))}
-        </section>
+      <AgentSays why={request.why} />
+      {isPasskey(request) ? <PasskeyLine computer={computer} /> : <Reads request={request} pick={view.pick} />}
+      {request.duration ? (
+        <KeyTime end={end} request={request} pick={view.pick} onPick={(d) => card.pick(d)} />
+      ) : (
+        !fill && <KeyCommand label={words.once} request={request} />
       )}
-      <Button variant="link" onClick={() => onOpenComputer(row.machine)}>
-        {cardWords.toComputer}
-      </Button>
+      <ErrorText error={view.error} />
+      <KeyFields end={end} request={request} view={view} card={card} />
     </article>
+  );
+}
+
+function PasskeyLine({ computer }: { computer: string }) {
+  return (
+    <div className="key-reads">
+      <p>
+        <Icon name="key" size={18} />
+        <span>
+          <b>{words.passkey.what}</b> {words.passkey.how(computer)}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/** How the values get there and who could read them. With large text the style puts it below the fields. */
+function Reads({ request, pick }: { request: SignedRequest; pick: Duration }) {
+  const how = howText(request, pick);
+  return (
+    <div className="key-reads">
+      <p>
+        <Icon name="key" size={18} />
+        <span>
+          {how.text}
+          {how.code && <b>{broken(how.code)}</b>}
+          {how.end}
+        </span>
+      </p>
+      {request.method !== "fill" && (
+        <p>
+          <Icon name="eye" size={18} />
+          <span>{couldText(request)}</span>
+        </p>
+      )}
+      {staysTexts(request).map((text) => (
+        <p key={text}>
+          <Icon name="info" size={18} />
+          <span>{text}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** The planned use, the choice, and what follows it. The choice stays where it is when Once takes the rest away. */
+function KeyTime({
+  request,
+  pick,
+  onPick,
+  end,
+}: {
+  end: string;
+  request: SignedRequest;
+  pick: Duration;
+  onPick: (duration: Duration) => void;
+}) {
+  const fill = request.method === "fill";
+  const options = choicesFor(request).map((d) => ({
+    value: String(d),
+    label: words.times[d],
+    note: d === request.duration ? words.asked : undefined,
+  }));
+  return (
+    <section className={`key-use key-time${pick ? "" : " single"}`}>
+      {!fill && <KeyCommand label={pick ? words.planned : words.thisCommand} request={request} />}
+      <Segmented label={words.howLong} options={options} value={String(pick)} onChange={(d) => onPick(Number(d) as Duration)} />
+      {pick > 0 && (
+        <div className="key-what">
+          <Icon name="clock" size={28} />
+          <div>
+            <b>{fill ? words.pageAgain : words.andAny}</b>
+            {words.until(end)}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

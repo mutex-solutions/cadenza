@@ -19,7 +19,8 @@ type Given = Record<"start" | "stop" | "step" | "steps" | "minsteps" | "maxsteps
   key: Read;
   keyvals?: unknown[];
   probs?: unknown[];
-};
+  precision?: number;
+} & Partial<Record<"extent" | "extentMinor" | "extentMajor" | "step" | "stepMinor" | "stepMajor", unknown>>;
 
 const runs = new WeakMap<Flow, { stamp: number; rows: number }>();
 const stopped = new WeakSet<object>();
@@ -46,6 +47,13 @@ const samples = (_: Given) => Math.max(_.steps || _.minsteps || 25, _.steps || _
 /** The few an axis or a legend usually has are no rows of the chart. */
 const ticks = (_: Given) => (_.count > 100 ? +_.count : 0);
 
+const sizes = (...given: unknown[]): number[] => (given.flat(2) as number[]).filter((n) => n != null).map(Math.abs);
+/** About how many points a map's grid has: it is one row, and a small step fills the memory. */
+function gridPoints(_: Given): number {
+  const wide = 2 * Math.max(180, ...sizes(_.extent, _.extentMinor, _.extentMajor));
+  return (wide / Math.min(10, ...sizes(_.step, _.stepMinor, _.stepMajor))) * (wide / 2 / Math.abs(_.precision ?? 2.5) + 5);
+}
+
 /** The most rows each of Vega's transforms makes of the rows it reads. */
 const makes: Record<string, (_: Given, rows: Row[]) => number> = {
   sequence: (_) => steps(_.start, _.stop, _.step || 1),
@@ -69,6 +77,7 @@ const makes: Record<string, (_: Given, rows: Row[]) => number> = {
       kinds(rows, _.groupby)
     );
   },
+  graticule: gridPoints,
   axisticks: ticks,
   legendentries: ticks,
 };

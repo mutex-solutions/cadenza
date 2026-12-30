@@ -29,11 +29,32 @@ func toRow(r db.GetThreadRowRow) library.ThreadRow {
 }
 
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
-	if err := r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
+	if err := r.q.CreateThread(ctx, newThread(t)); err != nil {
+		return wrap(err, "create thread")
+	}
+	return wrap(sqlstore.NewThread(ctx, r.write, r.dialect, t.ID), "index the thread")
+}
+
+func newThread(t *library.Thread) db.CreateThreadParams {
+	return db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
 		UpdatedAt: ms(t.UpdatedAt), ReadAt: ms(t.ReadAt), Author: t.Author, Kind: t.Kind, Unpublished: t.Unpublished, Summary: t.Summary,
-		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}); err != nil {
+		ClientID: t.ClientID, ClientName: t.ClientName, TitleWords: searchtext.Index(t.Title)}
+}
+
+// AddThread asks for the account in the statement that stores the thread, so
+// it costs no trip of its own. When nothing was stored CheckAccount says why,
+// or that the account is a new server's owner, who has none yet.
+func (r *repo) AddThread(ctx context.Context, t *library.Thread) error {
+	n, err := r.q.AddThread(ctx, db.AddThreadParams(newThread(t)))
+	if err != nil {
 		return wrap(err, "create thread")
+	}
+	if n == 0 {
+		if err := r.CheckAccount(ctx, t.Owner); err != nil {
+			return err
+		}
+		return r.CreateThread(ctx, t)
 	}
 	return wrap(sqlstore.NewThread(ctx, r.write, r.dialect, t.ID), "index the thread")
 }

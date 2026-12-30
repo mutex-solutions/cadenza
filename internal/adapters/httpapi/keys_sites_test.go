@@ -99,11 +99,12 @@ func TestWhoMayMakeEachKeyCall(t *testing.T) {
 		auth  spec.Auth
 		guard spec.Guard
 	}
+	machine := who{spec.AuthMachine, spec.GuardMachineKey}
 	agent, person, helper := who{spec.AuthSession, spec.GuardKeyMachine}, who{spec.AuthOwner, spec.GuardOwnerOnly}, who{spec.AuthKeyHelper, spec.GuardKeyHelper}
 	want := map[string]who{
-		"key-context": agent, "key-helper-pair": agent, "key-ask": agent,
+		"key-context": machine, "key-helper-pair": machine, "key-status": machine, "key-grants": agent, "key-helper-nomatch": person, "key-start": helper, "key-report": helper, "key-ask": agent,
 		"key-helpers": person, "key-helper-approve": person, "key-helper-block": person, "key-helper-remove": person,
-		"key-requests": person, "key-request": person, "key-answer": person, "key-refuse": person, "key-stop": person,
+		"key-requests": person, "key-request": person, "key-answer": person, "key-refuse": person, "key-stop": person, "key-done": person,
 		"key-check": helper, "key-end": helper,
 	}
 	for _, e := range spec.KeyEndpoints {

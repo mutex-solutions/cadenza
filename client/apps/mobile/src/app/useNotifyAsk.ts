@@ -1,6 +1,7 @@
 // Keeps the library's card about notifications: looks again when a source signs in, when the library shows and when the
 // app comes back, and does what its buttons say. It lives above the screens, so the card is there at once on Back.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { sourceWords } from "@cadenza/app-state";
 import { AppState } from "react-native";
 import { S } from "@cadenza/strings";
 import { ApiError, type Client } from "@cadenza/app-transport";
@@ -39,6 +40,7 @@ const isBlocked = async () => stoppedBy(await systemLimit());
 class NotifyAsker {
   /** The signed-in sources, in the order of the list. */
   signedIn: SourceConn[] = [];
+  list: Sources["list"] = [];
   private said = NOTHING;
   private readonly listeners = new Set<() => void>();
   /** What each source said about sending; asked again when the app comes back. */
@@ -88,7 +90,8 @@ class NotifyAsker {
   /** A source's name, when there are several. */
   private named(id: string): Pick<Said, "name"> {
     const conn = this.signedIn[1] && this.signedIn.find((c) => c.source.id === id);
-    return conn ? { name: conn.source.name } : {};
+    if (!conn) return {};
+    return { name: sourceWords(this.list, conn.source) };
   }
 
   /** Waits for the renewal that starts with the app, and says why this phone still isn't registered. */
@@ -171,6 +174,7 @@ export function useNotifyAsk({ conns, list }: Pick<Sources, "conns" | "list">, s
   const [asker] = useState(() => new NotifyAsker(store, toast));
   const said = useSyncExternalStore(asker.subscribe, asker.getState);
   useEffect(() => {
+    asker.list = list;
     asker.signedIn = (list ?? []).flatMap((s) => {
       const conn = conns[s.id];
       return conn?.signedIn ? [conn] : [];

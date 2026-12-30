@@ -107,6 +107,7 @@ export function GiveSheet(props: GiveSheetProps) {
   const [toTell] = useState(() => new PeopleList(readRecipient));
   // Another page is for other people, each time.
   const [toTellNew, setToTellNew] = useState(() => new PeopleList(readRecipient));
+  const [touching, setTouching] = useState(false);
   const steady = useSteadyBody();
   const { client, sourceId } = app;
   const { nav } = useShell();
@@ -168,6 +169,7 @@ export function GiveSheet(props: GiveSheetProps) {
     step: original ? JSON.stringify(original) : `${on} ${page?.id ?? ""}`,
     screen: original?.at ?? on,
     testID: "share-sheet",
+    onTouching: setTouching,
     minBody: on === "give" && !original && data.share && !closed ? steady : undefined,
     footer: <SaidLine said={props.said} />,
   };
@@ -181,6 +183,7 @@ export function GiveSheet(props: GiveSheetProps) {
     setStep((s) => (s.at === "new" ? { ...s, made: it.id } : s));
   };
   const publish = {
+    touching,
     ...give,
     connections,
     publisher,
@@ -297,6 +300,7 @@ export function GiveSheet(props: GiveSheetProps) {
             />
           ) : tab === "copy" ? (
             <SendCopyTab
+              touching={touching}
               {...give}
               people={toSend}
               via={via}

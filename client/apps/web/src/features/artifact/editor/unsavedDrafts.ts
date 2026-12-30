@@ -116,9 +116,9 @@ export function doneWithUnsaved(owner: Owner, slot: string): void {
 
 export const newSlot = (): string => drafts.slot();
 
-/** Everyone's text goes, in every source. */
-export function forgetUnsavedDrafts(): void {
-  forgetWords();
+/** Everyone's text goes, in every source; with storageStays only from this page. */
+export function forgetUnsavedDrafts(storageStays = false): void {
+  if (!storageStays) forgetWords();
   marks.clear();
   drafts.forget();
   watchUnsaved();

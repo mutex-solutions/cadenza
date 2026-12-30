@@ -14,11 +14,11 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg
 -- name: GetWebSession :one
 SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 
--- name: DeleteWebSession :exec
-DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
+-- name: DeleteWebSession :one
+DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash) RETURNING owner_id;
 
--- name: DeleteOwnerWebSessions :exec
-DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id);
+-- name: DeleteOwnerWebSessions :many
+DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id) RETURNING token_hash;
 
 -- name: CreateMachine :exec
 INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
@@ -98,8 +98,14 @@ UPDATE pairings SET status = sqlc.arg(status), owner_id = sqlc.arg(owner_id), ma
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: DeleteOldPairings :execrows
--- An approved pairing stays until its machine fetches the key.
-DELETE FROM pairings WHERE expires_at < sqlc.arg(before) AND status <> 'approved';
+-- An approved pairing waits longer for its machine to fetch the key.
+DELETE FROM pairings WHERE (status <> 'approved' AND expires_at < sqlc.arg(before))
+  OR (status = 'approved' AND expires_at < sqlc.arg(uncollected_before));
+
+-- name: DeleteUncollectedMachines :exec
+-- A machine whose pairing went before it fetched its key can never sign in.
+DELETE FROM machines WHERE key_hash LIKE 'unclaimed:%'
+  AND NOT EXISTS (SELECT 1 FROM pairings p WHERE p.machine_id = machines.id);
 
 -- name: DeleteMachinesWithoutAccount :execrows
 DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id);
@@ -122,7 +128,9 @@ SELECT
     WHERE l.machine_id = sqlc.arg(machine_id) AND l.revoked_at IS NULL AND l.last_used_at > sqlc.arg(used_since)) AS BIGINT) AS live;
 
 -- name: GetAgentSessionByKeyHash :one
-SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);
+-- A session with its machine.
+SELECT sqlc.embed(s), sqlc.embed(m) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.key_hash = sqlc.arg(key_hash);
 
 -- name: GetAgentSession :one
 SELECT * FROM agent_sessions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

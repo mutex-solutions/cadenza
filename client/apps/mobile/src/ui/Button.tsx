@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import type { Ref } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, type HostInstance, type StyleProp, type ViewStyle } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme, type Colors } from "../theme";
 import { Icon } from "./Icon";
@@ -21,9 +22,11 @@ export function Button(props: {
   disabled?: boolean;
   busy?: boolean;
   grow?: boolean;
+  wrap?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   testID?: string;
+  ref?: Ref<HostInstance>;
 }) {
   const { colors, scheme } = useTheme();
   const off = !!props.disabled || !!props.busy;
@@ -31,6 +34,7 @@ export function Button(props: {
   const small = props.size === "small";
   return (
     <Pressable
+      ref={props.ref}
       testID={props.testID}
       accessibilityRole="button"
       // Named by its title even under the spinner. busy is always sent: Android only drops ", busy" from what it
@@ -52,7 +56,7 @@ export function Button(props: {
       ) : (
         <>
           {props.icon ? <Icon name={props.icon} size={small ? 18 : 20} color={fg} /> : null}
-          <Text numberOfLines={2} style={[small ? styles.smallText : styles.text, styles.center, { color: fg }]}>
+          <Text numberOfLines={props.wrap ? undefined : 2} style={[small ? styles.smallText : styles.text, styles.center, { color: fg }]}>
             {props.title}
           </Text>
         </>

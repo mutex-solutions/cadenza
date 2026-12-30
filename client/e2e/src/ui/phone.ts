@@ -63,8 +63,16 @@ export class Phone {
   full = false;
   height = 0;
   theme: "light" | "dark" = "dark";
+  /** The reader's Text size and the phone's together, as on an iPhone. */
+  textScale = 1;
+  /** Whether a comment button stands at each part. */
+  comments = false;
   /** Whether the app has the viewer's parts; else the page asks the server for them. */
   keepsParts = true;
+  /** The viewer's files the server refuses, and how many more times. */
+  readonly refuses: Record<string, number> = {};
+  /** How often the page said that the viewer, or a part of it, was refused. */
+  refusals = 0;
   /** The opened pictures the page asked the app to save. */
   readonly saves: string[] = [];
   /** What the page told the app about questions, and the links it asked for. */
@@ -72,6 +80,8 @@ export class Phone {
   /** Where the page last said its questions are. */
   places: { id: string; top: number; bottom: number }[] = [];
   private readonly parts: Record<string, { runs: Promise<void>; started: () => void }> = {};
+  /** Draws the posts, once the page is open. */
+  private draw?: () => Promise<void>;
   readonly page: Page;
   readonly window: { width: number; height: number };
 
@@ -121,7 +131,12 @@ export class Phone {
     await page.setViewportSize(this.window);
     await page.exposeFunction("toApp", async (raw: string) => {
       const m = fromHost(raw, KEY);
-      if (m?.type === "ready") ready();
+      if (m?.type === "error") this.refusals++;
+      if (m?.type === "ready") {
+        ready();
+        // A page that got its viewer later says so again, and the app draws the posts then.
+        await this.draw?.();
+      }
       if (m?.type === "resolve" && PICTURES[m.sha256])
         await this.call("resolved", m.id, `data:image/png;base64,${PICTURES[m.sha256]!.toString("base64")}`);
       else if (m?.type === "resolve")
@@ -153,18 +168,31 @@ export class Phone {
           contentType: "text/html",
           body: '<body style="margin:0"><iframe id="web" src="/" style="display:block;width:100%;height:160px;border:0"></iframe>',
         });
+      const name = pathname.replace("/viewer/", "");
+      if (this.refuses[name]) {
+        this.refuses[name]--;
+        return route.fulfill({ status: 503, body: "Service Unavailable" });
+      }
       if (pathname.startsWith("/viewer/viewer-"))
         return route.fulfill({ contentType: "text/javascript", body: viewerPart(pathname.slice(8)) });
       if (pathname === "/viewer/viewer.js") return route.fulfill({ contentType: "text/javascript", body: viewerJs });
       return route.fulfill({
         contentType: "text/html",
-        body: buildHostHtml({ serverUrl: ORIGIN, theme: this.theme, key: KEY, nonce: NONCE }),
+        body: buildHostHtml({
+          serverUrl: ORIGIN,
+          theme: this.theme,
+          key: KEY,
+          nonce: NONCE,
+          type: { scale: this.textScale, sans: "", mono: "" },
+        }),
       });
     });
     await page.goto(`${ORIGIN}/app`);
     await loaded;
     await this.call("screen", this.window.height);
-    await this.call("render", [{ id: "p1", title: "Report", attachments, summary_html, staticBlocks }] as HostPost[]);
+    if (this.comments) await this.call("comments", { postId: "p1", write: true, counts: {} });
+    this.draw = () => this.call("render", [{ id: "p1", title: "Report", attachments, summary_html, staticBlocks }] as HostPost[]);
+    await this.draw();
   }
 
   async box(selector: string) {

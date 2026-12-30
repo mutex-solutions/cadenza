@@ -8,7 +8,7 @@ import { LiveText } from "./spoken";
 export function PickSheet<T extends string>(props: {
   visible: boolean;
   title: string;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; sub?: string }[];
   /** Undefined: nothing is chosen yet. */
   value: T | undefined;
   onPick: (value: T) => void;
@@ -26,6 +26,7 @@ export function PickSheet<T extends string>(props: {
           <SettingRadio
             key={o.value}
             title={o.label}
+            sub={o.sub}
             checked={o.value === props.value}
             disabled={props.disabled}
             onPick={() => props.onPick(o.value)}

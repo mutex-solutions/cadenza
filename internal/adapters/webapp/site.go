@@ -144,7 +144,7 @@ const serverPageRedirect = http.StatusFound
 // the same security headers the server sends with the app.
 func Site(c SiteConfig) http.Handler {
 	sub, _ := fs.Sub(dist, "dist")
-	return site(c, handler(sub))
+	return site(c, handlerFor(sub, c.APIURL))
 }
 
 func site(c SiteConfig, app http.Handler) http.Handler {

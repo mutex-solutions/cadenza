@@ -357,9 +357,11 @@ func (r *repo) SessionLive(ctx context.Context, owner kernel.OwnerID, sessionID 
 func (r *repo) SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error) {
 	switch scope {
 	case permissiondomain.ScopeSession:
-		err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: id})
-		if err != nil {
-			return false, wrap(err, "lock the session's requests")
+		if r.dialect != sqlstore.SQLite { // which runs one writer transaction at a time
+			err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: id})
+			if err != nil {
+				return false, wrap(err, "lock the session's requests")
+			}
 		}
 		return r.SessionLive(ctx, owner, id)
 	case permissiondomain.ScopeMachine:

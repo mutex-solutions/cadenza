@@ -19,11 +19,13 @@ import {
   placeName,
   questionWords,
   queuedOf,
+  saidIn,
   spotDraft,
   spotOnce,
   spotOnPart,
   stillThere,
   TakenBackError,
+  whileSendingComment,
   wordsKey,
   type CommentPlace,
   type QueuedFile,
@@ -34,9 +36,9 @@ import { useSendError } from "../../app/useWhenBack";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
-import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { SheetField } from "../../ui/SheetField";
 import { unsent } from "../../lib/unsent";
 import { ArtifactReminder } from "./attach/ArtifactReminder";
 import { ArtifactsRow } from "./attach/ArtifactsRow";
@@ -105,11 +107,11 @@ export function CommentSheet(props: {
   const [text, setText] = useSpotDraft(draft);
   const store = useWordsStore();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useSendError();
   const spots = useMemo(() => onSpots(store), [store]);
   const at = draft && wordsKey.spot(draft.postId, draft.spot);
   const artifacts = useSyncExternalStore(unsent.subscribe, () => (at ? spots.read(at).artifacts : undefined));
   const filesAt = useMemo(() => draft && wordsPlace(onSpots(store), wordsKey.spot(draft.postId, draft.spot)), [store, draft]);
+  const [error, setError] = useSendError(saidIn({ text, files: filesAt?.read(), artifacts }));
   const attached = useAttached(filesAt ?? undefined, () => setError(""));
   useEffect(() => {
     setError("");
@@ -129,12 +131,15 @@ export function CommentSheet(props: {
     const { postId, spot } = draft;
     const words = text.trim();
     const said = { post_id: postId, ...commentSaid(place, words), ...artifactsBody({ artifacts }), session_id: to.sessionId };
-    let body: (typeof said & { send_id: string }) | undefined;
+    let sendId: string | undefined;
     try {
       const files = attached.files.length ? await attached.settle() : [];
-      body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
-      await onDevice(store);
-      stillThere(await to.sent(client.call("add-reply", { body })));
+      const body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
+      sendId = body.send_id;
+      await whileSendingComment(sendId, async () => {
+        await onDevice(store);
+        stillThere(await to.sent(client.call("add-reply", { body })));
+      });
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(to.line.who?.toPeople ? "Comment added" : `Comment sent to ${to.other ?? (maker || props.agent)}`);
       endSpotTry(store, postId, spot, body.send_id, words);
@@ -142,7 +147,11 @@ export function CommentSheet(props: {
       props.onSent();
       props.onClose();
     } catch (e) {
-      if (body && e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
+      if (sendId && e instanceof TakenBackError) endSpotTry(store, postId, spot, sendId);
+      else if (sendId && at) {
+        const kept = spots.read(at);
+        if (kept.send_id === sendId) spots.keep(at, { ...kept, failed: "1" });
+      }
       // Unless the artifact showed meanwhile that it arrived.
       if (spotDraft(store.read, postId, spot)) setError(e);
     } finally {
@@ -211,7 +220,7 @@ export function CommentSheet(props: {
         {place && !named ? `${whereLine(place, props.post)}. ` : ""}
         {agentReads && "The agent reads it with this version."}
       </Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
+      <SheetField label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
       {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (
         <Button
           title={place.spot && spotOnPart(place.spot) ? "Point again" : "Point at a spot"}

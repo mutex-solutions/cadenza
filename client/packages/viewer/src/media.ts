@@ -1,5 +1,6 @@
 import { dropPictureSpace, fileKind, fileSize, keepPictureSpace, keepsPaper } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
+import { PICTURES } from "@cadenza/strings";
 import { h, openLink, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { loadInPage } from "./lazy.ts";
@@ -30,8 +31,11 @@ export function isFileRef(v: unknown): v is FileRef {
   return typeof v === "object" && v !== null && typeof (v as FileRef).sha256 === "string";
 }
 
+/** A picture's file; a drawing also has its words, and can say what is joined in it. */
+type PictureFile = FileRef & { drawingAlt?: string; joins?: () => Promise<string> };
+
 /** An image, preview first when there is one; a tap opens it over the page, or its link where the host has no place for that. One that can't be drawn shows as its file. */
-export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
+export function image(ctx: Ctx, f: PictureFile, alt: string): HTMLElement {
   const area = h(ctx.doc, "div", { class: "cz-pick-area cz-image" });
   const img = h(ctx.doc, "img", { attrs: { alt: alt || f.name, loading: "lazy", decoding: "async" } });
   keepPictureSpace(img, f);
@@ -78,6 +82,15 @@ export function image(ctx: Ctx, f: FileRef, alt: string): HTMLElement {
         })
         .catch(() => undefined);
     }
+    f.joins?.().then(
+      (joins) => {
+        if (!joins) return;
+        const said = PICTURES.joined(alt || f.name, joins);
+        if (opener) img.setAttribute("aria-label", PICTURES.open(said));
+        else img.alt = said;
+      },
+      () => undefined,
+    );
     ctx.opts
       .resolveFile(f.sha256, f.name)
       .then((u) => {
@@ -313,7 +326,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
 }
 
 /** A plain file attachment, drawn by its type. */
-export function plainFile(ctx: Ctx, f: FileRef & { drawingAlt?: string }): HTMLElement {
+export function plainFile(ctx: Ctx, f: PictureFile): HTMLElement {
   switch (f.type) {
     case "image/webp":
     case "image/jpeg":

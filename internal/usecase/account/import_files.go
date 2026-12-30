@@ -9,6 +9,7 @@ import (
 	"hash"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -71,6 +72,13 @@ func errZipHash(sha string) error {
 
 // Keep the bytes through commit, but release them before cleaning up a failed import.
 func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables []Table, blobs map[string]*zip.File) ([]string, error) {
+	var bytes uint64
+	for _, f := range blobs {
+		bytes += f.UncompressedSize64
+	}
+	allowed := 5*time.Minute + time.Duration(bytes)*time.Second/(1<<20) + time.Duration(len(blobs))*10*time.Millisecond
+	ctx, cancel := context.WithTimeout(ctx, allowed)
+	defer cancel()
 	hashes := blobHashes(blobs)
 	defer s.d.Sweeper.LockFiles(hashes)()
 	if err := s.d.Sweeper.Settled(ctx, hashes...); err != nil {
@@ -93,7 +101,7 @@ func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables 
 
 // importWrites is how many files an import stores at a time: each waits
 // mostly for storage, so one after the other takes minutes for many.
-const importWrites = 4
+const importWrites = 8
 
 // putFiles stores each file's bytes, checked against its hash whatever the
 // backend checks. It returns the hashes it newly wrote, so a failed import

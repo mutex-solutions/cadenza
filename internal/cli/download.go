@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -55,7 +56,7 @@ func (a *App) downloadCapped(ctx context.Context, url, dir, name, sum string, li
 	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
 		return downloaded{}, err
 	}
-	name = downloadBase(name)
+	name = downloadBase(runtime.GOOS, name)
 	req, err := fileRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return downloaded{}, err

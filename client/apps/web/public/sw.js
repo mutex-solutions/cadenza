@@ -11,17 +11,29 @@ function isServerPage(pathname) {
   return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/l/") || pathname.startsWith("/invites/");
 }
 
+/** The pages for keys, which have a policy and hashes of their own: only the server answers for them. */
+function isKeysPage(pathname) {
+  return pathname === "/settings/agent-keys" || pathname.startsWith("/settings/agent-keys/");
+}
+
+/** Whether such a page asks. A page that enters or leaves them is loaded anew, so its address when it was made says it. */
+async function fromKeysPage(id) {
+  const client = id && (await self.clients.get(id).catch(() => undefined));
+  return !!client && isKeysPage(new URL(client.url).pathname);
+}
+
 /** Only app screens get the offline shell in place of a gateway error, never a server page or file. */
 function gatewayAway(path, status) {
   if (!((status >= 502 && status <= 504) || (status >= 520 && status <= 530))) return false;
   return path === "/" || /^\/(a|t|new|settings|admin|sources|shared|connect|open|archived|machines)(\/|$)/.test(path);
 }
 
-/** True only for the built index.html app shell, not health checks, well-known files or server pages. */
+/** True only for the built index.html app shell, not health checks, well-known files, server pages or the page for keys. */
 async function isShellResponse(res) {
   if (!res.ok) return false;
   try {
-    return (await res.clone().text()).includes('<div id="root"');
+    const page = await res.clone().text();
+    return page.includes('<div id="root"') && !page.includes('name="cadenza-page"');
   } catch {
     return false;
   }
@@ -77,6 +89,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   if (url.pathname.startsWith("/api/v1/") || url.pathname.startsWith("/blob/")) return;
   if (req.mode === "navigate") {
+    if (isKeysPage(url.pathname)) return;
     if (isServerPage(url.pathname)) {
       // Never replace the app shell with a public or private copy page.
       event.respondWith(fetch(req));
@@ -100,6 +113,8 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+  // The pages for keys load their styles from addresses of their own, and only from the server.
+  if (url.search === "?keys") return;
   if (url.pathname === "/start.js") {
     // The saved shell needs it to say that the rest of the app can't be had. Its name has no hash, so the server's first.
     const kept = () => caches.match("/start.js").catch(() => undefined);
@@ -124,22 +139,23 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/viewer/")) {
     // Built files have content hashes in their names, so a saved copy is always right.
     event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ||
-          fetch(req).then((res) => {
-            // A web page here is a proxy's, answering in the server's place. Kept here it would hide the real file for
-            // good, and WebKit keeps what the page gets under a script's address, also over a reload.
-            if (url.pathname.startsWith("/assets/") && isWebPage(res)) return Response.error();
-            if (res.ok && url.pathname.startsWith("/assets/")) {
-              const copy = res.clone();
-              caches
-                .open(SHELL)
-                .then((c) => c.put(req, copy))
-                .catch(() => undefined);
-            }
-            return res;
-          }),
+      Promise.all([caches.match(req), fromKeysPage(event.clientId)]).then(([hit, keys]) =>
+        keys
+          ? fetch(req)
+          : hit ||
+            fetch(req).then((res) => {
+              // A web page here is a proxy's, answering in the server's place. Kept here it would hide the real file for
+              // good, and WebKit keeps what the page gets under a script's address, also over a reload.
+              if (url.pathname.startsWith("/assets/") && isWebPage(res)) return Response.error();
+              if (res.ok && url.pathname.startsWith("/assets/")) {
+                const copy = res.clone();
+                caches
+                  .open(SHELL)
+                  .then((c) => c.put(req, copy))
+                  .catch(() => undefined);
+              }
+              return res;
+            }),
       ),
     );
   }

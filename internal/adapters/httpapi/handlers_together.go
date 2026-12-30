@@ -125,7 +125,7 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 		// An older app gives every comment as the owner's: the words say whose it is.
 		for i := range v.Replies {
 			if agent := v.Replies[i].AuthorAgent; agent != "" {
-				v.Replies[i].Text = agent + " commented: " + v.Replies[i].Text
+				v.Replies[i].Text = specmap.OwnerAgentLabel(agent, "") + " commented: " + v.Replies[i].Text
 			}
 		}
 	}
@@ -135,7 +135,11 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 	if !shows(r, spec.FeatureDrawings) && v.Thread.Kind == spec.KindDrawing {
 		v.Thread.Kind = spec.KindUpload
 	}
-	return specmap.ThreadViewWithAuthors(v, func(id kernel.OwnerID) (sharing.Person, bool, bool) {
+	owner, err := a.d.Sharing.OwnerHandle(r.Context(), x, v)
+	if err != nil {
+		return spec.ThreadView{}, err
+	}
+	return specmap.ThreadViewWithAuthors(v, owner, func(id kernel.OwnerID) (sharing.Person, bool, bool) {
 		p, ok := people[id]
 		return p, id == x.Caller(), ok
 	}), nil

@@ -19,9 +19,11 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/keydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
+	"github.com/mutex-solutions/cadenza/internal/usecase/keyuse"
 )
 
 const keysOrigin = "https://cadenza.example.com"
@@ -165,7 +167,7 @@ func TestAgentKeysOffLeaveNoTrace(t *testing.T) {
 			t.Errorf("on, %s %s: %+v", e.Method, keyCallPath(e), got)
 		}
 	}
-	if !slices.Equal(onSpy.did, []string{"guard key-check", "handle key-check", "guard key-end", "handle key-end"}) {
+	if !slices.Equal(onSpy.did, []string{"guard key-check", "handle key-check", "guard key-start", "handle key-start", "guard key-report", "handle key-report", "guard key-end", "handle key-end"}) {
 		t.Errorf("on reached %v", onSpy.did)
 	}
 	if got := serverFeatures(t, on); !slices.Equal(got, append(spec.ServerFeatures(), spec.FeatureAgentKeys)) {
@@ -315,5 +317,42 @@ func TestAgentKeysNotSettledStopsTheStart(t *testing.T) {
 	s := keysServer(t, nil, spy)
 	if err := runUntilServing(t, s, spy, func() {}); err == nil || slices.Contains(spy.did, "serve") {
 		t.Errorf("%v, did %v", err, spy.did)
+	}
+}
+
+func TestAgentKeysOffSweepDeletesOldHistory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newServer(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		q := &keydomain.Request{ID: "kr_old", Owner: "o_1", State: keydomain.RequestWaiting}
+		if err := s.store.Keys().InTx(ctx, func(r keyuse.Repo) error { return r.AddKeyRequest(ctx, q) }); err != nil {
+			t.Fatal(err)
+		}
+		svc := keyuse.NewService(keyuse.Deps{Store: s.store.Keys()})
+		if err := svc.Reconcile(ctx, time.Now().Add(-30*24*time.Hour), false); err != nil {
+			t.Fatal(err)
+		}
+		go s.sweep(ctx)
+		synctest.Wait()
+		if _, err := s.store.Keys().KeyRequest(ctx, q.Owner, q.ID); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if _, err := s.store.Keys().KeyRequest(ctx, q.Owner, q.ID); !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("expired history still present: %v", err)
+		}
+	})
+}
+
+func TestAgentKeysOnlyBuildWorkersWhenOn(t *testing.T) {
+	s := newServer(t)
+	if n := len(s.keys.Loops); n != 0 {
+		t.Errorf("built %d key workers while off", n)
+	}
+	s.cfg.AgentKeys = true
+	if n := len(s.newKeyParts().jobs.Loops); n != 2 {
+		t.Errorf("built %d key workers while on, want push and purge", n)
 	}
 }

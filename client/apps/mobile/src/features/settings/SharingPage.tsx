@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { agentPublishing, isHostedAddress, removeHostAsk, whenServerSays } from "@cadenza/app-state";
+import { sourceWords, agentPublishing, isHostedAddress, removeHostAsk, whenServerSays } from "@cadenza/app-state";
 import type { ShareHost } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -29,7 +29,8 @@ export function SharingPage({ pollMs = 2000 }: { pollMs?: number }) {
   const { client, sourceId, serverUrl } = useApp();
   const { toast, sources } = useShell();
   const info = useServerInfo();
-  const here = sources.conns[sourceId]?.source.name ?? sourceId;
+  const current = sources.conns[sourceId]?.source;
+  const here = current ? sourceWords(sources.list, current) : sourceId;
   const [sync, setSync] = useSyncNewCopies(sourceId);
   const [hosts, setHosts] = useState<ShareHost[]>();
   /** Agents publish whatever they can open, and the server lists what they did. */

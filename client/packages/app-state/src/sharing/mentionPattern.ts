@@ -23,7 +23,11 @@ const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9
 // A mark or tag that isn't drawn can stand between two parts of one word: @ma**i** is no @ma. A picture counts as a part.
 // mentionProse has # for a link's or picture's words.
 const goesOn = /(?![_.]*(?:![[#]|(?=[*~<])(?:[*~_.]|<[^<>]*>)+(?:[\p{L}\p{N}[\\&`#-]|![[#])))/u.source;
-const name = /(?:^|\s)[([{*~]*@/.source + `(?!(?:${excluded})${boundary})${handle}${boundary}${goesOn}`;
+// Markdown can link the part after an underscore as an email, as in @a_b!@example.org.
+const mailLabel = /[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?/.source;
+const emailInName =
+  /[a-z0-9_.-]{1,30}_[a-z0-9][a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{0,63}@/.source + `${mailLabel}(?:\\.${mailLabel})+(?![\\w-])`;
+const name = /(?:^|\s)[([{*~]*@/.source + `(?!${emailInName})(?!(?:${excluded})${boundary})${handle}${boundary}${goesOn}`;
 
 // Tags that begin a block of HTML up to the next blank line, as on the server.
 const blockTags =

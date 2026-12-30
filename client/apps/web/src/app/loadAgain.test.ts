@@ -123,3 +123,13 @@ it("shares a late original with a new screen that joined during the retry", asyn
     vi.useRealTimers();
   }
 });
+
+it("asks for no other address on a page for keys, which has no hash for it", async () => {
+  history.replaceState(null, "", "/settings/agent-keys");
+  document.head.insertAdjacentHTML("beforeend", '<meta name="cadenza-page" content="keys">');
+  away.add("part.js");
+  await expect(loadLater("Page.js", load)).rejects.toThrow("Importing");
+  away.clear();
+  await expect(loadLater("Page.js", load)).rejects.toThrow("Importing");
+  expect(load.mock.calls.map(([file]) => file)).toEqual(["Page.js", "Page.js"]);
+});

@@ -53,7 +53,7 @@ func (r *repo) FindShareLink(ctx context.Context, tokenHash string) (*sharing.Op
 	if err := notFound(err, "link"); err != nil {
 		return nil, err
 	}
-	return &sharing.OpenLink{ShareLink: shareLink(x.ShareLink), Title: x.Title, Kind: x.Kind, UpdatedAt: tm(x.UpdatedAt)}, nil
+	return &sharing.OpenLink{ShareLink: shareLink(x.ShareLink), SenderName: x.ShareLink.SenderName, Title: x.Title, Kind: x.Kind, UpdatedAt: tm(x.UpdatedAt)}, nil
 }
 
 func (r *repo) UpdateShareLink(ctx context.Context, l *sharingdomain.ShareLink) error {

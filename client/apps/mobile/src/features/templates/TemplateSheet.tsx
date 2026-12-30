@@ -1,8 +1,9 @@
 // A source's recent templates first. Browse searches all groups, never the fields somebody filled.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { entryName, groupName, namesakes, textHas, type Source } from "@cadenza/app-state";
+import { sourceWords, entryName, groupName, namesakes, textHas, type Source } from "@cadenza/app-state";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
+import { useShell } from "../../app/shell";
 import { useApp, errorText } from "../../context";
 import { Sheet } from "../../ui/Sheet";
 import { Note } from "../../ui/Note";
@@ -18,6 +19,7 @@ import { TemplateCard } from "./TemplateCard";
 const filters = ["All", "Yours", "Built in", "Templates", "Blocks"];
 
 export function TemplateSheet(props: { places: Source[]; onSource: (id: string) => void; onClose: () => void }) {
+  const { sources } = useShell();
   const { client, sourceId } = useApp();
   // Two cards beside each other have no room for large words.
   const wide = useLargeText();
@@ -41,7 +43,8 @@ export function TemplateSheet(props: { places: Source[]; onSource: (id: string) 
       live = false;
     };
   }, [client]);
-  const source = props.places.find((s) => s.id === sourceId)?.name;
+  const place = props.places.find((s) => s.id === sourceId);
+  const source = place && sourceWords(sources.list, place);
   if (picked) return <PageForm entry={picked} source={source} onBack={() => setPicked(undefined)} onClose={props.onClose} />;
   const alike = new Set([...namesakes(catalog?.items ?? [])].map((e) => `${e.kind}/${e.name}`));
   const groups = new Map<string, CatalogEntry[]>();

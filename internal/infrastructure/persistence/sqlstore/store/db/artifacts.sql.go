@@ -9,6 +9,63 @@ import (
 	"context"
 )
 
+const addDraft = `-- name: AddDraft :execrows
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
+  live, kept_revision, only_owner, mention_seq)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6,
+  ?7, ?8, ?9, ?10, ?11,
+  ?12, ?13, ?14, ?15,
+  COALESCE(NULLIF(CAST(?16 AS BIGINT), 0),
+    (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+    (SELECT 1 FROM share_profiles p WHERE p.owner_id = ?2 AND p.handle <> '')), -1)
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = ?2 AND a.suspended_at IS NULL)
+`
+
+type AddDraftParams struct {
+	ID           string
+	OwnerID      string
+	ArtifactID   string
+	Title        string
+	Body         string
+	Files        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ClientID     string
+	ClientName   string
+	Revision     int64
+	BaseVersion  int64
+	Live         bool
+	KeptRevision int64
+	OnlyOwner    bool
+	MentionSeq   int64
+}
+
+// CreateDraft, for an account that is still there and not suspended.
+func (q *Queries) AddDraft(ctx context.Context, arg AddDraftParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addDraft,
+		arg.ID,
+		arg.OwnerID,
+		arg.ArtifactID,
+		arg.Title,
+		arg.Body,
+		arg.Files,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.ClientID,
+		arg.ClientName,
+		arg.Revision,
+		arg.BaseVersion,
+		arg.Live,
+		arg.KeptRevision,
+		arg.OnlyOwner,
+		arg.MentionSeq,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const artifactGrants = `-- name: ArtifactGrants :many
 SELECT id FROM grants WHERE owner_id = ?1 AND artifact_id = ?2
 `

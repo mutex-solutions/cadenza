@@ -39,13 +39,15 @@ import { Note } from "../../ui/Note";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { SeenAs } from "../names/SeenAs";
-import { useNameLine } from "../names/useNameLine";
+import { useSendLine } from "./useSendLine";
 import { ConnectDest } from "./ConnectDest";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { versionWords, type GiveProps } from "./give";
+import { HostCanError } from "./HostCanError";
 import { Lately } from "./Lately";
 import { PagePlaces } from "./PagePlaces";
 import { PeopleToReach } from "./PeopleToReach";
+import { SendRoom } from "./SendRoom";
 import { useAct } from "./useAct";
 import { useBeginCopy } from "./useCopyLink";
 import { useHostCan } from "./useHostCan";
@@ -71,6 +73,7 @@ export interface PublishProps extends GiveProps {
 
 export function PublishTab(
   props: PublishProps & {
+    touching: boolean;
     /** The page this is about; none yet, or another one is wanted. */
     inForce?: SentCopy;
     onMade: (page: SentCopy) => void;
@@ -90,7 +93,8 @@ export function PublishTab(
   // A page whose answer got lost may be there: it is read again after a failure too.
   const act = useAct(props.onChanged, props.onChanged);
   const { data, places, place, version, latest, people, onPages, at, inForce: page } = props;
-  const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
+  const host = useHostCan(page ? page.host_id : place?.hostId, at?.here);
+  const { can } = host;
   // An end only where it holds: a server that can't end a page would leave it open.
   const choices = can?.setPages === false ? { ...props.choices, days: 0 as const } : props.choices;
   const publish = async () => {
@@ -115,7 +119,7 @@ export function PublishTab(
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
   const destination = (page ? page.host_id : place?.hostId) ?? "";
   const hostId = at?.here ? "" : destination;
-  const line = useNameLine(client, hostId, !tells);
+  const { line, reserve } = useSendLine(hostId, !tells, props.touching, !!data.give && !!hostId && !can);
   const tell = usePeopleSend(
     people,
     async () => {
@@ -199,21 +203,23 @@ export function PublishTab(
           {`Anyone with the link can view ${versionWords(version, latest)} without signing in.`}
         </Text>
       )}
-      {tells ? (
-        <PeopleToReach
-          people={people}
-          label={S.names.tell}
-          empty={TELL_PEOPLE}
-          hosts={data.hosts}
-          hostId={hostId}
-          server={several ? at?.name : undefined}
-          on={at?.here ? undefined : at?.name}
-          line={line}
-          onSubmit={() => void tell.send()}
-        >
-          {props.here.mode === "public" && at?.here ? <Lately people={people} /> : null}
-        </PeopleToReach>
-      ) : null}
+      <SendRoom keep={reserve && "field"}>
+        {tells ? (
+          <PeopleToReach
+            people={people}
+            label={S.names.tell}
+            empty={TELL_PEOPLE}
+            hosts={data.hosts}
+            hostId={hostId}
+            server={several ? at?.name : undefined}
+            on={at?.here ? undefined : at?.name}
+            line={line}
+            onSubmit={() => void tell.send()}
+          >
+            {props.here.mode === "public" && at?.here ? <Lately people={people} /> : null}
+          </PeopleToReach>
+        ) : null}
+      </SendRoom>
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
       <CellGroup>
         <Cell
@@ -230,8 +236,11 @@ export function PublishTab(
           }
         />
       </CellGroup>
-      {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
-      {tells ? <SeenAs line={line} where="send" busy={tell.busy} /> : null}
+      <SendRoom line={line} keep={reserve && (tells ? "sender" : "senderAndButton")}>
+        {can?.setPages === false ? <Note>{OLD_HOST}</Note> : null}
+        <HostCanError of={host} />
+        {tells ? <SeenAs line={line} where="send" busy={tell.busy} /> : null}
+      </SendRoom>
       <View testID="page-buttons" {...opening} style={styles.buttons}>
         {tells ? (
           <Button

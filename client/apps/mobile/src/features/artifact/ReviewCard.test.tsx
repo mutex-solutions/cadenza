@@ -9,6 +9,8 @@ import { unsent } from "../../lib/unsent";
 import { screenReaderOn } from "../../test/reader";
 import { tap, withClock } from "../../test/tap";
 import type { Questions } from "./questions/useQuestions";
+import { StyleSheet, type TextStyle } from "react-native";
+import { textAt } from "../../test/textSize";
 import { ReviewCard } from "./ReviewCard";
 
 function setup(q: QuestionView, fail = false, latestPostId?: string) {
@@ -27,6 +29,18 @@ function setup(q: QuestionView, fail = false, latestPostId?: string) {
 }
 
 describe("ReviewCard", () => {
+  it.each([
+    [1.94, false],
+    [3.12, true],
+  ])("with text at %s the time under the heading, which has the whole line: %s", async (size, under) => {
+    textAt(size);
+    const s = setup(aQuestion({ review: true, choices: undefined, created_at: Date.now() }));
+    await renderInApp(s.ui, s);
+    const styleOf = (el: { props: { style?: unknown } } | null) => StyleSheet.flatten(el!.props.style as TextStyle) ?? {};
+    expect(styleOf(screen.getByText("Codex wants your OK").parent).flexWrap).toBe(under ? "wrap" : undefined);
+    expect(styleOf(screen.getByText("just now")).flexBasis).toBe(under ? "100%" : undefined);
+    textAt(2);
+  });
   it("moves a screen reader to What should change? when Request changes opens it", async () => {
     const reader = screenReaderOn();
     const s = setup(aQuestion({ review: true, choices: undefined }));

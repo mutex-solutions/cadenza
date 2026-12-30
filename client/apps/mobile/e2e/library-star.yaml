@@ -1,5 +1,6 @@
-# Star (test guide lib-star): long-press → Star moves the row under Starred and
-# gives the library a ★ chip that filters to starred; Unstar takes it back.
+# Star (test guide lib-star): long-press → Star marks the row, which in a search or a
+# filter stays where it is, and gives the library a ★ chip that filters to starred;
+# Unstar takes it back.
 # The seeded library has nothing starred. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
@@ -25,17 +26,13 @@ appId: solutions.mutex.cadenza
     timeout: 5000
 - tapOn: "Star"
 - extendedWaitUntil:
-    visible:
-      text: "Pick a job queue"
-      below: "Starred"
+    visible: "Pick a job queue, starred, .*"
     timeout: 10000
 # Clear the search: the ★ chip counts it and filters to what is starred.
 - tapOn: "Clear"
 - tapOn: "Starred, 1"
 - assertVisible: "Starred ×"
-- assertVisible:
-    text: "Pick a job queue"
-    below: "Starred"
+- assertVisible: "Pick a job queue, starred, .*"
 - assertNotVisible: "Checkout tests"
 # Undo it: Unstar from the same menu. With nothing starred the chip goes away.
 - longPressOn: "Pick a job queue"

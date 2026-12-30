@@ -1,5 +1,6 @@
 // Everything the Notifications page and its row in Settings know: the phone's own switch, each signed-in source with
 // what is wrong there, and the settings that are one for all sources though each server keeps its own copy.
+import { sourceWords } from "@cadenza/app-state";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AppState } from "react-native";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
@@ -149,6 +150,21 @@ function useSignedIn(): SourceConn[] {
   );
 }
 
+/** What each server is called on this phone, after a rename or a change of address. */
+function useNamedSources(read: NotifySourceState[] | undefined) {
+  const { list } = useShell().sources;
+  // What isn't saved is said first: pressing Retry is what the person can do about it.
+  return useMemo(
+    () =>
+      read?.map((s) => {
+        const current = list?.find((x) => x.id === s.id);
+        const name = current ? sourceWords(list, current) : s.name;
+        return { ...s, name, ...(s.owed && { trouble: "unsaved" as const }) };
+      }),
+    [read, list],
+  );
+}
+
 export function useNotifications(): Notifications {
   const { store, toast } = useShell();
   const signedIn = useSignedIn();
@@ -176,8 +192,7 @@ export function useNotifications(): Notifications {
   };
   const connOf = (id: string) => signedIn.find((c) => c.source.id === id);
 
-  // What isn't saved is said first: pressing Retry is what the person can do about it.
-  const sources = useMemo(() => read?.map((s) => (s.owed ? { ...s, trouble: "unsaved" as const } : s)), [read]);
+  const sources = useNamedSources(read);
   const on = !!sources?.some((s) => s.on);
   const shown = useMemo(() => {
     const some = (sources ?? []).filter((s) => s.on || !on).flatMap(({ id, name, settings }) => (settings ? [{ id, name, settings }] : []));

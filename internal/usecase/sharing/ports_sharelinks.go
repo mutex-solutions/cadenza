@@ -12,6 +12,7 @@ import (
 type OpenLink struct {
 	sharingdomain.ShareLink
 	Title, Kind string
+	SenderName  string // when the link was made
 	UpdatedAt   time.Time
 	// Stopped is whether the address it was mailed to stopped all invites while
 	// it waited: it lets nobody in, and the owner isn't told.

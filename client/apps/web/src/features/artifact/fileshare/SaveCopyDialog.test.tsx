@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { storesPicture } from "../../../app/drawnPictures.ts";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import styles from "../artifact.css?inline";
 import { SaveCopyDialog } from "./SaveCopyDialog.tsx";
 
 afterEach(() => {
@@ -10,6 +11,20 @@ afterEach(() => {
 });
 
 describe("Save a copy", () => {
+  it("wraps a long destination inside the hint", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = styles;
+    document.head.append(sheet);
+    try {
+      const { services } = makeServices({});
+      services.sources.full.rename("home", "gardenstudio.example.test");
+      renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={vi.fn()} />, services);
+      expect(getComputedStyle(screen.getByText(/saved to gardenstudio\.example\.test/)).overflowWrap).toBe("anywhere");
+    } finally {
+      sheet.remove();
+    }
+  });
+
   it("exports from the source, uploads here, and opens the frozen copy, which keeps where it came from", async () => {
     const { services, f } = makeServices({
       "POST /api/v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),

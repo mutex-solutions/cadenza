@@ -101,7 +101,7 @@ func TestMemberAgentCommentsAsAnAgent(t *testing.T) {
 	}
 	w.checkAgentTrace(t, x.page, "commented")
 	_, v, _ := w.view(t, x.page, w.anaToken, spec.ShowsAuthors)
-	if len(v.Replies) != 2 || v.Replies[1].Author == nil || v.Replies[1].Author.Name != "Claude Code, agent of @mai" || v.Replies[1].Kind != spec.ReplyNote {
+	if len(v.Replies) != 2 || v.Replies[1].Author == nil || !v.Replies[1].Author.Agent || v.Replies[1].Author.Name != "Claude Code, agent of @mai" || v.Replies[1].Kind != spec.ReplyNote {
 		t.Fatalf("replies: %+v", v.Replies)
 	}
 	got := w.answer(t, "GET", "/api/v1/responses", w.agentKey)

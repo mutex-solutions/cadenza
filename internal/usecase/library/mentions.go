@@ -23,16 +23,16 @@ type Mention struct {
 	At                time.Time
 }
 
-// MaxMentionsWaiting is the most names of one owner that wait to be looked up.
+// MaxMentionsWaiting is the most names of one writer account that wait to be looked up.
 // Those past it are not looked up at all.
 const MaxMentionsWaiting = 5000
 
 // MentionWriter stores the words in the same transaction as the text.
 type MentionWriter interface {
 	MentionPreviousPost(context.Context, *Post) (*Post, error)
-	// MentionsWaiting is how many of the owner's names wait to be looked up.
+	// MentionsWaiting is how many of the writer's names wait to be looked up.
 	// In a save it serializes additions until commit, after account and artifact locks.
-	MentionsWaiting(ctx context.Context, owner kernel.OwnerID) (int, error)
+	MentionsWaiting(ctx context.Context, writer kernel.OwnerID) (int, error)
 	QueueMention(context.Context, Mention) error
 }
 
@@ -153,7 +153,11 @@ func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before [
 			queued++
 			seen[word.Handle] = true
 			if room < 0 {
-				waiting, err := r.MentionsWaiting(ctx, m.Owner)
+				writer := m.Owner
+				if m.By.Kind == librarydomain.ActorPerson {
+					writer = kernel.OwnerID(m.By.ID)
+				}
+				waiting, err := r.MentionsWaiting(ctx, writer)
 				if err != nil {
 					return err
 				}

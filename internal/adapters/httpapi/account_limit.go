@@ -72,6 +72,14 @@ var uncounted = map[string]bool{
 	"publish-request-undo": true,
 	"reply-take-back":      true,
 	"shared-undo":          true,
+	// An answer about a key, and everything that ends its use.
+	"key-answer":         true,
+	"key-done":           true,
+	"key-helper-block":   true,
+	"key-helper-nomatch": true,
+	"key-helper-remove":  true,
+	"key-refuse":         true,
+	"key-stop":           true,
 	// Signing out or taking access away works also while something else
 	// that is signed in uses the account's minute up.
 	"logout":                    true,
@@ -155,12 +163,19 @@ var accountPerMinute = map[string]int{
 	"shared-report":          reportsPerMinute,
 	"shared-artifact-report": reportsPerMinute,
 	"people-find":            findsPerMinute,
+	"key-helper-pair":        30, // once for each sign-in of a computer
+	"key-ask":                60, // each may ring the owner's phones
+	"key-grants":             keyReadsPerMinute,
 	"share-host-can":         sharing.HostAsksPerMinute,
 	"share-host-handle":      sharing.HostAsksPerMinute,
 	"app-code":               stepsPerMinute,
 	"artifact-file-open":     opensPerMinute,
 	"passkey-add-start":      stepsPerMinute,
 }
+
+// keyReadsPerMinute is as many as key-ask: a command with a key asks once how
+// its request stands, and only where no helper of it answers on the computer.
+const keyReadsPerMinute = 60
 
 // checksPerMinute is more than typing makes: the apps wait 300 ms after a key
 // before they ask for a preview.

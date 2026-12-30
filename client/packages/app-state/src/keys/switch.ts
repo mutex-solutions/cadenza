@@ -5,7 +5,7 @@
 import type { Client } from "@cadenza/app-transport";
 import { askVersion, lastAnswer, lastHeard, whenHeard } from "../serverFeatures.ts";
 
-const named = (features: readonly string[] | undefined) => !!features?.includes("agent-keys");
+const named = (features: readonly string[] | undefined) => !!features?.includes("agent-keys-v2");
 
 /**
  * Whether the source at url offers keys, as far as is known now: the one place that decides it. Undefined: it never
@@ -29,9 +29,12 @@ export async function askKeys(client: Pick<Client, "call">): Promise<void> {
   await askVersion(client).catch(() => undefined);
 }
 
+/** Whether the source named keys when it last answered. One that then gave no answer may still have them. */
+export const namedKeys = (client: object): boolean => named(lastAnswer(client));
+
 /** Asks the source now if it named keys before. One that never did gets no question about them. */
 export async function askKeysAgain(client: Pick<Client, "call">): Promise<void> {
-  if (named(lastAnswer(client))) await askKeys(client);
+  if (namedKeys(client)) await askKeys(client);
 }
 
 /** Tells what is known of the source's keys each time it was asked something, whoever asked. Returns how to stop. */
@@ -71,7 +74,7 @@ export function followKeys(
   const hear = (offered: boolean | undefined) => {
     // A source that said no is left alone. One that gave no answer may still have them, if it ever named them.
     if (offered !== undefined) stop();
-    if (offered || (offered === undefined && named(lastAnswer(client)))) timer ??= setInterval(() => void askKeys(client), ASK_AGAIN_MS);
+    if (offered || (offered === undefined && namedKeys(client))) timer ??= setInterval(() => void askKeys(client), ASK_AGAIN_MS);
     void keys.show(offered ? url : null);
     tell(!!offered);
   };

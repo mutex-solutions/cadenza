@@ -31,7 +31,7 @@ export function Field(
         accessibilityHint={error || undefined}
         placeholderTextColor={colors.mutedOnFill}
         style={[
-          styles.input,
+          fieldStyles.input,
           { color: colors.text, borderColor: error ? colors.danger : colors.edge, backgroundColor: colors.surface },
           style,
         ]}
@@ -42,8 +42,12 @@ export function Field(
   );
 }
 
+/** How the input looks: what is measured in its place has to break its lines where it does. */
+export const fieldStyles = StyleSheet.create({
+  input: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
+});
+
 const styles = StyleSheet.create({
   field: { marginBottom: 12 },
   label: { fontFamily: MONO, fontSize: 13, marginBottom: 6 },
-  input: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontFamily: MONO, fontSize: 15 },
 });

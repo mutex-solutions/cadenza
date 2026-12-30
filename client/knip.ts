@@ -22,6 +22,7 @@ const config: KnipConfig = {
     "packages/app-transport/src/api.keys.gen.ts": ["exports", "types"],
     // The phone reaches it by require (features/keys/switch.ts), which knip doesn't read the names of.
     "apps/mobile/src/features/keys/KeySettings.tsx": ["exports"],
+    "apps/mobile/src/features/keys/LibraryKeys.tsx": ["exports"],
     // The viewer's public API: viewer.js exposes it as the CadenzaViewer
     // global, which the phone's WebView page calls outside this graph.
     "packages/viewer/src/core.ts": ["exports", "types"],
@@ -35,7 +36,7 @@ const config: KnipConfig = {
     },
     "apps/web": {
       // The scripts generate files the build ships (token CSS, icons, the viewer copy).
-      entry: ["scripts/*.{ts,mjs}!", "src/**/*.test.{ts,tsx}", "src/features/keys/test/device.ts"], // the last: internal/e2e/keys runs it
+      entry: ["scripts/*.{ts,mjs}!", "src/**/*.test.{ts,tsx}"],
       project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}!", ...notTestSupport],
     },
     "apps/mobile": {

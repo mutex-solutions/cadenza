@@ -77,6 +77,7 @@ export class LibraryStore {
   private readonly kept: LibraryKeeper | undefined;
   private copy: BrowserRows | undefined;
   private readonly pageSize: number;
+  private readonly defer: LibraryStoreOptions["defer"];
   private readonly debounceMs: number;
   private readonly now: () => number;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -97,6 +98,8 @@ export class LibraryStore {
   /** What you removed or brought back here since the last answer. */
   private gone = new Set<string>();
   private back = new Set<string>();
+  /** Under Starred, the list as it was before you unstarred a row: Undo puts it back where it was. */
+  private readonly unstarred = new Map<string, LibraryView>();
   /** What you read while an answer was on its way, and up to which change: that answer still calls it new. */
   private readonly seen = new Map<string, number>();
 
@@ -105,6 +108,7 @@ export class LibraryStore {
     this.kept = o.kept;
     this.copy = o.kept && new BrowserRows(o.kept);
     this.pageSize = o.pageSize ?? 50;
+    this.defer = o.defer;
     this.debounceMs = o.debounceMs ?? 150;
     this.now = o.now ?? Date.now;
     this.state = { ...EMPTY, filters: NO_FILTERS, groupBy: o.groupBy ?? "client" };
@@ -140,6 +144,7 @@ export class LibraryStore {
     const typing = filters.q !== this.state.filters.q;
     // Ignore the previous search even during the debounce window.
     if (typing) this.seq++;
+    this.unstarred.clear();
     this.resort = true;
     this.sortSince = undefined;
     // The rows stay until the answer comes, but where the last search found its words is not true of this one.
@@ -379,7 +384,7 @@ export class LibraryStore {
    */
   changed(mine?: string): void {
     if (mine && !this.gone.has(mine)) this.back.add(mine);
-    this.schedule();
+    this.schedule(this.defer);
   }
 
   /** You archived or deleted this here: its row goes at once, also under Needs you. */
@@ -413,9 +418,13 @@ export class LibraryStore {
     return hasBoxes(this.state.filters, this.state.groupBy) ? this.state.groupBy : "none";
   }
 
-  private schedule(): void {
+  private schedule(defer?: LibraryStoreOptions["defer"]): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.reload(), this.debounceMs);
+    const reload = () => void this.reload();
+    if (defer?.(reload)) return;
+    this.timer = setTimeout(() => {
+      if (!defer?.(reload)) reload();
+    }, this.debounceMs);
   }
 
   /** Stars or unstars at once, and puts it back if the server says no. */
@@ -423,10 +432,13 @@ export class LibraryStore {
     const { view: before, filters } = this.state;
     // Under Starred, what you unstar leaves at once.
     const leaves = !on && filters.star;
+    // And comes back where it was.
+    const returns = on ? this.unstarred.get(id) : undefined;
+    const kept = leaves ? before : returns;
     const flip = (v: boolean) => {
       const { counts, view: now } = this.state;
-      let view = leaves && v && filters === this.state.filters ? undropRow(now, before, id) : now;
-      view = leaves && !v ? dropRow(view, id) : patchRow(view, id, { starred: v });
+      const listed = kept && filters === this.state.filters ? kept : undefined;
+      const view = listed && !v ? dropRow(now, id) : patchRow(listed ? undropRow(now, listed, id) : now, id, { starred: v });
       this.show({ ...view, counts: counts && { ...counts, starred: Math.max(0, counts.starred + (v ? 1 : -1)) } });
     };
     const { open } = before;
@@ -434,10 +446,14 @@ export class LibraryStore {
     if (was === on) return;
     flip(on);
     if (leaves) {
+      this.unstarred.set(id, before);
+      this.back.delete(id);
       this.gone.add(id);
       this.moved++;
       this.taken++;
     } else this.gone.delete(id);
+    // An answer from before the server knows the star lacks the row: the next one that has it brings it back.
+    if (returns) this.back.add(id);
     // A first page asked for before this still has the old star: its answer is dropped and asked for again.
     const stale = this.state.loading;
     if (stale) this.seq++;
@@ -448,6 +464,7 @@ export class LibraryStore {
       if (life === this.life) {
         flip(was);
         this.gone.delete(id);
+        if (returns) this.back.delete(id);
       }
       throw asApiError(e);
     } finally {
@@ -475,6 +492,7 @@ export class LibraryStore {
     this.sortSince = undefined;
     this.gone.clear();
     this.back.clear();
+    this.unstarred.clear();
     this.seen.clear();
     this.set({ ...EMPTY, filters: NO_FILTERS, error: undefined });
   }

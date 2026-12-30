@@ -56,5 +56,6 @@ w.CadenzaViewer = {
   sandboxSrcdoc: api.sandboxSrcdoc,
   WEBPAGE_CSP: api.WEBPAGE_CSP,
   setLazyLoaders: api.setLazyLoaders,
+  drawMissed: api.drawMissed,
   VERSION: api.VERSION,
 };

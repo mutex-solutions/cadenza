@@ -61,6 +61,14 @@ describe("settings sync", () => {
     expect(out.stamps).toEqual({ theme: 20, font: 9 });
   });
 
+  it("takes synced defaults at time zero only when chosen", async () => {
+    const call = vi.fn().mockResolvedValue({ settings: { appearance: { v: "auto", t: 0 } } });
+    const client = { call } as unknown as Client;
+    const local = { appearance: "dark" };
+    expect((await syncCategory(client, "appearance", local, { appearance: 0 }, "browser")).apply).toEqual({});
+    expect((await syncCategory(client, "appearance", local, { appearance: 0 }, "browser", "theirs")).apply).toEqual({ appearance: "auto" });
+  });
+
   it("sends local values with their stamps, never-stamped ones as 0, and applies the answer", async () => {
     const call = vi.fn().mockResolvedValue({ settings: { theme: { v: "light", t: 7, by: "laptop" }, size: { v: "m", t: 0 } } });
     const client = { call } as unknown as Client;

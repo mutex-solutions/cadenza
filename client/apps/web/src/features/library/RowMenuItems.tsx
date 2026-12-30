@@ -14,12 +14,11 @@ import { reportPath } from "../sharing/path.ts";
 import { useRemoveReceived } from "../sharing/useRemoveReceived.ts";
 import { copyRowLink } from "./copyRowLink.ts";
 import { useArchive } from "./useArchive.ts";
-import { useStar } from "./useLibrary.ts";
+import { starRow } from "./starRow.ts";
 
 export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => void }) {
   const services = useServices();
   const { toaster, source } = services;
-  const star = useStar();
   const archive = useArchive(item.id);
   const own = isOwn(item);
   // Somebody else's artifact itself: yours to star and to leave. Of a copy sent to you, neither.
@@ -45,7 +44,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
         {item.title}
       </p>
       {!copied && (
-        <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => star(item))}>
+        <MenuItem hotkey="s" icon={<Icon name="star" size={15} />} onSelect={run(() => starRow(services, item))}>
           {item.starred ? S.menu.unstar : S.menu.star}
         </MenuItem>
       )}

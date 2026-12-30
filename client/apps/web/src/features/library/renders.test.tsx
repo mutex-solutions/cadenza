@@ -4,6 +4,7 @@ import { afterEach, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import * as state from "@cadenza/app-state";
 import { libItem, libPage, makeServices, threadView } from "../../app/test/helpers.tsx";
 import { renderCounts } from "../../app/test/renderCounts.tsx";
+import { forgetKeys, loadKeys } from "../../app/keys.tsx";
 import { groupByPref } from "../../app/prefs.ts";
 import { loadLate } from "./lazy.tsx";
 import { useAboveRows } from "./aboveRows.ts";
@@ -148,10 +149,12 @@ it("keeps the rows while typing and asks once after the last key", async () => {
   onTestFinished(() => groupByPref.set("date"));
   const { check } = await mount();
   const input = screen.getByRole("searchbox");
+  const original = row("a");
   for (const value of ["a", "ar"]) await check(value, () => void fireEvent.change(input, { target: { value } }), [], 1);
   expect.soft(row("a").closest("section")?.querySelector(".sess-h")?.textContent).toContain("Codex");
   await check("results", async () => void (await vi.advanceTimersByTimeAsync(0)), ["a", "b", "c"], 1, [libraryCall]);
   expect(row("a").closest("section")?.querySelector(".sess-h")).toBeNull();
+  expect(row("a") === original).toBe(true);
 });
 
 it("hides the pending requests for Recent in the same commit", async () => {
@@ -179,4 +182,14 @@ it("takes the globe off a row when its last open page ends, without a word from 
   expect(globes()).toEqual([true, true]);
   await act(() => vi.advanceTimersByTimeAsync(180_000));
   expect(globes()).toEqual([false, true]);
+});
+
+it("keeps the Tab stop on a row focused before the keys arrived", async () => {
+  forgetKeys();
+  onTestFinished(loadKeys);
+  await mount();
+  act(() => row("b").focus());
+  await act(loadKeys);
+  expect(row("b").tabIndex).toBe(0);
+  expect(row("a").tabIndex).toBe(-1);
 });

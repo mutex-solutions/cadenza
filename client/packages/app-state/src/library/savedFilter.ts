@@ -2,7 +2,7 @@
 // They follow the server's rules.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { rowFacts } from "./facts.ts";
+import { isUsual, rowFacts } from "./facts.ts";
 import { cutSearch, type Also } from "./filters.ts";
 import { publicSign } from "./rowkind.ts";
 import { hasWord, indexWords, queryWords, searchName } from "./searchWords.ts";
@@ -16,11 +16,17 @@ function matchesSearch(it: LibraryItem, words: readonly string[]): boolean {
   return words.every((w) => hasWord(title, w) || places.some((p) => p.includes(w)));
 }
 
+/** The owner let agents in beyond the level: with a grant, or by a choice of who can read it. */
+function readable(it: LibraryItem): boolean {
+  const a = it.access;
+  return !!a && (a.grants > 0 || ((a.mode === "machine" || a.mode === "all") && !isUsual(it)));
+}
+
 const ALSO: Record<Also, (it: LibraryItem) => boolean> = {
   // The sign on the row says it too.
   only_you: (it) => rowFacts(it, { now: Date.now() }).see?.icon === "me",
   public: (it) => publicSign(it).open,
-  readable: (it) => !!it.access && (it.access.grants > 0 || it.access.mode === "machine" || it.access.mode === "all"),
+  readable,
   approved: (it) => it.status === "approved",
   archived: (it) => it.status === "archived",
 };

@@ -4,6 +4,7 @@ import { loadChart, loadDiagram } from "../lazy.ts";
 import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx } from "../types.ts";
 import { themedConfig } from "./chartLook.ts";
+import { chartWords } from "./chartWords.ts";
 import { namedColor, withReadableWords } from "./diagramColors.ts";
 import { fitDiagram, rulesFor } from "./diagramRules.ts";
 import { withoutAddresses, withPlainWords } from "./diagramSource.ts";
@@ -12,25 +13,58 @@ import { stripExternal } from "./svgsafe.ts";
 
 let diagramIds = 0;
 
-/** Shows the source until the heavy code loads; keeps it, with a note, if loading fails. */
-function lazyBlock(ctx: Ctx, cls: string, source: string, what: string, draw: (canvas: HTMLElement) => Promise<void>): HTMLElement {
+/** The charts and diagrams whose code didn't load, each with how to try again. */
+const missed = new Set<() => void>();
+
+/** Tries those again, for a host that can tell when: the phone. */
+export function drawMissed(): void {
+  const all = [...missed];
+  missed.clear();
+  for (const again of all) again();
+}
+
+/**
+ * Shows the source until the heavy code loads; keeps it, with a note, if loading fails. Who hears the page isn't read
+ * the source where `said` says it all.
+ */
+function lazyBlock<M>(
+  ctx: Ctx,
+  source: string,
+  what: "chart" | "diagram",
+  load: () => Promise<M>,
+  draw: (canvas: HTMLElement, code: M, closed: AbortSignal) => Promise<void>,
+  said = false,
+): HTMLElement {
+  const cls = `cz-${what}`;
   const d = ctx.doc;
   const pre = h(d, "pre", { class: "cz-source", text: source });
+  if (said) pre.setAttribute("aria-hidden", "true");
   const canvas = h(d, "div", { class: `${cls}-canvas` });
   const note = h(d, "p", { class: "cz-note", text: `Drawing ${what}…`, attrs: { lang: "en", role: "status" } });
   const el = h(d, "div", { class: cls }, canvas, note, pre);
-  whenVisible(ctx, el, () => {
-    draw(canvas).then(
-      () => {
-        pre.remove();
-        note.remove();
+  const closed = whenClosed(ctx);
+  const failed = () => {
+    canvas.replaceChildren();
+    pre.removeAttribute("aria-hidden");
+    note.textContent = `Couldn't draw the ${what}; showing its source.`;
+  };
+  const start = () => {
+    load().then(
+      (code) => {
+        if (closed.aborted) return;
+        draw(canvas, code, closed).then(() => {
+          pre.remove();
+          note.remove();
+        }, failed);
       },
       () => {
-        canvas.replaceChildren();
-        note.textContent = `Couldn't draw the ${what}; showing its source.`;
+        failed();
+        if (!closed.aborted) missed.add(start);
       },
     );
-  });
+  };
+  ctx.cleanups.push(() => missed.delete(start));
+  whenVisible(ctx, el, start);
   return el;
 }
 
@@ -41,20 +75,25 @@ function whenClosed(ctx: Ctx): AbortSignal {
   return life.signal;
 }
 
-export function chart(ctx: Ctx, spec: unknown): HTMLElement {
-  return lazyBlock(ctx, "cz-chart", JSON.stringify(spec, null, 2) ?? "", "chart", async (canvas) => {
-    const closed = whenClosed(ctx);
-    const m = await loadChart();
-    if (closed.aborted) return;
-    await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas), closed), closed);
-  });
+export function chart(ctx: Ctx, spec: unknown, label: string): HTMLElement {
+  const { words, whole } = chartWords(ctx, spec, label);
+  const block = lazyBlock(
+    ctx,
+    JSON.stringify(spec, null, 2) ?? "",
+    "chart",
+    loadChart,
+    async (canvas, m, closed) => {
+      if (whole) canvas.dataset.said = "";
+      await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas, spec), closed), closed);
+    },
+    whole,
+  );
+  block.prepend(words);
+  return block;
 }
 
 export function diagram(ctx: Ctx, source: string): HTMLElement {
-  const block = lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
-    const closed = whenClosed(ctx);
-    const m = await loadDiagram();
-    if (closed.aborted) return;
+  const block = lazyBlock(ctx, source, "diagram", loadDiagram, async (canvas, m, closed) => {
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
     // The phone draws again with these, so what a drawing needs each time is in them.

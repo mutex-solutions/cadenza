@@ -1,4 +1,4 @@
-// Package keywire holds what the CLI, the key helper and the server say to
+// Package keywire holds what the CLI, the browser and the server say to
 // each other when an agent's program needs a key: the messages' types and the
 // few rules all three must agree on. It does no I/O.
 package keywire
@@ -8,52 +8,81 @@ import (
 	"errors"
 )
 
-// Admin says whether agents on a computer run as an administrator, and so
-// could take a key from its helper.
-type Admin string
+// Duration limits a request or grant in seconds; zero means only the automatic launch.
+type Duration int64
 
-// The three answers, from weakest to strongest warning.
+// Durations, delivery methods, operations and launch results.
 const (
-	AdminNo      Admin = "no"
-	AdminUnknown Admin = "unknown"
-	AdminYes     Admin = "yes"
+	Once        Duration = 0
+	QuarterHour Duration = 900
+	Hour        Duration = 3600
+	Day         Duration = 86400
+	Env                  = "env"
+	Stdin                = "stdin"
+	Fill                 = "fill"
+	Username             = "username"
+	Password             = "password"
+	OTP                  = "otp"
+	Token                = "token"
+	Other                = "other"
+	Passkey              = "passkey" // nothing is given: the person signs in themselves
+	Automatic            = "auto"
+	Run                  = "run"
+	OpStart              = "start"
+	OpReport             = "report"
+	Running              = "running"
+	Worked               = "worked"
+	Failed               = "failed"
+	DidNotRun            = "did_not_run"
+	Unknown              = "unknown"
 )
 
-// Request is one request for a key, as the helper signs it.
-type Request struct {
-	V         int
-	Kind      string
-	ID        string
-	Server    string
-	Account   string
-	Machine   string
-	Helper    string
-	Profile   string
-	Address   string
-	Methods   []string
-	Fields    []Field
-	Asked     int64
-	Deadline  int64
-	Admin     Admin
-	Suite     string
-	Key       []byte
-	SaysAgent string
-	SaysTask  string
-	SaysWhy   string
+// Valid reports whether this scope can be requested or granted.
+func (d Duration) Valid() bool { return d == Once || d == QuarterHour || d == Hour || d == Day }
+
+// Field identifies a variable, input line or browser place. It never holds an answer.
+type Field struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
 }
 
-// Field is one value the person is asked for.
-type Field struct{ Name, Label string }
+// Request binds the session and the first launch. All times are Unix seconds.
+type Request struct {
+	V                                                          int
+	Kind, ID, Server, Account, Machine, Helper, Agent, Session string
+	Asked, Deadline                                            int64
+	Name, Method, Site                                         string
+	Fields                                                     []Field
+	Submit                                                     string
+	Duration                                                   Duration
+	Why                                                        string
+	Argv                                                       []string
+	Program, Folder                                            string
+	Vars                                                       []string // NAME=value: what the agent added for the program
+	System                                                     bool     // only the system's owner can change the program or a folder above it
+	Swap                                                       bool     // the computer's swap may be readable
+	Unlocked                                                   bool     // the helper's memory for the values isn't locked
+	Keeps                                                      bool     // the browser's profile stays, with what is filled in
+	Settings                                                   bool     // the program reads settings of its folder or the home by itself
+	Suite                                                      string
+	Key                                                        []byte `json:"-"`
+}
 
-// Statement is what a helper tells the server about a running request.
+// Statement is signed for exactly one operation. Only program starts
+// carry commands. Page is an origin, only for a wrong-site report. Submitted
+// says that the button was pressed, only after a page was filled.
 type Statement struct {
-	Op     string
-	ID     string
-	Helper string
-	At     int64
-	Uses   int
-	Status int
-	Reason string
+	Op, ID, Helper          string
+	At                      int64
+	Attempt                 int64
+	Kind, Method            string
+	Argv                    []string
+	Program, Folder, Result string
+	Status                  int
+	Reason, Page            string
+	Submitted               bool
+	Uses                    int
 }
 
 // Context names where a helper belongs: the server, the account and the
@@ -86,47 +115,6 @@ var (
 	ErrSignature = errors.New("signature")
 )
 
-// Profile is a service a key can be used with, and how a program is told.
-type Profile struct {
-	Name    string
-	Label   string
-	Address string
-	Methods []string
-	PassEnv []string          // gets the pass that stands in for the key
-	SetEnv  map[string]string // set as they are; EnvAdapter stands for the adapter's address
-}
-
-// Control is the line a program sends on the helper's socket.
-type Control struct {
-	Op        string `json:"op"`
-	ID        string `json:"id,omitempty"`
-	Profile   string `json:"profile,omitempty"`
-	Server    string `json:"server,omitempty"`
-	Account   string `json:"account,omitempty"`
-	Machine   string `json:"machine,omitempty"`
-	SaysAgent string `json:"says_agent,omitempty"`
-	SaysTask  string `json:"says_task,omitempty"`
-	SaysWhy   string `json:"says_why,omitempty"`
-}
-
-// Reply is the line the helper answers with.
-type Reply struct {
-	OK        bool   `json:"ok"`
-	Why       string `json:"why,omitempty"`
-	ID        string `json:"id,omitempty"`
-	Request   string `json:"request,omitempty"`
-	Sig       string `json:"sig,omitempty"`
-	Statement string `json:"statement,omitempty"`
-	Pass      string `json:"pass,omitempty"`
-	Issuer    string `json:"issuer,omitempty"`
-	Helper    string `json:"helper,omitempty"`
-	Paired    bool   `json:"paired,omitempty"`
-	Admin     Admin  `json:"admin,omitempty"`
-	Deadline  int64  `json:"deadline,omitempty"`
-	Uses      int    `json:"uses"`
-	Last      int    `json:"last"`
-}
-
 // Post is what the CLI and the helper send to the server.
 type Post struct {
 	Request   string `json:"request,omitempty"`
@@ -136,8 +124,64 @@ type Post struct {
 
 // State is where a request or a helper stands, as the server answers.
 type State struct {
+	State      string   `json:"state"`
+	Authorized bool     `json:"authorized,omitempty"` // only a matching start can say yes
+	Result     string   `json:"result"`
+	Sealed     string   `json:"sealed,omitempty"`
+	Duration   Duration `json:"duration,omitempty"`
+	Remaining  int64    `json:"remaining,omitempty"`
+	Attempt    int64    `json:"attempt,omitempty"`
+	ID         string   `json:"id,omitempty"`
+	Until      int64    `json:"until,omitempty"`
+}
+
+// Status is machine-scoped. Only a session can see names and grant IDs.
+type Status struct {
+	State    string `json:"state"`
+	HelperID string `json:"helper_id"`
+	Round    int    `json:"round"`
+}
+
+// Grants contains the grants of one authenticated session.
+type Grants struct {
+	Grants []Grant `json:"grants"`
+}
+
+// Grant gives enough context to reconcile a missing local keeper.
+type Grant struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Method string `json:"method"`
+	Site   string `json:"site"`
+	Until  int64  `json:"until"`
 	State  string `json:"state"`
 	Result string `json:"result"`
-	Sealed string `json:"sealed,omitempty"`
-	Warned Admin  `json:"warned,omitempty"`
 }
+
+// Computer, request and closure words. The receipt counts starts separately
+// from the grant: a command may still run after the grant ends.
+const (
+	Unpaired = "unpaired"
+	New      = "new"
+	Allowed  = "allowed"
+	Blocked  = "blocked"
+	NoMatch  = "nomatch"
+	Removed  = "removed"
+	Waiting  = "waiting"
+	Sent     = "sent"
+	Live     = "live"
+	Closed   = "closed"
+	Refused  = "refused"
+	Expired  = "expired"
+	Stopped  = "stopped"
+	Ended    = "ended"
+	Over     = "over"
+	Consumed = "consumed"
+	Lost     = "lost"
+	Offline  = "offline"
+	Busy     = "busy"
+	Restored = "restored"
+	Off      = "off"
+	Upgraded = "upgraded"
+	Done     = "done" // the person signed in themselves
+)

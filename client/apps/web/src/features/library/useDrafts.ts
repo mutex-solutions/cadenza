@@ -5,6 +5,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { countDrafts, useDraftsVersion } from "../../app/drafts.ts";
 import { useServices, useSync, type Services } from "../../app/services.tsx";
+import { useStill } from "../../app/still.ts";
 
 /** The servers whose list had none, and at which version of it: until something changes, a search has nothing to ask for. */
 const empty = new WeakMap<object, number>();
@@ -77,5 +78,5 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
   const [all, here] = [drafts.length, rows.length];
   useEffect(() => countDrafts(client, { all, q, found: here }), [client, all, q, here]);
   useEffect(() => () => countDrafts(client), [client]);
-  return rows;
+  return useStill(rows);
 }

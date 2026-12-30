@@ -42,6 +42,12 @@ const elsewhere = (page: Page) =>
 const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy any unsaved text" });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
 
+/** Searches, and waits for the answer: it draws the rows anew, and a press on a row that goes meanwhile opens nothing. */
+async function searchFor(page: Page, words: string): Promise<void> {
+  await searchBox(page).fill(words);
+  await expect(page.getByRole("status").filter({ hasText: `match “${words}”` })).toBeVisible();
+}
+
 /**
  * As in a browser that saves data: the artifact page's files are asked for only when somebody opens an artifact. For the
  * tests of what a screen does whose files aren't there yet.
@@ -273,7 +279,7 @@ test.describe("when files that a screen's own file needs can't be had", () => {
       await expect(link(page, "First plan")).toBeVisible();
     });
     const loads = pageLoads(page);
-    await searchBox(page).fill("plan");
+    await searchFor(page, "plan");
     gone = true;
     await openRow(page, "First plan");
     await expect(away(page)).toBeVisible();
@@ -397,7 +403,7 @@ test.describe("when a file neither comes nor fails", () => {
     await page.goto(server.url);
     await expect(link(page, "First plan")).toBeVisible();
     const loads = pageLoads(page);
-    await searchBox(page).fill("plan");
+    await searchFor(page, "plan");
     await openRow(page, "First plan");
     await expect(away(page)).toBeVisible();
     expect(held.size).toBe(1);

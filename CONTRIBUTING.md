@@ -121,7 +121,7 @@ quietly breaking it.
 The web app must be usable on a phone on a slow network. The budgets are in
 [client/size-budgets.json](client/size-budgets.json), in KB after Brotli: at most 106 KB of JavaScript and 20 KB of CSS
 before the library shows, 50 KB per chunk loaded later, 30 KB of JavaScript on the public pages, and one preloaded
-WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3 MB and its APK under 25 MB. Split routes and
+WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3.25 MB and its APK under 25 MB. Split routes and
 heavy features, prefer the platform to libraries, and import icons one by one.
 
 - The `Bundle size` workflow builds every pull request that touches `client/` and main, comments a table of every file
@@ -217,6 +217,10 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   dependencies) or touches the phone app's native side. A failed nightly run opens an issue, which the next one
   that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
   passed on the tagged commit.
+- **Windows** (`windows-cli.yml`: the CLI's Go tests, the CLI with a real server, and the published program installed and
+  upgraded in place) runs on demand, not on pull requests or pushes. Run it before a release, and on your branch
+  (`gh workflow run windows-cli.yml --ref <branch>`) when a change to the CLI touches files, paths, processes or
+  commands shown to people.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
   `cadenza-check patch`: a patch release is a native build of its own when the phone app's native side changed, and only
   then ([RELEASING.md](RELEASING.md)).

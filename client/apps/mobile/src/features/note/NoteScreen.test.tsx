@@ -297,7 +297,7 @@ describe("NoteScreen", () => {
       const s = await theirs();
       await type("mine");
       await pick(true);
-      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo]);
+      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo], expect.anything());
       expect(screen.getByText(/only pictures/i)).toBeTruthy();
       await later(MEMBER_SAVE_AFTER_MS);
       expect(s.server.memberSaves()[0]).toMatchObject({ body: "mine", files: [ref] });
@@ -315,7 +315,7 @@ describe("NoteScreen", () => {
         return "data:image/png;base64,aaaa";
       };
       await pick(false);
-      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo]);
+      expect(uploadFiles).toHaveBeenCalledWith(s.client, [photo], expect.anything());
       expect(s.server.memberSaves()).toHaveLength(0);
       await later(MEMBER_SAVE_AFTER_MS);
       expect(s.server.memberSaves()[0]?.files).toEqual([ref]);

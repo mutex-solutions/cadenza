@@ -629,9 +629,11 @@
 }
 .share-view > *,
 .share-dlg .cell-g + .cell-g,
+.share-options > .cell-g,
 .share-give > .cell-g {
   margin: 0;
 }
+.share-options,
 .share-give {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -640,8 +642,38 @@
 .share-give > p {
   margin: 0;
 }
+.share-sender:empty,
 .share-give > p:empty {
   display: none;
+}
+/* Hidden choices still take their own space, including wrapped hints. They are not tab stops. */
+.share-space,
+.share-slot > [aria-hidden="true"] {
+  visibility: hidden;
+}
+.share-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.share-slot > * {
+  margin: 0;
+  grid-area: 1 / 1;
+  align-self: start;
+}
+.share-sender > .share-space {
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+.cz-dest > .share-sender > * {
+  padding: 0;
+  background: none;
+}
+.share-slot + .cell {
+  box-shadow: 0 -1px 0 var(--line);
+}
+.share-line [data-line]::before,
+.share-slot [data-line]::before {
+  content: attr(data-line);
 }
 .share-two {
   display: flex;

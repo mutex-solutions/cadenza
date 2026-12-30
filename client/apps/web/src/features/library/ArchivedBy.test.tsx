@@ -14,7 +14,9 @@ function show(extra: Parameters<typeof libItem>[1]) {
   renderWith(
     <>
       <ul>
-        <LibraryRow item={item} compact={false} current={false} tabbable now={now} />
+        <li>
+          <LibraryRow item={item} compact={false} current={false} tabbable now={now} />
+        </li>
       </ul>
       <ToastView toaster={made.services.toaster} />
     </>,

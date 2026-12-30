@@ -309,7 +309,7 @@ Do not reopen if access is uncertain.
 
 The same steps as for [everybody](../reference/server-commands.md#go-back-to-an-earlier-version), and the ones the
 upgrade rehearsal runs. `<new>` is the release that runs now, `<old>` the one to go back to. No server runs from step 1
-to step 7, so nobody can open anything early. Use the same image (v0.3.12 or later) for all three `open-links`
+to step 7, so nobody can open anything early. Use the same image (v0.3.26 or later) for all three `open-links`
 commands. If the list cannot check sign-ins or machines, save a fresh list from the later database before proceeding.
 
 1. Post on the status page. Stop Argo CD from syncing the application and scale the API to 0
@@ -333,7 +333,7 @@ commands. If the list cannot check sign-ins or machines, save a fresh list from 
    `missing_shares` lists access the restore lost. It is not granted again. If an invitation is pending again,
    the person must accept again. A backup before schema 0070 loses all shares on originals.
 6. Run `open-links close /out/open-links.json` with `<new>`. If `access` lists `owner_password`, set a fresh one
-   with `cadenza-server owner reset-password`. Run `check` again: `links`, `accounts`, `shares` and `access` must be empty.
+   with `cadenza-server owner reset-password`. Run `check` again: `links`, `accounts`, `shares`, `library`, `invite_stops` and `access` must be empty.
    There must be no warning about an earlier list.
    `people_removed` counts memberships and invitations closed. People who left can accept an open link again.
    Owner removals and explicit **Can view** limits still apply. Pass notices to owners. Check roles, blocks and automatic updates.
@@ -345,8 +345,9 @@ commands. If the list cannot check sign-ins or machines, save a fresh list from 
      counter-notice. Reports that came in after the backup are gone from the list; they are in `after.tar.gz`. Tell their
      senders and the owners.
    - Check agent permissions and blocks by hand. Ask people to review **Settings → Devices**.
-   - Withdrawn invites work again and people have their earlier roles, admins too. Compare **Admin → Invites** and **Admin → Users** with
-     the admin log in `after.tar.gz`.
+   - People have their earlier roles and email addresses, admins too. Compare **Admin → Users** with the admin log in
+     `after.tar.gz`. With a list from before v0.3.26, compare **Admin → Invites** too.
+   - Go through the rest of [what to do by hand](../reference/server-commands.md#go-back-to-an-earlier-version).
 9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.
 
 If the later version's database can't be read, there is no list. Keep the service closed and ask the owner: closing

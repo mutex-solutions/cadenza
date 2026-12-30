@@ -25,6 +25,10 @@ type SigninRepo interface {
 	// Conflict if another account has verified it.
 	VerifyAccountEmail(ctx context.Context, id kernel.OwnerID, email string) (bool, error)
 
+	// Whatever ends a sign-in, here or of a Local device, also closes the keys
+	// given through it and through the apps handed from it. The account's lock
+	// (LockOwner) comes first: whoever gives a key takes it too.
+
 	CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error
 	GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error)
 	GetSigninDeviceByToken(ctx context.Context, tokenHash string) (*accessdomain.Device, error)

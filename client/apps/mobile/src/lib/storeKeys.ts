@@ -55,6 +55,8 @@ export const STORE_KEYS = {
   notificationTests: "cadenza.notifications.tests",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
+  /** When the app first saw each copy of a file shared into it (JSON; native/sharedFiles.ts). */
+  sharedSeen: "cadenza.shared-seen",
 } as const;
 
 /** Secure-store keys allow only letters, digits, ".", "-" and "_". */
@@ -67,6 +69,9 @@ export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)
 
 /** The account last signed in to one source, so the next sign-in tells the same person from someone else. */
 export const accountKey = (sourceId: string) => `cadenza.account.${keyPart(sourceId)}`;
+
+/** The server last signed in to, even when its address changes. */
+export const serverKey = (sourceId: string) => `cadenza.server.${keyPart(sourceId)}`;
 
 /** Tells whether an account is the one last signed in, without naming it: a phone set up from a backup has only this. */
 export const personKey = (sourceId: string) => `cadenza.person.${keyPart(sourceId)}`;
@@ -123,11 +128,14 @@ const HERE: readonly string[] = [
   STORE_KEYS.install,
 ];
 
+/** How high the group of keys in use stood in the library for one source. */
+export const keysRoomKey = (sourceId: string) => `cadenza.library.keys-room.${keyPart(sourceId)}`;
+
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean =>
   HERE.includes(key) ||
   key.startsWith(KEY_PIN) ||
-  [tokenKey, accountKey, notifySettingsKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
+  [tokenKey, accountKey, serverKey, notifySettingsKey, keysRoomKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
 
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
@@ -136,6 +144,7 @@ export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${ke
 export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   tokenKey,
   accountKey,
+  serverKey,
   personKey,
   signInKey,
   deviceKey,
@@ -145,4 +154,5 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   shareDestKey,
   ...WORDS_KEYS,
   notesFeatureKey,
+  keysRoomKey,
 ];

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { ErrorLine, LiveText } from "../../ui/spoken";
-import { isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { sourceWords, isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
@@ -27,6 +27,7 @@ import { RecentSection } from "./RecentSection";
 import { RowMenuSheet } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
+import { KeysInLibrary } from "../keys/KeysInLibrary";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SharedPages } from "./SharedPages";
@@ -46,7 +47,7 @@ import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useRowRenderer } from "./useRowRenderer";
 import { useShareRequests, type ReceivedShare } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
-import { DraftRows } from "./DraftRows";
+import { DraftRows, type ShownDrafts } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import type { ScrollKeep } from "./useScrollKeep";
 
@@ -142,7 +143,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const [pulls, setPulls] = useState(0);
   const [covered, setCovered] = useState(0);
-  const [draftsShown, setDraftsShown] = useState(false);
+  const [draftsShown, setDraftsShown] = useState<ShownDrafts>(null);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
   const list = useRef<FlatList<LibraryRow>>(null);
@@ -194,7 +195,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
-  const all = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
+  const count = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
+  const all = count === 0 && draftsShown === "phone" ? undefined : count;
+  const yours = state.filter.who === "yours";
+  const hideDrafts = isFiltering({ ...state.filter, q: "", who: yours ? "all" : state.filter.who });
   const { moved, offline, onlyMoved, offlineLine, room, setRoom } = useAway(state.libs, empty.tone, rows.length);
   const errorHidden = !!offline || empty.tone === "offline";
   const noRowsSay = rows.length || opened.showing || state.loading || onlyMoved || empty.tone !== "offline" ? undefined : empty.title;
@@ -249,14 +253,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
               }
             />
             {showNotify ? <NotifyCard /> : null}
-            {showMoved ? (
-              <View style={styles.moved}>
-                {sources.list?.map((s) => (
-                  <MovedNotice key={s.id} source={s} />
-                ))}
-              </View>
-            ) : null}
+            {showMoved ? <MovedNotices /> : null}
             <LibraryUsage refresh={pulls} />
+            {view.query.trim() || opened.showing ? null : <KeysInLibrary />}
             {opened.showing ? (
               <RecentSection
                 entries={opened.entries}
@@ -271,8 +270,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line at the foot. */}
             <ErrorLine error={state.error} hidden={errorHidden} style={[styles.note, { color: colors.danger }]} />
-            {props.sidebar || opened.showing || isFiltering({ ...state.filter, q: "" }) ? null : (
-              <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
+            {props.sidebar || opened.showing || hideDrafts ? null : (
+              <DraftRows phoneOnly={yours} now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
             {requests.length ? <ShareRequestsHead /> : null}
             <ErrorLine error={shares.error} hidden={!!view.query.trim() || !!offline} style={[styles.note, { color: colors.danger }]} />
@@ -393,6 +392,17 @@ function ListEnd({ room, libs, onMore }: { room: number; libs: ReturnType<typeof
   );
 }
 
+function MovedNotices() {
+  const { sources } = useShell();
+  return (
+    <View style={styles.moved}>
+      {sources.list?.map((s) => (
+        <MovedNotice key={s.id} source={s} />
+      ))}
+    </View>
+  );
+}
+
 function LibraryUsage({ refresh }: { refresh: number }) {
   const { sources, nav } = useShell();
   return sources.list?.map((s, _index, list) => {
@@ -401,7 +411,7 @@ function LibraryUsage({ refresh }: { refresh: number }) {
       <UsageReminder
         key={s.id}
         connection={conn}
-        source={list.length > 1 ? s.name : undefined}
+        source={list.length > 1 ? sourceWords(list, s) : undefined}
         refresh={refresh}
         onSettings={() => nav({ type: "push", screen: { name: "source-setting", source: s.id, page: "server" } })}
       />

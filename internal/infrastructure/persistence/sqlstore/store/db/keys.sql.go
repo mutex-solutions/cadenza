@@ -11,9 +11,10 @@ import (
 )
 
 const addKeyRequest = `-- name: AddKeyRequest :exec
-INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, warned)
+INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, name, method, site, fields, submit, polled_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11, ?12)
+  ?7, ?8, ?9, ?10, ?11, ?12,
+  ?13, ?14, ?15, ?16, ?17)
 `
 
 type AddKeyRequestParams struct {
@@ -28,7 +29,12 @@ type AddKeyRequestParams struct {
 	AskedAt    int64
 	DeadlineAt int64
 	State      string
-	Warned     string
+	Name       string
+	Method     string
+	Site       string
+	Fields     string
+	Submit     string
+	PolledAt   int64
 }
 
 func (q *Queries) AddKeyRequest(ctx context.Context, arg AddKeyRequestParams) error {
@@ -44,13 +50,78 @@ func (q *Queries) AddKeyRequest(ctx context.Context, arg AddKeyRequestParams) er
 		arg.AskedAt,
 		arg.DeadlineAt,
 		arg.State,
-		arg.Warned,
+		arg.Name,
+		arg.Method,
+		arg.Site,
+		arg.Fields,
+		arg.Submit,
+		arg.PolledAt,
 	)
 	return err
 }
 
+const addKeyRun = `-- name: AddKeyRun :exec
+INSERT INTO key_runs(owner_id,request_id,attempt,kind,command,authorized_at)
+VALUES (?1,?2,?3,?4,?5,?6)
+`
+
+type AddKeyRunParams struct {
+	OwnerID      string
+	RequestID    string
+	Attempt      int64
+	Kind         string
+	Command      string
+	AuthorizedAt int64
+}
+
+func (q *Queries) AddKeyRun(ctx context.Context, arg AddKeyRunParams) error {
+	_, err := q.db.ExecContext(ctx, addKeyRun,
+		arg.OwnerID,
+		arg.RequestID,
+		arg.Attempt,
+		arg.Kind,
+		arg.Command,
+		arg.AuthorizedAt,
+	)
+	return err
+}
+
+const barKeyHelper = `-- name: BarKeyHelper :exec
+INSERT INTO key_removed_helpers (owner_id, verify_key, removed_at) VALUES (?1, ?2, ?3)
+ON CONFLICT (owner_id, verify_key) DO NOTHING
+`
+
+type BarKeyHelperParams struct {
+	OwnerID   string
+	VerifyKey string
+	RemovedAt int64
+}
+
+func (q *Queries) BarKeyHelper(ctx context.Context, arg BarKeyHelperParams) error {
+	_, err := q.db.ExecContext(ctx, barKeyHelper, arg.OwnerID, arg.VerifyKey, arg.RemovedAt)
+	return err
+}
+
+const barMachineKeyHelper = `-- name: BarMachineKeyHelper :exec
+INSERT INTO key_removed_helpers (owner_id, verify_key, removed_at)
+SELECT h.owner_id, h.verify_key, CAST(?1 AS BIGINT) FROM key_helpers h
+WHERE h.owner_id = ?2 AND h.machine_id = ?3 AND h.state <> 'removed'
+ON CONFLICT (owner_id, verify_key) DO NOTHING
+`
+
+type BarMachineKeyHelperParams struct {
+	RemovedAt int64
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) BarMachineKeyHelper(ctx context.Context, arg BarMachineKeyHelperParams) error {
+	_, err := q.db.ExecContext(ctx, barMachineKeyHelper, arg.RemovedAt, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const closeOpenKeyRequests = `-- name: CloseOpenKeyRequests :execrows
-UPDATE key_requests SET last_report_missing = (state IN ('live', 'stopping')), state = 'closed', result = ?1, sealed = NULL,
+UPDATE key_requests SET state = 'closed', result = ?1, sealed = NULL,
   closed_at = ?2
 WHERE state <> 'closed'
 `
@@ -61,14 +132,29 @@ type CloseOpenKeyRequestsParams struct {
 }
 
 // Closes every open request of every account: after a restore, and at a start
-// with the switch off. One a helper may have used says that its last report is
-// missing.
+// with the switch off.
 func (q *Queries) CloseOpenKeyRequests(ctx context.Context, arg CloseOpenKeyRequestsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, closeOpenKeyRequests, arg.Result, arg.ClosedAt)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const countRemovedKeyHelpers = `-- name: CountRemovedKeyHelpers :one
+SELECT COUNT(*) FROM key_removed_helpers WHERE owner_id = ?1 AND verify_key = ?2
+`
+
+type CountRemovedKeyHelpersParams struct {
+	OwnerID   string
+	VerifyKey string
+}
+
+func (q *Queries) CountRemovedKeyHelpers(ctx context.Context, arg CountRemovedKeyHelpersParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRemovedKeyHelpers, arg.OwnerID, arg.VerifyKey)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteClosedKeyRequests = `-- name: DeleteClosedKeyRequests :exec
@@ -80,8 +166,83 @@ func (q *Queries) DeleteClosedKeyRequests(ctx context.Context, before sql.NullIn
 	return err
 }
 
+const endMachineKeyRequests = `-- name: EndMachineKeyRequests :exec
+UPDATE key_requests SET result = CASE WHEN state = 'waiting' THEN 'ended' ELSE 'stopped' END, state = 'closed', sealed = NULL,
+  closed_at = ?1
+WHERE owner_id = ?2 AND machine_id = ?3 AND state <> 'closed'
+`
+
+type EndMachineKeyRequestsParams struct {
+	ClosedAt  sql.NullInt64
+	OwnerID   string
+	MachineID string
+}
+
+// Likewise for a computer that was removed.
+func (q *Queries) EndMachineKeyRequests(ctx context.Context, arg EndMachineKeyRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, endMachineKeyRequests, arg.ClosedAt, arg.OwnerID, arg.MachineID)
+	return err
+}
+
+const endSessionKeyRequests = `-- name: EndSessionKeyRequests :exec
+UPDATE key_requests SET result = CASE WHEN state = 'waiting' THEN 'ended' ELSE 'stopped' END, state = 'closed', sealed = NULL,
+  closed_at = ?1
+WHERE owner_id = ?2 AND session_id = ?3 AND state <> 'closed'
+`
+
+type EndSessionKeyRequestsParams struct {
+	ClosedAt  sql.NullInt64
+	OwnerID   string
+	SessionID string
+}
+
+// A session that was revoked asks no more and starts nothing more.
+func (q *Queries) EndSessionKeyRequests(ctx context.Context, arg EndSessionKeyRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, endSessionKeyRequests, arg.ClosedAt, arg.OwnerID, arg.SessionID)
+	return err
+}
+
+const firstKeyRuns = `-- name: FirstKeyRuns :many
+SELECT attempt, kind FROM key_runs WHERE owner_id = ?1 AND request_id = ?2 ORDER BY attempt LIMIT CAST(?3 AS BIGINT)
+`
+
+type FirstKeyRunsParams struct {
+	OwnerID   string
+	RequestID string
+	Kept      int64
+}
+
+type FirstKeyRunsRow struct {
+	Attempt int64
+	Kind    string
+}
+
+// Those that keep their time, result and command.
+func (q *Queries) FirstKeyRuns(ctx context.Context, arg FirstKeyRunsParams) ([]FirstKeyRunsRow, error) {
+	rows, err := q.db.QueryContext(ctx, firstKeyRuns, arg.OwnerID, arg.RequestID, arg.Kept)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FirstKeyRunsRow{}
+	for rows.Next() {
+		var i FirstKeyRunsRow
+		if err := rows.Scan(&i.Attempt, &i.Kind); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getKeyHelper = `-- name: GetKeyHelper :one
-SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = ?1 AND machine_id = ?2
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by, created_at, changed_at FROM key_helpers WHERE owner_id = ?1 AND machine_id = ?2
 `
 
 type GetKeyHelperParams struct {
@@ -101,10 +262,7 @@ func (q *Queries) GetKeyHelper(ctx context.Context, arg GetKeyHelperParams) (Key
 		&i.Signature,
 		&i.State,
 		&i.Round,
-		&i.Warned,
 		&i.ApprovedBy,
-		&i.Unanswered,
-		&i.RetryAt,
 		&i.CreatedAt,
 		&i.ChangedAt,
 	)
@@ -112,7 +270,7 @@ func (q *Queries) GetKeyHelper(ctx context.Context, arg GetKeyHelperParams) (Key
 }
 
 const getKeyRequest = `-- name: GetKeyRequest :one
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetKeyRequestParams struct {
@@ -136,19 +294,25 @@ func (q *Queries) GetKeyRequest(ctx context.Context, arg GetKeyRequestParams) (K
 		&i.DeadlineAt,
 		&i.State,
 		&i.Result,
-		&i.Warned,
 		&i.AnsweredBy,
-		&i.Uses,
-		&i.Status,
-		&i.LastReportMissing,
 		&i.Sealed,
 		&i.ClosedAt,
+		&i.Name,
+		&i.Method,
+		&i.Site,
+		&i.Fields,
+		&i.Submit,
+		&i.Duration,
+		&i.ExpiresAt,
+		&i.GivenAt,
+		&i.PickedAt,
+		&i.PolledAt,
 	)
 	return i, err
 }
 
 const getKeyRequestOfHelper = `-- name: GetKeyRequestOfHelper :one
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE id = ?1
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE id = ?1
 `
 
 // For the helper's own calls, which name no account. Check its signature with
@@ -169,14 +333,72 @@ func (q *Queries) GetKeyRequestOfHelper(ctx context.Context, id string) (KeyRequ
 		&i.DeadlineAt,
 		&i.State,
 		&i.Result,
-		&i.Warned,
 		&i.AnsweredBy,
-		&i.Uses,
-		&i.Status,
-		&i.LastReportMissing,
 		&i.Sealed,
 		&i.ClosedAt,
+		&i.Name,
+		&i.Method,
+		&i.Site,
+		&i.Fields,
+		&i.Submit,
+		&i.Duration,
+		&i.ExpiresAt,
+		&i.GivenAt,
+		&i.PickedAt,
+		&i.PolledAt,
 	)
+	return i, err
+}
+
+const getKeyRun = `-- name: GetKeyRun :one
+SELECT owner_id, request_id, attempt, kind, command, authorized_at, reported_at, launched, result, code, reason, page, submitted FROM key_runs WHERE owner_id = ?1 AND request_id = ?2 AND attempt = ?3
+`
+
+type GetKeyRunParams struct {
+	OwnerID   string
+	RequestID string
+	Attempt   int64
+}
+
+func (q *Queries) GetKeyRun(ctx context.Context, arg GetKeyRunParams) (KeyRun, error) {
+	row := q.db.QueryRowContext(ctx, getKeyRun, arg.OwnerID, arg.RequestID, arg.Attempt)
+	var i KeyRun
+	err := row.Scan(
+		&i.OwnerID,
+		&i.RequestID,
+		&i.Attempt,
+		&i.Kind,
+		&i.Command,
+		&i.AuthorizedAt,
+		&i.ReportedAt,
+		&i.Launched,
+		&i.Result,
+		&i.Code,
+		&i.Reason,
+		&i.Page,
+		&i.Submitted,
+	)
+	return i, err
+}
+
+const lastKeyRun = `-- name: LastKeyRun :one
+SELECT CAST(COALESCE(MAX(attempt), 0) AS BIGINT) AS attempt, CAST(COUNT(*) AS BIGINT) AS total FROM key_runs WHERE owner_id = ?1 AND request_id = ?2
+`
+
+type LastKeyRunParams struct {
+	OwnerID   string
+	RequestID string
+}
+
+type LastKeyRunRow struct {
+	Attempt int64
+	Total   int64
+}
+
+func (q *Queries) LastKeyRun(ctx context.Context, arg LastKeyRunParams) (LastKeyRunRow, error) {
+	row := q.db.QueryRowContext(ctx, lastKeyRun, arg.OwnerID, arg.RequestID)
+	var i LastKeyRunRow
+	err := row.Scan(&i.Attempt, &i.Total)
 	return i, err
 }
 
@@ -213,7 +435,7 @@ func (q *Queries) ListComputersWithOpenKeyRequests(ctx context.Context) ([]ListC
 }
 
 const listKeyHelpers = `-- name: ListKeyHelpers :many
-SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = ?1 ORDER BY created_at, machine_id
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by, created_at, changed_at FROM key_helpers WHERE owner_id = ?1 ORDER BY created_at, machine_id
 `
 
 func (q *Queries) ListKeyHelpers(ctx context.Context, ownerID string) ([]KeyHelper, error) {
@@ -234,10 +456,7 @@ func (q *Queries) ListKeyHelpers(ctx context.Context, ownerID string) ([]KeyHelp
 			&i.Signature,
 			&i.State,
 			&i.Round,
-			&i.Warned,
 			&i.ApprovedBy,
-			&i.Unanswered,
-			&i.RetryAt,
 			&i.CreatedAt,
 			&i.ChangedAt,
 		); err != nil {
@@ -255,11 +474,19 @@ func (q *Queries) ListKeyHelpers(ctx context.Context, ownerID string) ([]KeyHelp
 }
 
 const listKeyRequests = `-- name: ListKeyRequests :many
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = ?1 ORDER BY asked_at DESC, id
+SELECT q.id, q.owner_id, q.machine_id, q.session_id, q.helper_id, q.verify_key, q.request, q.signature, q.asked_at, q.deadline_at, q.state, q.result, q.answered_by, q.sealed, q.closed_at, q.name, q.method, q.site, q.fields, q.submit, q.duration, q.expires_at, q.given_at, q.picked_at, q.polled_at FROM key_requests q WHERE q.owner_id = ?1 AND (q.state <> 'closed' OR q.id IN (
+  SELECT n.id FROM key_requests n WHERE n.owner_id = ?1 ORDER BY n.asked_at DESC, n.id LIMIT CAST(?2 AS BIGINT)))
+ORDER BY q.asked_at DESC, q.id
 `
 
-func (q *Queries) ListKeyRequests(ctx context.Context, ownerID string) ([]KeyRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listKeyRequests, ownerID)
+type ListKeyRequestsParams struct {
+	OwnerID string
+	Newest  int64
+}
+
+// All that are open, and the newest of all.
+func (q *Queries) ListKeyRequests(ctx context.Context, arg ListKeyRequestsParams) ([]KeyRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listKeyRequests, arg.OwnerID, arg.Newest)
 	if err != nil {
 		return nil, err
 	}
@@ -280,12 +507,76 @@ func (q *Queries) ListKeyRequests(ctx context.Context, ownerID string) ([]KeyReq
 			&i.DeadlineAt,
 			&i.State,
 			&i.Result,
-			&i.Warned,
 			&i.AnsweredBy,
-			&i.Uses,
-			&i.Status,
-			&i.LastReportMissing,
 			&i.Sealed,
+			&i.ClosedAt,
+			&i.Name,
+			&i.Method,
+			&i.Site,
+			&i.Fields,
+			&i.Submit,
+			&i.Duration,
+			&i.ExpiresAt,
+			&i.GivenAt,
+			&i.PickedAt,
+			&i.PolledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listKeyRequestsSince = `-- name: ListKeyRequestsSince :many
+SELECT id, name, method, site, state, result, given_at, expires_at, closed_at FROM key_requests
+WHERE owner_id = ?1 AND machine_id = ?2 AND (asked_at > ?3 OR state <> 'closed')
+ORDER BY asked_at DESC, id LIMIT 200
+`
+
+type ListKeyRequestsSinceParams struct {
+	OwnerID   string
+	MachineID string
+	Since     int64
+}
+
+type ListKeyRequestsSinceRow struct {
+	ID        string
+	Name      string
+	Method    string
+	Site      string
+	State     string
+	Result    string
+	GivenAt   int64
+	ExpiresAt int64
+	ClosedAt  sql.NullInt64
+}
+
+// What a computer's earlier requests mean for its next one.
+func (q *Queries) ListKeyRequestsSince(ctx context.Context, arg ListKeyRequestsSinceParams) ([]ListKeyRequestsSinceRow, error) {
+	rows, err := q.db.QueryContext(ctx, listKeyRequestsSince, arg.OwnerID, arg.MachineID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKeyRequestsSinceRow{}
+	for rows.Next() {
+		var i ListKeyRequestsSinceRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Method,
+			&i.Site,
+			&i.State,
+			&i.Result,
+			&i.GivenAt,
+			&i.ExpiresAt,
 			&i.ClosedAt,
 		); err != nil {
 			return nil, err
@@ -302,7 +593,7 @@ func (q *Queries) ListKeyRequests(ctx context.Context, ownerID string) ([]KeyReq
 }
 
 const listOpenKeyRequests = `-- name: ListOpenKeyRequests :many
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = ?1 AND machine_id = ?2 AND state <> 'closed'
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE owner_id = ?1 AND machine_id = ?2 AND state <> 'closed'
 ORDER BY asked_at, id
 `
 
@@ -333,12 +624,138 @@ func (q *Queries) ListOpenKeyRequests(ctx context.Context, arg ListOpenKeyReques
 			&i.DeadlineAt,
 			&i.State,
 			&i.Result,
-			&i.Warned,
 			&i.AnsweredBy,
-			&i.Uses,
-			&i.Status,
-			&i.LastReportMissing,
 			&i.Sealed,
+			&i.ClosedAt,
+			&i.Name,
+			&i.Method,
+			&i.Site,
+			&i.Fields,
+			&i.Submit,
+			&i.Duration,
+			&i.ExpiresAt,
+			&i.GivenAt,
+			&i.PickedAt,
+			&i.PolledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnComputersWithOpenKeyRequests = `-- name: ListOwnComputersWithOpenKeyRequests :many
+SELECT DISTINCT machine_id FROM key_requests WHERE owner_id = ?1 AND state <> 'closed' ORDER BY machine_id
+`
+
+func (q *Queries) ListOwnComputersWithOpenKeyRequests(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listOwnComputersWithOpenKeyRequests, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var machine_id string
+		if err := rows.Scan(&machine_id); err != nil {
+			return nil, err
+		}
+		items = append(items, machine_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRunningKeyRequests = `-- name: ListRunningKeyRequests :many
+SELECT DISTINCT request_id FROM key_runs
+WHERE owner_id = ?1 AND result = 'running' AND reported_at > ?2 ORDER BY request_id
+`
+
+type ListRunningKeyRequestsParams struct {
+	OwnerID string
+	Since   int64
+}
+
+// Those with a command that its computer said to run after since, open or not.
+func (q *Queries) ListRunningKeyRequests(ctx context.Context, arg ListRunningKeyRequestsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningKeyRequests, arg.OwnerID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var request_id string
+		if err := rows.Scan(&request_id); err != nil {
+			return nil, err
+		}
+		items = append(items, request_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionKeyRequests = `-- name: ListSessionKeyRequests :many
+SELECT q.id, q.name, q.method, q.site, q.state, q.result, q.given_at, q.expires_at, q.closed_at FROM key_requests q
+WHERE q.owner_id = ?1 AND q.session_id = ?2 AND (q.state <> 'closed' OR q.id IN (
+  SELECT n.id FROM key_requests n WHERE n.owner_id = ?1 AND n.session_id = ?2
+  ORDER BY n.asked_at DESC, n.id LIMIT 200))
+ORDER BY q.asked_at DESC, q.id
+`
+
+type ListSessionKeyRequestsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+type ListSessionKeyRequestsRow struct {
+	ID        string
+	Name      string
+	Method    string
+	Site      string
+	State     string
+	Result    string
+	GivenAt   int64
+	ExpiresAt int64
+	ClosedAt  sql.NullInt64
+}
+
+// What a session's earlier requests mean for its next one: all that are open, and the newest of all.
+func (q *Queries) ListSessionKeyRequests(ctx context.Context, arg ListSessionKeyRequestsParams) ([]ListSessionKeyRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionKeyRequests, arg.OwnerID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionKeyRequestsRow{}
+	for rows.Next() {
+		var i ListSessionKeyRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Method,
+			&i.Site,
+			&i.State,
+			&i.Result,
+			&i.GivenAt,
+			&i.ExpiresAt,
 			&i.ClosedAt,
 		); err != nil {
 			return nil, err
@@ -354,16 +771,31 @@ func (q *Queries) ListOpenKeyRequests(ctx context.Context, arg ListOpenKeyReques
 	return items, nil
 }
 
+const removeMachineKeyHelper = `-- name: RemoveMachineKeyHelper :exec
+UPDATE key_helpers SET state = 'removed', round = round + 1, approved_by = '[]', changed_at = ?1
+WHERE owner_id = ?2 AND machine_id = ?3 AND state <> 'removed'
+`
+
+type RemoveMachineKeyHelperParams struct {
+	ChangedAt int64
+	OwnerID   string
+	MachineID string
+}
+
+func (q *Queries) RemoveMachineKeyHelper(ctx context.Context, arg RemoveMachineKeyHelperParams) error {
+	_, err := q.db.ExecContext(ctx, removeMachineKeyHelper, arg.ChangedAt, arg.OwnerID, arg.MachineID)
+	return err
+}
+
 const saveKeyHelper = `-- name: SaveKeyHelper :exec
 
-INSERT INTO key_helpers (owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered,
-  retry_at, created_at, changed_at)
+INSERT INTO key_helpers (owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by,
+  created_at, changed_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11, ?12,
-  ?13, ?14)
+  ?7, ?8, ?9, ?10, ?11)
 ON CONFLICT (owner_id, machine_id) DO UPDATE SET helper_id = excluded.helper_id, verify_key = excluded.verify_key,
-  statement = excluded.statement, signature = excluded.signature, state = excluded.state, round = excluded.round, warned = excluded.warned,
-  approved_by = excluded.approved_by, unanswered = excluded.unanswered, retry_at = excluded.retry_at, changed_at = excluded.changed_at
+  statement = excluded.statement, signature = excluded.signature, state = excluded.state, round = excluded.round,
+  approved_by = excluded.approved_by, changed_at = excluded.changed_at
 `
 
 type SaveKeyHelperParams struct {
@@ -375,10 +807,7 @@ type SaveKeyHelperParams struct {
 	Signature  string
 	State      string
 	Round      int64
-	Warned     string
 	ApprovedBy string
-	Unanswered int64
-	RetryAt    int64
 	CreatedAt  int64
 	ChangedAt  int64
 }
@@ -396,48 +825,86 @@ func (q *Queries) SaveKeyHelper(ctx context.Context, arg SaveKeyHelperParams) er
 		arg.Signature,
 		arg.State,
 		arg.Round,
-		arg.Warned,
 		arg.ApprovedBy,
-		arg.Unanswered,
-		arg.RetryAt,
 		arg.CreatedAt,
 		arg.ChangedAt,
 	)
 	return err
 }
 
+const saveKeyReport = `-- name: SaveKeyReport :execrows
+UPDATE key_runs SET reported_at = ?1, launched = ?2, result = ?3, code = ?4,
+  reason = ?5, page = ?6, submitted = ?7
+WHERE owner_id = ?8 AND request_id = ?9 AND attempt = ?10
+`
+
+type SaveKeyReportParams struct {
+	ReportedAt int64
+	Launched   bool
+	Result     string
+	Code       int64
+	Reason     string
+	Page       string
+	Submitted  bool
+	OwnerID    string
+	RequestID  string
+	Attempt    int64
+}
+
+func (q *Queries) SaveKeyReport(ctx context.Context, arg SaveKeyReportParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, saveKeyReport,
+		arg.ReportedAt,
+		arg.Launched,
+		arg.Result,
+		arg.Code,
+		arg.Reason,
+		arg.Page,
+		arg.Submitted,
+		arg.OwnerID,
+		arg.RequestID,
+		arg.Attempt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const saveKeyRequest = `-- name: SaveKeyRequest :execrows
-UPDATE key_requests SET state = ?1, result = ?2, warned = ?3, answered_by = ?4,
-  uses = ?5, status = ?6, last_report_missing = ?7, sealed = ?8,
-  closed_at = ?9
-WHERE owner_id = ?10 AND id = ?11 AND state <> 'closed'
+UPDATE key_requests SET state = ?1, result = ?2, answered_by = ?3, sealed = ?4,
+  duration = ?5, expires_at = ?6, given_at = ?7,
+  picked_at = ?8, polled_at = ?9, closed_at = ?10
+WHERE owner_id = ?11 AND id = ?12
+  AND (state <> 'closed' OR (result = 'consumed' AND ?1 = 'closed' AND ?2 = 'stopped'))
 `
 
 type SaveKeyRequestParams struct {
-	State             string
-	Result            string
-	Warned            string
-	AnsweredBy        string
-	Uses              int64
-	Status            int64
-	LastReportMissing bool
-	Sealed            sql.NullString
-	ClosedAt          sql.NullInt64
-	OwnerID           string
-	ID                string
+	State      string
+	Result     string
+	AnsweredBy string
+	Sealed     sql.NullString
+	Duration   int64
+	ExpiresAt  int64
+	GivenAt    int64
+	PickedAt   int64
+	PolledAt   int64
+	ClosedAt   sql.NullInt64
+	OwnerID    string
+	ID         string
 }
 
-// What was signed never changes, and neither does a request that is closed.
+// What was signed never changes, and neither does a request that is closed, but that its one use may still be stopped.
 func (q *Queries) SaveKeyRequest(ctx context.Context, arg SaveKeyRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, saveKeyRequest,
 		arg.State,
 		arg.Result,
-		arg.Warned,
 		arg.AnsweredBy,
-		arg.Uses,
-		arg.Status,
-		arg.LastReportMissing,
 		arg.Sealed,
+		arg.Duration,
+		arg.ExpiresAt,
+		arg.GivenAt,
+		arg.PickedAt,
+		arg.PolledAt,
 		arg.ClosedAt,
 		arg.OwnerID,
 		arg.ID,

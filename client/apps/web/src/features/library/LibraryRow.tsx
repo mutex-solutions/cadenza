@@ -9,7 +9,6 @@ import { useCopyPage } from "../../app/useCopyPage.ts";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
-import { openRowMenu } from "./rowEl.ts";
 import { FactLines, TitleLine } from "./RowText.tsx";
 
 // Only Archived shows it, so it loads there.
@@ -132,7 +131,7 @@ function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = fals
     </>
   );
   return (
-    <li className="lrow" data-current={current || undefined} onContextMenu={openRowMenu}>
+    <>
       {shared ? (
         <a
           href={shared.url}
@@ -174,7 +173,7 @@ function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = fals
         </Suspense>
       )}
       <RowMenu item={item} />
-    </li>
+    </>
   );
 }
 

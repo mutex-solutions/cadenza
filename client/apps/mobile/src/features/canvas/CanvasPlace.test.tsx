@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { AppState } from "react-native";
 import { savePlace } from "../../native/newPlace";
@@ -42,8 +42,10 @@ function server(over: Handlers = {}) {
   });
 }
 
-function setup(o: { signedIn?: string[]; work?: Handlers; home?: Handlers } = {}) {
-  const s = shellOf([HOME, WORK, LAB], { signedIn: o.signedIn ?? [HOME.id, WORK.id] });
+function setup(o: { signedIn?: string[]; duplicate?: boolean | "signed-out"; work?: Handlers; home?: Handlers } = {}) {
+  const named = (x: typeof HOME, twin: boolean) => (twin ? { ...x, name: HOME.name } : x);
+  const list = [HOME, named(WORK, o.duplicate === true), named(LAB, o.duplicate === "signed-out")];
+  const s = shellOf(list, { signedIn: o.signedIn ?? [HOME.id, WORK.id] });
   const home = server(o.home);
   const work = server(o.work);
   const conns = s.shell.sources.conns as unknown as Record<string, object>;
@@ -228,4 +230,20 @@ describe("where a canvas lives", () => {
     expect(screen.getByText("In Home")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Keep this note in/ })).toBeNull();
   });
+});
+
+it("keeps the address with an older server's closed destination", async () => {
+  const s = setup({ duplicate: true });
+  await render(<CanvasPage source={HOME.id} />, { wrapper: s.Wrapper });
+  expect((await screen.findByTestId("canvas-place")).props.accessibilityLabel).toContain("home.test");
+});
+
+it("shows the address under the closed destination and in the choices when the other Home is signed out", async () => {
+  const s = setup({ duplicate: "signed-out" });
+  await render(<CanvasPage source={HOME.id} />, { wrapper: s.Wrapper });
+  const chip = await screen.findByTestId("canvas-place");
+  expect(within(chip).getByText(/home\.test/)).toBeTruthy();
+  await fireEvent.press(chip);
+  expect(screen.getByRole("radio", { name: "Home, home.test" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Work" })).toBeTruthy();
 });

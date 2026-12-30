@@ -5,6 +5,15 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine
   sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
   sqlc.arg(unpublished), sqlc.arg(summary), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(title_words));
 
+-- name: AddThread :execrows
+-- CreateThread, for an account that is still there and not suspended.
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
+  kind, unpublished, summary, client_id, client_name, title_words)
+SELECT sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
+  sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
+  sqlc.arg(unpublished), sqlc.arg(summary), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(title_words)
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = sqlc.arg(owner_id) AND a.suspended_at IS NULL);
+
 -- name: GetThread :one
 SELECT * FROM threads WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

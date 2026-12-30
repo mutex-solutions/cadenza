@@ -129,12 +129,12 @@ export async function sendWords<T>(keep: (words: Words) => void, words: Words, s
   }
 }
 
+/** Compare draft contents without counting upload progress or send status as edits. */
+export const saidIn = (w: Words): string =>
+  JSON.stringify([w.choice, w.note, w.why, w.text, w.part, w.decision, fileIds(w), w.artifacts].map((v) => v || ""));
+
 /** Whether two sets of words say the same, however far they got. */
-export function sameWords(a: Words, b: Words): boolean {
-  const said = (w: Words) =>
-    JSON.stringify([w.choice, w.note, w.why, w.text, w.part, w.decision, fileIds(w), w.artifacts].map((v) => v || ""));
-  return said(a) === said(b);
-}
+export const sameWords = (a: Words, b: Words): boolean => saidIn(a) === saidIn(b);
 
 /**
  * How sendWords keeps the words it sends: once they are on their way, only those are cleared or marked as failed. What

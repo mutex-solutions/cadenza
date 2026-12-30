@@ -1,7 +1,7 @@
 // What the phone shows of an artifact, in both phones' engines (./phone.ts plays the app).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { HostPost } from "../../../apps/mobile/src/lib/bridge.ts";
 import { hostLook } from "../../../apps/mobile/src/lib/hostHtml.ts";
 import type { HostQuestion } from "../../../apps/mobile/src/lib/hostQuestions.ts";
@@ -279,9 +279,11 @@ test("looking for a question on another page opens that page first", async ({ pa
 test("a screen reader hears a section's heading without its letter, which still shows", async ({ page, browserName }) => {
   const phone = new Phone(page, SIZES.phone);
   await phone.open([PLAN]);
-  const heading = phone.web.locator(".cz-slot > h3").first();
-  await expect(heading).toBeVisible();
-  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(/counter\(blk, upper-alpha\).* \/ ""$/);
+  const headings = phone.web.locator(".cz-slot > h3");
+  await expect(headings.first()).toBeVisible();
+  // WebKit reads the letter of a CSS counter out all the same: "A goal".
+  const shown = await headings.evaluateAll((els) => els.map((el) => getComputedStyle(el, "::before").content.replaceAll('" "', "")));
+  expect(shown).toEqual(["A", "B", "C"].map((l) => `"[${l}]" / ""`));
   if (browserName !== "chromium") return;
   // Chromium's own accessibility tree, which Android's WebView hands to TalkBack.
   const cdp = await page.context().newCDPSession(page);
@@ -328,8 +330,11 @@ test("light and dark switch in place: the page, the open part and Contents stay,
   await phone.web.getByRole("button", { name: "Details" }).click();
   const words = flow.locator(".nodeLabel, text").first();
   const inkOf = (el: Element) => getComputedStyle(el).color + getComputedStyle(el).fill;
+  // Details opens inside the frame before the host has room to scroll.
+  await expect.poll(() => page.evaluate(() => document.body.scrollHeight - window.innerHeight)).toBeGreaterThanOrEqual(700);
   const before = { flow: await words.evaluate(inkOf), bar: await bar.getAttribute("fill"), height: phone.height };
   await page.evaluate(() => window.scrollTo(0, 700));
+  expect(await page.evaluate(() => window.scrollY)).toBe(700);
   // A reload would lose the mark.
   await phone.web.locator("html").evaluate((el) => (el.dataset.mark = "kept"));
 
@@ -662,3 +667,38 @@ test("the phone shows a note's custom block where it was written", async ({ page
   await expect(phone.web.locator(".cz-host-summary iframe")).toHaveCount(1);
   await expect(phone.web.locator("#posts iframe")).toHaveCount(1);
 });
+
+/** Where the words of a part's heading and its comment button are, with the text this large. */
+async function heading(page: Page, label: string, textScale: number) {
+  const phone = new Phone(page, { width: 402, height: 874 });
+  Object.assign(phone, { textScale, comments: true });
+  await phone.open([{ index: 0, data: { template: "t", slots: [{ name: "q", block: "text", label, value: "Which queue?" }] } }]);
+  await expect(phone.web.locator(".cz-slot > .cz-comment")).toBeVisible();
+  return phone.web.locator(".cz-slot").evaluate((slot) => {
+    const words = document.createRange();
+    words.selectNodeContents(slot.querySelector("h3")!);
+    const of = ({ left, right, top, bottom }: DOMRect) => ({ left, right, top, bottom });
+    const lines = new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+    return { words: of(words.getBoundingClientRect()), button: of(slot.querySelector(".cz-comment")!.getBoundingClientRect()), lines };
+  });
+}
+
+for (const [label, textScale, lines] of [
+  ["Question", 3.12, 1],
+  ["Question", 3.9, 1],
+  ["What we recommend", 3.12, 2],
+  ["Recommendations", 3.12, 2],
+] as const)
+  test(`with text at ${textScale} the heading ${label} stays clear of its comment button and on the screen`, async ({ page }) => {
+    const { words, button, lines: seen } = await heading(page, label, textScale);
+    expect(words.right <= button.left || words.top >= button.bottom).toBe(true);
+    expect(words.right).toBeLessThanOrEqual(402 - 16);
+    expect(seen).toBe(lines);
+  });
+
+for (const textScale of [1, 1.35, 1.94])
+  test(`with text at ${textScale} a heading stands beside its letter`, async ({ page }) => {
+    const { words, button } = await heading(page, "Question", textScale);
+    expect(words.top).toBeLessThan(button.bottom);
+    expect(words.left).toBeGreaterThan(16 + 20 * textScale);
+  });

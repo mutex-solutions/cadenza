@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -25,7 +24,7 @@ func TestOpenChecksFilesTheServerAlreadyHas(t *testing.T) {
 	page := []byte("<p>launch</p>")
 	mai.Blobs.Put(sha(page), page) // stored on mai's server for another account
 	forged := swapFile(t, file, sha(page), bytes.Repeat([]byte("x"), len(page)))
-	if _, err := mai.open(t, forged, true); err == nil || !strings.Contains(err.Error(), "does not match") {
+	if _, err := mai.open(t, forged, true); err == nil || err.Error() != "a file isn't in this .cadenza" {
 		t.Fatalf("a forged file opened: %v", err)
 	}
 	if _, err := mai.Files.DownloadURL(ctx, mai.owner, sha(page), ""); err == nil {

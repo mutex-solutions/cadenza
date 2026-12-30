@@ -51,7 +51,9 @@ export function SettingsNav({
                 <a href={o.url} target="_blank" rel="noopener noreferrer" className="set-cell">
                   <span className="set-tx">
                     <span className="set-ink">{o.name}</span>
-                    <small className="mono">{new URL(o.url).host}</small>
+                    <small className={others.some((other) => other.id !== o.id && other.name === o.name) ? "mono set-distinct" : "mono"}>
+                      {new URL(o.url).host}
+                    </small>
                   </span>
                   <span className="set-chev set-out" aria-hidden="true">
                     ↗

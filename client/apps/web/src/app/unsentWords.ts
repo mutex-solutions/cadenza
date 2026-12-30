@@ -13,7 +13,50 @@ export const HAD = "cadenza.form/";
 /** Half-written answers of a tab opened before 0.3.5. */
 export const OLD_ANSWERS = "cadenza.answer.";
 
-export const placeOf = (source: string) => `${PREFIX}${encodeURIComponent(source)}/`;
+/**
+ * The servers that said their id at a source's address, "first now". A server set up anew there has another id, and what
+ * was written for the one before is not for it: each has a place of its own, and nothing moves. The first keeps the place
+ * words had before servers had ids.
+ */
+export const SERVERS = "cadenza.server/";
+/** As this page found them: it goes on in the place it opened with, wherever another tab signs in since. @internal */
+export const servers = new Map([[HOME, read(SERVERS + HOME) ?? ""]]);
+const known = (source: string) => {
+  if (!servers.has(source)) servers.set(source, read(SERVERS + source) ?? "");
+  return servers.get(source) ?? "";
+};
+/** The same as every tab knows them now. */
+const knownNow = (source: string) => read(SERVERS + source) ?? known(source);
+
+/** Whether another server than the last one answers at the source's address. One that says no id is taken for the same. */
+const differs = (pair: string, id?: string) => !!id && !!pair && pair.split(" ")[1] !== id.slice(0, 16);
+export const isAnother = (source: string, id?: string) => differs(knownNow(source), id);
+/** Another tab may already know the new server while this page still has the old one's words. */
+export const behind = (source: string, id?: string) => differs(known(source), id);
+
+/** This page goes on at the server with this id. */
+export function noteServer(source: string, id?: string): void {
+  if (!id) return;
+  const now = id.slice(0, 16);
+  servers.set(source, `${knownNow(source).split(" ")[0] || now} ${now}`);
+  write(SERVERS + source, known(source));
+}
+
+/** A source's name also stands for the place of its server now; "<source>|<id>" names another's, "<source>|" the first one's. */
+function at(name: string): string {
+  if (name.includes("|")) return name.replace(/\|$/, "");
+  const [first, now] = known(name).split(" ");
+  return !now || now === first ? name : `${name}|${now}`;
+}
+export const bare = (name: string) => name.split("|")[0] ?? "";
+
+export const placeOf = (name: string) => `${PREFIX}${encodeURIComponent(at(name))}/`;
+
+/** The name of the place a kept key is in: just the source's when it is the one in use. */
+export function nameOfPlace(key: string): string {
+  const name = decodeURIComponent(key.slice(PREFIX.length).split("/")[0] ?? "");
+  return at(bare(name)) === name ? bare(name) : name.includes("|") ? name : `${name}|`;
+}
 
 function names(storage: () => Storage, prefix: string): string[] {
   try {
@@ -34,7 +77,7 @@ const times = (source: string) => forgotten.get(source) ?? 0;
  */
 function signInOf(source: string): string {
   try {
-    return [MARK, MARK + encodeURIComponent(source)].map((k) => localStorage.getItem(k)).join("/");
+    return [MARK, MARK + encodeURIComponent(bare(source))].map((k) => localStorage.getItem(k)).join("/");
   } catch {
     return UNKNOWN;
   }
@@ -59,10 +102,14 @@ export function readOwn(source: string, name: string): string | null {
   return by[1] !== UNKNOWN && by[1] === signInOf(source) ? text.replace(BY, "{") : null;
 }
 
-/** A mark that changes when a source's words are forgotten: words that belong to an earlier one are not kept any more. */
-export const markOf = (source: string) => [signInOf(source), times(""), times(source)].join(" ");
+/**
+ * A mark that changes when a source's words are forgotten, or another server is there: words that belong to an earlier one
+ * are not kept any more.
+ */
+export const markOf = (source: string) =>
+  [signInOf(source) + at(source).slice(bare(source).length), times(""), times(bare(source))].join(" ");
 
-/** The sign-in a mark was taken under. */
+/** The sign-in a mark was taken under, and after a "|" the server when it is not the first. */
 export const signInAt = (mark: string) => mark.split(" ")[0] ?? "";
 
 export const oldAnswers = () => names(() => sessionStorage, OLD_ANSWERS);
@@ -71,16 +118,17 @@ export function dropOldAnswers(): void {
   for (const k of oldAnswers()) sessionStorage.removeItem(k);
 }
 
-/** Forgets what was written for one source, or for all of them. */
+/** Forgets what was written for one source, or for all of them, at every server that was there. */
 export function forgetWords(source = ""): void {
   // First: another tab that hears of the words going must already see that they were forgotten.
   const id = Math.random().toString(36);
   write(MARK + encodeURIComponent(source), id);
   forgotten.set(source, times(source) + 1);
-  for (const k of kept(source ? placeOf(source) : PREFIX)) write(k, null);
+  const its = (k: string) => !source || bare(nameOfPlace(k)) === source;
+  for (const k of kept(PREFIX)) if (its(k)) write(k, null);
   // A full browser takes it only now.
   if (read(MARK + encodeURIComponent(source)) !== id) write(MARK + encodeURIComponent(source), id);
-  for (const k of names(() => sessionStorage, HAD + (source ? placeOf(source) : PREFIX))) sessionStorage.removeItem(k);
+  for (const k of names(() => sessionStorage, HAD + PREFIX)) if (its(k.slice(HAD.length))) sessionStorage.removeItem(k);
   if (!source || source === HOME) dropOldAnswers();
 }
 
@@ -102,8 +150,8 @@ export function drawingWaits(source: string, artifact: string): boolean {
 
 const waits = (kind: string) =>
   kept(PREFIX).some((k) => {
-    const [, source, of] = k.split("/");
-    return of === kind && readOwn(decodeURIComponent(source ?? ""), k) !== null;
+    const source = nameOfPlace(k);
+    return !source.includes("|") && k.startsWith(`${placeOf(source)}${kind}/`) && readOwn(source, k) !== null;
   });
 
 /** Whether canvas text waits to be saved, in any source. */

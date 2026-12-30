@@ -43,6 +43,8 @@ type keyJobs struct {
 	// Reconcile runs at every start, before the first request, also while
 	// the switch is off: what was left open must not stay open.
 	Reconcile func(ctx context.Context, on bool) error
+	// PurgeHistory is also used by the hourly sweep when the loops are off.
+	PurgeHistory func(context.Context, time.Time) (int, error)
 	// Loops run while the server serves, only while the switch is on. Each
 	// returns once ctx ended and nothing of it uses the storage any more.
 	Loops []func(ctx context.Context)
@@ -56,12 +58,21 @@ type keyParts struct {
 
 // newKeyParts are the real ones, over this server's storage and phones.
 func (s *Server) newKeyParts() keyParts {
-	push := keyuse.NewPhonePush(s.notify, s.log)
-	svc := keyuse.NewService(keyuse.Deps{Store: s.store.Keys(), Clock: kernel.SystemClock{}, Push: push, Server: s.cfg.PublicURL})
-	return keyParts{calls: httpapi.NewKeyCalls(svc), jobs: keyJobs{
-		Reconcile: func(ctx context.Context, on bool) error { return svc.Reconcile(ctx, time.Now(), on) },
-		Loops:     []func(context.Context){push.Run, func(ctx context.Context) { s.purgeKeys(ctx, svc.Purge) }},
-	}}
+	deps := keyuse.Deps{Store: s.store.Keys(), Clock: kernel.SystemClock{}, Server: s.cfg.PublicURL}
+	var jobs keyJobs
+	if s.cfg.AgentKeys {
+		push := keyuse.NewPhonePush(s.notify, s.log)
+		deps.Push = push
+		jobs.Loops = append(jobs.Loops, push.Run)
+	}
+	svc := keyuse.NewService(deps)
+	jobs.Reconcile = func(ctx context.Context, on bool) error { return svc.Reconcile(ctx, time.Now(), on) }
+	if !s.cfg.AgentKeys {
+		jobs.PurgeHistory = svc.PurgeHistory
+		return keyParts{jobs: jobs}
+	}
+	jobs.Loops = append(jobs.Loops, func(ctx context.Context) { s.purgeKeys(ctx, svc.Purge) })
+	return keyParts{calls: httpapi.NewKeyCalls(svc), jobs: jobs}
 }
 
 // connectKeys mounts the calls, before serving, if the switch is on.
@@ -96,20 +107,24 @@ func (s *Server) keyLoops() []func(context.Context) {
 func (s *Server) purgeKeys(ctx context.Context, purge func(ctx context.Context, now time.Time) (int, error)) {
 	t := time.NewTicker(purgeKeysEvery)
 	defer t.Stop()
-	for {
-		n, err := purge(ctx, time.Now())
-		switch {
-		case ctx.Err() != nil:
-			return
-		case err != nil:
-			s.log.Warn("purging requests for keys failed", "error", err)
-		case n > 0:
-			s.log.Info("deleted old requests for keys", "count", n)
-		}
+	for ctx.Err() == nil {
+		s.purgeKeysOnce(ctx, purge)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
+	}
+}
+
+func (s *Server) purgeKeysOnce(ctx context.Context, purge func(context.Context, time.Time) (int, error)) {
+	n, err := purge(ctx, time.Now())
+	switch {
+	case ctx.Err() != nil:
+		return
+	case err != nil:
+		s.log.Warn("purging requests for keys failed", "error", err)
+	case n > 0:
+		s.log.Info("deleted old requests for keys", "count", n)
 	}
 }

@@ -27,6 +27,13 @@ describe("spotFor", () => {
     });
   });
 
+  it("quotes what a chart shows, not the table for who hears it", () => {
+    const s = section(
+      `<div class="cz-slot" data-slot="sales"><h3>Sales</h3><div class="cz-chart"><div class="cz-chart-words"><table><td>DE</td></table></div><p>Drawn</p></div></div>`,
+    );
+    expect(spotFor(document, s.querySelector("p") as Element, 0, 0, { x: 0, y: 0 })?.quote).toBe("Drawn");
+  });
+
   it("points at a code line with its text", () => {
     const s = section(
       `<div class="cz-slot" data-slot="diff"><div class="cz-line" data-line="7" data-side="old"><span class="cz-line-text">x = 1</span></div></div>`,

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { levelTitle, type Source } from "@cadenza/app-state";
+import { sourceHint, sourceWords, levelTitle, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -45,12 +45,14 @@ export function NotesPage() {
     });
   };
   const access = (s: Source) => {
-    if (!open.includes(s)) return <SettingRow key={s.id} title={s.name} value={W.signedOut} testID={`notes-access-${s.id}`} />;
+    if (!open.includes(s))
+      return <SettingRow key={s.id} title={s.name} hint={sourceHint(list, s)} value={W.signedOut} testID={`notes-access-${s.id}`} />;
     const level = notes.levelOf(s.id);
     return (
       <SettingRow
         key={s.id}
         title={named ? s.name : W.access}
+        hint={sourceHint(list, s)}
         value={level === undefined ? undefined : named && answer === W.varies ? audience(level) : levelTitle(level)}
         chevron
         onPress={() => nav({ type: "push", screen: { name: "source-setting", source: s.id, page: "access" } })}
@@ -105,6 +107,7 @@ export function NotesPage() {
                       <SettingRadio
                         key={s.id}
                         title={s.name}
+                        sub={sourceHint(list, s)}
                         checked={s === chosen}
                         onPick={() => save(placeOfSource(s.id))}
                         testID={`new-place-${s.id}`}
@@ -113,8 +116,8 @@ export function NotesPage() {
                       <SettingRadio
                         key={s.id}
                         title={s.name}
-                        sub={`${W.signedOut} · ${W.ask}`}
-                        label={[s.name, W.signedOut, W.ask].join(". ")}
+                        sub={[sourceHint(list, s), W.signedOut, W.ask].filter(Boolean).join(" · ")}
+                        label={[sourceWords(list, s), W.signedOut, W.ask].join(". ")}
                         checked={s === chosen}
                         disabled={s !== chosen}
                         onPick={() => undefined}

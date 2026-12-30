@@ -3,7 +3,6 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONTH_NAMES } from "../format.ts";
 import { boxKey } from "./boxKeys.ts";
 import type { GroupBy } from "./filters.ts";
-import { versionOf } from "./rowkind.ts";
 import { starredRows } from "./starred.ts";
 
 /** The key of the heading Needs you. */
@@ -93,7 +92,7 @@ export function rowsOfBox(v: Placed, key: string, by: GroupBy, now: number): Lib
   return v.items.filter((i) => !i.starred && boxKey(i, by) === key);
 }
 
-type Waits = Placed & { waiting: LibraryItem[] };
+export type Waits = Placed & { waiting: LibraryItem[] };
 
 /**
  * What the New button stands for, newest first: the rows that wait, and by date those that changed where they stand,
@@ -103,17 +102,4 @@ export function toShow(v: Waits, by: GroupBy): LibraryItem[] {
   if (by !== "date") return v.waiting;
   const changed = v.items.filter((i) => i.unread && i.updated_at > (v.spots[i.id] ?? NEEDS_YOU));
   return changed.length ? [...v.waiting, ...changed].sort((a, b) => b.updated_at - a.updated_at) : v.waiting;
-}
-
-/** How many of them are new artifacts, and how many changed. */
-export interface News {
-  fresh: number;
-  changed: number;
-}
-
-/** One that waits in a later version is no new artifact: it comes from further down than the list goes. */
-export function newsOf(v: Waits, by: GroupBy): News {
-  const all = toShow(v, by);
-  const fresh = all.filter((i) => versionOf(i) < 2 && v.waiting.includes(i)).length;
-  return { fresh, changed: all.length - fresh };
 }

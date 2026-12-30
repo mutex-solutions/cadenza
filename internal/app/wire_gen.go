@@ -216,10 +216,15 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 		Log:        log,
 		Human:      verifier,
 	}
-	adaptersSettings := adapterSettings(cfg, version)
+	serverID, err := infrastructure.ServerID(ctx, sqlstoreSettings)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	adaptersSettings := adapterSettings(cfg, version, serverID)
 	api := adapters.NewAPI(adaptersSettings, services)
 	mcp := adapters.NewMCP(adaptersSettings, services, api)
-	announcer := infrastructure.NewDiscovery(ctx, settings, sqlstoreSettings, log)
+	announcer := infrastructure.NewDiscovery(settings, serverID, log)
 	appParts := parts{
 		Config:    cfg,
 		Log:       log,

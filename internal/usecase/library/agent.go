@@ -174,20 +174,18 @@ func (s *Service) place(ctx context.Context, r Repo, a Actor, tg target) (placed
 	return placed{t: t, created: created, hand: h}, err
 }
 
-// postThread is the thread the post goes to.
-func (s *Service) postThread(ctx context.Context, r Repo, a Actor, pl postPlan) (placed, error) {
-	if pl.question != nil || len(pl.in.Questions) > 0 {
-		if err := holdAsker(ctx, r, a, pl.target.id == ""); err != nil {
-			return placed{}, err
-		}
+// postThread is the thread the post goes to, with its session held.
+func (s *Service) postThread(ctx context.Context, r Repo, a Actor, tg target) (placed, error) {
+	if err := holdSession(ctx, r, a, tg.id == ""); err != nil {
+		return placed{}, err
 	}
-	return s.place(ctx, r, a, pl.target)
+	return s.place(ctx, r, a, tg)
 }
 
 // postIn stores the post inside the transaction: its thread, the post, and
 // the question a template asks.
 func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl postPlan) (ShowOutput, error) {
-	to, err := s.postThread(ctx, r, a, pl)
+	to, err := s.postThread(ctx, r, a, pl.target)
 	if err != nil {
 		return ShowOutput{}, err
 	}
@@ -223,7 +221,8 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawnWarning(pl.undrawn, t.ID)...)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), NoNames: !hasAt(mentionTexts(post)),
+		Warnings: append(keptName(post, pl.in.Title), undrawnWarning(pl.undrawn, t.ID)...)}
 	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -350,7 +349,7 @@ func (c *checked) withReview(asked bool) error {
 // retry. A session that may no longer read the artifact gets the bare receipt:
 // that p is stored, where, and as which version.
 func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version()}
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), NoNames: !hasAt(mentionTexts(p))}
 	if reads, err := s.stillReads(ctx, a, p.ThreadID); err != nil || !reads {
 		return out, err
 	}

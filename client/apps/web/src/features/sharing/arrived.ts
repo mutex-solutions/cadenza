@@ -4,12 +4,12 @@ import { errorLine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
 import { artifactPath } from "../../app/router.tsx";
+import { sourceNames } from "../sources/sourceNames.ts";
 import type { Sources } from "../sources/sources.ts";
 
 /** The source's name, or "" while this server is the only one. */
-function nameOf({ sources, homeName }: ReturnType<Sources["getState"]>, id?: string): string {
-  if (!sources.length) return "";
-  return id ? (sources.find((s) => s.source.id === id)?.source.name ?? "") : homeName;
+function nameOf(state: ReturnType<Sources["getState"]>, id?: string): string {
+  return state.sources.length ? (sourceNames(state).name(id ?? "") ?? "") : "";
 }
 
 interface Shows {

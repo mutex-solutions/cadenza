@@ -7,6 +7,8 @@ import { useFirstScreen } from "../../app/firstScreen.ts";
 import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 
+import { KeysRoom } from "../keys/room.tsx";
+
 type Late = typeof import("./late.ts");
 let late: Late | undefined;
 
@@ -58,6 +60,8 @@ export const GroupByMenu = part((m) => m.GroupByMenu, {
 export const ClosedNoteRows = part((m) => m.ClosedNoteRows);
 export const DraftRow = part((m) => m.DraftRow, { needed: true });
 export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true, opened: true });
+/** The keys agents use now, where the server offers that. */
+export const LibraryKeys = part((m) => m.LibraryKeys, { meanwhile: () => <KeysRoom /> });
 /** What changes after the rows show; what is there before is no news. */
 export const NeedsYouNews = part((m) => m.NeedsYouNews);
 export const NewPill = part((m) => m.NewPill);

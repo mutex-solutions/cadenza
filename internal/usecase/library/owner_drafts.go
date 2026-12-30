@@ -122,7 +122,7 @@ func checkBaseVersion(n int) error {
 }
 
 func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.Time) error {
-	if err := r.CreateDraft(ctx, d); err != nil {
+	if err := r.AddDraft(ctx, d); err != nil {
 		return err
 	}
 	_, err := rec.add(ctx, draftEvent(d, d.ArtifactID, now))

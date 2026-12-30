@@ -413,6 +413,25 @@ describe("SourceRegistry", () => {
     r.stop();
   });
 
+  it("words outlast a list that went with the home server: added again, the source has them for the same person only", async () => {
+    localStorage.clear();
+    const opts: Parameters<typeof servers>[0] = { me: "ana" };
+    const { r, opened } = registry(servers(opts));
+    r.setEnabled(true);
+    const again = async (me: string) => {
+      opts.me = me;
+      r.forgetDevice();
+      r.setAccount("o_1");
+      r.add(A);
+      await signIn(r, opened, "a.example");
+      return words.read("a.example", "answer", "q1");
+    };
+    await again("ana");
+    words.keep("a.example", "answer", "q1", "Ana's note");
+    expect(await again("ana")).toBe("Ana's note");
+    expect(await again("ben")).toBeNull();
+  });
+
   it("keeps words not sent for the person who comes back to a source, until they sign out or someone else signs in", async () => {
     localStorage.clear();
     const opts: Parameters<typeof servers>[0] = { me: "ana" };

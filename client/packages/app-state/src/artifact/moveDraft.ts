@@ -1,10 +1,10 @@
 // Moving a canvas that was never published to another source while it is being written: the text and its files are
 // saved there first, and only then is the draft here dropped, so there is never a moment without a copy.
-import { fetchFile, uploadFiles, type Client, type UploadItem, PlainError } from "@cadenza/app-transport";
+import { fetchFile, type Client, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { DRAFT_REQUEST_WAIT_MS, DraftHold } from "./drafts.ts";
 import type { DraftText } from "./draftTexts.ts";
-import { fileFrom } from "../sources/linkPlaces.ts";
+import { fileFrom, uploadTo } from "../sources/linkPlaces.ts";
 
 interface MoveDraft {
   /** The editor's hold on the draft here. */
@@ -98,7 +98,7 @@ const COPY_SPEED = 50;
 
 /**
  * Copies one attached file. Reading it takes no longer than its size needs: the editor can't be typed in meanwhile.
- * Sending it goes on while bytes move (uploadFiles).
+ * Sending it goes on while bytes move (uploadTo).
  */
 async function carry(m: MoveDraft, f: FileRef): Promise<FileRef> {
   if (m.signal?.aborted) throw closed();
@@ -139,7 +139,7 @@ async function read(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<Uplo
 
 /** The file and its preview go as they are, checked: the text may name them by their hash. */
 async function send(m: MoveDraft, f: FileRef, item: UploadItem, signal: AbortSignal): Promise<FileRef> {
-  const [ref] = await uploadFiles(m.to, [item], { signal, fetch: m.fetch });
+  const [ref] = await uploadTo(m.to, [item], { signal, fetch: m.fetch });
   // Half a file can come with a good answer.
   if (ref?.sha256 !== f.sha256 || (ref.preview_sha256 ?? "") !== (f.preview_sha256 ?? ""))
     throw new PlainError(`${f.name} didn't arrive whole. Try again.`);

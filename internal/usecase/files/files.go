@@ -23,6 +23,8 @@ const (
 	// UploadGrantTTL is how long after an upload was handed out its file
 	// can be confirmed (posted, attached) for the first time.
 	UploadGrantTTL = 24 * time.Hour
+	// UploadAccountingTime keeps expired grants in the unfinished byte count.
+	UploadAccountingTime = 30 * 24 * time.Hour
 	// DownloadTTL is short so that taking access away works almost at once;
 	// the apps ask for a fresh link when one runs out.
 	DownloadTTL = 5 * time.Minute

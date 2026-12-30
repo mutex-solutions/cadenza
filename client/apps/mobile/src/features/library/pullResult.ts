@@ -1,10 +1,11 @@
-import type { SourceLibrary } from "@cadenza/app-state";
+import { sourceWords, type SourceLibrary } from "@cadenza/app-state";
 
 /** "Can't reach Home." when a source you are signed in to can't be reached: its library, or it is one of `lost`. */
 export function cantReach(libs: readonly SourceLibrary[], lost: readonly string[] = []): string | undefined {
   const away = libs.filter((l) => l.signedIn && (!l.reachable || lost.includes(l.source.id)));
   if (!away[0]) return undefined;
-  return `Can't reach ${away.length === 1 ? away[0].source.name : "some sources"}.`;
+  const list = libs.map((l) => l.source);
+  return `Can't reach ${away.length === 1 ? sourceWords(list, away[0].source) : "some sources"}.`;
 }
 
 export const UP_TO_DATE = "Up to date";

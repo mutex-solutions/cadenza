@@ -10,10 +10,12 @@ import { BackBar } from "../../app/shell/BackBar.tsx";
 import { useSettingsLayout } from "../../app/useSettingsLayout.ts";
 import AccountUsage from "../../app/AccountUsage.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
+import { keyScreens } from "../keys/switch.ts";
 import { useKeyScreens } from "../keys/useKeyScreens.ts";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
+import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
 import { DevicesPanel, SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
@@ -61,9 +63,9 @@ export default function SettingsPage({ params }: RouteProps) {
     setImports((n) => n + 1);
   };
   const mode = version?.mode ?? "";
-  const name = st.homeName;
+  const name = sourceNames(st).name("") ?? st.homeName;
   const pictures = !!version?.features?.includes("pictures");
-  const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined);
+  const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined, keyScreens);
   const groups = settingsGroups({
     name,
     mode,
@@ -158,7 +160,7 @@ export default function SettingsPage({ params }: RouteProps) {
 
   const chip = (
     <p className="set-chip mono" title="The source these settings belong to">
-      {chipLine(name, location.host, mode)}
+      {chipLine(st.homeName, location.host, mode)}
     </p>
   );
   return (

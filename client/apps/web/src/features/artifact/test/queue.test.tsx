@@ -142,9 +142,9 @@ describe("the queue", () => {
   });
 
   it.each([
-    ["an outage goes", 0, 0],
-    ["a refusal stays", 409, 1],
-  ])("once the connection is back, the line of %s", async (_, status, left) => {
+    ["an outage stays", 0],
+    ["a refusal stays", 409],
+  ])("once the connection is back, the line of %s", async (_, status) => {
     let down = true;
     const { services } = openArtifact(view([ask(1), ask(2)]), {
       ...version,
@@ -169,7 +169,7 @@ describe("the queue", () => {
     services.sync.stop();
     await act(() => services.sync.start());
     await waitFor(() => expect(services.sync.getState().connection).toBe("polling"));
-    expect(screen.queryAllByText(line)).toHaveLength(left);
+    expect(screen.queryAllByText(line)).toHaveLength(1);
     expect(kept("q_1").queued).toBe("1");
   });
 

@@ -249,12 +249,12 @@ func TestTheBackupHintNamesTheInstalledServer(t *testing.T) {
 				t.Fatalf("for a server started by hand: %q", got)
 			}
 			folder := t.TempDir()
-			settings := write(filepath.Join(folder, "100% it's", "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
+			settings := write(filepath.Join(folder, "100% it's <b> & &amp; c", "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
 			write(serviceFile(goos, r.u.home), serviceText(t, goos, settings, r.u.exe), 0o600)
 			r.u.goos = goos
 			from := map[string]string{"linux": `"$HOME"`, "darwin": "/"}[goos]
 			command := `env -i HOME="$HOME" PATH="$PATH" sh -c 'cd ` + from + ` && set -a && . "$1" && exec "$2" backup "$3"' sh '` +
-				folder + `/100% it'\''s/env' '` + r.u.exe + `' '<full path for the backup>'`
+				folder + `/100% it'\''s <b> & &amp; c/env' '` + r.u.exe + `' '<full path for the backup>'`
 			givesOnly(t, r.u.backupCommand(), command, func(said string) string { return said })
 			if goos == "linux" { // the stand-in release is for Linux
 				if err := runUpgrade(t.Context(), r.u, nil); err != nil || !strings.Contains(r.out.String(), "if you have not: "+command+" (") {
@@ -290,6 +290,7 @@ func serviceText(t *testing.T, goos, settings, exe string) string {
 		t.Fatalf("install-server.sh has no %q", from)
 	}
 	unit := func(s string) string { return strings.ReplaceAll(s, "%", "%%") }
+	plist := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
 	return "x\n" + from + strings.NewReplacer(`$(unit_text "$env_file")`, unit(settings), `$(unit_text "$install_dir/$BINARY")`, unit(exe),
-		"$env_file", settings, "$install_dir/$BINARY", exe, `\$`, "$").Replace(text) + to + "\n"
+		`$(plist_text "$env_file")`, plist(settings), `$(plist_text "$install_dir/$BINARY")`, plist(exe), `\$`, "$").Replace(text) + to + "\n"
 }

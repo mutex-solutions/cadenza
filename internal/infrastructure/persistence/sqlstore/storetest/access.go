@@ -29,7 +29,7 @@ func testAccess(t *testing.T, s Store) {
 		t.Fatalf("owner = %+v (a new password keeps how the owner was made)", got)
 	}
 	must(t, a.CreateWebSession(ctx, &accessdomain.WebSession{TokenHash: "legacy", Owner: owner, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
-	must(t, a.DeleteOwnerWebSessions(ctx, owner))
+	must(t, a.DeleteOwnerWebSessions(ctx, owner, t0))
 	_, err = a.GetWebSession(ctx, "legacy")
 	wantNotFound(t, err)
 	testSignin(t, a)
@@ -180,7 +180,7 @@ func testSessionChanges(t *testing.T, a access.Store) {
 	t.Helper()
 	ok, err := a.RekeyAgentSession(ctx, access.Rekey{SessionID: "s_1", KeyHash: "sk2", Repo: "r2", At: t0.Add(time.Minute)})
 	must(t, err)
-	gas, _ := a.GetAgentSessionByKeyHash(ctx, "sk2")
+	gas, _, _ := a.GetAgentSessionByKeyHash(ctx, "sk2")
 	if !ok || gas == nil || gas.Cwd != "/w" || gas.Repo != "r2" || !gas.LastUsedAt.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("rekeyed: %v %+v", ok, gas)
 	}
@@ -195,7 +195,7 @@ func testSessionChanges(t *testing.T, a access.Store) {
 		t.Fatalf("rekeyed after the revoke: %v %v", ok, err)
 	}
 	must(t, a.TouchAgentSession(ctx, "s_1", t0.Add(time.Hour)))
-	gas, err = a.GetAgentSessionByKeyHash(ctx, "sk2")
+	gas, _, err = a.GetAgentSessionByKeyHash(ctx, "sk2")
 	must(t, err)
 	if gas.RevokedAt == nil || !gas.RevokedAt.Equal(revoked) || !gas.LastUsedAt.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a revoked session changed: %+v", gas)

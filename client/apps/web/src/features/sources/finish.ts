@@ -44,7 +44,7 @@ export async function finishSignIn(r: SourceRegistry, returnUrl: string, deviceN
   if (!r.current(account)) throw new PlainError("This server's settings changed. Sign in to the source again.");
   if (!r.listed(s.id, s.url)) throw new PlainError("That server was removed.");
   // Before the sign-in counts: nobody finds what someone else wrote there.
-  enterSource(s.id, me?.owner_id);
+  enterSource(s.id, me?.owner_id, me?.server_id);
   r.tokens.set(s.id, tokens);
   return s.id;
 }

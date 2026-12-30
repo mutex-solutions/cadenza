@@ -113,13 +113,13 @@ describe("built-in templates", () => {
     expect(metric.querySelector(".cz-metric-value")!.textContent).toBe("19 ms");
     expect(metric.querySelector(".cz-delta")!.textContent).toBe("−55%");
     expect(metric.querySelector(".cz-metric-change")!.classList.contains("cz-good")).toBe(true);
-    const tds = el.querySelectorAll('[data-index="3"] table tbody tr:first-child td');
+    const tds = el.querySelectorAll('[data-index="3"] .cz-table-wrap tbody tr:first-child td');
     expect(Array.from(tds).map((td) => [td.textContent, td.className])).toEqual([
       ["Free", ""],
       ["9,100", "cz-num"],
       ["4.2", "cz-num"],
     ]);
-    const heads = el.querySelectorAll('[data-index="3"] table thead th');
+    const heads = el.querySelectorAll('[data-index="3"] .cz-table-wrap thead th');
     expect(Array.from(heads).map((th) => th.className)).toEqual(["", "cz-num", "cz-num"]);
     // "Churn" went from 3.8% to 3.1%, and lower is good.
     const churn = el.querySelectorAll('[data-index="3"] .cz-metric')[1]!;
@@ -451,7 +451,7 @@ describe("post layout", () => {
     injectStyles(document);
     expect(document.querySelectorAll("#cz-viewer-styles")).toHaveLength(1);
     // A section's letter is for the eye: a screen reader would say "[]" before each heading.
-    expect(document.querySelector("#cz-viewer-styles")?.textContent).toContain('upper-alpha) "]" / ""');
+    expect(document.querySelector("#cz-viewer-styles")?.textContent).toContain('attr(data-letter) "]" / ""');
     expect(v.element.classList.contains("cz-post")).toBe(true);
     v.destroy();
     expect(el.children).toHaveLength(0);

@@ -1,18 +1,18 @@
 // Package keyuse lets an agent's program use a key without giving the agent
-// the key. The helper on the agent's computer asks, the owner answers from
-// their phone or browser, and the server carries the answer between them. It
-// can't read it: the key is sealed for the helper.
+// the key. The agent's computer asks, the owner answers from their phone or
+// browser, and the server carries the answer between them. It can't read it:
+// the key is sealed for that computer.
 //
-// The server believes nobody about a request but the helper that signed it.
+// The server believes nobody about a request but the computer that signed it.
 // No timer decides a state: every call first settles the requests of the
 // computer it is about, holding that computer's lock.
 package keyuse
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/keydomain"
@@ -21,14 +21,11 @@ import (
 )
 
 const (
-	// maxSkew is how far a helper's clock may be from the server's.
+	// maxSkew is how far a computer's clock may be from the server's.
 	maxSkew = 2 * time.Minute
-	// maxStatement is as many bytes as a request may have. A helper's
-	// statement of who it is has a user's name in it, and is kept.
+	// maxStatement is as many bytes as a computer's statement of who it is may
+	// have. It has a user's name in it, and is kept.
 	maxStatement = 4096
-	// maxHistory is how many requests an account's list has. Open ones are
-	// always in it.
-	maxHistory = 500
 )
 
 // Deps are what the service needs.
@@ -53,43 +50,42 @@ func NewService(d Deps) *Service {
 	return &Service{store: d.Store, clock: d.Clock, push: d.Push, server: d.Server}
 }
 
-// Ask stores a request that the helper of the agent's computer signed, and
-// tells the owner. Asking the same again answers how it stands.
-func (s *Service) Ask(ctx context.Context, a Agent, request, sig string) (Warned, error) {
+// Ask stores a request that the agent's computer signed, and tells the owner.
+// Asking the same again answers how it stands; asking for a name that the
+// session has an open request for answers busy, and which.
+func (s *Service) Ask(ctx context.Context, a Agent, request, sig string) (KeyState, error) {
 	r, err := s.requestOf(a, request)
 	if err != nil {
-		return Warned{}, err
+		return KeyState{}, err
 	}
-	var out Warned
+	var out KeyState
 	var tell []string // the sign-ins to tell of a new request
-	err = s.locked(ctx, a.Owner, a.MachineID, func(c *computer) (refused, err error) {
+	err = s.locked(ctx, a.Computer, func(c *computer) (refused, err error) {
 		if err := c.sessionLive(ctx, a); err != nil {
 			return nil, err
 		}
 		if refused := c.mayAsk(r.Helper, request, sig); refused != nil {
 			return refused, nil
 		}
-		// Before the time is looked at: whoever lost the answer may ask late.
-		if old, err := c.KeyRequestOfHelper(ctx, r.ID); err == nil {
-			if old.Body != request { // which names the account and the helper
-				return kernel.Conflict("another request has this id").WithFix("ask again"), nil
-			}
-			out = Warned{State: string(old.State), Warned: old.Warned}
-			return nil, nil
-		} else if !kernel.Is(err, kernel.KindNotFound) {
-			return nil, err
+		out, refused, err = c.known(ctx, a, r, request)
+		if refused != nil || err != nil || out.State != "" {
+			return refused, err
 		}
 		if !fresh(r.Asked, c.now) || !c.now.Before(time.Unix(r.Deadline, 0)) {
 			return stale(), nil
 		}
-		q, refused, err := c.ask(ctx, a, r, request, sig)
-		if q != nil {
-			out, tell = Warned{State: string(q.State), Warned: q.Warned}, slices.Clone(c.helper.ApprovedBy)
+		if refused := keydomain.Full(c.open, a.SessionID, c.now); refused != nil {
+			return refused, nil
 		}
-		return refused, err
+		if refused, err := c.waits(ctx, a.SessionID); refused != nil || err != nil {
+			return refused, err
+		}
+		q := keydomain.NewRequest(c.helper, a.SessionID, r, request, sig, c.now)
+		out, tell = KeyState{State: string(q.State)}, c.toTell(r)
+		return nil, c.AddKeyRequest(ctx, q)
 	})
 	if err != nil {
-		return Warned{}, err
+		return KeyState{}, err
 	}
 	if s.push != nil && len(tell) > 0 {
 		s.push.KeyRequested(ctx, a.Owner, r.ID, tell)
@@ -97,8 +93,17 @@ func (s *Service) Ask(ctx context.Context, a Agent, request, sig string) (Warned
 	return out, nil
 }
 
+// toTell are the sign-ins that hear of a new request: none while another
+// session waits for the same, for they heard of that.
+func (c *computer) toTell(r keywire.Request) []string {
+	if slices.ContainsFunc(c.open, func(o *keydomain.Request) bool { return o.Same(r) }) {
+		return nil
+	}
+	return slices.Clone(c.helper.ApprovedBy)
+}
+
 // requestOf reads an agent's request, which has to be about this server and
-// the agent's own account and computer.
+// the agent's own account, computer and session.
 func (s *Service) requestOf(a Agent, request string) (keywire.Request, error) {
 	r, err := keywire.ParseRequest([]byte(request))
 	if err == nil && !kernel.HasPrefix(r.ID, "kr") {
@@ -107,14 +112,16 @@ func (s *Service) requestOf(a Agent, request string) (keywire.Request, error) {
 	if err != nil {
 		return r, unread(err)
 	}
-	if (keywire.Context{Server: r.Server, Account: r.Account, Machine: r.Machine}) != s.Context(a) {
+	if (keywire.Context{Server: r.Server, Account: r.Account, Machine: r.Machine}) != s.Context(a.Computer) {
 		return r, elsewhere()
+	}
+	if (r.Session != a.SessionID && r.Session != a.External) || !strings.EqualFold(r.Agent, a.Name) {
+		return r, kernel.Invalid("the request names another agent or session").WithFix("ask from the session that needs the key")
 	}
 	return r, nil
 }
 
-// mayAsk is nil when the owner allows the computer's helper and that helper
-// signed the request.
+// mayAsk is nil when the owner allows the computer and it signed the request.
 func (c *computer) mayAsk(helper, request, sig string) error {
 	if err := c.helper.MayAsk(); err != nil {
 		return err
@@ -125,184 +132,184 @@ func (c *computer) mayAsk(helper, request, sig string) error {
 	return signedBy(c.helper.Key, keywire.PrefixRequest, request, sig)
 }
 
-// ask stores the new request, in place of the one the helper forgot. While
-// the computer has to wait it stores none, but what it learned stays.
-func (c *computer) ask(ctx context.Context, a Agent, r keywire.Request, body, sig string) (q *keydomain.Request, refused, err error) {
-	for _, old := range c.open {
-		old.Replace(c.helper, c.now)
-	}
-	c.helper.Warn(r.Admin)
-	if err := c.save(ctx); err != nil {
-		return nil, nil, err
-	}
-	if refused := c.helper.Waits(c.now); refused != nil {
-		return nil, refused, nil
-	}
-	q = keydomain.NewRequest(c.helper, a.SessionID, r, body, sig)
-	return q, nil, c.AddKeyRequest(ctx, q)
-}
-
-// Requests are the account's requests, the newest first.
-func (s *Service) Requests(ctx context.Context, p Person) ([]RequestRow, error) {
-	all, err := s.store.KeyRequests(ctx, p.Owner)
+// waits is why the session or its computer has to wait before it asks again.
+func (c *computer) waits(ctx context.Context, sessionID string) (refused, err error) {
+	past, err := c.SessionKeyRequests(ctx, c.Owner, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	var computers []string
-	for _, q := range all {
-		if q.Open() {
-			computers = append(computers, q.MachineID)
+	if refused := keydomain.Waits(past, c.now); refused != nil {
+		return refused, nil
+	}
+	here, err := c.KeyRequestsSince(ctx, c.Owner, c.MachineID, c.now.Add(-keydomain.CountedFor))
+	if err != nil {
+		return nil, err
+	}
+	return keydomain.WaitsHere(here, c.now), nil
+}
+
+// known is how the same request stands, if it was asked before: whoever lost
+// the answer may ask late. It is also the open one that holds the name.
+func (c *computer) known(ctx context.Context, a Agent, r keywire.Request, body string) (out KeyState, refused, err error) {
+	old, err := c.KeyRequestOfHelper(ctx, r.ID)
+	if err == nil {
+		if old.Body != body { // which names the account and the computer
+			return out, kernel.Conflict("another request has this id").WithFix("ask again"), nil
+		}
+		return KeyState{State: string(old.State)}, nil, nil
+	}
+	if !kernel.Is(err, kernel.KindNotFound) {
+		return out, nil, err
+	}
+	for _, q := range c.open {
+		if q.SessionID == a.SessionID && q.Name == r.Name {
+			return KeyState{State: keywire.Busy, ID: q.ID}, nil, nil
 		}
 	}
-	if len(computers) > 0 {
-		slices.Sort(computers) // everybody takes the locks in one order
-		err = s.store.InTx(ctx, func(r Repo) error {
-			for _, id := range slices.Compact(computers) {
-				if _, err := s.settled(ctx, r, p.Owner, id); err != nil {
-					return err
-				}
-			}
-			all, err = r.KeyRequests(ctx, p.Owner)
-			return err
-		})
-		if err != nil {
-			return nil, err
-		}
+	return out, nil, nil
+}
+
+// Grants are the session's open requests, and of each other name the last.
+func (s *Service) Grants(ctx context.Context, a Agent) ([]keywire.Grant, error) {
+	past, err := s.pastOf(ctx, a)
+	if err != nil {
+		return nil, err
 	}
-	out := make([]RequestRow, 0, min(len(all), maxHistory))
-	for i, q := range all {
-		if i < maxHistory || q.Open() {
-			out = append(out, row(q, p))
+	at := map[string]int{}
+	out := []keywire.Grant{}
+	for _, p := range past {
+		g := keywire.Grant{ID: p.ID, Name: p.Name, Method: p.Method, Site: p.Site, State: string(p.State), Result: p.Result, Until: unix(p.ExpiresAt)}
+		if i, seen := at[p.Name]; !seen {
+			at[p.Name] = len(out)
+			out = append(out, g)
+		} else if p.State != keydomain.RequestClosed {
+			out[i] = g
 		}
 	}
 	return out, nil
 }
 
-// Request is one request of the account.
-func (s *Service) Request(ctx context.Context, p Person, id string) (out RequestRow, err error) {
-	err = s.change(ctx, p.Owner, id, func(_ *computer, q *keydomain.Request) error {
-		out = row(q, p)
-		return nil
+// pastOf reads a session's requests as they stand now. It takes the
+// computer's lock only where one of them has to be closed first, so that
+// reading keeps nobody's answer or Stop waiting.
+func (s *Service) pastOf(ctx context.Context, a Agent) (past []keydomain.Past, err error) {
+	stands, err := s.stands(ctx, a.Computer)
+	if err != nil {
+		return nil, err
+	}
+	if stands {
+		return s.store.SessionKeyRequests(ctx, a.Owner, a.SessionID)
+	}
+	err = s.locked(ctx, a.Computer, func(c *computer) (refused, err error) {
+		if c.helper == nil {
+			return nil, errNothingOpen
+		}
+		past, err = c.SessionKeyRequests(ctx, a.Owner, a.SessionID)
+		return nil, err
 	})
-	return out, err
+	if errors.Is(err, errNothingOpen) {
+		return nil, nil
+	}
+	return past, err
 }
 
-func row(q *keydomain.Request, p Person) RequestRow {
-	return RequestRow{ID: q.ID, Machine: q.MachineID, Warned: q.Warned, Request: q.Body, Sig: q.Sig, State: string(q.State), Result: q.Result,
-		Uses: q.Uses, Status: q.Status, Mine: p.SignIn != "" && q.AnsweredBy == p.SignIn, LastReportMissing: q.LastReportMissing}
+// unix is t in the seconds of the messages, 0 for none.
+func unix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
 }
 
-// Answer keeps the owner's sealed key until the helper fetches it.
-func (s *Service) Answer(ctx context.Context, p Person, id string, in Answer) (state string, err error) {
-	err = s.change(ctx, p.Owner, id, func(c *computer, q *keydomain.Request) error {
-		err := q.Answer(c.helper, in.Sealed, in.SeenWarn, p.SignIn)
-		state = string(q.State)
-		return err
+// Answer keeps the owner's sealed key until its computer fetches it.
+func (s *Service) Answer(ctx context.Context, p Person, id string, in Answer) (KeyState, error) {
+	return s.decided(ctx, p.Owner, id, s.signedIn(ctx, p), func(c *computer, q *keydomain.Request) (refused, err error) {
+		return q.Answer(in.Sealed, in.Duration, p.SignIn, c.now), nil
 	})
-	return state, err
+}
+
+// Done, Refuse and Stop only take away, so they don't look at the sign-in again.
+
+// Done closes a request for a passkey: the owner signed in themselves.
+func (s *Service) Done(ctx context.Context, owner kernel.OwnerID, id string) (KeyState, error) {
+	return s.decide(ctx, owner, id, func(c *computer, q *keydomain.Request) error { return q.Done(c.now) })
 }
 
 // Refuse closes a request without a key.
-func (s *Service) Refuse(ctx context.Context, owner kernel.OwnerID, id string) (state string, err error) {
-	err = s.change(ctx, owner, id, func(c *computer, q *keydomain.Request) error {
-		err := q.Refuse(c.helper, c.now)
-		state = string(q.State)
-		return err
-	})
-	return state, err
+func (s *Service) Refuse(ctx context.Context, owner kernel.OwnerID, id string) (KeyState, error) {
+	return s.decide(ctx, owner, id, func(c *computer, q *keydomain.Request) error { return q.Refuse(c.now) })
 }
 
-// Stop ends the use of a key. The helper hears it when it next checks.
-func (s *Service) Stop(ctx context.Context, owner kernel.OwnerID, id string) (state string, err error) {
-	err = s.change(ctx, owner, id, func(c *computer, q *keydomain.Request) error {
-		err := q.Stop(c.helper, c.now)
-		state = string(q.State)
-		return err
-	})
-	return state, err
-}
-
-// Check tells the helper whether it may go on, and gives it the sealed key
-// the first time after the owner sent it.
-func (s *Service) Check(ctx context.Context, id, statement, sig string) (keywire.State, error) {
-	return s.report(ctx, keywire.OpCheck, id, statement, sig, func(_ *computer, q *keydomain.Request, st keywire.Statement) (string, error) {
-		return q.Check(st), nil
-	})
-}
-
-// End closes a request for the helper.
-func (s *Service) End(ctx context.Context, id, statement, sig string) (keywire.State, error) {
-	return s.report(ctx, keywire.OpEnd, id, statement, sig, func(c *computer, q *keydomain.Request, st keywire.Statement) (string, error) {
-		return "", q.End(c.helper, st, c.now)
-	})
-}
-
-// CheckSigned is nil when the helper of request id signed the statement, for
-// the call op. Check and End ask again themselves.
-func (s *Service) CheckSigned(ctx context.Context, op, id, statement, sig string) error {
-	_, _, err := s.statementOf(ctx, op, id, statement, sig)
-	return err
-}
-
-// statementOf reads a helper's statement about request id, and the request.
-// Of the request only what never changes may be used outside the lock.
-func (s *Service) statementOf(ctx context.Context, op, id, statement, sig string) (keywire.Statement, *keydomain.Request, error) {
-	fail := func(err error) (keywire.Statement, *keydomain.Request, error) { return keywire.Statement{}, nil, err }
-	st, err := keywire.ParseStatement([]byte(statement))
-	if err != nil {
-		return fail(unread(err))
-	}
-	q, err := s.store.KeyRequestOfHelper(ctx, id)
-	if err != nil {
-		return fail(err)
-	}
-	if st.Op != op || st.ID != id || st.Helper != q.HelperID {
-		return fail(badSignature())
-	}
-	if err := signedBy(q.Key, keywire.PrefixStatement, statement, sig); err != nil {
-		return fail(err)
-	}
-	return st, q, nil
-}
-
-func (s *Service) report(ctx context.Context, op, id, statement, sig string,
-	do func(c *computer, q *keydomain.Request, st keywire.Statement) (sealed string, refused error)) (keywire.State, error) {
-	st, q, err := s.statementOf(ctx, op, id, statement, sig)
-	if err != nil {
-		return keywire.State{}, err
-	}
-	var out keywire.State
-	err = s.change(ctx, q.Owner, id, func(c *computer, q *keydomain.Request) error {
-		if !fresh(st.At, c.now) {
-			return stale()
+// Stop ends the use of a key: no start is allowed after it, and what runs
+// hears of it at its computer's next check. That goes also for the one program
+// of a key that was given once.
+func (s *Service) Stop(ctx context.Context, owner kernel.OwnerID, id string) (KeyState, error) {
+	return s.decided(ctx, owner, id, nothingFirst, func(c *computer, q *keydomain.Request) (refused, err error) {
+		if q.Result == keywire.Consumed {
+			runs, err := c.KeyRuns(ctx, owner, []string{id}, false)
+			if err != nil {
+				return nil, err
+			}
+			if r := runs[id]; len(r) > 0 && !r[len(r)-1].Over() {
+				q.StopUsed()
+				return nil, nil
+			}
 		}
-		sealed, refused := do(c, q, st)
-		out = keywire.State{State: string(q.State), Result: q.Result, Sealed: sealed}
-		return refused
+		return q.Stop(c.now), nil
+	})
+}
+
+func (s *Service) decide(ctx context.Context, owner kernel.OwnerID, id string, do func(c *computer, q *keydomain.Request) error) (KeyState, error) {
+	return s.decided(ctx, owner, id, nothingFirst, func(c *computer, q *keydomain.Request) (refused, err error) { return do(c, q), nil })
+}
+
+func (s *Service) decided(ctx context.Context, owner kernel.OwnerID, id string, first func(Repo) error, do func(c *computer, q *keydomain.Request) (refused, err error)) (KeyState, error) {
+	q, err := s.store.KeyRequest(ctx, owner, id)
+	if err != nil {
+		return KeyState{}, err
+	}
+	var out KeyState
+	err = s.change(ctx, q, first, func(c *computer, q *keydomain.Request) (refused, err error) {
+		if refused, err := do(c, q); refused != nil || err != nil {
+			return refused, err
+		}
+		out = KeyState{State: string(q.State)}
+		return nil, nil
 	})
 	if err != nil {
-		return keywire.State{}, err
+		return KeyState{}, err
 	}
 	return out, nil
 }
 
-// change runs do on a settled request of the account and stores what it did.
-// do changes nothing of a request it refuses.
-func (s *Service) change(ctx context.Context, owner kernel.OwnerID, id string, do func(c *computer, q *keydomain.Request) (refused error)) error {
-	q, err := s.store.KeyRequest(ctx, owner, id)
-	if err != nil {
-		return err
-	}
-	return s.locked(ctx, owner, q.MachineID, func(c *computer) (refused, err error) {
-		q, err := c.request(ctx, id)
+// change runs do on the settled request that found names, and stores what it
+// did. do changes nothing of a request it refuses, and of a closed one only
+// that its use was stopped.
+func (s *Service) change(ctx context.Context, found *keydomain.Request, first func(Repo) error, do func(c *computer, q *keydomain.Request) (refused, err error)) error {
+	return s.lockedAfter(ctx, Computer{found.Owner, found.MachineID}, first, func(c *computer) (refused, err error) {
+		q, err := c.request(ctx, found.ID)
 		if err != nil {
 			return nil, err
 		}
-		if refused := do(c, q); refused != nil {
-			return refused, nil
+		state, result, polled := q.State, q.Result, q.PolledAt
+		if refused, err := do(c, q); refused != nil || err != nil {
+			return refused, err
 		}
-		return nil, c.save(ctx)
+		if q.State == state && q.Result == result && q.PolledAt.Equal(polled) {
+			return nil, nil
+		}
+		return nil, c.SaveKeyRequest(ctx, q)
 	})
+}
+
+// request finds one of the computer's requests, as it is under the lock.
+func (c *computer) request(ctx context.Context, id string) (*keydomain.Request, error) {
+	for _, q := range c.open {
+		if q.ID == id {
+			return q, nil
+		}
+	}
+	return c.KeyRequest(ctx, c.Owner, id)
 }
 
 // sessionLive is an error, which undoes everything, for a session that ended
@@ -313,47 +320,4 @@ func (c *computer) sessionLive(ctx context.Context, a Agent) error {
 		return kernel.Unauthorized("this agent session ended or its computer was removed").WithFix("start a new session")
 	}
 	return err
-}
-
-// signedBy is signed for a key as it is stored.
-func signedBy(key, prefix, body, sig string) error {
-	pub, err := keywire.FromBase64(key)
-	if err != nil {
-		return kernel.Internal(err, "read a helper's stored key")
-	}
-	return signed(pub, prefix, body, sig)
-}
-
-func signed(pub ed25519.PublicKey, prefix, body, sig string) error {
-	raw, err := keywire.FromBase64(sig)
-	if err != nil || keywire.Verify(pub, prefix, keywire.Signed{Body: []byte(body), Sig: raw}) != nil {
-		return badSignature()
-	}
-	return nil
-}
-
-func fresh(at int64, now time.Time) bool {
-	return now.Sub(time.Unix(at, 0)).Abs() <= maxSkew
-}
-
-func badSignature() error {
-	return kernel.Forbidden("this computer's helper didn't sign this").WithReason(kernel.ReasonBadSignature)
-}
-
-func stale() error {
-	return kernel.Conflict("this message is too old, or the computer's clock is wrong").WithReason(kernel.ReasonStale).
-		WithFix("set the computer's clock, then ask again")
-}
-
-func elsewhere() error {
-	return kernel.Invalid("the helper is paired with another server, account or computer").WithFix("pair the helper with this server")
-}
-
-// unread is the refusal of a message keywire can't read.
-func unread(err error) error {
-	if errors.Is(err, keywire.ErrUpdate) {
-		return kernel.Conflict("the helper's message is of a later version than this server reads").WithReason(kernel.ReasonNeedsUpdate).
-			WithFix("update the server")
-	}
-	return kernel.Invalid("the helper's message is broken")
 }

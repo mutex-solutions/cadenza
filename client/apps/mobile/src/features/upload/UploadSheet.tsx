@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
-import { ApiError, uploadFiles, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
-import type { FileRef, Machine } from "@cadenza/app-transport/api";
+import { sourceWords, onlyYouAudience, sharpChoice, uploadProblem, uploadTitle, uploadTo } from "@cadenza/app-state";
+import { ApiError, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { readFiles } from "../../native/files";
+import { sharedFiles } from "../../native/sharedFiles";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
 import { Field } from "../../ui/Field";
@@ -20,6 +21,7 @@ import { useChosenSource } from "../sources/useChosenSource";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { UploadRow, type Row } from "./UploadRow";
 import { publishUpload, uploadAudienceApplied, uploadRetryId, type PendingFile, type UploadAudience } from "./uploads";
+import { useMachines } from "./useMachines";
 
 /** Files to upload: picked, shared into Cadenza, or photos already converted. */
 export interface PendingUpload {
@@ -60,7 +62,12 @@ type Choice = "owner" | "agents" | { machine: string };
  * then the files go to the chosen source only, become one artifact and open. A file that can't go says why on its
  * row and can be taken off the list; the others still go.
  */
-export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
+export function UploadSheet(props: {
+  pending: PendingUpload | null;
+  onClose: () => void;
+  /** An upload arrived. The one called is that of the render Done was pressed in: other files can be pending by then. */
+  onDone: (source: string, id: string) => void;
+}) {
   const { sources, toast } = useShell();
   const targets = placesOf(sources);
   const saved = useSavedPlace(props.pending);
@@ -77,18 +84,21 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   // The name the owner typed; null while it still follows the files.
   const [typed, setTyped] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice>("owner");
-  const [machines, setMachines] = useState<Machine[]>([]);
-  const [noMachines, setNoMachines] = useState(false);
+  const conn = to ? sources.conns[to] : undefined;
+  const client = conn?.client;
+  const { machines, noMachines } = useMachines(client, props.pending !== null);
   // A CLI is paired with one source: when the files go to another, they are for you only until you pick again.
   const who = typeof choice === "string" || machines.some((m) => m.id === choice.machine) ? choice : "owner";
   const retryId = useRef(uploadRetryId());
-  const conn = to ? sources.conns[to] : undefined;
-  const client = conn?.client;
+  /** What the rows, the error and busy are about: an upload that still runs once others took its place leaves them alone. */
+  const shown = useRef(props.pending);
 
   const ok = useMemo(() => rows.filter((r) => !r.problem), [rows]);
   const nameOf = (list: Row[]) => props.pending?.title ?? uploadTitle(list.map((r) => r.file.name));
   const title = typed ?? nameOf(ok);
   useEffect(() => {
+    shown.current = props.pending;
+    setBusy(false);
     setRows(rowsOf(props.pending));
     setTyped(null);
     setChoice("owner");
@@ -111,48 +121,21 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     retryId.current = uploadRetryId();
   }
 
-  // "Agents on <CLI>": every CLI paired with the source, asked for each time the sheet opens and again until it answers.
-  const open = props.pending !== null;
-  useEffect(() => {
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    setMachines([]);
-    setNoMachines(false);
-    const load = (attempt: number) =>
-      client?.call("machines").then(
-        (m) => {
-          if (!live) return;
-          setMachines(m?.machines ?? []);
-          setNoMachines(false);
-        },
-        () => {
-          if (!live) return;
-          setNoMachines(true);
-          timer = setTimeout(() => void load(attempt + 1), retryDelay(attempt));
-        },
-      );
-    if (open) void load(0);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [client, open]);
-
   // The files leave the phone only here, after Done, and only to the source chosen in To.
-  async function send(c: NonNullable<typeof client>, id: string, from: Row[]): Promise<Row[]> {
+  async function send(c: NonNullable<typeof client>, id: string, from: Row[], show: (rows: Row[]) => void): Promise<Row[]> {
     let next = from.map((r): Row => (r.sent?.to === id ? r : { ...r, state: "waiting", sent: undefined }));
     const put = (key: number, change: Partial<Row>) => {
       next = next.map((x) => (x.key === key ? { ...x, ...change } : x));
-      setRows(next);
+      show(next);
     };
-    setRows(next);
+    show(next);
     const sharp = sharpChoice(c);
     for (const r of next) {
       if (r.problem || r.sent) continue;
       put(r.key, { state: "uploading" });
       try {
         const items = r.photo ? [r.photo] : await readFiles([r.file], sharp);
-        put(r.key, { state: "done", sent: { to: id, refs: await uploadFiles(c, items) } });
+        put(r.key, { state: "done", sent: { to: id, refs: await uploadTo(c, items) } });
       } catch (err) {
         // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.
         const refused = err instanceof ApiError && err.kind === "invalid";
@@ -164,26 +147,33 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   }
 
   async function done() {
-    if (!conn || !to) return;
+    const upload = props.pending;
+    if (!conn || !to || !upload) return;
+    const still = () => shown.current === upload;
+    // Read now: after a wait it is the id of the files that took their place.
+    const retry = retryId.current;
     setBusy(true);
     setError("");
+    // The upload goes on when the sheet is closed meanwhile, and still reads its files.
+    const letGo = sharedFiles.hold(rows.map((r) => r.file));
     const audience: UploadAudience =
       who === "owner"
         ? onlyYouAudience
         : { ...(typeof who === "string" ? { rule: who } : { rule: "machine", machine_id: who.machine }), hidden: false };
     try {
       let after = rows;
+      const show = (all: Row[]) => still() && setRows(all);
       const sent = () => after.filter((r) => r.sent);
       const bringUp = async () => {
-        after = await send(conn.client, to, after);
+        after = await send(conn.client, to, after, show);
         return sent().flatMap((r) => r.sent?.refs ?? []);
       };
       const lost = () => {
         after = after.map((r) => (r.sent ? { ...r, state: "waiting", sent: undefined } : r));
-        setRows(after);
+        show(after);
       };
       const publish = async (files: FileRef[]) =>
-        sent().length ? publishUpload(conn.client, files, typed?.trim() || nameOf(sent()), audience, retryId.current) : undefined;
+        sent().length ? publishUpload(conn.client, files, typed?.trim() || nameOf(sent()), audience, retry) : undefined;
       const out = await withStored(bringUp, publish, lost);
       if (!out) return;
       const tried = new Set(ok.map((r) => r.key));
@@ -205,9 +195,10 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       );
       props.onDone(conn.source.id, out.artifact_id);
     } catch (err) {
-      setError(errorText(err));
+      if (still()) setError(errorText(err));
     } finally {
-      setBusy(false);
+      letGo();
+      if (still()) setBusy(false);
     }
   }
 
@@ -227,8 +218,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
       {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
-      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks && !chosen.asks ? (
-        <Note testID="upload-to">{`To ${targets[0]?.name}`}</Note>
+      {saved === undefined || !targets.length ? null : targets.length === 1 && targets[0] && to && !asks && !chosen.asks ? (
+        <Note testID="upload-to">{`To ${sourceWords(sources.list, targets[0])}`}</Note>
       ) : (
         <PlaceChoice label="To" places={targets} value={to} onChange={chosen.choose} asks={asks} keep={keep} onKeep={setKeep} />
       )}

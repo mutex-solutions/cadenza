@@ -107,7 +107,7 @@ describe("UploadSheet", () => {
     await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByTestId("upload-progress")).toBeTruthy();
     expect(screen.getByText("Uploading 2 files")).toBeTruthy();
-    expect(upload).toHaveBeenCalledWith(client("a"), [expect.objectContaining({ name: "spec.pdf" })]);
+    expect(upload).toHaveBeenCalledWith(client("a"), [expect.objectContaining({ name: "spec.pdf" })], expect.anything());
     expect(publish).not.toHaveBeenCalled();
     finish(REFS);
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new0"));
@@ -387,7 +387,7 @@ describe("UploadSheet", () => {
     // Every byte went to Work, the source chosen; Home, the first one, got nothing.
     expect(upload).toHaveBeenCalledTimes(2);
     for (const call of upload.mock.calls) expect(call[0]).toBe(client("b"));
-    expect(upload).not.toHaveBeenCalledWith(client("a"), expect.anything());
+    expect(upload).not.toHaveBeenCalledWith(client("a"), expect.anything(), expect.anything());
     expect(publish).toHaveBeenCalledWith(client("b"), [], "spec.pdf and 1 more", { rule: "owner", hidden: true }, expect.anything());
   });
 
@@ -518,7 +518,7 @@ describe("UploadSheet", () => {
       await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
       await fireEvent.press(screen.getByTestId("upload-done"));
       await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("b", "new9"));
-      expect(upload).toHaveBeenCalledWith(after.client("b"), expect.anything());
+      expect(upload).toHaveBeenCalledWith(after.client("b"), expect.anything(), expect.anything());
     },
   );
 
@@ -586,7 +586,7 @@ describe("UploadSheet", () => {
     expect(screen.getByText("photo-1.webp")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("File added"));
-    expect(upload).toHaveBeenCalledWith(expect.anything(), [photo]);
+    expect(upload).toHaveBeenCalledWith(expect.anything(), [photo], expect.anything());
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -829,4 +829,23 @@ describe("the source the files go to while the sheet is open", () => {
     expect(screen.getByRole("radio", { name: "Studio" })).toBeChecked();
     expect(screen.getByTestId("upload-done")).toBeEnabled();
   });
+});
+
+it("identifies the sole signed-in upload destination when another has the same name", async () => {
+  const { shell } = shellWith([
+    { id: "old", name: "Home", signedIn: true, url: "https://now.test:9090" },
+    { id: "other", name: "Home", signedIn: false },
+  ]);
+  await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+  expect(screen.getByTestId("upload-to")).toHaveTextContent("To Home (now.test:9090)");
+});
+
+it("tells a destination apart from a signed-out source of the same name", async () => {
+  const { shell } = shellWith([
+    { id: "old", name: "Home", signedIn: true, url: "https://now.test:9090" },
+    { id: "work", name: "Work", signedIn: true },
+    { id: "other", name: "Home", signedIn: false },
+  ]);
+  await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+  expect(await screen.findByRole("radio", { name: "Home, now.test:9090" })).toBeTruthy();
 });

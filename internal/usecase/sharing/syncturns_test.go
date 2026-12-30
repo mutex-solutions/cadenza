@@ -68,3 +68,19 @@ func TestSlowLaneWaitsWhileTwoRun(t *testing.T) {
 	endB()
 	endD()
 }
+
+func TestAutomaticCopyTimeAndSlowPlaces(t *testing.T) {
+	var file FileSource
+	file.Ref.Size = 100 << 20
+	if got := autoCopyTime([]FileSource{file}); got != 15*time.Minute {
+		t.Errorf("deadline %v", got)
+	}
+	clock := kernel.NewFakeClock(time.Unix(1, 0))
+	turns := newSyncTurns(clock)
+	turns.running[SyncLane{"ana", "one"}] = clock.Now().Add(-slowTurn)
+	a, b := SyncLane{"ana", "two"}, SyncLane{"bao", "three"}
+	turns.slow[a], turns.slow[b] = true, true
+	if got := turns.next([]SyncLane{a, b}); got != 1 {
+		t.Errorf("next slow lane %d, want 1", got)
+	}
+}

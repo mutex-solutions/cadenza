@@ -11,7 +11,8 @@ import (
 
 // A pairing nobody approved is forgotten an hour after its code expired; the
 // computer that started it heard "expired" long before. One that waits, and
-// one that was approved but not picked up, stay.
+// one that was approved but not picked up, stay; the latter for a day, and then
+// its computer goes from the list with it.
 func TestOldPairingsAreCleanedUp(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)
@@ -21,8 +22,8 @@ func TestOldPairingsAreCleanedUp(t *testing.T) {
 		must(t, err)
 		return start
 	}
-	left, approved, used := pair(), pair(), pair()
-	for _, s := range []access.PairStartOutput{approved, used} {
+	left, approved, used, never := pair(), pair(), pair(), pair()
+	for _, s := range []access.PairStartOutput{approved, used, never} {
 		_, err := e.Access.PairApprove(ctx, owner, s.Code, "")
 		must(t, err)
 	}
@@ -50,5 +51,17 @@ func TestOldPairingsAreCleanedUp(t *testing.T) {
 	}
 	if poll, err := e.Access.PairPoll(ctx, approved.PairID, approved.Secret); err != nil || poll.MachineKey == "" {
 		t.Errorf("approved: %+v, %v", poll, err)
+	}
+
+	e.Clock.Advance(24 * time.Hour)
+	_, err = e.Signin.CleanSteps(ctx)
+	must(t, err)
+	if _, err := e.Access.PairPoll(ctx, never.PairID, never.Secret); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("never picked up: %v, want it gone", err)
+	}
+	machines, err := e.Store.Access().ListMachines(ctx, owner)
+	must(t, err)
+	if len(machines) != 2 {
+		t.Errorf("%d computers, want the two that fetched their key", len(machines))
 	}
 }

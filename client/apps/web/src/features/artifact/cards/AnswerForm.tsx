@@ -25,7 +25,7 @@ import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { Attachments } from "../attach/Attachments.tsx";
 import { useAttached } from "../attach/useAttached.ts";
 import type { Notify } from "../notify.ts";
-import { useNotSentGone } from "../useWhenBack.ts";
+import { useUnsentLine } from "../useWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import { subscribeAnswers, useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
@@ -166,10 +166,12 @@ export function AnswerForm({
     attached.sent();
     notify.changed();
   });
-  useNotSentGone(send.setError);
-  useNotSentGone(skip.setError);
-  useNotSentGone(queue.setError);
-  useNotSentGone(dismiss.setError);
+  useUnsentLine(key, send, skip, queue, dismiss);
+  /** What went wrong with the one pressed before is over. */
+  const start = (action: { run: () => Promise<unknown> }) => {
+    [send, skip, queue, dismiss].forEach((a) => a.setError(null));
+    void action.run();
+  };
   const failed = send.error ?? skip.error ?? queue.error ?? dismiss.error;
   const busy = send.busy || skip.busy || queue.busy || dismiss.busy;
   useHoldPage(busy);
@@ -178,7 +180,7 @@ export function AnswerForm({
   const enough = canSend(q, words);
   const ready = enough && !busy && !goingUp && goes.ready;
   const trySend = () => {
-    if (ready) void send.run();
+    if (ready) start(send);
   };
   // Files can't go alone: there is always a place for the words that go with them.
   const withFiles = attached.files.length > 0;
@@ -236,7 +238,7 @@ export function AnswerForm({
       {canQueue && explain && !answeredHere && !alone && <QueueHint />}
       <div className="cz-send">
         {canQueue && !again ? (
-          <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => void skip.run()}>
+          <button type="button" className="cz-link" disabled={busy || !goes.ready} onClick={() => start(skip)}>
             {questionWords.skip}
           </button>
         ) : (
@@ -244,7 +246,7 @@ export function AnswerForm({
         )}
         <span className="cz-send-acts">
           {canQueue && !again && (
-            <button type="button" className="cz-btn" disabled={!ready || alone} aria-keyshortcuts="q" onClick={() => void queue.run()}>
+            <button type="button" className="cz-btn" disabled={!ready || alone} aria-keyshortcuts="q" onClick={() => start(queue)}>
               {questionWords.addToQueue}
               <kbd aria-hidden="true">q</kbd>
             </button>
@@ -257,7 +259,7 @@ export function AnswerForm({
       </div>
       {!again && !judge && goes.to?.blocked && (
         <div className="cz-more-acts">
-          <button type="button" disabled={busy} onClick={() => void dismiss.run()}>
+          <button type="button" disabled={busy} onClick={() => start(dismiss)}>
             {S.artifact.dismiss}
           </button>
         </div>

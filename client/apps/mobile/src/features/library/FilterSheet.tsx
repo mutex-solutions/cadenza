@@ -92,7 +92,7 @@ export function FilterSheet(props: {
       </CellGroup>
       <SectionLabel inSheet>{S.libraryLater.also}</SectionLabel>
       {switches(ALSO_OPTIONS)}
-      <Button title={S.libraryLater.clear} onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />
+      <Button title={S.libraryLater.clear} onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q, need: f.need, star: f.star })} />
     </Sheet>
   );
 }

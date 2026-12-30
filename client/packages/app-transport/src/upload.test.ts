@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createClient } from "./everyCall.ts";
 import { base64Bytes, blobBytes, fileRef, sha256Hex, uploadFiles } from "./upload.ts";
 import { fakeFetch } from "./test/fakes.ts";
@@ -92,6 +92,19 @@ describe("uploadFiles", () => {
       [0, 1],
       [1, 1],
     ]);
+  });
+
+  it("sends nothing when one of the links isn't the server's", async () => {
+    const [a, b] = [new Blob(["a"]), new Blob(["b"])];
+    const shas = await Promise.all([sha256Hex(a), sha256Hex(b)]);
+    const links = ["https://s3/a", "http://192.168.1.1/b"];
+    const uploads = shas.map((sha256, i) => ({ sha256, url: links[i], method: "PUT", headers: {}, expires: 1 }));
+    const api = fakeFetch({ "POST /api/v1/uploads": () => ({ body: { uploads, existing: [] } }) });
+    const store = vi.fn(async () => new Response(""));
+    const items = [a, b].map((data) => ({ data, name: "f", type: "application/octet-stream" }));
+    const ok = async (url: string) => url.startsWith("https://s3/");
+    await expect(uploadFiles(createClient({ fetch: api.fetch }), items, { ok, fetch: store })).rejects.toThrow("isn't its own");
+    expect(store).not.toHaveBeenCalled();
   });
 
   it("names and types a JPEG photo's preview as JPEG", async () => {

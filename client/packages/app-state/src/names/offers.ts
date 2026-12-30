@@ -2,7 +2,7 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { FoundPerson } from "@cadenza/app-transport/api";
 import { fitsPerson } from "../library/searchWords.ts";
-import { nextTryIn } from "../retry.ts";
+import { nextTryIn } from "../nextTry.ts";
 import { wasLine } from "./names.ts";
 
 /** The server is asked once the typing rests this long: it answers 60 times a minute. */

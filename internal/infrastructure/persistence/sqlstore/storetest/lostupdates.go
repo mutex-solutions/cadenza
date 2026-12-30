@@ -163,6 +163,7 @@ func firstSaveAfterRename(t *testing.T, s Store) {
 }
 
 func saveAfterRename(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	saved, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "first"})
 	must(t, err)
 	lib := libraryOver(&meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error {
@@ -446,6 +447,7 @@ func testAgentOwnerRaces(t *testing.T, s Store) {
 // A draft published just before the discard is a version now: the discard
 // says the draft is gone and logs nothing.
 func discardAPublishedDraft(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	d, err := libraryOver(s.Library()).SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "v1"})
 	must(t, err)
 	store := &meanwhile{Store: s.Library(), on: "draft", change: func(r library.Repo) error { return r.DeleteDraft(ctx, owner, d.ID) }}
