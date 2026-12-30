@@ -3,6 +3,7 @@ package sharing
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -195,7 +196,14 @@ func (s *Service) linkItem(ctx context.Context, l *OpenLink, row SharePerson) (S
 		return SharedItem{}, err
 	}
 	if row.Person == "" {
-		from.Name = kernel.CleanName(l.SenderName)
+		from.Name = l.SenderName
+	}
+	if row.Person != l.Owner && !slices.ContainsFunc(v.contacts, func(p sharingdomain.Profile) bool { return p.Owner == l.Owner }) {
+		from.Name = sharingdomain.MailName(from.Name)
+		from.Handle = mailHandle(from.Handle)
+		if from.Name == "" && from.Handle == "" {
+			from.Name = "Someone on " + from.Server
+		}
 	}
 	it := SharedItem{What: sharingdomain.ItemOriginal, From: from, State: sharingdomain.ShareRequest, Kind: l.Kind, Role: row.Role}
 	if row.State == librarydomain.ShareIn {

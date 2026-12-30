@@ -409,6 +409,7 @@ func TestInvitationNamesProfileAndServer(t *testing.T) {
 func TestInvitationLeavesOutAHandleThatReadsAsALink(t *testing.T) {
 	for _, tc := range []struct{ handle, name, by string }{
 		{"www.example.com", "Ana Tran", "Ana Tran"},
+		{"evil.xn--p1ai", "Ana Tran", "Ana Tran"},
 		{"www.example.com", "", ""},
 		{"ana.tran", "", "@ana.tran"},
 	} {

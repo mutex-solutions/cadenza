@@ -76,8 +76,12 @@ func TestReadsAsAddress(t *testing.T) {
 	for name, want := range map[string]bool{
 		"www.example.com": true, "www.example": true, "my-www.example": true,
 		"example.com": true, "example.com.": true, "example.com.tran": true, "example.com-x": true, "example.com_x": true,
-		"help.example.co.uk": true, "example.dev": true, "example.ck": true, "10.0.0.1": true,
+		"help.example.co.uk": true, "example.dev": true, "quiet.place": true, "quiet.tran": false, "example.ck": true, "10.0.0.1": true,
 		"mai": false, "mai.tran": false, "mai.tran-le": false, "mai_com": false, "com.mai": false, "mai.": false, "mai..tran": false,
+		"evil.xn--p1ai": true, "evil.xn--fiqs8s": true, "evil.xn--p1ai-x": true, "evil.xn--p1ai_name": true,
+		"evil。com": true, "evil．com": true, "evil｡com": true, "evil.рф": true,
+		"evil.xn--p1ai.": true, "evil.xn--p1ai:443": true, "evil.com:443": true, "10.0.0.1:80": true,
+		"Dr.No": true, "Node.js fan": false, "Nguyễn Văn An": false, "ليلى": false, "J. R. R. Tolkien": false,
 		"mai.2024": false, "www": false, "awww": false,
 	} {
 		if got := ReadsAsAddress(name); got != want {

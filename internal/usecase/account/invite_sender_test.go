@@ -186,3 +186,17 @@ func TestInvitesStopAfterTheirSendersAccountIsGone(t *testing.T) {
 	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: mai.to})
 	wantKind(t, err, kernel.KindForbidden, "inviting the stopped address")
 }
+
+func TestInvitePageLeavesOutAnAddressLikeName(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	by, err := e.Accounts.Create(ctx, account.NewAccount{Email: "ana@example.org", Name: "Ana of acme.example", Role: account.RoleAdmin})
+	must(t, err)
+	out, err := e.Accounts.Invite(ctx, by.ID, account.InviteInput{Email: "new@example.org"})
+	must(t, err)
+	info, err := e.Accounts.CheckInvite(ctx, tokenOf(t, out.Link))
+	must(t, err)
+	if info.InvitedBy != by.Email {
+		t.Errorf("invited by %q, want %q", info.InvitedBy, by.Email)
+	}
+}
