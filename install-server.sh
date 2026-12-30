@@ -878,10 +878,27 @@ UNIT
   fi
 }
 
+# Print a path as XML text, leaving the path used by the installer unchanged.
+plist_text() {
+  while [ -n "$1" ]; do
+    plain=${1%%[\&\<\>]*}
+    printf '%s' "$plain"
+    rest=${1#"$plain"}
+    case "$rest" in
+      '') break ;;
+      '&'*) printf '&amp;' ;;
+      '<'*) printf '&lt;' ;;
+      '>'*) printf '&gt;' ;;
+    esac
+    set -- "${rest#?}"
+  done
+}
+
 install_launchd() {
   plist=$(launchd_plist)
   log_dir="$HOME/Library/Logs"
   mkdir -p "$(dirname "$plist")" "$log_dir"
+  plist_log=$(plist_text "$log_dir/cadenza-server.log")
   # launchd has no env-file setting, so sh reads the file and runs the server.
   cat >"$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -894,13 +911,13 @@ install_launchd() {
     <string>/bin/sh</string>
     <string>-c</string>
     <string>set -a; . "\$0"; set +a; exec "\$1" serve</string>
-    <string>$env_file</string>
-    <string>$install_dir/$BINARY</string>
+    <string>$(plist_text "$env_file")</string>
+    <string>$(plist_text "$install_dir/$BINARY")</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$log_dir/cadenza-server.log</string>
-  <key>StandardErrorPath</key><string>$log_dir/cadenza-server.log</string>
+  <key>StandardOutPath</key><string>$plist_log</string>
+  <key>StandardErrorPath</key><string>$plist_log</string>
 </dict>
 </plist>
 PLIST
