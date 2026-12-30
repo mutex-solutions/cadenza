@@ -56,7 +56,7 @@ describe("buildHostHtml", () => {
     expect(after.match(/<script(?! nonce="n1")[^>]*>/g)).toEqual(['<script src="/viewer/viewer.js">']);
     expect(after).not.toMatch(/<script nonce="n1"[^>]* src=/);
     expect(after.match(/createElement\("script"\);\s+s\.nonce = NONCE;/g)).toHaveLength(1);
-    expect(after).toMatch(/createElement\("script"\);\s+s\.src = "\/viewer\/viewer-"/);
+    expect(after).toMatch(/createElement\("script"\);\s+s\.src = "\/viewer\/" \+ file/);
   });
 
   it("lets pictures and video load from where the server's files are too", () => {

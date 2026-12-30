@@ -4,6 +4,7 @@ export { renderAttachment, renderPost, VERSION } from "./viewer.ts";
 export { injectStyles } from "./styles.ts";
 export { WEBPAGE_CSP, sandboxSrcdoc } from "./sandbox.ts";
 export { setLazyLoaders } from "./lazy.ts";
+export { drawMissed } from "./blocks/lazyBlocks.ts";
 export { parseDiff } from "./diff.ts";
 export type { DiffRow } from "./diff.ts";
 export type {
