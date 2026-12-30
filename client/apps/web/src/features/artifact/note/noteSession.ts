@@ -201,10 +201,10 @@ export class NoteSession {
     this.render();
   }
 
-  /** On hide a read after Saved can outlive the tab. Start the revision-bound keep now, but apply its answer in turn. */
+  /** Even a queued read can outlive the tab. Start the revision-bound keep now, but apply its answer in turn. */
   leave(reason?: "hide"): Promise<void> {
     this.store();
-    const early = reason && this.busy && !this.dirty && !this.sending && !this.over && !this.hold.artifactId;
+    const early = reason && (this.news || this.busy) && !this.dirty && !this.sending && !this.over && !this.hold.artifactId;
     const sent = early ? this.hold.keep(reason, this.chain) : undefined;
     void this.flush().catch(() => undefined);
     return this.inTurn(async () => {
