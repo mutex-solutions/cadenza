@@ -355,7 +355,13 @@ func newKeyRunner(t *testing.T) (*keyFixture, keyRunner, string) {
 	return keyRunnerWithInput(t, nil)
 }
 
+// asAnAgent undoes what an earlier test's `cadenza key` did to this test
+// program, which stands for the agent: with its memory shut, a helper can't
+// see which program it is.
+var asAnAgent = func() {}
+
 func keyRunnerWithInput(t *testing.T, input *os.File) (*keyFixture, keyRunner, string) {
+	asAnAgent()
 	f := &keyFixture{t: t}
 	srv := httptest.NewTLSServer(f)
 	t.Cleanup(srv.Close)
