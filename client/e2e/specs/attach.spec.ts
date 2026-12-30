@@ -128,11 +128,11 @@ test("with large text on a narrow screen a file's name has the whole width, and 
   const list = (await dialog.getByRole("list", { name: "Attached files" }).boundingBox())!;
   const name = (await dialog.locator("li b").boundingBox())!;
   expect(name.width).toBeGreaterThan(list.width * 0.8);
+  // Reconnecting removes Try again. Measure all the buttons in one frame, not by a list of positions that can change.
   const edge = (await dialog.boundingBox())!;
-  for (const b of await dialog.getByRole("button").all()) {
-    const at = (await b.boundingBox())!;
-    expect(at.x + at.width).toBeLessThanOrEqual(edge.x + edge.width);
-  }
+  const rights = await dialog.getByRole("button").evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().right));
+  expect(rights.length).toBeGreaterThan(0);
+  for (const right of rights) expect(right).toBeLessThanOrEqual(edge.x + edge.width);
   expect(await dialog.evaluate((d) => [d, ...d.querySelectorAll("form")].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
 });
 
