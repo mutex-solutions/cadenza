@@ -32,10 +32,9 @@ function sendCanvases(services: Services): () => void {
 
 /** Note text a closed editor left in this browser is sent; what the server refuses is named. */
 function sendNotes(client: Client, { sources, sync, toaster }: Services): () => void {
-  return sendKeptNotes(sync, async () => {
+  return sendKeptNotes(sync, async (id) => {
     const m = await quietly(() => import("../features/artifact/note/noteSending.ts"));
-    if (!(await m.stillHere(client, HOME))) return;
-    return m.sendAllUnsentNotes(client, sources, (message) => toaster.show(message));
+    return m.sendSourceNotes(client, sources, id, (message) => toaster.show(message));
   });
 }
 

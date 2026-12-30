@@ -105,3 +105,25 @@ it("wakes at the closed notes deadline instead of the offline interval", async (
   await vi.advanceTimersByTimeAsync(1);
   expect(sendAll).toHaveBeenCalledTimes(2);
 });
+
+it("finishes the active save before sending newer words once", async () => {
+  keep();
+  const gate = Promise.withResolvers<void>();
+  const seen: (string | undefined)[] = [];
+  const send = async (id: string) => {
+    const stored = storedNote(id, "e1");
+    seen.push(stored);
+    await gate.promise;
+    dropUnsentNote(id, "e1", stored);
+  };
+  const first = storedNote("home", "e1");
+  stop = sendKeptNotes(connection(), send);
+  const next = keepUnsentNote("e1", { scope: "home", note: "d:n1", kept: { text: "later" }, at: 2 });
+  noteLeft();
+  noteLeft();
+  expect(seen).toEqual([first]);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(seen).toEqual([first, next]);
+  expect(storedNote("home", "e1")).toBeUndefined();
+});
