@@ -31,7 +31,7 @@ type job struct {
 // newJob: the script finds the job's folder in $1.
 func newJob(t *testing.T, script string) *job {
 	t.Helper()
-	j := &job{t: t, dir: t.TempDir(), stop: make(chan struct{}), told: make(chan int, 1), ended: make(chan Ending, 1)}
+	j := &job{t: t, dir: wholeDir(t), stop: make(chan struct{}), told: make(chan int, 1), ended: make(chan Ending, 1)}
 	plan := keywire.Request{Method: keywire.Env, Fields: []keywire.Field{{Name: "TOKEN"}}, Program: "/bin/sh", Folder: "/", Argv: []string{"sh", "-c", script, "sh", j.dir}}
 	j.Action = Action{Plan: plan, Mark: filepath.Base(j.dir) + ".x", Values: [][]byte{[]byte("testsecret")}, Out: io.Discard, Err: io.Discard, Stop: j.stop,
 		Ready: func() bool { return true }, Running: func() {}, Told: func(code int) { j.told <- code }}
@@ -132,6 +132,88 @@ func TestWhatAProgramLeavesEndsAtStop(t *testing.T) {
 	}
 }
 
+// A program may start something and end at once, while its watcher still looks
+// through all processes: what it started is found all the same, every time.
+func TestAChildOfAShortProgramIsNeverMissed(t *testing.T) {
+	for i := range 25 {
+		j := newJob(t, leaves["in the background"]+"; exit 3").begin()
+		select {
+		case <-j.told:
+			close(j.stop)
+			if e := j.end(); e != (Ending{137, Cut}) {
+				t.Errorf("run %d ended %+v", i, e)
+			}
+		case e := <-j.ended:
+			t.Errorf("run %d was over while its child worked: %+v", i, e)
+		}
+		if j.gone("child"); t.Failed() {
+			return
+		}
+	}
+}
+
+// leave is a program that cuts every tie to its command but the mark: it starts
+// itself in a session of its own, and only that copy stays. It isn't one of the
+// system's, whose environment a Mac hides.
+func leave(dir string) {
+	if os.Getenv("LEFT") == "" {
+		cmd := exec.Command(os.Args[0], "leave", dir) //nolint:gosec // this test program itself
+		cmd.Env = append(os.Environ(), "LEFT=yes")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if cmd.Start() != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "child"), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600) //nolint:gosec // the test's own folder
+	time.Sleep(10 * time.Minute)
+	os.Exit(0)
+}
+
+// By its mark a run finds what has no other tie to it, also where the first
+// program hides its environment, as a Mac's own /bin/sh does.
+func TestWhatOnlyHasTheMarkEndsWithItsRun(t *testing.T) {
+	for _, once := range []bool{true, false} {
+		j := newJob(t, "")
+		j.Once = once
+		j.Plan.Argv = []string{"sh", "-c", `"$1" leave "$2"; while ! test -s "$2/child"; do sleep 0.05; done; exit 3`, "sh", os.Args[0], j.dir}
+		j.begin()
+		child := j.pid("child")
+		if !once {
+			<-j.told
+			if !alive(child) {
+				t.Error("it ended before the time")
+			}
+			close(j.stop)
+		}
+		if e := j.end(); once && e != (Ending{3, ByItself}) || !once && e != (Ending{137, Cut}) {
+			t.Errorf("once %t: ended %+v", once, e)
+		}
+		j.gone("child")
+	}
+}
+
+// The watcher hears the mark first, and what is said later isn't lost.
+func TestTheWatcherHearsTheMarkBeforeAnything(t *testing.T) {
+	ours, theirs, err := controlPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer theirs.Close()
+	if err := writeParts(ours, [][]byte{[]byte("name.run")}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = ours.Write([]byte{15, 0})
+	mark, said, err := orders(theirs)
+	if err != nil || mark != "name.run" || <-said != 15 || <-said != 0 {
+		t.Errorf("mark %q, %v", mark, err)
+	}
+	_ = ours.Close()
+	if _, ok := <-said; ok {
+		t.Error("the helper is gone, and nobody hears so")
+	}
+}
+
 // A run is over by itself once the last of it is.
 func TestARunLastsAsLongAsItsChildren(t *testing.T) {
 	j := newJob(t, `(while test -e "$1/go"; do sleep 0.05; done) >/dev/null 2>&1 & exit 0`)
@@ -199,9 +281,10 @@ func TestARunEndsWithItsHelper(t *testing.T) {
 // Nobody else's process ends: not one of this process, and not one that a run
 // of another name left.
 func TestOnlyWhatCameFromTheRunEnds(t *testing.T) {
-	other := exec.Command("sleep", "600")
+	// This test program itself: a Mac hides the environment of its own sleep.
+	other := exec.Command(os.Args[0], "wait") //nolint:gosec // as said
 	other.Env = []string{MarkName + "=another.x"}
-	marked := exec.Command("sleep", "600")
+	marked := exec.Command(os.Args[0], "wait") //nolint:gosec // as said
 	marked.Env = []string{MarkName + "=mine.x"}
 	for _, cmd := range []*exec.Cmd{other, marked} {
 		if err := cmd.Start(); err != nil {
@@ -232,6 +315,27 @@ func TestOnlyWhatCameFromTheRunEnds(t *testing.T) {
 	}
 }
 
+// fill writes to a pipe until it is full, and says how much that was: a system
+// makes the pipes smaller of somebody who has many.
+func fill(t *testing.T, pipe *os.File) (holds int) {
+	t.Helper()
+	fd := int(pipe.Fd())
+	if err := syscall.SetNonblock(fd, true); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.SetNonblock(fd, false) }()
+	for some := make([]byte, 512); ; {
+		n, err := syscall.Write(fd, some)
+		if err == syscall.EAGAIN {
+			return holds
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		holds += n
+	}
+}
+
 // A program whose output nobody reads is over when it ends, not when somebody
 // reads it.
 func TestUnreadOutputHoldsNothing(t *testing.T) {
@@ -239,7 +343,7 @@ func TestUnreadOutputHoldsNothing(t *testing.T) {
 	passFor = 300 * time.Millisecond
 	defer func() { passFor = was }()
 	for name, script := range map[string]string{
-		"nobody reads":     `head -c 60000 /dev/zero; exit 4`,
+		"nobody reads":     `head -c "$2" /dev/zero; exit 4`,
 		"a child goes on":  `(while :; do echo x; sleep 0.02; done) & echo $! >"$1/child"; exit 4`,
 		"a child is quiet": `(exec sleep 600) & echo $! >"$1/child"; exit 4`,
 	} {
@@ -250,11 +354,11 @@ func TestUnreadOutputHoldsNothing(t *testing.T) {
 			}
 			defer reader.Close()
 			defer out.Close()
-			_ = syscall.SetNonblock(int(out.Fd()), false)
-			if _, err := out.Write(make([]byte, 65536)); err != nil { // it is full
-				t.Fatal(err)
-			}
+			holds := fill(t, out)
 			j := newJob(t, script)
+			// The program ends by itself only where all it says fits into a pipe. A busy
+			// system gives a new one as little as a page, so it says less than that.
+			j.Plan.Argv = append(j.Plan.Argv, strconv.Itoa(min(holds-holds/8, 4000)))
 			j.Once, j.Out = true, out
 			j.begin()
 			if e := j.end(); e != (Ending{4, ByItself}) {
@@ -325,10 +429,6 @@ func TestAReaderThatLeavesIsHeard(t *testing.T) {
 // The program, the interpreter it names and the scripts it is given have to be
 // the files that were there when the person was asked.
 func TestAChangedProgramDoesNotRun(t *testing.T) {
-	sh, err := os.ReadFile("/bin/sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []struct {
 		name   string
 		change func(j *job, own, script string)
@@ -344,8 +444,11 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 			_ = f.Close()
 		}, false},
 		{"the program, by another file", func(j *job, own, _ string) {
-			other := file(j.t, j.dir, "other", string(sh))
-			if err := os.Rename(other, own); err != nil {
+			whole, err := os.ReadFile(own)
+			if err != nil {
+				j.t.Fatal(err)
+			}
+			if err := os.Rename(file(j.t, j.dir, "other", string(whole)), own); err != nil {
 				j.t.Fatal(err)
 			}
 		}, false},
@@ -363,7 +466,7 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			j := newJob(t, "")
-			own := file(t, j.dir, "own", string(sh))
+			own := ownProgram(t, j.dir)
 			script := file(t, j.dir, "script", "#!/bin/sh\nexit 6\n")
 			j.Plan.Program, j.Plan.Argv, j.Plan.Folder = own, []string{"own", "script"}, j.dir
 			j.Files = looked(t, j.Plan)
@@ -387,12 +490,8 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 
 // Of a script that is the program itself the interpreter counts too.
 func TestAChangedInterpreterIsNoticed(t *testing.T) {
-	sh, err := os.ReadFile("/bin/sh")
-	if err != nil {
-		t.Fatal(err)
-	}
 	j := newJob(t, "")
-	own := file(t, j.dir, "own", string(sh))
+	own := ownProgram(t, j.dir)
 	j.Plan.Program = file(t, j.dir, "script", "#!"+own+"\nexit 6\n")
 	j.Plan.Argv, j.Files = []string{"script"}, nil
 	j.Files = looked(t, j.Plan)

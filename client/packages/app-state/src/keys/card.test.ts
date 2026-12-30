@@ -446,6 +446,18 @@ describe("a passkey", () => {
 });
 
 describe("Refuse and Stop", () => {
+  it("shows no closing time of this device's own while the next reading fails", async () => {
+    const t = open();
+    await t.opened();
+    vi.setSystemTime((NOW - 3600) * 1000);
+    t.lose(true);
+    await t.card.refuse();
+    expect(t.view()).toMatchObject({ step: "closed", known: { row: { state: "closed", result: "refused", closed: 0 } } });
+    t.lose(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(t.view().known?.row.closed).toBe(NOW);
+  });
+
   it("work without compared words", async () => {
     const t = open(signedRequest(), { pinned: false });
     await t.opened();

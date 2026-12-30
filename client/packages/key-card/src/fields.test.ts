@@ -111,6 +111,13 @@ it("reads what may stay on the computer, and shows only what was signed", () => 
   expect(check(fill.body)).toMatchObject({ ok: true, request: { swap: false, keeps: false, unlocked: false } });
 });
 
+it("reads whether the agent can write to the program, which is only where the key doesn't go in that way", () => {
+  const read = (change: object) => readRequest(JSON.stringify({ ...v.request_fields, input: true, ...change }));
+  expect(read({})).toMatchObject({ input: true });
+  expect([read({ method: "stdin" }), read({ input: 1 }), read({ input: undefined })]).toEqual(["malformed", "malformed", "malformed"]);
+  expect(readRequest(fill.body.replace('"input":false', '"input":true'))).toBe("malformed");
+});
+
 it("reads whose folder the program is in, and what the agent added to its environment", () => {
   const read = (change: object) => readRequest(JSON.stringify({ ...v.request_fields, ...change }));
   expect(read({ system: true, vars: ["PAGER=cat", "EMPTY="] })).toMatchObject({ system: true, vars: ["PAGER=cat", "EMPTY="] });

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/caller"
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/memory"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -20,6 +21,8 @@ import (
 type keySwitch struct {
 	// on is set once both said yes; calls about keys are found only then.
 	on bool
+	// above is what stood above `key ask` when it began.
+	above caller.Above
 	// run stands in for cmdKey in tests.
 	run func(ctx context.Context, args []string) error
 }
@@ -37,6 +40,7 @@ func (a *App) keyCommand(ctx context.Context, args []string) (code int, done boo
 	if len(args) == 0 || args[0] != "key" {
 		return 0, false
 	}
+	defer func() { a.keys.above.Close(); a.keys.above = caller.Above{} }()
 	on, err := a.agentKeysOn(ctx, args[1:])
 	if err != nil {
 		return a.exitCode(err), true
@@ -68,6 +72,9 @@ func (a *App) agentKeysOn(ctx context.Context, args []string) (bool, error) {
 	// Before anything secret is read, also in the helper, which starts here
 	// too. Where it isn't possible, the command itself says so and refuses.
 	_ = memory.Harden()
+	if slices.Contains(args, "ask") { // before any call: its shell may end while the server answers
+		a.keys.above = caller.Look()
+	}
 	cfg, _, err := a.loadConfig(serverFlag(args))
 	if err != nil || !keywire.CanonicalHTTPS(cfg.Server) {
 		return false, nil //nolint:nilerr // without a server there are no keys here; other commands say what is wrong with the settings

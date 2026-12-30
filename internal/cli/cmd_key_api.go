@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal"
@@ -41,49 +43,57 @@ func keyHash(parts ...string) string {
 	return fmt.Sprintf("%x", sha256.Sum256(b))[:20]
 }
 
-// Signed operations have no bearer token, redirects, retries or diagnostics.
-func (k *keyAgent) statement(ctx context.Context, s w.Statement) (w.State, bool) {
-	state, _, ok := k.say(ctx, s)
-	return state, ok
-}
+// statement reports whether the server took it. Signed operations have no bearer token, redirects, retries or diagnostics.
+func (k *keyAgent) statement(ctx context.Context, s w.Statement) bool { return k.say(ctx, s).ok }
 
 // inUse asks how the request of a key that is in use stands. A server that no
 // longer knows the request, as after its account was deleted, says that this
 // computer didn't sign for it: that stops the key like a Stop.
-func (k *keyAgent) inUse(ctx context.Context, id string) (w.State, bool) {
-	state, unknown, ok := k.say(ctx, w.Statement{ID: id, Op: w.OpCheck})
-	if unknown {
-		return w.State{ID: id, State: w.Closed, Result: w.Stopped}, true
+func (k *keyAgent) inUse(ctx context.Context, id string) keyAnswer {
+	said := k.say(ctx, w.Statement{ID: id, Op: w.OpCheck})
+	if said.unknown {
+		return keyAnswer{state: w.State{ID: id, State: w.Closed, Result: w.Stopped}, ok: true}
 	}
-	return state, ok
+	return said
 }
 
-// say makes a signed call. unknown is the server's own word that it knows no
-// such request of this computer. Whatever else isn't an answer is none: a
-// proxy's page, an outage, any other error.
-func (k *keyAgent) say(ctx context.Context, s w.Statement) (state w.State, unknown, ok bool) {
+// keyAnswer is what became of a signed call.
+type keyAnswer struct {
+	state   w.State
+	ok      bool          // state is an answer
+	unknown bool          // the server's own word that it knows no such request of this computer
+	wait    time.Duration // it took no call, and takes the next one after this
+}
+
+// longestQuiet is how long the helper asks nothing at the most, whatever the
+// server says: Stop is only heard by asking.
+const longestQuiet = 2 * time.Minute
+
+// say makes a signed call. Whatever else isn't an answer is none: a proxy's
+// page, an outage, any other error.
+func (k *keyAgent) say(ctx context.Context, s w.Statement) keyAnswer {
 	s.Helper = k.identity.ID()
 	s.At = k.clock.Now().Unix()
 	b := w.EncodeStatement(s)
 	if _, e := w.ParseStatement(b); e != nil || !validKeyID(s.ID) {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
 	post := w.Post{Statement: string(b), Sig: w.Base64(k.identity.Sign(w.PrefixStatement, b))}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if enc.Encode(post) != nil {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
 	ep, known := spec.LookupKey("key-" + s.Op)
 	if !known {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, e := http.NewRequestWithContext(ctx, ep.Method, k.server+strings.Replace(ep.Path, "{id}", s.ID, 1), &buf)
 	if e != nil {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.GetBody = nil
@@ -91,18 +101,22 @@ func (k *keyAgent) say(ctx context.Context, s w.Statement) (state w.State, unkno
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, e := client.Do(req)
 	if e != nil {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return keyAnswer{wait: min(max(retryAfter(resp.Header.Get("Retry-After")), time.Second), longestQuiet)}
+	}
 	if resp.StatusCode == http.StatusForbidden {
 		var said spec.Error
 		read := json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&said) == nil
-		return w.State{}, read && said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature, false
+		return keyAnswer{unknown: read && said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature}
 	}
+	var state w.State
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&state) != nil || state.ID != s.ID {
-		return w.State{}, false, false
+		return keyAnswer{}
 	}
-	return state, false, true
+	return keyAnswer{state: state, ok: true}
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
@@ -127,7 +141,10 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 		return nil, a.keyError("no key: offline")
 	}
 	var c w.Context
-	if a.do(ctx, cfg.Server, "key-context", nil, nil, m, nil, &c) != nil || c.Server != cfg.Server || c.Machine != cfg.MachineID || c.Account == "" {
+	if e := a.do(ctx, cfg.Server, "key-context", nil, nil, m, nil, &c); e != nil {
+		return nil, a.keyReadError(e)
+	}
+	if c.Server != cfg.Server || c.Machine != cfg.MachineID || c.Account == "" {
 		return nil, a.keyError("no key: offline")
 	}
 	k, e := a.localIdentity(c, m)
@@ -141,7 +158,10 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 		return nil, a.keyError("Run cadenza key pair first.")
 	}
 	cl, e := a.agentClient(ctx, args.flags)
-	if e != nil || cl.server != cfg.Server || cl.machineKey != m {
+	if e != nil {
+		return nil, a.keyReadError(e)
+	}
+	if cl.server != cfg.Server || cl.machineKey != m {
 		return nil, a.keyError("no key: offline")
 	}
 	k.c = cl
@@ -172,13 +192,13 @@ func (k *keyAgent) status(ctx context.Context, m string, c w.Context, pair bool)
 			return a.keyError("Your human removed this computer. Sign it in again with cadenza login, then run cadenza key pair.")
 		}
 		if e != nil {
-			return a.keyError("no key: offline")
+			return a.keyReadError(e)
 		}
 		state = reply.State
 	} else {
 		var reply w.Status
-		if a.do(ctx, c.Server, "key-status", nil, nil, m, nil, &reply) != nil {
-			return a.keyError("no key: offline")
+		if e := a.do(ctx, c.Server, "key-status", nil, nil, m, nil, &reply); e != nil {
+			return a.keyReadError(e)
 		}
 		if reply.HelperID != "" && reply.HelperID != k.identity.ID() {
 			return a.keyError("no key: lost")
@@ -219,13 +239,16 @@ func (a *App) localIdentity(c w.Context, m string) (*keyAgent, error) {
 	}
 	dir := filepath.Join(root, "agents", keyHash(c.Server, c.Account, c.Machine))
 	if os.MkdirAll(dir, 0700) != nil {
-		return nil, a.keyError("no key: lost")
+		return nil, a.keyFolder(dir)
 	}
 	info, e := os.Lstat(dir)
 	if e != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
 		return nil, a.keyError("no key: lost")
 	}
 	id, e := pairing.Load(dir, strconv.Itoa(os.Getuid()))
+	if errors.Is(e, syscall.EROFS) || errors.Is(e, os.ErrPermission) {
+		return nil, a.keyFolder(dir)
+	}
 	if e != nil {
 		return nil, a.keyError("no key: lost")
 	}

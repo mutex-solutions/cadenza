@@ -24,9 +24,29 @@ func dup(from, to int) error { return unix.Dup3(from, to, 0) }
 // kin on Linux: everything that is left is or becomes this process's child.
 type kin struct{ childless bool }
 
-func newFamily(pid int) *family { return &family{pid: pid} }
+func newFamily(pid int, _ string) *family { return &family{pid: pid} }
 
-func (k *kin) look() {}
+// reap takes note of children that ended. It gives the program's exit code
+// once. That one's group is used only until then, for its number is free again.
+func (f *family) reap() (code int, ended bool) {
+	for {
+		var st syscall.WaitStatus
+		pid, err := syscall.Wait4(-1, &st, syscall.WNOHANG, nil)
+		if err == syscall.EINTR {
+			continue
+		}
+		if pid <= 0 {
+			f.childless = err == syscall.ECHILD
+			return code, ended
+		}
+		if pid == f.pid && !f.ended {
+			f.ended, ended = true, true
+			if code = st.ExitStatus(); st.Signaled() {
+				code = 128 + int(st.Signal())
+			}
+		}
+	}
+}
 
 func (f *family) left() bool { return !f.childless }
 

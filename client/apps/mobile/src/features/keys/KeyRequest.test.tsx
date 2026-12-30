@@ -228,6 +228,17 @@ it("says what the computer signed about what may stay there, and only then", asy
   expect(await said({ ...gitHub, swap: true, unlocked: true, keeps: true })).toEqual([true, true]);
 });
 
+it("says that the agent can send the command more to do, only where the computer signed so", async () => {
+  const stub = new KeyStub(() => keyServer("token").row.asked);
+  stub.computer();
+  for (const input of [false, true]) {
+    const { id, request, sig } = stub.ask({ input });
+    const { unmount } = await open(keyServer("token", { id, request, sig }));
+    expect(!!screen.queryByText("The agent can send the command more to do while it runs.")).toBe(input);
+    await unmount();
+  }
+});
+
 describe("signing in", () => {
   const drawn = () => JSON.stringify(screen.toJSON());
   /** Where each stands on the page, from the top. */
@@ -632,8 +643,8 @@ describe("what became of it", () => {
 
   it.each([
     [true, "Username and password · Submitted"],
-    [false, "Username and password · Not submitted"],
-  ])("says whether the button was pressed too: %s", async (submitted, says) => {
+    [false, "Username and password · Not known if submitted"],
+  ])("says whether the form was seen to be submitted: %s", async (submitted, says) => {
     const server = keyServer("fill");
     given(server, { state: "closed", result: "consumed", closed: server.row.asked, confirmed: 1 });
     server.row.runs = [aRun({ at: server.row.asked, submitted })];

@@ -15,7 +15,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli/keyfill"
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/caller"
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
-	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/memory"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -27,7 +26,7 @@ type keyPage interface {
 }
 
 type keeper struct {
-	tree caller.Tree
+	tree *caller.Tree // of a key for a time
 	*keyAgent
 	jobs                sync.WaitGroup
 	slots               chan struct{}
@@ -40,10 +39,11 @@ type keeper struct {
 	until, attempt      int64
 	started             int // starts the server allowed; attempt also counts the others
 	once                bool
-	why                 endedBy                     // what ended the runs that still went on
-	over                string                      // why a key for a time is put away before its time, if it is
-	wait                time.Duration               // until the server takes another request
-	notes               []string                    // for the agent, before anybody is asked
+	why                 endedBy       // what ended the runs that still went on
+	over                string        // why a key for a time is put away before its time, if it is
+	wait                time.Duration // until the server takes another request
+	notes               []string      // for the agent, before anybody is asked
+	late                lateWords
 	filled              atomic.Pointer[w.Statement] // what was last reported of a page that something was written on
 }
 
@@ -52,14 +52,17 @@ type keeper struct {
 // to remove.
 func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tidy <-chan struct{}) {
 	h := &keeper{keyAgent: k, plan: args.Plan, slots: make(chan struct{}, 16)}
+	defer func() { tidy = h.afterwards(ctx, tidy) }() // last of all, once the values are gone
 	defer h.buffers.wipe()
 	if args.Op == "ask" && h.plan.Method != w.Fill {
 		var ok bool
-		if h.tree, ok = caller.Asking(c); !ok {
+		if h.tree, ok = caller.Asking(c, args.Above); !ok {
 			keyWrite(c, keyReply{Error: keyNoTree})
 			return nil
 		}
 		defer h.tree.Close()
+	} else {
+		args.Above.Close()
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer h.jobs.Wait()
@@ -69,8 +72,8 @@ func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tid
 	if h.plan.Method == w.Fill { // first of all: whatever fails from here on, its folder goes
 		port, tidy = h.browser(ctx, args.Port)
 	}
-	if !h.room(args.Unlocked) {
-		keyWrite(c, keyReply{Error: keyUnlocked})
+	if reason := h.unready(args.Op == "ask", args.Unlocked); reason != "" {
+		keyWrite(c, keyReply{Error: reason})
 		return tidy
 	}
 	if h.plan.Method == w.Fill {
@@ -139,6 +142,9 @@ func unknownProgram(err error) keyReply {
 	if errors.As(err, &unclear) {
 		return keyReply{Error: keyUnclear, Script: unclear.Script}
 	}
+	if errors.Is(err, launch.ErrTooLarge) {
+		return keyReply{Error: keyTooLarge}
+	}
 	return keyReply{Error: keyChanged}
 }
 
@@ -182,45 +188,8 @@ func (h *keeper) browserKept(ctx context.Context) {
 	if s := h.filled.Load(); s != nil {
 		report := *s
 		report.Reason = w.BrowserKept
-		h.statement(ctx, report)
+		h.tell(ctx, report)
 	}
-}
-
-// Whether swap keeps what it holds unreadable. Tests decide it themselves.
-var swapIsSafe = memory.SwapIsSafe
-
-const (
-	unlockedSafe = "This computer doesn't lock memory for keys. Its swap is encrypted or off, so nothing readable reaches the disk."
-	unlockedSwap = "This computer doesn't lock memory for keys. They may reach the disk in its swap."
-	profileGoes  = "cadenza removes this browser's profile once the browser has ended, if that is within a day."
-	profileStays = "cadenza doesn't remove this browser's profile, and what is filled may stay in its files. Start the browser with the folder that cadenza key browser prints, and give --fill that folder."
-	// keyUnlocked refuses before anybody is asked.
-	keyUnlocked = "unlocked"
-	keyNoTree   = "no_tree"
-)
-
-// room takes the memory for the values before anybody is asked for one. Where
-// it can't be locked, the caller hears so first, and it goes on only if the
-// swap is no risk or the caller accepts it. Both are signed as they are: the
-// card says something only where both are against the person.
-func (h *keeper) room(accepted bool) bool {
-	h.plan.Swap, h.plan.Unlocked = false, false
-	if h.plan.IsPasskey() || len(h.plan.Fields) > w.MaxFields {
-		return true // nothing is given, or nobody is asked
-	}
-	h.buffers.allocate(len(h.plan.Fields))
-	locked := len(h.buffers.locked) == len(h.plan.Fields)
-	h.plan.Swap, h.plan.Unlocked = !swapIsSafe(), !locked
-	switch {
-	case locked:
-	case !h.plan.Swap:
-		h.notes = append(h.notes, unlockedSafe)
-	case accepted:
-		h.notes = append(h.notes, unlockedSwap)
-	default:
-		return false
-	}
-	return true
 }
 
 func (h *keeper) pickup(ctx context.Context, c *net.UnixConn) string {
@@ -297,6 +266,7 @@ func (h *keeper) notAsked(e error) string {
 
 func (h *keeper) poll(ctx context.Context, c *net.UnixConn, start time.Duration, key *opening, body []byte) string {
 	r := &h.plan
+	var again time.Duration // when the server takes the next question
 	for {
 		if !keyPeer(c) || !h.loggedIn() || ctx.Err() != nil {
 			h.end(ctx, r.ID, w.EndCancel)
@@ -307,10 +277,16 @@ func (h *keeper) poll(ctx context.Context, c *net.UnixConn, start time.Duration,
 			h.end(ctx, r.ID, w.EndDeadline)
 			return w.Expired
 		}
-		state, ok := h.statement(ctx, w.Statement{ID: r.ID, Op: w.OpCheck})
-		if !ok {
-			h.end(ctx, r.ID, w.EndLost)
-			return w.Lost
+		state := w.State{State: w.Waiting}
+		if sent >= again {
+			said := h.say(ctx, w.Statement{ID: r.ID, Op: w.OpCheck})
+			if said.ok {
+				state = said.state
+			} else if said.wait == 0 {
+				h.end(ctx, r.ID, w.EndLost)
+				return w.Lost
+			}
+			again = h.clock.Awake() + said.wait // from the answer on
 		}
 		switch state.State {
 		case w.Waiting:
@@ -403,6 +379,7 @@ func (h *keeper) serve(ctx context.Context, l *net.UnixListener) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	last := h.clock.Awake()
+	var quiet time.Duration // until then the server takes no question
 	for {
 		select {
 		case <-ctx.Done():
@@ -428,27 +405,35 @@ func (h *keeper) serve(ctx context.Context, l *net.UnixListener) {
 				h.end(ctx, h.plan.ID, w.EndLogout)
 				return
 			}
-			if h.checkDue(now - last) {
+			if h.tree.Gone() {
+				h.why = w.Lost
+				h.end(ctx, h.plan.ID, w.EndLost)
+				return
+			}
+			h.sendLate(ctx)
+			if h.checkDue(now-last) && now >= quiet {
 				last = now
-				if !h.live(ctx) {
+				alive, wait := h.live(ctx)
+				if !alive {
 					return
 				}
+				quiet = h.clock.Awake() + wait
 			}
 		}
 	}
 }
 
 // live asks the server whether the key may still be used. No answer changes
-// nothing.
-func (h *keeper) live(ctx context.Context) bool {
-	state, ok := h.inUse(ctx, h.plan.ID)
-	if !ok || state.State == w.Live {
-		return true
+// nothing, but the server may say how long it takes no other question.
+func (h *keeper) live(ctx context.Context) (alive bool, wait time.Duration) {
+	said := h.inUse(ctx, h.plan.ID)
+	if !said.ok || said.state.State == w.Live {
+		return true, said.wait
 	}
-	if state.Result == w.Over {
+	if said.state.Result == w.Over {
 		h.why = w.Expired
 	}
-	return false
+	return false, 0
 }
 
 func acceptKeys(ctx context.Context, l *net.UnixListener, calls chan<- keyCall) {

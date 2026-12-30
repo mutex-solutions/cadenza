@@ -15,13 +15,12 @@ import (
 
 // oftenNeeded are variables without which many programs fail that work for the
 // caller: how to reach the network, whom to trust there, and where a tool has
-// its settings, but for the few folders of settings that no program is given. A program with a key gets each only by --env.
+// its settings, but for the folders of settings that no program is given. A program with a key gets each only by --env.
 var oftenNeeded = []string{
 	"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
 	"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "AWS_CA_BUNDLE",
 	"SSH_AUTH_SOCK",
-	"DOCKER_CONFIG", "DOCKER_HOST", "KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE",
-	"AWS_PROFILE", "CLOUDSDK_CONFIG", "AZURE_CONFIG_DIR", "CARGO_HOME", "GNUPGHOME",
+	"DOCKER_HOST", "KUBECONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_PROFILE",
 }
 
 // ownFolders are parts of the folders where these put programs. PATH can't be

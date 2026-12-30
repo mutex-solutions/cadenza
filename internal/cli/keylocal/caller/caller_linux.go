@@ -39,7 +39,7 @@ var limited = [...]int{
 // for one that is more shut in, in another place, or can't be looked at.
 // Otherwise it gives the umask and the limits its command has to run with, nil
 // where they are this program's own.
-func (tree Tree) Room(c *net.UnixConn) (*launch.Room, bool) {
+func (tree *Tree) Room(c *net.UnixConn) (*launch.Room, bool) {
 	var their process
 	pid, hold, err := peer(c)
 	if err != nil {

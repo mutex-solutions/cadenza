@@ -63,12 +63,22 @@ export function validPlan(r: KeyRequest): boolean {
       r.vars.length ||
       r.system ||
       r.settings ||
+      r.input ||
       r.program ||
       r.folder ||
       (r.submit && !/^[A-Za-z0-9_-]{1,128}$/.test(r.submit))
     )
       return false;
-  } else if (r.site || r.submit || r.keeps || !r.argv[0] || !r.program.startsWith("/") || !r.folder.startsWith("/")) return false;
+  } else if (
+    r.site ||
+    r.submit ||
+    r.keeps ||
+    (r.input && r.method !== "env") ||
+    !r.argv[0] ||
+    !r.program.startsWith("/") ||
+    !r.folder.startsWith("/")
+  )
+    return false;
   const seen = new Set<string>();
   for (const { kind, name } of r.fields) {
     if (kind === "otp" && (r.fields.length !== 1 || r.duration !== 0 || r.deadline - r.asked > 120)) return false;

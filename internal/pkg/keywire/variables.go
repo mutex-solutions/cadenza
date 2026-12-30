@@ -22,22 +22,41 @@ func NamesProgram(name string) bool {
 	return ok && slices.Contains(npmPrograms, setting)
 }
 
-var namesProgram = regexp.MustCompile(`^(?:` + strings.Join([]string{
+// NameMayBeAdded reports whether an agent may add a variable of this name. No
+// list of what makes a program load or run something is ever whole, so only a
+// name that says what it holds is taken: a secret, a login, or how to reach the
+// network. A file that one of them names is compared like a file argument. A
+// folder of settings can't be, so none is taken.
+func NameMayBeAdded(name string) bool { return mayBeAdded.MatchString(name) && !NamesProgram(name) }
+
+var mayBeAdded = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
+	`[A-Z0-9_]*(?:TOKEN|KEY|KEY_ID|CLIENT_ID|TENANT_ID|SECRET|PASSWORD|PASSWD|PASSPHRASE|PASS|USER|USERNAME|LOGIN|EMAIL)`,
+	`MYSQL_PWD|DATABASE_URL|REDIS_URL|MONGODB_URI`,
+	`(?:HTTPS?|ALL|NO)_PROXY|SSL_CERT_(?:FILE|DIR)|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|AWS_CA_BUNDLE|GIT_SSL_CAINFO`,
+	`SSH_AUTH_SOCK|DOCKER_HOST|GH_HOST|PGHOST|PGPORT|PGDATABASE|MYSQL_HOST`,
+	`KUBECONFIG|GOOGLE_APPLICATION_CREDENTIALS|AWS_(?:PROFILE|REGION|DEFAULT_REGION|CONFIG_FILE|SHARED_CREDENTIALS_FILE)`,
+}, "|") + `)$`)
+
+var namesProgram = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
 	`PATH|HOME|USER|CADENZA_RUN`, // the helper sets these
 	// Folders of settings that name programs to start.
-	`XDG_CONFIG_HOME|CURL_HOME|GH_CONFIG_DIR`,
+	`XDG_CONFIG_(?:HOME|DIRS)|CURL_HOME|GH_CONFIG_DIR|GLAB_CONFIG_DIR|GNUPGHOME|GRADLE_USER_HOME`,
+	`ANSIBLE_CONFIG|TF_CLI_CONFIG_FILE|RCLONE_CONFIG|BUNDLE_APP_CONFIG`,
+	// Files of settings that do, and the folders where a compiler finds its parts.
+	`HGRCPATH|WGETRC|SYSTEM_WGETRC|COMPILER_PATH|GCC_EXEC_PREFIX`,
 	// The loaders of Linux and macOS, and what glibc ignores for a program with more rights than its caller.
 	`(?:LD|DYLD)_.*|GLIBC_TUNABLES|GCONV_PATH|GETCONF_DIR|HOSTALIASES|LOCALDOMAIN|LOCPATH|MALLOC_TRACE|NIS_PATH|NLSPATH|RESOLV_HOST_CONF|RES_OPTIONS|TZDIR`,
 	// Shells. A shell expands PS4, and with that runs what is in it.
 	`BASH_ENV|BASH_LOADABLES_PATH|ENV|SHELLOPTS|BASHOPTS|PS4|PROMPT_COMMAND|ZDOTDIR|FPATH|NULLCMD|READNULLCMD|SHELL`,
 	// Interpreters.
-	`NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|NODE_COMPILE_CACHE|PYTHON.*|PERL.*|RUBY.*|GEM_HOME|GEM_PATH|BUNDLE_GEMFILE|LUA_.*|PHPRC|PHP_INI_SCAN_DIR`,
+	`NODE_OPTIONS|NODE_PATH|NODE_REPL_EXTERNAL_MODULE|NODE_COMPILE_CACHE|PYTHON.*|PERL.*|RUBY.*|GEM_HOME|GEM_PATH|BUNDLE_GEMFILE|COMPOSER|AWKPATH|AWKLIBPATH|LUA_.*|PHPRC|PHP_INI_SCAN_DIR`,
 	`JAVA_HOME|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|JAVA_OPTS|MAVEN_OPTS|GRADLE_OPTS|CLASSPATH`,
+	`R_(?:PROFILE|ENVIRON).*`,
 	`DOTNET_ROOT|DOTNET_STARTUP_HOOKS|(?:DOTNET|CORECLR)_PROFILER.*`,
 	// Programs that start others.
 	`GIT_SSH|GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_PROXY_COMMAND|GIT_ALLOW_PROTOCOL|GIT_EXEC_PATH|GIT_TEMPLATE_DIR|GIT_CONFIG.*|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE`,
 	`.*PAGER|.*EDITOR|VISUAL|.*BROWSER|.*ASKPASS|LESS.*|GH_PATH|SSH_SK_PROVIDER|PSQLRC|TAR_OPTIONS|CVS_RSH|SVN_SSH|RSYNC_RSH|RSYNC_SHELL|RSYNC_CONNECT_PROG`,
-	`MAKEFLAGS|MAKEFILES|GNUMAKEFLAGS|CC|CXX|GOWORK|PKG_CONFIG|GOFLAGS|GOENV|GOROOT|GOTOOLCHAIN|GOCACHEPROG|RUSTC.*|RUSTDOC.*|RUSTFMT|RUSTFLAGS`,
+	`MAKEFLAGS|MAKEFILES|GNUMAKEFLAGS|CC|CXX|GOWORK|PKG_CONFIG|GOFLAGS|CGO_(?:C|LD)FLAGS_ALLOW|GOENV|GOROOT|GOTOOLCHAIN|GOCACHEPROG|RUSTC.*|RUSTDOC.*|RUSTFMT|RUSTFLAGS`,
 	`CARGO_(?:BUILD_RUST|ENCODED_RUST|ALIAS_).*|CARGO_TARGET_.*_(?:LINKER|RUNNER|RUSTFLAGS|RUSTDOCFLAGS)|CARGO_.*CREDENTIAL_(?:PROVIDERS?|ALIAS_.*)`,
 	// OpenSSL loads modules, or writes down what opens a connection.
 	`OPENSSL_CONF|OPENSSL_CONF_INCLUDE|OPENSSL_MODULES|OPENSSL_ENGINES|SSLKEYLOGFILE`,
@@ -49,7 +68,7 @@ var npmPrograms = []string{"node_options", "script_shell", "shell", "git", "edit
 // VariableFits is the rule for one NAME=value an agent adds.
 func VariableFits(variable string) bool {
 	name, value, ok := strings.Cut(variable, "=")
-	return ok && namePattern.MatchString(name) && !NamesProgram(name) && argument(value)
+	return ok && namePattern.MatchString(name) && NameMayBeAdded(name) && argument(value)
 }
 
 // varsFit: a program's variables, each once, none in the place of a key. With

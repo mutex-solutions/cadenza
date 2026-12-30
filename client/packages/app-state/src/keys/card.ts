@@ -364,7 +364,8 @@ export class RequestCard {
     try {
       const { state } = await this.call(name, { params: { id: this.o.id } });
       if (!live()) return;
-      const row: KeyRequestRow = { ...known.row, state, ...(name === "key-refuse" && { result: "refused", closed: nowSeconds() }) };
+      // When it closed is the server's to say, with the next reading.
+      const row: KeyRequestRow = { ...known.row, state, ...(name === "key-refuse" && { result: "refused" }) };
       this.set({ busy: false });
       if (name === "key-refuse") this.show({ ...known, row });
     } catch (error) {

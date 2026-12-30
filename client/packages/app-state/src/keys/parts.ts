@@ -35,6 +35,7 @@ export interface SignedRequest {
   unlocked: boolean;
   keeps: boolean;
   settings: boolean;
+  input: boolean;
 }
 
 export interface KeyPin {

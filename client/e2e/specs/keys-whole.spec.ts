@@ -217,7 +217,7 @@ together("a sign-in", 2 + BROWSERS.length, () => {
     await page.goto(await second.link);
     await type(page, "One-time code", CODE);
     await button(page, "Fill in").click();
-    expect(await second.result).toMatchObject({ code: 0, stderr: has("filled, not submitted") });
+    expect(await second.result).toMatchObject({ code: 0, stderr: has("filled. No button was pressed.") });
     expect((await second.result).stderr).toContain("removes this browser's profile once the browser has ended");
     await expect(tab.getByLabel("Code")).toHaveValue(CODE);
     await tab.getByRole("button", { name: "Go" }).click();
