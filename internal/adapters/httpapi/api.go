@@ -347,9 +347,9 @@ func attemptsPerMinute(endpoint string) int {
 		return 60
 	case "report", "report-counter":
 		return reportsPerMinute
-	case "key-check": // a helper asks every second while a key is in use: 50 at once behind one address
+	case "key-check": // asked every second while a request waits: 50 at once behind one address
 		return 3000
-	case "key-end": // sent again after 1, 2 and 4 seconds, then every 30
+	case "key-end", "key-start", "key-report": // a start, its reports every 30 s and its end; each has a budget of its own
 		return 600
 	}
 	return 10

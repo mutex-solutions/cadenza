@@ -57,15 +57,18 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if err != nil {
 			return err
 		}
-		now := s.d.Clock.Now()
-		ended, err := r.EndSigninDevice(ctx, p.Owner, id, now)
-		if err != nil || !ended {
-			return err
+		if d.EndedAt != nil {
+			return nil
 		}
+		now := s.d.Clock.Now()
 		kind := LogDeviceEnded
 		if id == p.DeviceID {
 			kind = LogSignout
-		} else if err := endApprovedDevices(ctx, r, p, id, now); err != nil {
+			_, err = r.EndSigninDevice(ctx, p.Owner, id, now)
+		} else {
+			err = endDeviceTree(ctx, r, p, id, now)
+		}
+		if err != nil {
 			return err
 		}
 		if err := s.log(ctx, r, p.Owner, kind, d, ""); err != nil {
@@ -168,7 +171,19 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 	d, err := s.d.Store.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		// A Local-mode device's web session: logging out ends it here too.
-		return s.d.Store.DeleteWebSession(ctx, kernel.HashSecret(token))
+		return s.d.Store.InTx(ctx, func(r Repo) error {
+			ws, err := r.GetWebSession(ctx, kernel.HashSecret(token))
+			if kernel.Is(err, kernel.KindNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if err := r.LockOwner(ctx, ws.Owner); err != nil {
+				return err
+			}
+			return r.DeleteWebSession(ctx, ws.TokenHash, s.d.Clock.Now())
+		})
 	}
 	if err != nil {
 		return err

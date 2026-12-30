@@ -14,11 +14,11 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg
 -- name: GetWebSession :one
 SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 
--- name: DeleteWebSession :exec
-DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
+-- name: DeleteWebSession :one
+DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash) RETURNING owner_id;
 
--- name: DeleteOwnerWebSessions :exec
-DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id);
+-- name: DeleteOwnerWebSessions :many
+DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id) RETURNING token_hash;
 
 -- name: CreateMachine :exec
 INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)

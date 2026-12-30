@@ -308,7 +308,8 @@ function TopScreen(props: ScreensProps & { top: Screen; uploads: ReturnType<type
       return swipeBack(<NotificationsScreen />);
     case "agent-keys": {
       const conn = sources.conns[top.source];
-      return swipeBack(
+      // It has pages of its own, so it goes back by itself.
+      return (
         <SourceScope sourceId={top.source}>
           <KeysScreen
             // The same request may be open twice: each closes by itself.
@@ -318,7 +319,7 @@ function TopScreen(props: ScreensProps & { top: Screen; uploads: ReturnType<type
             signedOut={!conn?.signedIn || conn.client !== top.client}
             onBack={() => nav({ type: "pop" })}
           />
-        </SourceScope>,
+        </SourceScope>
       );
     }
     case "add-source":

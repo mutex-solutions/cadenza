@@ -26,6 +26,12 @@ it("drops held and waiting messages, file links and publishing choices between a
   expect(agentsPublished(client)).toBe(false);
 });
 
+it("drops how much room the keys in use had in the library", async () => {
+  localStorage.setItem("cadenza.keys-room", "180");
+  await forgetAccount(makeServices({}).services);
+  expect(localStorage.getItem("cadenza.keys-room")).toBeNull();
+});
+
 it("ignores a publishing choice that arrives after the account was forgotten", async () => {
   let release!: () => void;
   const wait = new Promise<void>((resolve) => (release = resolve));

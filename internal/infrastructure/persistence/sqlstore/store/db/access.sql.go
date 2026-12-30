@@ -268,22 +268,42 @@ func (q *Queries) DeleteOldPairings(ctx context.Context, before int64) (int64, e
 	return result.RowsAffected()
 }
 
-const deleteOwnerWebSessions = `-- name: DeleteOwnerWebSessions :exec
-DELETE FROM web_sessions WHERE owner_id = ?1
+const deleteOwnerWebSessions = `-- name: DeleteOwnerWebSessions :many
+DELETE FROM web_sessions WHERE owner_id = ?1 RETURNING token_hash
 `
 
-func (q *Queries) DeleteOwnerWebSessions(ctx context.Context, ownerID string) error {
-	_, err := q.db.ExecContext(ctx, deleteOwnerWebSessions, ownerID)
-	return err
+func (q *Queries) DeleteOwnerWebSessions(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteOwnerWebSessions, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var token_hash string
+		if err := rows.Scan(&token_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, token_hash)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const deleteWebSession = `-- name: DeleteWebSession :exec
-DELETE FROM web_sessions WHERE token_hash = ?1
+const deleteWebSession = `-- name: DeleteWebSession :one
+DELETE FROM web_sessions WHERE token_hash = ?1 RETURNING owner_id
 `
 
-func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash string) error {
-	_, err := q.db.ExecContext(ctx, deleteWebSession, tokenHash)
-	return err
+func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash string) (string, error) {
+	row := q.db.QueryRowContext(ctx, deleteWebSession, tokenHash)
+	var owner_id string
+	err := row.Scan(&owner_id)
+	return owner_id, err
 }
 
 const getAgentSession = `-- name: GetAgentSession :one

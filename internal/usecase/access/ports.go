@@ -31,8 +31,8 @@ type Repo interface {
 	// Web sessions of devices approved in Local mode (device approval).
 	CreateWebSession(ctx context.Context, s *accessdomain.WebSession) error
 	GetWebSession(ctx context.Context, tokenHash string) (*accessdomain.WebSession, error)
-	DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID) error
-	DeleteWebSession(ctx context.Context, tokenHash string) error
+	DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID, at time.Time) error
+	DeleteWebSession(ctx context.Context, tokenHash string, at time.Time) error
 
 	SigninRepo
 
@@ -109,8 +109,9 @@ type Repo interface {
 	DeleteUnusedSessions(ctx context.Context, before time.Time, limit int) (int, error)
 
 	// EndSessionAccess removes what the permission context gave a session:
-	// its grants, and its open access requests and requests to
-	// publish or send (closed as expired). It runs in the revoke's transaction.
+	// its grants, and its open access requests and requests to publish or
+	// send (closed as expired). It runs in the revoke's transaction, under the
+	// machine's LockRequests, so a revoked session keeps nothing.
 	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]EndedAccess, error)
 	// EndMachineAccess does the same for a machine being removed: the grants
 	// to it and to its sessions go, and its sessions' open access requests

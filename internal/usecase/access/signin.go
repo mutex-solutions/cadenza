@@ -352,6 +352,12 @@ func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token st
 	if err != nil {
 		return nil, err
 	}
+	if old.EndedAt != nil {
+		return old, nil
+	}
+	if err := r.LockOwner(ctx, old.Account); err != nil {
+		return nil, err
+	}
 	if ended, err := r.EndSigninDevice(ctx, old.Account, old.ID, now); err != nil || !ended {
 		return old, err
 	}

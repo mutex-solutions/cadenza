@@ -32,7 +32,18 @@ const (
 	cacheRevalidate = "no-cache"
 )
 
-func handler(files fs.FS) http.Handler {
+func cacheOf(p string) string {
+	if revalidated(p) {
+		return cacheRevalidate
+	}
+	return cacheImmutable
+}
+
+func handler(files fs.FS) http.Handler { return handlerFor(files, "") }
+
+// handlerFor serves the app from files. api is the API's origin, empty when
+// it is the app's own.
+func handlerFor(files fs.FS, api string) http.Handler {
 	catalog, err := buildCatalog(files)
 	if err != nil {
 		return brokenBuild(err)
@@ -40,6 +51,10 @@ func handler(files fs.FS) http.Handler {
 	index := catalog["index.html"]
 	if index == nil {
 		return notBuiltHandler()
+	}
+	keys, err := newKeysPage(files, catalog, api)
+	if err != nil {
+		return brokenBuild(err)
 	}
 	assets := static{files: files}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,15 +64,15 @@ func handler(files fs.FS) http.Handler {
 			return
 		}
 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if e := catalog[p]; e != nil && p != "index.html" {
+		if keys.has(r.URL.Path) {
+			keys.serve(w, r)
+			return
+		}
+		if e := catalog[p]; e != nil && p != "index.html" && p != keysPageFile {
 			if p == pageFrame {
 				setPageFrameHeaders(w.Header())
 			}
-			if revalidated(p) {
-				w.Header().Set("Cache-Control", cacheRevalidate)
-			} else {
-				w.Header().Set("Cache-Control", cacheImmutable)
-			}
+			w.Header().Set("Cache-Control", cacheOf(p))
 			assets.serve(w, r, p, e)
 			return
 		}

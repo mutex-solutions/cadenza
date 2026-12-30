@@ -4,6 +4,7 @@
 import { forgetPictures } from "@cadenza/app-state";
 import { forgetAgentPublishing } from "@cadenza/app-state/web";
 import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
+import { keepKeysRoom } from "../features/keys/room.tsx";
 import { forgetRequests } from "../features/sharing/requestsWait.ts";
 import { fileResolver } from "./files.ts";
 import { ACCOUNT_KEY, SAVES_KEY, write } from "./kept.ts";
@@ -38,6 +39,7 @@ export async function forgetAccount(services: Services, wordsStay = false): Prom
   showsSending(client).forget();
   forgetPictures(client);
   forgetRequests(client);
+  keepKeysRoom(0);
   foldedPref.set("");
   shareDestPref.set("");
   syncNewCopiesPref.set(false);

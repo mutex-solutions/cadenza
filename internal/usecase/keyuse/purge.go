@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
 const (
@@ -13,14 +14,8 @@ const (
 	keptClosed = 30 * 24 * time.Hour
 	// resultOff is how a request ended that was open when the server started
 	// with keys switched off.
-	resultOff = "off"
+	resultOff = keywire.Off
 )
-
-// Computer is one computer of an account.
-type Computer struct {
-	Owner     kernel.OwnerID
-	MachineID string
-}
 
 // PurgeRepo is what Purge and Reconcile need besides Repo. The Repo that
 // Store.InTx hands out has it too.
@@ -28,8 +23,7 @@ type PurgeRepo interface {
 	// ComputersWithOpenKeyRequests are those of every account.
 	ComputersWithOpenKeyRequests(ctx context.Context) ([]Computer, error)
 	// CloseOpenKeyRequests closes the open requests of every account and
-	// deletes their sealed keys. One whose helper had the key says that its
-	// last report is missing.
+	// deletes their sealed keys.
 	CloseOpenKeyRequests(ctx context.Context, result string, at time.Time) error
 	// DeleteClosedKeyRequests deletes the requests of every account that were
 	// over before that moment, and says how many.
@@ -43,20 +37,27 @@ type PurgeRepo interface {
 // like every call it settles at the time it has once it holds the lock.
 func (s *Service) Purge(ctx context.Context, now time.Time) (int, error) {
 	unsettled := s.settleAll(ctx)
+	deleted, err := s.PurgeHistory(ctx, now)
+	return deleted, errors.Join(unsettled, err)
+}
+
+// PurgeHistory deletes requests closed more than 30 days ago. While keys are
+// off the hourly sweep needs only this part: startup closed all requests.
+func (s *Service) PurgeHistory(ctx context.Context, now time.Time) (int, error) {
 	var deleted int
 	err := s.purging(ctx, func(r PurgeRepo) (err error) {
 		deleted, err = r.DeleteClosedKeyRequests(ctx, now.Add(-keptClosed))
 		return err
 	})
 	if err != nil {
-		return 0, errors.Join(unsettled, err)
+		return 0, err
 	}
-	return deleted, unsettled
+	return deleted, nil
 }
 
 // Reconcile is for the start of a server, before its first call. With keys
 // switched on it settles what the last run left open. With keys switched off
-// it closes all of it at now: nothing would answer the helpers any more.
+// it closes all of it at now: nothing would answer the computers any more.
 func (s *Service) Reconcile(ctx context.Context, now time.Time, on bool) error {
 	if on {
 		return s.settleAll(ctx)
@@ -100,7 +101,7 @@ func (s *Service) settleOne(ctx context.Context, c Computer) error {
 		if len(open) == 0 {
 			return errNothingOpen
 		}
-		_, err = s.settled(ctx, r, c.Owner, c.MachineID)
+		_, err = s.settled(ctx, r, c)
 		return err
 	})
 	if errors.Is(err, errNothingOpen) {

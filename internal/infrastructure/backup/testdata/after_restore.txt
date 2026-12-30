@@ -43,8 +43,10 @@ invite_joins | nothing: a record of who joined by a link | link_id member_id pla
 invite_links | closed: ended or full; by hand: Partly used invite links | created_at ended expires_at id invited_by people token_hash used
 invite_stops | closed: stopped, or allowed again | created_at email
 invites | closed: taken back, used or stopped | accepted_by closed_at created_at email expires_at id invited_by role token_hash
-key_helpers | by hand: Check agent permissions and blocks | approved_by changed_at created_at helper_id machine_id owner_id retry_at round signature state statement unanswered verify_key warned
-key_requests | runs out: a restore closes the open ones itself | answered_by asked_at closed_at deadline_at helper_id id last_report_missing machine_id owner_id request result sealed session_id signature state status uses verify_key warned
+key_helpers | closed: blocked or removed pairings; by hand: Check agent permissions and blocks | approved_by changed_at created_at helper_id machine_id owner_id round signature state statement verify_key
+key_removed_helpers | closed: removed identities cannot pair again | owner_id removed_at verify_key
+key_requests | runs out: a restore closes the open ones itself | answered_by asked_at closed_at deadline_at duration expires_at fields given_at helper_id id machine_id method name owner_id picked_at polled_at request result sealed session_id signature site state submit verify_key
+key_runs | nothing: a record of attempts, not permission to start | attempt authorized_at code command kind launched owner_id page reason reported_at request_id result submitted
 machines | closed: removed or ended | created_at id key_hash last_seen_at name owner_id removed_at
 member_marks | nothing: somebody's own content or order, and a restore undoes their later changes | artifact_id owner_id person_id read_at starred_at
 member_usage | nothing: the counters of a limit | bytes day owner_id person_id versions

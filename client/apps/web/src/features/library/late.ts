@@ -3,6 +3,7 @@ export { ClosedNoteRows } from "./ClosedNoteRow.tsx";
 export { DraftRow } from "./DraftRow.tsx";
 export { FilterMenu } from "./FilterMenu.tsx";
 export { GroupByMenu } from "./GroupByMenu.tsx";
+export { LibraryKeys } from "../keys/LibraryKeys.tsx";
 export { LibraryEmpty } from "./LibraryEmpty.tsx";
 export { NeedsYouNews } from "./NeedsYouNews.tsx";
 export { NewPill } from "./NewPill.tsx";

@@ -1,34 +1,22 @@
 /** Which text a message about a key may hold, and how bytes stand in it. The helper and the server have the same rules. */
 
-/**
- * Letters that don't show, or change how the rest shows. A fixed list, for Go and the phone know different versions of
- * Unicode. Half a letter (U+D800 to U+DFFF) is no text at all.
- */
-const refused: readonly (readonly [number, number])[] = [
-  [0x0000, 0x001f],
-  [0x007f, 0x009f],
-  [0x00ad, 0x00ad],
-  [0x061c, 0x061c],
-  [0x180e, 0x180e],
-  [0x200b, 0x200f],
-  [0x2028, 0x202e],
-  [0x2060, 0x206f],
-  [0xd800, 0xdfff],
-  [0xe000, 0xf8ff],
-  [0xfeff, 0xfeff],
-  [0xfff9, 0xfffb],
-  [0xe0000, 0x10ffff],
-];
+import { hidden, visibleText } from "@cadenza/app-transport/keyText";
 
 export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 /** For what a program wrote: visible ASCII and spaces. */
 export const isPlain = (text: string): boolean => /^[ -~]*$/.test(text);
 
-/** For what an agent or a person wrote. limit: in bytes. */
-export const isReadable = (text: string, limit: number): boolean =>
-  utf8(text).length <= limit &&
-  Array.from(text, (letter) => letter.codePointAt(0) ?? 0).every((c) => !refused.some(([first, last]) => c >= first && c <= last));
+/** @internal Exported for tests. For what an agent or a person wrote. limit: in bytes. */
+export const isReadable = (text: string, limit: number): boolean => utf8(text).length <= limit && visibleText(text);
+
+export const isPathText = (text: string, limit: number): boolean => isReadable(text, limit) && !hidden.test(text);
+
+/** One rule for everything an agent says, its name, its reason and its labels: it fits and has a letter that shows. */
+export const isWords = (text: string, limit: number): boolean => isReadable(text, limit) && text.trim() !== "";
+
+/** The same rule for a part of a command, which may also be empty or plain spaces: a card shows both. */
+export const isArgument = (text: string, limit: number): boolean => isReadable(text.replace(/[\t\n]/g, " "), limit);
 
 /** Whether the text has half a letter, which would silently become another one on its way. */
 export const isBroken = (text: string): boolean => /[\ud800-\udfff]/u.test(text);

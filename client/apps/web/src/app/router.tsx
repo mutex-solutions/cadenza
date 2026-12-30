@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { isKeysPath, onKeysPage } from "./keysPage.ts";
 import { askLeaving as ask, heldBack, type MayLeave } from "@cadenza/app-state";
 
 /** The address of an artifact. Agents, notifications and share links use it. */
@@ -139,6 +140,8 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
 
 function move(to: string, opts: { replace?: boolean } = {}): void {
   leaving?.();
+  // A page for keys has nothing in it that another screen loaded, and no other screen has its policy.
+  if (isKeysPath(new URL(to, location.href).pathname) !== onKeysPage()) return opts.replace ? location.replace(to) : location.assign(to);
   arrived = 0;
   if (opts.replace) history.replaceState(history.state, "", to);
   else {

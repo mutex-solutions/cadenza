@@ -4,7 +4,7 @@ import { fromBase64 } from "./text.ts";
 import vectors from "./testdata/vectors.json";
 
 // A file of its own: the library remembers the first source of random bytes it finds.
-const seal = () => keyCrypto.sealAnswer(vectors.request, ["a"]);
+const seal = () => keyCrypto.sealAnswer(vectors.request, ["abcd"], 900);
 
 it("takes its randomness from the device, and gives no answer without it", async () => {
   const asked: number[] = [];

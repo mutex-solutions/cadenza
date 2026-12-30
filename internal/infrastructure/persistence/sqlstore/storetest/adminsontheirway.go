@@ -25,7 +25,7 @@ type adminStore struct {
 	before, during func()
 }
 
-func once(f *func()) {
+func runHookOnce(f *func()) {
 	if then := *f; then != nil {
 		*f = nil
 		then()
@@ -33,7 +33,7 @@ func once(f *func()) {
 }
 
 func (a *adminStore) InTx(c context.Context, fn func(account.Repo) error) error {
-	once(&a.before)
+	runHookOnce(&a.before)
 	return a.Store.InTx(c, func(r account.Repo) error { return fn(adminRepo{r, a}) })
 }
 
@@ -43,7 +43,7 @@ type adminRepo struct {
 }
 
 func (r adminRepo) AddAction(c context.Context, x *account.Action) error {
-	once(&r.a.during)
+	runHookOnce(&r.a.during)
 	return r.Repo.AddAction(c, x)
 }
 
@@ -53,7 +53,7 @@ type signinStore struct {
 }
 
 func (a *signinStore) InTx(c context.Context, fn func(access.Repo) error) error {
-	once(&a.before)
+	runHookOnce(&a.before)
 	return a.Store.InTx(c, func(r access.Repo) error { return fn(signinRepo{r, a}) })
 }
 
@@ -63,7 +63,7 @@ type signinRepo struct {
 }
 
 func (r signinRepo) SaveSigninSettings(c context.Context, raw []byte, at time.Time) error {
-	once(&r.a.during)
+	runHookOnce(&r.a.during)
 	return r.Repo.SaveSigninSettings(c, raw, at)
 }
 

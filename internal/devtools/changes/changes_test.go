@@ -42,9 +42,9 @@ func TestFor(t *testing.T) {
 		{"mock world", []string{"tools/mockdata/worlds/default.json"}, Set{Go: true, UI: true}},
 		{"mock command", []string{"tools/mockdata/main.go"}, Set{Go: true, UI: true}},
 		{"web app only", []string{"client/apps/web/src/main.tsx"}, Set{Web: true, UI: true}},
-		{"web keys", []string{"client/apps/web/src/features/keys/pinStore.ts"}, Set{Go: true, Web: true, UI: true}},
-		// internal/e2e/keys compares what the card says with these sentences.
-		{"words of keys", []string{"client/packages/strings/src/screens/agentKeys.ts"}, Set{Go: true, Web: true, UI: true, Android: true, E2E: true}},
+		{"web keys", []string{"client/apps/web/src/features/keys/pinStore.ts"}, Set{Web: true, UI: true}},
+		{"key examples", []string{"client/packages/key-card/src/testdata/vectors.json"}, Set{Go: true, Web: true, UI: true, Android: true, E2E: true}},
+		{"words of keys", []string{"client/packages/strings/src/screens/agentKeys.ts"}, Set{Web: true, UI: true, Android: true, E2E: true}},
 		{"shared package", []string{"client/packages/core/src/sync.ts"}, Set{Web: true, UI: true, Android: true, E2E: true}},
 		{"lockfile", []string{"client/pnpm-lock.yaml"}, Set{Web: true, UI: true, Android: true, E2E: true}},
 		{"phone app", []string{"client/apps/mobile/app/index.tsx"}, Set{Web: true, UI: true, Android: true, E2E: true}},

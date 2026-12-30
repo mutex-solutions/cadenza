@@ -10,6 +10,7 @@ import { BackBar } from "../../app/shell/BackBar.tsx";
 import { useSettingsLayout } from "../../app/useSettingsLayout.ts";
 import AccountUsage from "../../app/AccountUsage.tsx";
 import { AccountData, useMe } from "../accounts/AccountSettings.tsx";
+import { keyScreens } from "../keys/switch.ts";
 import { useKeyScreens } from "../keys/useKeyScreens.ts";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
@@ -64,7 +65,7 @@ export default function SettingsPage({ params }: RouteProps) {
   const mode = version?.mode ?? "";
   const name = sourceNames(st).name("") ?? st.homeName;
   const pictures = !!version?.features?.includes("pictures");
-  const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined);
+  const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined, keyScreens);
   const groups = settingsGroups({
     name,
     mode,

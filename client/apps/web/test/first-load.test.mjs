@@ -121,6 +121,9 @@ describe("the first load", () => {
       "/src/app/unsentStore.ts",
       "/features/library/ClosedNoteRow.tsx",
       "/src/app/rowKeys.ts",
+      ...["KeySettings.tsx", "KeysInUse.tsx", "LibraryKeys.tsx", "pinStore.ts"].map((file) => `/features/keys/${file}`),
+      ...["card.ts", "receipt.ts", "requests.ts"].map((file) => `/app-state/src/keys/${file}`),
+      "/strings/src/screens/agentKeys.ts",
       ...["onboarding", "names", "noteEditor", "sharing", "accountEmail", "settings", "people", "sources", "notifications"].map(
         (screen) => `/strings/src/screens/${screen}.ts`,
       ),

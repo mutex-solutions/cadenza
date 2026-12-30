@@ -1,4 +1,5 @@
 import { drawingParts } from "./scripts/drawing-parts.mjs";
+import { keysPage } from "./scripts/keys-page.mjs";
 import { loadAgain } from "./scripts/load-again.mjs";
 import { drawingAssets } from "./scripts/drawing-assets.mjs";
 import { joinedGroups } from "./scripts/joined-files.mjs";
@@ -40,6 +41,7 @@ export default defineConfig({
     loadAgain(),
     preloadFont(),
     smallStart(),
+    keysPage(),
     ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : []),
   ],
   css: { postcss: { plugins: [woff2Only()] } },

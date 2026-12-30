@@ -503,6 +503,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../packages/app-transport
+      '@cadenza/key-card':
+        specifier: workspace:*
+        version: link:../packages/key-card
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2

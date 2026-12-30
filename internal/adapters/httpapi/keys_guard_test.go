@@ -32,7 +32,7 @@ func TestMountedKeyCallsKeepTheSpecsGuards(t *testing.T) {
 			continue
 		}
 		checked++
-		wrong := map[spec.Auth]string{spec.AuthOwner: agent, spec.AuthSession: person}[e.Auth]
+		wrong := map[spec.Auth]string{spec.AuthOwner: agent, spec.AuthMachine: agent, spec.AuthSession: person}[e.Auth]
 		before := len(handled)
 		var body any
 		if e.Input != nil {
@@ -48,7 +48,7 @@ func TestMountedKeyCallsKeepTheSpecsGuards(t *testing.T) {
 			t.Errorf("%s was answered %d times for callers its guard refuses", e.Name, len(handled)-before)
 		}
 	}
-	if checked != 12 {
-		t.Errorf("checked %d calls, want the 12 that take a sign-in or a session key", checked)
+	if checked != 16 {
+		t.Errorf("checked %d calls, want the 16 that take a sign-in or a session key", checked)
 	}
 }

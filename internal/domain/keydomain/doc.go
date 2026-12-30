@@ -3,5 +3,5 @@
 // goes from asked to over, and how long a computer waits before it asks again.
 //
 // The server never sees the key. What it keeps of an answer is sealed for the
-// helper that asked, and only until that helper fetched it.
+// computer that asked, and only until that computer fetched it.
 package keydomain

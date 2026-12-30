@@ -50,6 +50,8 @@ type OpenAccount struct {
 // OpenThings are a database's open links and accounts. The links of a
 // disabled account are among them: they open again with the account.
 type OpenThings struct {
+	Helpers           []OpenHelper
+	RemovedHelpers    []RemovedHelper
 	PasswordClosedFor string // checksum of the list that cleared the owner password
 	Access            []OpenAccess
 	Links             []OpenLink
@@ -128,6 +130,9 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 	if err = readAccess(ctx, q, d, &out); err != nil {
 		return out, Fault(err, "read sign-ins and machines")
 	}
+	if err = readHelpers(ctx, q, d, &out); err != nil {
+		return out, Fault(err, "read computers for keys")
+	}
 	if err = readAnswers(ctx, q, d, &out); err != nil {
 		return out, err
 	}
@@ -187,6 +192,9 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 }
 
 func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, run func(string, ...any) error) error {
+	if err := closeHelpers(picked, now, run); err != nil {
+		return err
+	}
 	for _, a := range picked.Access {
 		if err := closeAccess(a, now, run); err != nil {
 			return err
@@ -198,13 +206,8 @@ func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, ru
 			return err
 		}
 	}
-	if err := closeStops(picked, run); err != nil {
+	if err := closeAnswers(picked, now, d, run); err != nil {
 		return err
-	}
-	for _, a := range picked.Answers {
-		if err := closeAnswer(a, now, d, run); err != nil {
-			return err
-		}
 	}
 	for _, l := range picked.Links {
 		if err := run("UPDATE copies SET removed_at = "+p(1)+" WHERE removed_at IS NULL AND id = "+p(2), now, l.ID); err != nil {

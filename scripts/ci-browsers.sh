@@ -18,3 +18,5 @@ until sudo timeout "$limit" "$(command -v node)" node_modules/@playwright/test/c
   try=$((try + 1))
 done
 pnpm exec playwright install --only-shell "$@"
+# BROWSERS_WHOLE: a browser that is also needed as people have it, not only the small one for tests.
+[ -z "${BROWSERS_WHOLE:-}" ] || pnpm exec playwright install --no-shell "$BROWSERS_WHOLE"

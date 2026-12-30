@@ -1,5 +1,10 @@
 @babel/runtime@7.29.10
 @expo/cli@58.1.23
+@hpke/chacha20poly1305@1.8.1
+@hpke/common@1.13.0
+@hpke/core@1.10.1
+@hpke/dhkem-x25519@1.8.1
+@hpke/hybridkem-x-wing@0.7.1
 @noble/ed25519@3.3.0
 @noble/hashes@2.5.0
 @react-native/asset-utils@0.88.1
@@ -7,10 +12,8 @@
 @react-native/normalize-colors@0.88.1
 @react-native/virtualized-lists@0.88.1
 @ungap/structured-clone@1.4.0
-abort-controller@3.0.0
 base64-js@1.5.1
 escape-string-regexp@4.0.0
-event-target-shim@5.0.1
 expo-application@58.1.2
 expo-asset@58.0.21
 expo-clipboard@58.0.4
@@ -31,9 +34,9 @@ expo-sharing@58.0.24
 expo-status-bar@58.0.5
 expo-web-browser@58.1.0
 expo@58.1.1
-flow-enums-runtime@0.0.6
 invariant@2.2.4
 memoize-one@5.2.1
+mlkem@2.7.2
 nullthrows@1.1.1
 react-native-safe-area-context@5.11.1
 react-native-svg@15.16.0

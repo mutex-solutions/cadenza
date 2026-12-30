@@ -12,7 +12,8 @@ import (
 
 // sweep deletes archived artifacts past retention and removes deleted
 // artifacts and the content of removed copies for good after their grace
-// period, and upload grants nobody can use any more, every hour.
+// period, and upload grants nobody can use any more, every hour. When keys
+// are off it also deletes their old history instead of the minute job.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -32,6 +33,9 @@ func (s *Server) sweep(ctx context.Context) {
 			s.log.Warn("deleting expired upload grants failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("deleted expired upload grants", "count", n)
+		}
+		if !s.cfg.AgentKeys && s.keys.PurgeHistory != nil {
+			s.purgeKeysOnce(ctx, s.keys.PurgeHistory)
 		}
 		select {
 		case <-ctx.Done():

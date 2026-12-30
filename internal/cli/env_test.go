@@ -28,9 +28,6 @@ func TestEveryVariableTheCLIReadsIsListed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.HasPrefix(string(src), "//go:build keyhelpertrial\n") {
-			continue // in no program that is shipped
-		}
 		for _, m := range literal.FindAllStringSubmatch(string(src), -1) {
 			seen[m[1]] = true
 			if !slices.ContainsFunc(spec.CLIEnv, func(v spec.EnvVar) bool { return v.Name == m[1] }) {

@@ -116,6 +116,8 @@ function leaveOut(config) {
     ...config,
     resolver: {
       ...config.resolver,
+      // Metro's own empty file comes from a package that is published without its licence.
+      emptyModulePath: path.join(__dirname, "empty/nothing.js"),
       resolveRequest(context, name, platform) {
         const found = (before ?? context.resolveRequest)(context, name, platform);
         if (found.type !== "sourceFile") return found;

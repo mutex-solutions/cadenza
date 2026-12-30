@@ -195,3 +195,25 @@ describe("the app key registry", () => {
     expect(comment).not.toHaveBeenCalled();
   });
 });
+
+it("does not replay a field event while loading shortcuts", async () => {
+  forgetKeys();
+  const ran = vi.fn();
+  function Page() {
+    useKeys({ comment: ran });
+    return null;
+  }
+  const shown = render(
+    <KeyProvider>
+      <Page />
+      <input aria-label="Name" />
+    </KeyProvider>,
+  );
+  const e = new KeyboardEvent("keydown", { key: "c", bubbles: true });
+  fireEvent(screen.getByLabelText("Name"), e);
+  const stamp = vi.spyOn(e, "timeStamp", "get");
+  press({ key: "c" });
+  await waitFor(() => expect(ran).toHaveBeenCalledOnce());
+  expect(stamp).not.toHaveBeenCalled();
+  shown.unmount();
+});

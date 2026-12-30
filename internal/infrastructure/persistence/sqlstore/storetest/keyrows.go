@@ -24,6 +24,10 @@ func KeyRows(t *testing.T, s Store, db *sql.DB) {
 		_, err = db.ExecContext(c, `INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, sealed)
 			VALUES ($1, $2, 'm_1', 's_1', 'marker', 'marker', 'marker', 'marker', 1, 2, 'sent', 'marker')`, "kr_"+string(o), string(o))
 		must(t, err)
+		_, err = db.ExecContext(c, `INSERT INTO key_runs(owner_id,request_id,attempt,kind,authorized_at) VALUES ($1,$2,1,'auto',1)`, string(o), "kr_"+string(o))
+		must(t, err)
+		_, err = db.ExecContext(c, `INSERT INTO key_removed_helpers (owner_id, verify_key, removed_at) VALUES ($1, 'marker', 1)`, string(o))
+		must(t, err)
 	}
 	rows := export(t, s, "o_lan")
 	if text, err := json.Marshal(rows); err != nil || strings.Contains(string(text), "marker") {
@@ -48,7 +52,7 @@ func KeyRows(t *testing.T, s Store, db *sql.DB) {
 	del.Log.ID, del.Log.At = "al_keys", t0
 	_, err := s.Archive().DeleteAccount(c, del)
 	must(t, err)
-	for _, table := range []string{"key_requests", "key_helpers"} {
+	for _, table := range []string{"key_runs", "key_requests", "key_helpers", "key_removed_helpers"} {
 		if gone, kept := left(table, "o_lan"), left(table, "o_minh"); gone != 0 || kept != 1 {
 			t.Errorf("%s after deleting one account: %d of its rows, %d of the other's", table, gone, kept)
 		}

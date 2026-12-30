@@ -11,20 +11,12 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
-	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-func TestStrongest(t *testing.T) {
-	no, unknown, yes := keywire.AdminNo, keywire.AdminUnknown, keywire.AdminYes
-	for _, c := range []struct {
-		in   []keywire.Admin
-		want keywire.Admin
-	}{
-		{nil, no}, {[]keywire.Admin{no, no}, no}, {[]keywire.Admin{no, unknown}, unknown}, {[]keywire.Admin{unknown, no}, unknown},
-		{[]keywire.Admin{unknown, yes, no}, yes}, {[]keywire.Admin{yes, unknown}, yes}, {[]keywire.Admin{""}, unknown}, {[]keywire.Admin{"YES", no}, unknown},
-	} {
-		if got := keywire.Strongest(c.in...); got != c.want {
-			t.Errorf("%q: %s, want %s", c.in, got, c.want)
+func TestReservedBuildVariables(t *testing.T) {
+	for _, name := range []string{"GOWORK", "PKG_CONFIG"} {
+		if !keywire.NamesProgram(name) || keywire.VariableFits(name+"=test") {
+			t.Error(name)
 		}
 	}
 }
@@ -40,26 +32,12 @@ func TestCanonicalHTTPS(t *testing.T) {
 		"https://cadenza.example.com/", "https://cadenza.example.com/app", "https://cadenza.example.com?", "https://cadenza.example.com?a=b",
 		"https://cadenza.example.com#", "https://cadenza.example.com#a", "https://me@cadenza.example.com", "https://cadenza.example.com:",
 		"https://cadenza.example.com:443", "https://cadenza.example.com:0", "https://cadenza.example.com:08443", "https://cadenza.example.com:65536",
+		"https://[::ffff:192.0.2.1]", "https://[::ffff:c000:201]", "https://[0:0:0:0:0:ffff:1.2.3.4]:8443", "https://[::192.0.2.1]", "https://[1:2]", "https://[0:0::1]", "https://[fd00:0:0::1]", "https://[fd00::0001]", "https://[fd00::1%25eth0]",
 		" https://cadenza.example.com", "https://cadenza.example.com\n", "https://bücher.example",
 	} {
 		if keywire.CanonicalHTTPS(s) {
 			t.Errorf("%q passes", s)
 		}
-	}
-}
-
-// The helper can't import the spec, so its two paths are written once more
-// here.
-func TestHelperPathsAreTheServers(t *testing.T) {
-	const id = "kr_abcdefghijklmnopqrstuvwxyz"
-	for name, got := range map[string]string{"key-check": keywire.CheckPath(id), "key-end": keywire.EndPath(id)} {
-		e, ok := spec.LookupKey(name)
-		if want := strings.Replace(e.Path, "{id}", id, 1); !ok || got != want {
-			t.Errorf("%s: %s, want %s", name, got, want)
-		}
-	}
-	if got := keywire.CheckPath("a/../b"); got != "/api/v1/key-requests/a%2F..%2Fb/check" {
-		t.Errorf("an id leaves its place: %s", got)
 	}
 }
 

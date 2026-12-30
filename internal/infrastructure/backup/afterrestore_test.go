@@ -49,9 +49,21 @@ func TestEveryTableHasADecisionForAfterARestore(t *testing.T) {
 			}
 		}
 	}
+	checkRestoreColumns(t, decided)
+}
+
+func checkRestoreColumns(t *testing.T, decided map[string]string) {
+	t.Helper()
 	version, err := sqlstore.LatestVersion("sqlite")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The list also covers the report and notification columns on newer schemas.
+	if version < 90 {
+		decided["reports"] = strings.TrimSuffix(decided["reports"], " text_from")
+	}
+	if version < 91 {
+		decided["notifications"] = strings.Replace(decided["notifications"], " due_at ", " ", 1)
 	}
 	for table, columns := range tablesNow(t, version) {
 		if was, ok := decided[table]; !ok {

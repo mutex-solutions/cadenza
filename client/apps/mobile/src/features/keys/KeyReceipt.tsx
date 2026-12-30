@@ -1,66 +1,106 @@
-/** One request after it was answered, or closed without an answer, and Stop. The rules are in @cadenza/app-state/keys/receipt. */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+/** What became of a request: in use with Stop, or how it ended. What it says is decided in @cadenza/app-state/keys/receipt. */
 import { StyleSheet, View } from "react-native";
-import { canStop, Receipt, receiptFace, receiptWords } from "@cadenza/app-state/keys/receipt";
-import { strongest } from "@cadenza/key-card";
-import { agentKeys } from "@cadenza/strings/agentKeys";
-import { errorText, useApp } from "../../context";
+import type { KnownRow } from "@cadenza/app-state/keys/known";
+import type { SignedRequest } from "@cadenza/app-state/keys/parts";
+import { faceOf, type KeyLog } from "@cadenza/app-state/keys/receipt";
+import { agentKeys, keptText } from "@cadenza/strings/agentKeys";
+import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
-import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
-import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
-import { useWholeWords } from "../../ui/wholeWords";
-import type { RequestSlot } from "./slots";
+import { KeyBox } from "./KeyBox";
+import { KeyClock } from "./KeyClock";
+import { KeyCommand } from "./KeyCommand";
+import { KeyHead } from "./KeyHead";
+import { AgentSays, ByLine, oddOf, Plain } from "./KeyLines";
+import { useNow } from "./useNow";
 
-export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }: RequestSlot) {
-  const { client } = useApp();
-  const { colors } = useTheme();
-  const receipt = useMemo(() => new Receipt({ client, tools: { crypto, pins, store }, strongest }), [client, crypto, pins, store]);
-  const { known, busy, error, unchecked } = useSyncExternalStore(receipt.subscribe, receipt.getState);
-  const latest = useRef(reload);
-  useEffect(() => {
-    latest.current = reload;
-  });
-  useEffect(() => receipt.show(row, () => latest.current()), [receipt, row]);
-  const { title, address, lines, warning, next } = receiptFace(row, known, strongest, agentKeys);
-  const wrong = error ?? unchecked;
-  const whole = useWholeWords(title, styles.title.fontSize);
+const words = agentKeys.receipt;
+
+export function KeyReceipt(props: {
+  known: KnownRow;
+  request: SignedRequest;
+  busy: boolean;
+  error?: unknown;
+  onStop: () => void;
+  onComputer: () => void;
+}) {
+  const { known, request } = props;
+  const face = faceOf(known, request, useNow());
+  const { title, clock, command } = face;
+  const stop = face.stop ? <Button title={words.stop} onPress={props.onStop} busy={props.busy} /> : null;
   return (
     <View testID="key-receipt" style={styles.receipt}>
-      <LiveText accessibilityRole="header" {...whole} style={[styles.title, { color: colors.text }, whole.style]}>
-        {title}
-      </LiveText>
-      {address ? (
-        <Text style={[styles.address, { color: colors.text, backgroundColor: colors.sheet2, borderColor: colors.line }]}>{address}</Text>
+      <KeyHead
+        above={<ByLine line={face.above} onComputer={props.onComputer} />}
+        name={title.text}
+        before={title.before}
+        odd={oddOf(title)}
+        below={face.below}
+        by={face.by ? <ByLine line={face.by} onComputer={props.onComputer} /> : undefined}
+      />
+      {props.error ? <Message kind="error">{errorText(props.error)}</Message> : null}
+      {clock ? (
+        <KeyBox kind="time" testID="key-in-use">
+          <KeyClock {...clock} />
+          {stop}
+          <Plain>{words.running}</Plain>
+        </KeyBox>
+      ) : (
+        stop
+      )}
+      {face.reason ? <Plain strong>{face.reason}</Plain> : null}
+      {command ? (
+        <KeyBox kind="once" label={command}>
+          <KeyCommand request={request} />
+        </KeyBox>
       ) : null}
-      {lines.map(({ name, value }) => (
-        <View key={name} accessible style={styles.line}>
-          <Text style={[styles.text, styles.name, { color: colors.muted }]}>{name}</Text>
-          <Text style={[styles.text, styles.value, { color: colors.text }]}>{value}</Text>
-        </View>
-      ))}
-      {warning ? (
-        <View accessibilityRole="alert" style={[styles.warning, { borderColor: colors.danger }]}>
-          <Text style={[styles.text, { color: colors.text }]}>{warning}</Text>
+      {face.log ? <Log log={face.log} /> : null}
+      {face.why ? <AgentSays why={face.why} /> : null}
+      {face.kept ? <Plain>{keptText(face.kept, known.computer)}</Plain> : null}
+    </View>
+  );
+}
+
+/** Each use with its time and result, never what a program printed. */
+function Log({ log }: { log: KeyLog }) {
+  const { colors } = useTheme();
+  const line = { borderColor: colors.line };
+  return (
+    <View testID="key-log" style={styles.log}>
+      <Text accessibilityRole="header" style={[styles.usage, { color: colors.text }]}>
+        {log.usage}
+      </Text>
+      {log.items.length ? (
+        <View style={[styles.uses, line]}>
+          {log.items.map((item, i) => (
+            <View key={i} accessible style={[styles.use, line, i === 0 && styles.first]}>
+              <Text style={[styles.what, item.what === undefined && styles.quiet, { color: item.what ? colors.text : colors.text2 }]}>
+                {item.what ?? words.omitted}
+              </Text>
+              <Text style={[styles.about, { color: item.bad ? colors.danger : colors.muted }]}>{item.about}</Text>
+            </View>
+          ))}
+          {log.hidden ? (
+            <View style={[styles.use, line]}>
+              <Text style={[styles.what, styles.quiet, { color: colors.text2 }]}>{words.more(log.hidden)}</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
-      {next ? <Text style={[styles.text, { color: colors.text }]}>{next}</Text> : null}
-      {wrong ? <Message kind="error">{errorText(wrong)}</Message> : null}
-      {canStop(row) ? <Button title={agentKeys.stop} busy={busy} onPress={() => void receipt.stop()} /> : null}
-      <LinkButton label={receiptWords.toComputer} onPress={() => onOpenComputer(row.machine)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  receipt: { gap: 12, paddingTop: 16 },
-  title: { fontFamily: MONO, fontSize: 17, lineHeight: 24, fontWeight: "700" },
-  address: { fontFamily: MONO, fontSize: 20, lineHeight: 28, fontWeight: "700", borderWidth: 1, borderRadius: 10, padding: 12 },
-  line: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
-  text: { fontFamily: MONO, fontSize: 14, lineHeight: 21 },
-  name: { minWidth: 88 },
-  value: { flexShrink: 1 },
-  warning: { borderWidth: 1, borderRadius: 10, padding: 12 },
+  receipt: { gap: 16 },
+  log: { gap: 8 },
+  usage: { fontFamily: MONO, fontSize: 15, lineHeight: 22, fontWeight: "600" },
+  uses: { borderWidth: 1, borderRadius: 10, overflow: "hidden" },
+  use: { borderTopWidth: 1, paddingVertical: 9, paddingHorizontal: 14 },
+  first: { borderTopWidth: 0 },
+  what: { fontFamily: MONO, fontSize: 14, lineHeight: 21, fontWeight: "500" },
+  quiet: { fontWeight: "400" },
+  about: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
 });

@@ -1,4 +1,5 @@
 // What the build puts in place of every import() of a later file (scripts/load-again.mjs).
+import { onKeysPage } from "./keysPage.ts";
 import { notLoaded } from "./notLoaded.ts";
 
 /** After this a file isn't just slow to start; and as long may the files that another one needs take when some hang. */
@@ -32,6 +33,7 @@ export function passOver(): void {
  * imports: that stays failed, and so does what imports it. So after a failure, when the file still can't be had, each
  * file it needs is imported by itself, and then the file under another address. The server ignores what follows the "?".
  * other is the address of a file that passes this one on, for one that may run only once.
+ * The page for keys has no hash for another address, so there only a reload helps.
  * parts are files it needs that Vite doesn't name.
  * @internal Exported for its tests.
  */
@@ -55,11 +57,11 @@ export function loadLater(file: string, load: Import, other = file, parts: strin
 async function download(file: string, load: Import, other: string, parts: string[]): Promise<unknown> {
   const before = failed.get(file) ?? 0;
   try {
-    if (!hung.has(file)) {
+    if (!hung.has(file) || onKeysPage()) {
       try {
         return await load(file);
       } catch (e) {
-        if (!before || !notLoaded(e)) throw e;
+        if (!before || !notLoaded(e) || onKeysPage()) throw e;
       }
     }
     // Vite names here all that the later files asked for so far need.

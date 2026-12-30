@@ -567,9 +567,9 @@ func (q *Queries) SigninEndDevice(ctx context.Context, arg SigninEndDeviceParams
 	return result.RowsAffected()
 }
 
-const signinEndOtherDevices = `-- name: SigninEndOtherDevices :execrows
+const signinEndOtherDevices = `-- name: SigninEndOtherDevices :many
 UPDATE signin_devices SET ended_at = ?1
-WHERE owner_id = ?2 AND id <> ?3 AND ended_at IS NULL
+WHERE owner_id = ?2 AND id <> ?3 AND ended_at IS NULL RETURNING id
 `
 
 type SigninEndOtherDevicesParams struct {
@@ -578,12 +578,27 @@ type SigninEndOtherDevicesParams struct {
 	Keep    string
 }
 
-func (q *Queries) SigninEndOtherDevices(ctx context.Context, arg SigninEndOtherDevicesParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, signinEndOtherDevices, arg.EndedAt, arg.OwnerID, arg.Keep)
+func (q *Queries) SigninEndOtherDevices(ctx context.Context, arg SigninEndOtherDevicesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, signinEndOtherDevices, arg.EndedAt, arg.OwnerID, arg.Keep)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected()
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const signinGetDevice = `-- name: SigninGetDevice :one
