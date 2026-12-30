@@ -1,0 +1,66 @@
+name: Windows CLI
+
+# The command line's own tests on a real Windows, and the published program:
+# installed, used and upgraded in place from the release before.
+on:
+  push:
+    branches: [test/windows-cli]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Go tests of the CLI
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: CLI, upgrade and shared rules
+        shell: bash
+        run: go test -tags nodynamic -count=1 -timeout 20m ./cmd/cadenza/... ./internal/cli/... ./internal/selfupdate/... ./internal/pkg/... ./internal/kernel/... ./internal/media/... ./internal/template/... ./internal/cadenzafile/...
+      - name: The CLI with a real server
+        if: ${{ always() }}
+        shell: bash
+        run: go test -tags nodynamic -count=1 -timeout 20m ./internal/e2e
+
+  published:
+    name: Published program (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install v0.3.24, use it, upgrade it in place
+        env:
+          CADENZA_VERSION: v0.3.24
+          CADENZA_NO_GUIDE_REFRESH: "1"
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "my programs & tools"
+          $env:CADENZA_INSTALL_DIR = $dir
+          & ./install.ps1
+          $c = Join-Path $dir "cadenza.exe"
+          & $c version; if ($LASTEXITCODE) { throw "version" }
+          & $c --help | Select-Object -First 15
+          Remove-Item Env:CADENZA_VERSION
+          & $c upgrade; if ($LASTEXITCODE) { throw "upgrade ended with $LASTEXITCODE" }
+          $now = & $c version | Out-String; $now
+          if ($now -notmatch "0\.3\.25") { throw "still the old version" }
+          & $c version | Out-Null
+          Get-ChildItem $dir | Format-Table Name, Length
+          & $c doctor 2>&1 | Out-String
+          & $c list 2>&1 | Out-String
+          "without a server list ended with $LASTEXITCODE"
+          exit 0
