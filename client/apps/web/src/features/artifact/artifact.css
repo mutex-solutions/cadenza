@@ -30,6 +30,7 @@
 .post-head h2,
 .cz-dialog-head h2,
 .cz-file-line,
+.cz-copy-destination,
 .cz-file-title {
   overflow-wrap: anywhere;
 }

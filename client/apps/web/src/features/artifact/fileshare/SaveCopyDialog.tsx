@@ -39,7 +39,7 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
       <p className="cz-hint">
         <b className="cz-file-title">{title}</b>
       </p>
-      <p className="cz-hint">A frozen copy you own, saved to {homeName}. It won't follow changes to the original.</p>
+      <p className="cz-hint cz-copy-destination">A frozen copy you own, saved to {homeName}. It won't follow changes to the original.</p>
       <div className="cz-send two">
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="pri" busy={save.busy} onClick={() => void save.run()} data-autofocus>
