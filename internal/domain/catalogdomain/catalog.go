@@ -15,6 +15,13 @@ const (
 	SourceOwner   = "owner"
 )
 
+// Catalog limits apply both to saves and to imports.
+const (
+	MaxVersions  = 50   // the last agent proposal and the number of versions the owner may choose
+	MaxNames     = 200  // active custom names of each kind
+	MaxNamesEver = 1000 // including removed names still needed by older pages
+)
+
 // Stored is one version of a custom template.
 type Stored struct {
 	Owner      kernel.OwnerID
@@ -27,6 +34,12 @@ type Stored struct {
 	// Blocks are the versions of the owner's blocks a template was made with.
 	// Templates from before v0.3.16 name none until such a block changes.
 	Blocks map[string]int
+}
+
+// Chosen reports whether the version counts toward the owner's limit.
+// The first version and owner pastes need no explicit choice.
+func (v Stored) Chosen() bool {
+	return v.Source != SourceAgent || v.Version == 1 || v.Selected
 }
 
 // Repo stores custom templates.

@@ -5,6 +5,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -43,6 +44,9 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// Heads and Versions read the catalog metadata an import joins.
+	Heads(context.Context, kernel.OwnerID) ([]catalogdomain.Head, error)
+	Versions(context.Context, kernel.OwnerID, string, string) ([]catalogdomain.Stored, error)
 	// Stored is every file and every version of a template or block the
 	// account has: an import leaves those as they are.
 	Stored(ctx context.Context, id kernel.OwnerID) (map[StoredKey]bool, error)

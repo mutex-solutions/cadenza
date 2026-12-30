@@ -26,6 +26,11 @@ it("keeps the latest work title when a decision follows Round 2", () => {
   expect(exportTitle("Checkout", posts, 3)).toBe("Checkout");
 });
 
+it("reads at most 512 characters of a summary line for a version title", () => {
+  const summary = "Plan".padEnd(512) + "notes";
+  expect(versionTabs([work("a", "Checkout", summary)], [], "Checkout")[0]?.label).toBe("Version 1 · Plan");
+});
+
 describe("versionTabs", () => {
   it("does not turn a drawing's labels into version titles", () => {
     const file = { name: "plan.excalidraw", type: "application/octet-stream", size: 10, sha256: "j", drawing: { shapes: 1 } };
