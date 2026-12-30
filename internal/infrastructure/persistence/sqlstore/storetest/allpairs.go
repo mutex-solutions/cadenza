@@ -4,6 +4,7 @@ package storetest
 // same moment and many times: none waits for the other for ever.
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"sync"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -22,12 +25,15 @@ import (
 )
 
 // pairWorld has two admins and a member with an agent; every round begins with
-// all three as they were.
+// all three as they were. The first admin has an agent too, and what each of
+// the two agents made is shared with the other's person.
 type pairWorld struct {
 	s             Store
 	one, two, who kernel.OwnerID
 	a             library.Actor
 	draft, thread string
+	ones          library.Actor // the first admin's agent, whose work is ofOne
+	ofOne         string
 	admins        *account.Service
 	signin        *access.Signin
 	lib           *library.Service
@@ -67,21 +73,50 @@ func (w *pairWorld) reset() error {
 			return err
 		}
 	}
-	name := kernel.NewID("x")
-	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: w.who, Name: name, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
-	as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: w.who, MachineID: m.ID, Agent: "codex", ExternalID: name, KeyHash: kernel.NewID("k"),
-		CreatedAt: t0, LastUsedAt: t0}
-	w.a = library.Actor{Owner: w.who, SessionID: as.ID, MachineID: m.ID, Agent: "codex"}
-	if err := orNil(w.s.Access().CreateMachine(ctx, m), w.s.Access().CreateAgentSession(ctx, as)); err != nil {
+	var err error
+	if w.a, w.thread, err = w.agentOf(w.who, w.one); err != nil {
 		return err
 	}
-	th := library.NewThread(w.a, "Plan", t0)
-	w.thread = th.ID
-	if err := w.s.Library().CreateThread(ctx, th); err != nil {
+	if w.ones, w.ofOne, err = w.agentOf(w.one, w.who); err != nil {
 		return err
 	}
 	d, err := w.lib.SaveDraft(ctx, w.who, library.DraftInput{Title: "Notes", Body: "one"})
 	w.draft = d.ID
+	return err
+}
+
+// agentOf is a new agent of person's and an artifact it made, which other may
+// change with their agents.
+func (w *pairWorld) agentOf(person, other kernel.OwnerID) (library.Actor, string, error) {
+	name := kernel.NewID("x")
+	m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: person, Name: name, KeyHash: kernel.NewID("k"), CreatedAt: t0, LastSeenAt: t0}
+	as := &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: person, MachineID: m.ID, Agent: "codex", ExternalID: name, KeyHash: kernel.NewID("k"),
+		CreatedAt: t0, LastUsedAt: t0}
+	a := library.Actor{Owner: person, SessionID: as.ID, MachineID: m.ID, Agent: "codex"}
+	if err := orNil(w.s.Access().CreateMachine(ctx, m), w.s.Access().CreateAgentSession(ctx, as)); err != nil {
+		return a, "", err
+	}
+	th := library.NewThread(a, "Plan", t0)
+	seq, err := th.AddPost(t0)
+	if err != nil {
+		return a, "", err
+	}
+	share := opened(person, th.ID, other)
+	share.Role = librarydomain.RoleEdit
+	return a, th.ID, errors.Join(w.s.Sharing().SaveProfile(ctx, handled(person, "h"+string(person)[2:])), w.s.Library().CreateThread(ctx, th),
+		w.s.Library().CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: person, ThreadID: th.ID, Seq: seq, Summary: "x", SessionID: as.ID,
+			RetryID: "r1", CreatedAt: t0}),
+		w.s.Permission().SetLevel(ctx, person, permissiondomain.LevelEverything, t0),
+		w.s.Sharing().SaveSharePerson(ctx, share))
+}
+
+// comment has an agent comment on what another person's agent made.
+func (w *pairWorld) comment(a library.Actor, on string) error {
+	x, err := w.agents.Resolve(ctx, library.Caller{Account: a.Owner, SessionID: a.SessionID}, on, librarydomain.RoleEdit)
+	if err != nil {
+		return err
+	}
+	_, err = w.agents.SharedComment(ctx, x, "Hi")
 	return err
 }
 
@@ -124,6 +159,11 @@ var pairActs = []struct {
 	{"post something new", func(w *pairWorld) error { return w.post("") }},
 	{"post a version that asks", func(w *pairWorld) error { return w.post(w.thread, library.PostQuestion{Text: "Which?"}) }},
 	{"end the session", func(w *pairWorld) error { return w.svc.access.RevokeSession(ctx, w.who, w.a.SessionID) }},
+	{"remove the computer", func(w *pairWorld) error { return w.svc.access.RemoveMachine(ctx, w.who, w.a.MachineID) }},
+	{"say it is ready", func(w *pairWorld) error { _, err := w.agents.Done(ctx, w.a, w.thread, "Ready"); return err }},
+	{"archive it", func(w *pairWorld) error { return w.agents.Archive(ctx, w.a, w.thread) }},
+	{"comment on the first admin's work", func(w *pairWorld) error { return w.comment(w.a, w.ofOne) }},
+	{"the first admin's agent comments", func(w *pairWorld) error { return w.comment(w.ones, w.thread) }},
 	{"receive a copy", func(w *pairWorld) error {
 		_, err := w.sharing.Receive(ctx, &sharingdomain.HostKey{ID: "hk_1", Owner: w.who},
 			sharing.IncomingCopy{Audience: sharingdomain.AudiencePublic, Content: sharing.CopyContent{Title: "Plan", Kind: "post", Version: 1}})

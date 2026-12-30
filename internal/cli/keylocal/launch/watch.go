@@ -27,6 +27,10 @@ const lookEvery = time.Second
 func watch(control *os.File) {
 	runtime.LockOSThread() // the program is told of the end of the thread that started it
 	adopt()
+	mark, said, err := orders(control)
+	if err != nil {
+		return
+	}
 	children := make(chan os.Signal, 1)
 	heedNoSignal()
 	signal.Notify(children, syscall.SIGCHLD)
@@ -35,8 +39,7 @@ func watch(control *os.File) {
 		return
 	}
 	letGo()
-	said := orders(control)
-	f := newFamily(pid)
+	f := newFamily(pid, mark)
 	tick := time.NewTicker(lookEvery)
 	defer tick.Stop()
 	var over time.Time // when what is left is given up
@@ -101,21 +104,25 @@ func startProgram() (pid int, err error) {
 	return pid, err
 }
 
-// orders are what the helper says: a signal for the program, or 0 for the end.
-// They are over when the helper is.
-func orders(control *os.File) <-chan byte {
-	said := make(chan byte)
+// orders are what the helper says: the run's mark, before the program starts,
+// and then a signal for it, or 0 for the end. They are over when the helper is.
+func orders(control *os.File) (mark string, said <-chan byte, err error) {
+	first, err := readPart(control)
+	if err != nil {
+		return "", nil, err
+	}
+	all := make(chan byte)
 	go func() {
 		var b [1]byte
 		for {
 			if n, _ := control.Read(b[:]); n != 1 {
-				close(said)
+				close(all)
 				return
 			}
-			said <- b[0]
+			all <- b[0]
 		}
 	}()
-	return said
+	return string(first), all, nil
 }
 
 // letGo gives the program's streams and folder back, so that their ends show.
@@ -129,35 +136,12 @@ func letGo() {
 	_ = os.Chdir("/")
 }
 
-// family is what came from one program: its own process first. That one's
-// group is used only until it was reaped, for then its number is free again.
+// family is what came from one program: its own process first. How it is told
+// apart from other processes differs by system.
 type family struct {
 	pid   int
 	ended bool
 	kin
-}
-
-// reap takes note of children that ended. It gives the program's exit code
-// once.
-func (f *family) reap() (code int, ended bool) {
-	f.look()
-	for {
-		var st syscall.WaitStatus
-		pid, err := syscall.Wait4(-1, &st, syscall.WNOHANG, nil)
-		if err == syscall.EINTR {
-			continue
-		}
-		if pid <= 0 {
-			f.childless = err == syscall.ECHILD
-			return code, ended
-		}
-		if pid == f.pid && !f.ended {
-			f.ended, ended = true, true
-			if code = st.ExitStatus(); st.Signaled() {
-				code = 128 + int(st.Signal())
-			}
-		}
-	}
 }
 
 // watchers are the runs this process started. Any other child of it is one

@@ -12,6 +12,15 @@ type idClaims struct {
 	Name          string       `json:"name"`
 	Username      string       `json:"preferred_username"`
 	Groups        []string     `json:"groups"`
+	// HD is the company a Google account belongs to. Another provider may use
+	// the name for anything, so any shape is read.
+	HD any `json:"hd"`
+}
+
+// hostedDomain is the token's hd when it is text, or empty.
+func (c idClaims) hostedDomain() string {
+	hd, _ := c.HD.(string)
+	return hd
 }
 
 // flexibleBool reads a JSON boolean, or the string "true" or "false" that

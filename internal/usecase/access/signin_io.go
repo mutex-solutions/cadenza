@@ -122,11 +122,15 @@ type SigninDevice struct {
 	// ApprovedBy names the device that approved this one by its code; ""
 	// for a device someone signed in on.
 	ApprovedBy string `json:"approved_by,omitempty"`
+	// EndRefused is true when the caller can't sign this one out.
+	EndRefused bool `json:"end_refused,omitempty"`
 }
 
 // SigninDeviceList is every signed-in device of the account.
 type SigninDeviceList struct {
 	Devices []SigninDevice `json:"devices"`
+	// EndOthersRefused is true when the caller can't sign out everywhere else.
+	EndOthersRefused bool `json:"end_others_refused,omitempty"`
 }
 
 // SecurityEntryView is one line of the security log.

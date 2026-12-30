@@ -20,6 +20,8 @@ func deviceApprovalTests() map[string]func(*testing.T, Store) {
 		"RemoveLocalChain":     testRemoveLocalChain,
 		"EndAccountDevices":    testEndAccountDevices,
 		"RemoveApprover":       testRemoveApprover,
+		"ApprovalEnds":         testApprovalEndsWithApprover,
+		"ApprovalEndRace":      testApprovalEndRace,
 	}
 }
 
@@ -29,6 +31,7 @@ func testRemoveApprover(t *testing.T, s Store) {
 	svc.UseLocalMode(func() bool { return true })
 	for id, code := range map[string]string{"dv_first": "AAA-BBB", "dv_other": "BBB-CCC"} {
 		must(t, a.CreateTrustedDevice(ctx, &access.TrustedDevice{ID: id, Owner: owner, CreatedAt: t0, LastSeenAt: t0}))
+		must(t, a.CreateWebSession(ctx, &accessdomain.WebSession{Owner: owner, DeviceID: id, TokenHash: "fixture_" + id, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
 		must(t, a.CreateDeviceRequest(ctx, &access.DeviceRequest{ID: "dr_" + id, Code: code, Status: access.DeviceRequestPending, CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}))
 		p := &accessdomain.Principal{Owner: owner, Role: accessdomain.RoleOwner, WebDevice: id}
 		_, err := svc.ApproveDevice(ctx, p, code)
@@ -68,10 +71,10 @@ func testEndAnotherDevice(t *testing.T, s Store) {
 	must(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_other"}, "d_root"))
 	checkDeviceEnded(t, a, map[string]bool{"d_root": true, "d_phone": true, "d_next": true, "d_other": false})
 
-	// The laptop signs out the old phone that approved it, not its own tablet.
+	// The laptop cannot sign out the phone that approved it.
 	addSigninDevices(t, a, map[string]string{"d_old_phone": "", "d_laptop": "d_old_phone", "d_tablet": "d_laptop", "d_watch": "d_old_phone"})
-	must(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_laptop"}, "d_old_phone"))
-	checkDeviceEnded(t, a, map[string]bool{"d_old_phone": true, "d_laptop": false, "d_tablet": false, "d_watch": true})
+	wantEndRefused(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_laptop"}, "d_old_phone"))
+	checkDeviceEnded(t, a, map[string]bool{"d_old_phone": false, "d_laptop": false, "d_tablet": false, "d_watch": false})
 }
 
 func testEndOwnDevice(t *testing.T, s Store) {
@@ -122,8 +125,8 @@ func testRemoveLocalChain(t *testing.T, s Store) {
 	checkLocalTree(t, a, 1)
 
 	addLocalDevices(t, a, map[string]string{"dv_laptop": "dv_other", "dv_tablet": "dv_laptop"})
-	must(t, svc.RemoveDevice(ctx, &accessdomain.Principal{Owner: owner, WebDevice: "dv_laptop"}, "dv_other"))
-	for _, id := range []string{"dv_laptop", "dv_tablet"} {
+	wantEndRefused(t, svc.RemoveDevice(ctx, &accessdomain.Principal{Owner: owner, WebDevice: "dv_laptop"}, "dv_other"))
+	for _, id := range []string{"dv_other", "dv_laptop", "dv_tablet"} {
 		d, err := a.GetTrustedDevice(ctx, id)
 		must(t, err)
 		if d.Removed() {
@@ -181,4 +184,11 @@ func testRemovedApproverChain(t *testing.T, s Store) {
 	must(t, a.DeleteDeviceRequestsBefore(ctx, t0.Add(time.Hour)))
 	must(t, svc.RemoveDevice(ctx, &accessdomain.Principal{Owner: owner}, "dv_root"))
 	checkLocalTree(t, a, 1)
+}
+
+func wantEndRefused(t *testing.T, err error) {
+	t.Helper()
+	if !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("signing out another device: want forbidden, got %v", err)
+	}
 }

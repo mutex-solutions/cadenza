@@ -56,10 +56,10 @@ func TestKeyInUseEndsWhenTheServerDoesNotKnowIt(t *testing.T) {
 				return &http.Response{StatusCode: tc.status, Header: http.Header{"Location": {"/other"}}, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
 			})}
 			h := &keeper{keyAgent: k, why: w.Lost, plan: w.Request{ID: "kr_local"}}
-			if live := h.live(t.Context()); live == tc.ends {
+			if live, _ := h.live(t.Context()); live == tc.ends {
 				t.Errorf("a key for a time stays in use: %t", live)
 			}
-			if stopped := h.stopped(t.Context(), "kr_local"); stopped != tc.ends {
+			if stopped, _ := h.stopped(t.Context(), "kr_local"); stopped != tc.ends {
 				t.Errorf("the program of a key given once is stopped: %t", stopped)
 			}
 		})

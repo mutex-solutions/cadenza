@@ -95,9 +95,17 @@ export function closeKept(d: Kept): void {
   dropTokens(d);
 }
 
-/** Drops the list, the names and the sign-ins. */
-export function forgetKept(d: Kept): void {
-  keep(d.shelf, LIST_KEY, null);
-  keep(d.shelf, HOME_NAME_KEY, null);
+/** Keep a replacement home's list in place: copying it would need space in a full browser. */
+export function forgetKept(d: Kept, replacement?: string): void {
   dropTokens(d);
+  keep(d.shelf, HOME_NAME_KEY, null);
+  if (!replacement) return keep(d.shelf, LIST_KEY, null);
+  // If storage still shows an old sign-in, stop before the page adopts the new home.
+  if (keptTokens(d.shelf).length || read(d.tab ?? d.shelf, PENDING_KEY)) throw new Error("Source sign-out incomplete");
+  const owner = read(d.shelf, ACCOUNT_KEY);
+  if (owner && owner !== replacement) {
+    keepOwed(d.shelf, []);
+    // Let a refusal stop the switch: takeList would otherwise drop the old owner's list.
+    d.shelf.removeItem(ACCOUNT_KEY);
+  }
 }

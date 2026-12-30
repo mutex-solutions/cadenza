@@ -112,15 +112,21 @@ type DeviceRepo interface {
 	// CancelDeviceRequestsFrom cancels the requests an install still has
 	// open, approved or not.
 	CancelDeviceRequestsFrom(ctx context.Context, installHash string) error
-	// CancelApprovedDeviceRequests cancels the requests owner approved that
-	// no device has collected yet.
+	// CancelApprovedDeviceRequests cancels every request owner approved that
+	// no device has collected yet, those of the server console too. What one
+	// sign-in approved ends with that sign-in (SigninRepo).
 	CancelApprovedDeviceRequests(ctx context.Context, owner kernel.OwnerID) error
 	// RecordLocalApproval keeps the link after the request itself expires.
 	RecordLocalApproval(ctx context.Context, d *DeviceRequest, by string) error
+	// LocalApprover is the device that approved this one in Local mode, as
+	// RecordLocalApproval kept it; "" for one the server console approved.
+	LocalApprover(ctx context.Context, deviceID string) (string, error)
+	// TrustedDeviceSignedIn reports whether owner's device isn't removed and
+	// still has a web session at now.
+	TrustedDeviceSignedIn(ctx context.Context, owner kernel.OwnerID, id string, now time.Time) (bool, error)
 	// ListDeviceApprovals maps each device to what hangs on it: the devices it
 	// approved, and the apps signed in from it.
 	ListDeviceApprovals(ctx context.Context, owner kernel.OwnerID) (map[string][]string, error)
-	CancelRequestsApprovedBy(ctx context.Context, owner kernel.OwnerID, id string) error
 	DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error
 }
 

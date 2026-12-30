@@ -30,6 +30,10 @@ const keyUnfit = "unfit"
 // server hears of a start.
 const keySandbox = "sandbox"
 
+// keyGone ends a key for a time whose agent has ended: nobody is left who could
+// use it.
+const keyGone = "gone"
+
 // keyChanged refuses a program that isn't the file any more that it was when
 // the person was asked.
 const keyChanged = "changed"
@@ -38,18 +42,24 @@ const keyChanged = "changed"
 // would run it, so nobody could say either that it is still the same.
 const keyUnclear = "unclear"
 
+// keyTooLarge refuses a command before anybody is asked: its files are more
+// than is read to tell whether they are still the same.
+const keyTooLarge = "too_large"
+
 type keyReply struct {
-	ID, Error         string
-	Script            string // with unclear
-	Execute           bool
-	Got               []string // with Execute: names of variables the program gets by the question
-	Notes             []string // what the agent should know before anybody is asked
-	Until             int64
-	Deadline          time.Duration
-	Fits              int // how many fields of the page would fit, where not one is meant
-	Filled, Submitted bool
-	SignedIn          bool          // the person says so; only for a passkey
-	Wait              time.Duration // with too_many
+	ID, Error string
+	Script    string // with unclear
+	Execute   bool
+	Got       []string // with Execute: names of variables the program gets by the question
+	Notes     []string // what the agent should know before anybody is asked
+	Until     int64
+	Deadline  time.Duration
+	Fits      int // how many fields of the page would fit, where not one is meant
+	Filled    bool
+	Pressed   bool          // the button, after that
+	Submitted bool          // and the form was seen to go to the site
+	SignedIn  bool          // the person says so; only for a passkey
+	Wait      time.Duration // with too_many
 }
 
 func keyWrite(c io.Writer, v any) bool {
@@ -103,16 +113,18 @@ func keyFileConn(f *os.File) *net.UnixConn {
 	return u
 }
 
-func lockKey(path string) *os.File {
+// lockKey gives no file where another helper has the lock, and an error where
+// nobody can have it.
+func lockKey(path string) (*os.File, error) {
 	f, e := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
 	if e != nil {
-		return nil
+		return nil, e
 	}
 	if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		_ = f.Close()
-		return nil
+		return nil, nil //nolint:nilerr // no lock is an answer here: somebody else has it
 	}
-	return f
+	return f, nil
 }
 
 func removeSocket(path string, original os.FileInfo) {
@@ -165,7 +177,7 @@ func (k *keyAgent) spawn(lock *os.File, args keyArgs) *net.UnixConn {
 	}
 	cmd := exec.Command(self, "key", "--server", k.server, "--keeper")
 	cmd.Env = helperEnvironment()
-	cmd.ExtraFiles = []*os.File{child, lock}
+	cmd.ExtraFiles = append([]*os.File{child, lock}, args.Above.Files()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if cmd.Start() != nil {
 		_ = parent.Close()
@@ -203,7 +215,11 @@ func (a *App) keeperChild(ctx context.Context, server string) error {
 	defer lock.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	var args keyArgs
-	if !keyRead(c, &args) || !keyPeer(c) || args.Op != "use" && args.Op != "ask" {
+	if !keyRead(c, &args) {
+		return &exitError{code: 3}
+	}
+	args.Above.Inherit(5)
+	if !keyPeer(c) || args.Op != "use" && args.Op != "ask" {
 		return &exitError{code: 3}
 	}
 	args.flags = &flags{values: map[string][]string{"server": {server}, "session": {args.Plan.Session}, "agent-name": {args.Plan.Agent}}}

@@ -116,7 +116,7 @@ var Endpoints = append([]Endpoint{
 	{Name: "trusted-devices", Method: "GET", Path: "/api/v1/trusted-devices", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Approved phones and browsers.", Output: TrustedDeviceList{}},
 	{Name: "trusted-device-remove", Method: "DELETE", Path: "/api/v1/trusted-devices/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Remove an approved device; it is signed out."},
+		Summary: "Remove an approved device; it is signed out. A device approved by code removes only itself and those it approved."},
 
 	// Owner.
 	{Name: "version", Method: "GET", Path: "/api/v1/version", Auth: AuthNone, Guard: GuardPublic,

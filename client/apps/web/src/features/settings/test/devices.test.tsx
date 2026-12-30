@@ -21,6 +21,14 @@ function localRoutes(over: Routes = {}): Routes {
 }
 
 describe("Settings → Phones and browsers", () => {
+  it("lists a Local device without Remove when this browser cannot sign it out", async () => {
+    const devices = [{ id: "td_1", name: "Laptop", created_at: 1, last_seen_at: 1, end_refused: true }];
+    const { services } = makeServices(localRoutes({ "GET /api/v1/trusted-devices": () => ({ body: { devices } }) }));
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    expect(await screen.findByText("Laptop")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Laptop" })).toBeNull();
+  });
+
   it("in Public mode lists who is signed in and approves a new one by its code, with no list of trusted devices", async () => {
     const signedIn = {
       id: "d1",

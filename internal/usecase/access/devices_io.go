@@ -94,6 +94,8 @@ type TrustedDeviceView struct {
 	Kind       string `json:"kind"`
 	CreatedAt  int64  `json:"created_at"`
 	LastSeenAt int64  `json:"last_seen_at"`
+	// EndRefused is true when the caller can't remove this one.
+	EndRefused bool `json:"end_refused,omitempty"`
 }
 
 // TrustedDeviceList is the approved devices.

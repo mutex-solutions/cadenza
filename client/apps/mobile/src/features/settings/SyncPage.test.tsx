@@ -28,6 +28,7 @@ async function show(
   const hostedCall = jest.fn<Call>().mockResolvedValue(undefined);
   const setChoice = jest.fn();
   const nav = jest.fn();
+  const cancel = jest.fn();
   const turnOn = jest.fn(async (_through: string, _categories: string[]) => opts.asks ?? false);
   const join = jest.fn(async (_mode: string) => undefined);
   const home = { source: { id: "home", name: "Home", url: HOME, addedAt: 0 }, signedIn: !opts.homeOut, client: { call } };
@@ -44,16 +45,16 @@ async function show(
   const shell = {
     nav,
     sources: { conns, list: Object.values(conns).map((c) => c.source) },
-    settingsSync: { choice, last: opts.last ?? 0, setChoice, syncNow: jest.fn(), turnOn, join },
+    settingsSync: { choice, last: opts.last ?? 0, setChoice, syncNow: jest.fn(), turnOn, join, cancel },
   } as unknown as Shell;
-  await render(
+  const view = await render(
     <ShellContext.Provider value={shell}>
       <SafeArea>
         <SyncPage />
       </SafeArea>
     </ShellContext.Provider>,
   );
-  return { nav, setChoice, call, hostedCall, turnOn, join };
+  return { nav, setChoice, call, hostedCall, turnOn, join, cancel, view };
 }
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 
@@ -90,6 +91,16 @@ describe("Settings sync", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Cancel" }));
     expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ on: false, joined: false }));
     expect(join).not.toHaveBeenCalled();
+  });
+
+  it.each(["closed", "away"])("goes on as before when the question about one category more is %s", async (how) => {
+    const away = how === "away";
+    const { setChoice, turnOn } = await show(true, { appearanceOnly: true, asks: !away });
+    if (away) turnOn.mockRejectedValueOnce(new Error("away"));
+    await press("sync-notes");
+    expect(turnOn).toHaveBeenCalledWith(HOME, ["appearance", "notes"]);
+    if (!away) await fireEvent.press(screen.getByLabelText("Cancel"));
+    expect(setChoice).toHaveBeenLastCalledWith({ on: true, joined: true, through: HOME, categories: ["appearance"] });
   });
 
   it("asks whose settings to use for sync chosen while adding the source", async () => {
@@ -190,4 +201,23 @@ it("names the current server and both sync choices by address for matching names
   await press("sync-through");
   expect(screen.getByRole("radio", { name: /Home.*192.168.1.5:20123/ })).toBeChecked();
   expect(screen.getByRole("radio", { name: /Home.*home.test:9090/ })).toBeTruthy();
+});
+
+it("cancelling a change of source keeps the previous one", async () => {
+  const { setChoice } = await show(true, { hosted: true, asks: true });
+  await press("sync-through");
+  await fireEvent.press(screen.getByRole("radio", { name: "Hosted" }));
+  await fireEvent.press(screen.getByLabelText("Cancel"));
+  expect(setChoice).toHaveBeenLastCalledWith({ on: true, through: HOME, joined: true, categories: ALL });
+});
+
+it("leaving the question about another source cancels the change without joining", async () => {
+  const { cancel, join, view } = await show(true, { hosted: true, asks: true });
+  await press("sync-through");
+  await fireEvent.press(screen.getByRole("radio", { name: "Hosted" }));
+  expect(screen.getByTestId("sync-join-theirs")).toBeTruthy();
+  expect(cancel).not.toHaveBeenCalled();
+  await view.unmount();
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(join).not.toHaveBeenCalled();
 });

@@ -19,7 +19,7 @@ import (
 )
 
 func TestKeyPlan(t *testing.T) {
-	for _, line := range []string{"ask JOB --why work -- /bin/sh", "run JOB --stdin -- /bin/sh", "run JOB --field otp --site https://example.test --fill 8", "use JOB --site http://example.test --fill 8 --field otp --why work", "use JOB --why work --stdin --site https://example.test --fill 8 --field otp", "use JOB --site https://example.test --fill 8 --why work -- /bin/sh", "use JOB --why work --why other -- /bin/sh", "use JOB --why work --field otp:CODE --field token:T -- /bin/sh", "ask JOB --why work --for 15m --field otp:CODE -- /bin/sh", "use JOB --why work -- /bin/sh \xff", "ask JOB --why work --for 15m --site https://example.test --fill 8 --field passkey", "use JOB --why work --site https://example.test --fill 8 --field passkey --submit go", "use JOB --why work --site https://example.test --fill 8 --field passkey:here", "use JOB --why work --site https://example.test --fill 8 --field passkey --field username", "use JOB --why work --field passkey -- /bin/sh"} {
+	for _, line := range []string{"ask JOB --why work -- /bin/sh", "run JOB --stdin -- /bin/sh", "run JOB --field otp --site https://example.test --fill 8", "use JOB --site http://example.test --fill 8 --field otp --why work", "use JOB --why work --stdin --site https://example.test --fill 8 --field otp", "use JOB --site https://example.test --fill 8 --why work -- /bin/sh", "use JOB --why work --why other -- /bin/sh", "use JOB --why work --field otp:CODE --field token:T -- /bin/sh", "ask JOB --why work --for 15m --field otp:CODE -- /bin/sh", "use JOB --why work -- /bin/sh \xff", "ask JOB --why work --for 15m --site https://example.test --fill 8 --field passkey", "use JOB --why work --site https://example.test --fill 8 --field passkey --submit go", "use JOB --why work --site https://example.test --fill 8 --field passkey:here", "use JOB --why work --site https://example.test --fill 8 --field passkey --field username", "use JOB --why work --field passkey -- /bin/sh", "use JOB --why work --stdin --input -- /bin/sh", "use JOB --why work --input --site https://example.test --fill 8 --field otp", "run JOB --input -- /bin/sh"} {
 		if _, ok := parseKey(strings.Fields(line), "/work"); ok {
 			t.Errorf("accepted %q", line)
 		}
@@ -72,6 +72,25 @@ func TestKeyProgramAndFolderAreWhatTheCardShows(t *testing.T) {
 	}
 }
 
+// The system follows a link before the ".." behind it, so a path that was tidied
+// would be another program than the one that was found.
+func TestKeyProgramBehindALinkIsTheOneThatWasFound(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(dir, "other", "in"), 0o700))
+	must(t, os.Symlink("other/in", filepath.Join(dir, "link")))
+	for _, name := range []string{"tool", "other/tool"} {
+		must(t, os.WriteFile(filepath.Join(dir, name), []byte(name), 0o700)) //nolint:gosec // it is looked at only
+	}
+	t.Chdir(dir)
+	k, ok := parseKey(strings.Fields("use JOB --why work -- link/../tool"), dir)
+	if text, err := os.ReadFile(k.Plan.Program); !ok || err != nil || string(text) != "other/tool" {
+		t.Errorf("%t, %q holds %q", ok, k.Plan.Program, text)
+	}
+	if k, _ := parseKey(strings.Fields("use JOB --why work -- ./tool"), dir); k.Plan.Program != filepath.Join(dir, "tool") {
+		t.Errorf("%q", k.Plan.Program)
+	}
+}
+
 func TestKeyPasskeyPlan(t *testing.T) {
 	args, ok := parseKey(strings.Fields("use SITE --site https://example.test --fill 8 --field passkey --why work"), "/work")
 	if !ok || !args.Plan.IsPasskey() || args.Plan.Fields[0].Label != "Passkey" {
@@ -108,6 +127,16 @@ func TestKeyHelpExplainsProgramComparison(t *testing.T) {
 	}
 	if !strings.Contains(keyHelp, "large or unreadable programs are compared by size and time") {
 		t.Error("the help doesn't explain when the helper compares size and time")
+	}
+}
+
+// What the help says of the input, of variables and of files is what the tests of
+// those show.
+func TestKeyHelpSaysWhatACommandGets(t *testing.T) {
+	for _, s := range []string{"A command gets no input from you.", "With --input it does", "Only names of a secret or a login are", "x, --file=x, -fx, @x, x for x.js", "in a container or a sandbox on Linux the key ends with\n  whoever asked", "Elsewhere a running command goes on until it ends, Stop or the end of the time.", "-- env NAME=VALUE PROGRAM", "Without --submit no button is pressed."} {
+		if !strings.Contains(keyHelp, s) {
+			t.Errorf("the help doesn't say %q", s)
+		}
 	}
 }
 
@@ -162,14 +191,13 @@ func TestKeyLockAndSocketOwnership(t *testing.T) {
 	must(t, e)
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "s")
-	file := lockKey(path)
-	if file == nil {
+	file, e := lockKey(path)
+	if e != nil || file == nil {
 		t.Fatal("lock")
 	}
 	defer file.Close()
-	if other := lockKey(path); other != nil {
-		_ = other.Close()
-		t.Fatal("second owner")
+	if other, e := lockKey(path); e != nil || other != nil {
+		t.Fatalf("second owner: %v, %v", other, e)
 	}
 	addr := &net.UnixAddr{Name: path, Net: "unix"}
 	l, e := net.ListenUnix("unix", addr)
@@ -284,6 +312,20 @@ func TestKeyHelpExplainsExpiry(t *testing.T) {
 func TestKeyHelpExplainsLinuxLimits(t *testing.T) {
 	if !strings.Contains(keyHelp, "Landlock") || !strings.Contains(keyHelp, "seccomp") {
 		t.Error("missing the limits of the comparison on Linux")
+	}
+}
+
+// The help promises no more than there is: which names are refused is a list,
+// and a program can leave the helper's sight on both systems.
+func TestKeyHelpPromisesOnlyWhatIsSo(t *testing.T) {
+	for _, line := range []string{
+		"If your agent is a script, keep it running while it uses the key.",
+		"later runs get it too, and your human sees it on the card. Only names of a secret or a login are taken,",
+		"On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(keyHelp), " "), line) {
+			t.Errorf("missing: %s", line)
+		}
 	}
 }
 

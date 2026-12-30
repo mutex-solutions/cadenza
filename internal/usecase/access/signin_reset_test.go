@@ -107,7 +107,7 @@ func TestResetEndsApprovedDeviceRequest(t *testing.T) {
 	if poll.Out.Status != access.DeviceDenied || poll.Out.Token != "" || poll.Cookie != "" {
 		t.Errorf("a device approved before the reset got %q after it", poll.Out.Status)
 	}
-	if list, err := e.Access.Devices(ctx, owner); err != nil || len(list.Devices) != 0 {
+	if list, err := e.Access.Devices(ctx, asOwner(owner)); err != nil || len(list.Devices) != 0 {
 		t.Errorf("devices after the reset: %+v %v", list.Devices, err)
 	}
 }

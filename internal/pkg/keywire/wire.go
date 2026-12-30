@@ -109,7 +109,7 @@ func writeRequest(r Request) []byte {
 		`,"site":` + text(r.Site) + `,"fields":` + fields(r.Fields) + `,"submit":` + text(r.Submit) +
 		`,"duration":` + number(int64(r.Duration)) + `,"why":` + text(r.Why) + `,"argv":` + arguments(r.Argv) + `,"program":` + text(r.Program) +
 		`,"folder":` + text(r.Folder) + `,"vars":` + arguments(r.Vars) + `,"system":` + strconv.FormatBool(r.System) +
-		`,"swap":` + strconv.FormatBool(r.Swap) + `,"unlocked":` + strconv.FormatBool(r.Unlocked) + `,"keeps":` + strconv.FormatBool(r.Keeps) + `,"settings":` + strconv.FormatBool(r.Settings) + `,"suite":` + text(r.Suite) + `,"key":` + text(Base64(r.Key)) + `}`)
+		`,"swap":` + strconv.FormatBool(r.Swap) + `,"unlocked":` + strconv.FormatBool(r.Unlocked) + `,"keeps":` + strconv.FormatBool(r.Keeps) + `,"settings":` + strconv.FormatBool(r.Settings) + `,"input":` + strconv.FormatBool(r.Input) + `,"suite":` + text(r.Suite) + `,"key":` + text(Base64(r.Key)) + `}`)
 }
 
 // ParseRequest reads a request: ErrUpdate for one of a later version,

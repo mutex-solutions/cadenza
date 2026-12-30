@@ -30,6 +30,15 @@ const countered = report({
 });
 
 describe("ContentReports", () => {
+  it("keeps a stored address readable and encodes it in the reply link", async () => {
+    const email = "ana+one?cc=x&y%20@example.com";
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ email })] } }),
+    });
+    renderWith(<ContentReports />, services);
+    expect((await screen.findByRole("link", { name: email })).getAttribute("href")).toBe("mailto:ana%2Bone%3Fcc%3Dx%26y%2520@example.com");
+  });
+
   it("lists reports to decide and takes one down after asking", async () => {
     let reports = [report(), report({ id: "rp_2", status: "rejected" })];
     const { services, f } = makeServices({

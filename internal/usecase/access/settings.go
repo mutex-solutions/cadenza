@@ -55,8 +55,21 @@ func (s Settings) Allows(method string, role AccountRole) bool {
 	return true
 }
 
+// googleIssuer is Google's issuer. In its tokens Google also writes it
+// without https://.
+const googleIssuer = "https://accounts.google.com"
+
+// checkJoin refuses somebody who is not one of those who may join. With
+// Google the company the account belongs to decides, not the email's domain:
+// a private Google account can have any address.
 func (s SSOSettings) checkJoin(c *SSOClaims) error {
-	if len(s.Domains) > 0 {
+	switch {
+	case len(s.Domains) == 0:
+	case s.Issuer == googleIssuer:
+		if c.HostedDomain == "" || !slices.Contains(s.Domains, strings.ToLower(c.HostedDomain)) {
+			return errNotCompany(c.HostedDomain)
+		}
+	default:
 		if !c.EmailVerified || c.Email == "" {
 			return errNoVerifiedEmail()
 		}

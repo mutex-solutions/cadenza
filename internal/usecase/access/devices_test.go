@@ -115,7 +115,7 @@ func TestDeviceKind(t *testing.T) {
 		t.Fatalf("approve: %+v %v", dev, err)
 	}
 	claimOnce(t, e, req, dev.ID)
-	list, _ := e.Access.Devices(ctx, owner)
+	list, _ := e.Access.Devices(ctx, asOwner(owner))
 	if len(list.Devices) != 1 || list.Devices[0].Kind != access.DeviceKindPhone {
 		t.Fatalf("devices: %+v", list)
 	}
@@ -124,7 +124,7 @@ func TestDeviceKind(t *testing.T) {
 // removeSignsOut lists the device, removes it and checks it is signed out.
 func removeSignsOut(t *testing.T, e *testkit.Env, owner kernel.OwnerID, id, token string) {
 	t.Helper()
-	list, _ := e.Access.Devices(ctx, owner)
+	list, _ := e.Access.Devices(ctx, asOwner(owner))
 	if len(list.Devices) != 1 || list.Devices[0].ID != id {
 		t.Fatalf("devices: %+v", list)
 	}
@@ -137,7 +137,7 @@ func removeSignsOut(t *testing.T, e *testkit.Env, owner kernel.OwnerID, id, toke
 	if err := e.Access.RemoveDevice(ctx, asOwner(owner), id); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("second removal: %v", err)
 	}
-	if list, _ := e.Access.Devices(ctx, owner); len(list.Devices) != 0 {
+	if list, _ := e.Access.Devices(ctx, asOwner(owner)); len(list.Devices) != 0 {
 		t.Fatalf("removed device listed: %+v", list)
 	}
 }
@@ -297,7 +297,7 @@ func TestDeviceRetryReplacesEarlierRequest(t *testing.T) {
 	if _, err := e.Access.ApproveDevice(ctx, asOwner(owner), second.Code); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := e.Access.Devices(ctx, owner); len(list.Devices) != 0 {
+	if list, _ := e.Access.Devices(ctx, asOwner(owner)); len(list.Devices) != 0 {
 		t.Fatalf("device before the phone collected its approval: %+v", list.Devices)
 	}
 	// Asking once more drops the approval nobody collected.
@@ -348,7 +348,7 @@ func TestDeviceCancel(t *testing.T) {
 	if poll, _ := e.Access.PollDevice(ctx, req.RequestID, req.Secret); poll.Out.Status != access.DeviceDenied || poll.Out.Token != "" {
 		t.Fatalf("approved then cancelled: %+v", poll)
 	}
-	if list, _ := e.Access.Devices(ctx, owner); len(list.Devices) != 0 {
+	if list, _ := e.Access.Devices(ctx, asOwner(owner)); len(list.Devices) != 0 {
 		t.Fatalf("device from a cancelled request: %+v", list.Devices)
 	}
 
@@ -381,7 +381,7 @@ func TestDeviceReconnectReplacesItsDevice(t *testing.T) {
 	connect(ask("Old browser"))
 	connect(ask("Old browser"))
 	token, id := connect(install("Fold", installA))
-	list, _ := e.Access.Devices(ctx, owner)
+	list, _ := e.Access.Devices(ctx, asOwner(owner))
 	if len(list.Devices) != 4 {
 		t.Fatalf("devices after reconnecting: %+v", list.Devices)
 	}

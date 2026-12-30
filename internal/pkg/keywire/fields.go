@@ -89,12 +89,16 @@ func (r Request) planFits() bool {
 func (r Request) destinationFits() bool {
 	switch r.Method {
 	case Fill:
-		return CanonicalSite(r.Site) && len(r.Argv) == 0 && r.Program == "" && r.Folder == "" && len(r.Vars) == 0 && !r.System && !r.Settings && (r.Submit == "" || placeID.MatchString(r.Submit))
+		return CanonicalSite(r.Site) && r.noProgram() && (r.Submit == "" || placeID.MatchString(r.Submit))
 	case Env, Stdin:
-		return r.Site == "" && r.Submit == "" && !r.Keeps && CanonicalCommand(r.Argv, r.Program, r.Folder) && r.varsFit()
+		return r.Site == "" && r.Submit == "" && !r.Keeps && (!r.Input || r.Method == Env) && CanonicalCommand(r.Argv, r.Program, r.Folder) && r.varsFit()
 	default:
 		return false
 	}
+}
+
+func (r Request) noProgram() bool {
+	return len(r.Argv) == 0 && r.Program == "" && r.Folder == "" && len(r.Vars) == 0 && !r.System && !r.Settings && !r.Input
 }
 
 // IsPasskey reports whether the person signs in themselves, so that there is

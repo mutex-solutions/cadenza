@@ -185,14 +185,26 @@ func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string,
 // and whatever is added under a name the owner deleted. A name that is not
 // empty and a title that is not nil replace the ones in the definition.
 func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage, name string, title *string) (MakeTemplateOutput, error) {
+	return s.save(ctx, s.repo.Change, owner, source, raw, saveOverrides{name, title})
+}
+
+type saveOverrides struct {
+	name  string
+	title *string
+}
+
+type changer func(context.Context, kernel.OwnerID, func(catalogdomain.Writer) error) error
+
+// save is Save in the transaction that change opens.
+func (s *Service) save(ctx context.Context, change changer, owner kernel.OwnerID, source string, raw json.RawMessage, overrides saveOverrides) (MakeTemplateOutput, error) {
 	var out MakeTemplateOutput
-	check, err := s.parse(ctx, owner, raw, name, title)
+	check, err := s.parse(ctx, owner, raw, overrides.name, overrides.title)
 	if err != nil {
 		return out, err
 	}
 	e := check.Entry
 	now := s.clock.Now()
-	err = s.repo.Change(ctx, owner, func(w catalogdomain.Writer) error {
+	err = change(ctx, owner, func(w catalogdomain.Writer) error {
 		h, err := headForSave(ctx, w, owner, e, now.UnixMilli())
 		if err != nil {
 			return err

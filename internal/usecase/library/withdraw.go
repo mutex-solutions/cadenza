@@ -35,6 +35,9 @@ func (s *Service) Withdraw(ctx context.Context, a Actor, in WithdrawInput) (With
 	now := s.clock.Now()
 	out := WithdrawOutput{Withdrawn: []string{}}
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := holdSession(ctx, r, a, false); err != nil {
+			return err
+		}
 		out = WithdrawOutput{Withdrawn: []string{}}
 		for _, threadID := range threads {
 			if _, err := r.GetThreadForUpdate(ctx, a.Owner, threadID); err != nil {

@@ -17,6 +17,7 @@ export const companySignin = {
     sso_off: "Company sign-in is off here. Sign in another way.",
     sso_other_answer: "This sign-in expired. Start again.",
     sso_may_not_join: "Your company account can't join here. Ask your admin.",
+    sso_not_company: "Use your company's Google account, or ask your admin.",
     sso_no_email: "Your company account has no verified email.",
     sso_account_exists: "Sign in another way, then connect it in Settings.",
     sso_elsewhere: "That company account belongs to another account here.",
@@ -27,6 +28,12 @@ export const companySignin = {
     signin_elsewhere: "This sign-in began in another browser. Start again.",
     suspended: "This account is suspended. Ask your admin.",
   },
+  /** For sso_not_company: the company domain Google names for the account, or that it names none. */
+  otherCompany: (domain: string) => `Your Google account belongs to ${domain}. An admin can add that domain.`,
+  privateGoogle: "This is a private Google account. Use your company's.",
+  googleDomainsLabel: "Who can join",
+  domainsLabel: "Who can join (email domains)",
+  googleDomains: "Your Google Workspace domains, such as example.com. If empty, anybody with a Google account can join.",
   failedOther: "Something went wrong while signing in. Try again.",
   /** The same under a title that says already that it didn't work. */
   failedAgain: "Try again.",

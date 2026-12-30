@@ -15,8 +15,8 @@ type Repo interface {
 	// LockOwner keeps the account's sign-ins from ending until the transaction
 	// ends. Take it before LockRequests.
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
-	// CheckSignIn refuses a sign-in that is signed out or expired at now, or
-	// was handed from one that is.
+	// CheckSignIn refuses a signed-out or expired sign-in. An app also loses
+	// access on browser sign-out or removal, not on browser expiry alone.
 	CheckSignIn(ctx context.Context, signIn string, now time.Time) error
 	// LockRequests keeps every other change of a computer's identity,
 	// requests, starts and sessions out until the transaction ends.

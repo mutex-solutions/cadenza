@@ -45,7 +45,10 @@ export function RequestCards({
   const { judge } = useContext(WritersContext);
   const cards = artifactCards(view, postId, judge);
   const verdicts = cards.answered.filter((c) => c.question.review);
-  const unsent = useUnsent(view, postId, judge, viewsOnly);
+  // A new choice, even the same one again, is not the answer we are taking back.
+  const undo = notify.reopening;
+  const drafts = undo ? { ...view, questions: view.questions.filter((q) => q.id !== undo.question) } : view;
+  const unsent = useUnsent(drafts, postId, judge, viewsOnly);
   return (
     <div className="cz-cards" id="requests">
       {cards.reviews.map((q) =>

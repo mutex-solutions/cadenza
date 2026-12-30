@@ -12,6 +12,10 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/caller"
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/sleepclock"
+	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
 func init() {
@@ -36,6 +40,17 @@ func shutIn() {
 		}
 		_, _, e2 := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, fd, 0, 0)
 		ok = ok && e == 0 && e2 == 0
+	case "no unix": // no sockets as files, though a pair of them
+		filter := []unix.SockFilter{
+			{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS}, // the number of the call
+			{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: unix.SYS_SOCKET, Jf: 3},
+			{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 16}, // its first argument
+			{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: unix.AF_UNIX, Jf: 1},
+			{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)},
+			{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
+		}
+		prog := unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]} //nolint:gosec // six
+		ok = ok && unix.Prctl(unix.PR_SET_SECCOMP, unix.SECCOMP_MODE_FILTER, uintptr(unsafe.Pointer(&prog)), 0, 0) == nil
 	case "seccomp": // a filter that lets everything through
 		all := unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW}
 		prog := unix.SockFprog{Len: 1, Filter: &all}
@@ -117,14 +132,107 @@ func TestKeyRunRefusesACallerThatIsMoreShutIn(t *testing.T) {
 	}
 }
 
-// Asked for inside a sandbox, the helper lives there and runs what is in it.
+// A sandbox may forbid the sockets that later commands need. One use needs none,
+// and for a time the agent hears so before anybody is asked.
+func TestKeyWhereSocketsAreForbidden(t *testing.T) {
+	t.Run("with a helper outside", func(t *testing.T) {
+		f, run := askForATime(t)
+		f.env = []string{"CADENZA_TEST_KEY_SHUT=no unix"}
+		if got := run(3, "run", "TOKEN", "--", "/bin/true"); !strings.Contains(got, "no key: sandbox") {
+			t.Errorf("a later command: %q", got)
+		}
+		if got := run(3, "use", "TOKEN", "--why", "read", "--", "/bin/true"); !strings.Contains(got, "busy") {
+			t.Errorf("a name that is taken: %q", got)
+		}
+	})
+	t.Run("alone", func(t *testing.T) {
+		f, run, _ := newKeyRunner(t)
+		f.env = []string{"CADENZA_TEST_KEY_SHUT=no unix"}
+		run(7, "use", "TOKEN", "--why", "read", "--", "/bin/sh", "-c", "exit 7")
+		f.Lock()
+		f.plan = w.Request{}
+		f.Unlock()
+		got := run(3, "ask", "OTHER", "--for", "15m", "--why", "read", "--", "/bin/true")
+		f.Lock()
+		defer f.Unlock()
+		if f.plan.ID != "" || !strings.Contains(got, "can't take later commands here") {
+			t.Errorf("asked %q, %q", f.plan.ID, got)
+		}
+	})
+}
+
+// What stood above ask is let go of where nobody needs it.
+func TestKeyForOnceHoldsNoProgramAbove(t *testing.T) {
+	asAnAgent()
+	h, _ := testKeeper(t)
+	h.clock = &keySleep{since: sleepclock.Unreadable} // so that it ends before asking
+	above := caller.Look()
+	if len(above.Files()) == 0 {
+		t.Skip("nothing above this test")
+	}
+	sender, _ := testKeySocket(t)
+	h.keep(t.Context(), keyArgs{Op: "use", Above: above, Plan: w.Request{Method: w.Env}}, sender)
+	for _, f := range above.Files() {
+		if f.Close() == nil {
+			t.Error("still held")
+		}
+	}
+}
+
+// Asked for by an agent inside a sandbox, the helper lives there and runs what
+// is in it. timeout stands for the agent: a program that isn't a shell.
 func TestKeyRunInsideTheSandboxItWasAskedIn(t *testing.T) {
 	f, run, _ := newKeyRunner(t)
 	f.duration = 900
 	key := `key() { "$0" -test.run='^TestKeyCallerProcess$' -- key "$@"; }; `
 	inside := key + `key ask TOKEN --for 15m --why read -- /bin/true && key run TOKEN -- /bin/sh -c 'exit 7'`
-	f.wrap = append(bwrap(t, "--dev-bind", "/", "/"), "/bin/sh", "-c", inside)
+	f.wrap = append(bwrap(t, "--dev-bind", "/", "/"), "timeout", "60", "/bin/sh", "-c", inside)
 	run(7, "ignored")
+}
+
+// Where the helper sees nothing but a shell above ask, nobody can say later whose
+// command it is: that is refused before the person is asked. use needs no more.
+func TestKeyAskWithOnlyAShellAboveIsNotAsked(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.duration = 900
+	key := `key() { "$0" -test.run='^TestKeyCallerProcess$' -- key "$@"; }; `
+	inside := func(command string) []string {
+		return append(bwrap(t, "--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc", "--as-pid-1"), "/bin/sh", "-c", `(`+key+command+`); exit $?`)
+	}
+	f.wrap = inside(`key ask TOKEN --for 15m --why read -- /bin/true`)
+	got := run(3, "ignored")
+	f.Lock()
+	if f.plan.ID != "" || !strings.Contains(got, "no key: sandbox.") || !strings.Contains(got, "use cadenza key use") {
+		t.Errorf("asked %q, %q", f.plan.ID, got)
+	}
+	f.duration = 0
+	f.Unlock()
+	f.wrap = inside(`key use TOKEN --why read -- /bin/sh -c 'exit 7'`)
+	run(7, "ignored")
+}
+
+// A folder that can't be written shows before the person is asked, and isn't
+// taken for a name that is busy.
+func TestKeyChecksItsFolderBeforeAsking(t *testing.T) {
+	f, run, dir := newKeyRunner(t)
+	f.duration = 900
+	ask := []string{"ask", "TOKEN", "--for", "15m", "--why", "read", "--", "/bin/true"}
+	refused := func(name, got string, says ...string) {
+		t.Helper()
+		f.Lock()
+		defer f.Unlock()
+		for _, part := range says {
+			if !strings.Contains(got, part) {
+				t.Errorf("%s: %q, without %q", name, got, part)
+			}
+		}
+		if f.plan.ID != "" {
+			t.Errorf("%s: somebody was asked", name)
+		}
+	}
+	f.wrap = bwrap(t, "--dev-bind", "/", "/", "--ro-bind", dir, dir)
+	refused("a folder to read only", run(3, ask...), "no key: folder.", dir, "outside")
+	refused("the same, once", run(3, "use", "TOKEN", "--why", "read", "--", "/bin/true"), "no key: folder.", dir)
 }
 
 // Each command of some agents gets the same rules anew. The helper asked for in

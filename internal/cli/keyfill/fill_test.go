@@ -137,10 +137,48 @@ func TestChromiumSendsAFormOnlyWhereItWasApproved(t *testing.T) {
 		{"and back a moment later", `form.onsubmit=()=>{const was=form.action;away();queueMicrotask(()=>{form.action=was})}`, false},
 		{"by the base of the page", `form.onsubmit=()=>{const b=document.createElement('base');b.target='x';document.head.append(b)}`, false},
 		{"into an address", `form.onsubmit=()=>{form.method='get'}`, false},
+		{"by another button", click + `const b=document.createElement('button');b.setAttribute('formaction',asked.get('away'));form.append(b);form.requestSubmit(b)}`, false},
+		{"by another button to the same site", click + `const b=document.createElement('button');form.append(b);form.requestSubmit(b)}`, false},
+		{"by no button", click + `form.requestSubmit()}`, false},
+		{"by the button in another form", other + `send.onclick=move`, false},
+		{"by the button in another form, and back", other + `send.onclick=()=>{move();f2.onsubmit=()=>setTimeout(back)}`, false},
+		{"by the button in another form that nobody hears of", other + `send.onclick=move;f2.addEventListener('submit',e=>e.stopImmediatePropagation())`, false},
+		{"with a field in another form", other + `send.onclick=()=>form.elements.pass.setAttribute('form','f2')`, false},
+		{"an event the page made itself", `form.addEventListener('click',()=>form.dispatchEvent(new Event('submit',{bubbles:true})),{once:true})`, true},
 	} {
 		t.Run(c.name, func(t *testing.T) { s.fillOne(ctx, t, page, c.do, c.sent) })
 	}
+	// What the page sends by itself can't be stopped. It isn't called submitted
+	// unless the browser was seen to send it to the site.
+	for _, c := range []struct {
+		name, do, got string
+		submitted     bool
+	}{
+		{"elsewhere by itself", click + `const was=form.action;away();form.submit();form.action=was}`, "other POST /steal", false},
+		{"elsewhere by itself, on the sending", `form.addEventListener('submit',e=>{e.preventDefault();const was=form.action;away();form.submit();form.action=was})`, "other POST /steal", false},
+		{"to the site by itself", click + `form.submit()}`, "site POST /ok", true},
+		{"without a form", click + `fetch('/ok',{method:'post',body:new FormData(form)})}`, "site POST /ok", false},
+		{"not at all", click + `fetch('/after')}`, "site GET /after", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := s.fillPage(ctx, t, page, c.do)
+			if !r.Filled || !r.Pressed || r.Submitted != c.submitted {
+				t.Errorf("%+v", r)
+			}
+			if got := s.next(ctx, t); got != c.got {
+				t.Errorf("%s, want %s", got, c.got)
+			}
+		})
+	}
 }
+
+// other is a second form of the page that leads elsewhere, and what moves the
+// button and the fields to it and back.
+const other = `const f2=document.createElement('form');f2.id='f2';f2.method='post';f2.action=asked.get('away');document.body.append(f2);
+const all=[...form.elements],move=()=>all.forEach(x=>x.setAttribute('form','f2')),back=()=>all.forEach(x=>x.removeAttribute('form'));`
+
+// click has the page do something else than its button does.
+const click = `send.onclick=e=>{e.preventDefault();`
 
 // aimed sends the form elsewhere where no later listener of the form hears it.
 const aimed = `;EventTarget.prototype.addEventListener.call(form,'submit',e=>{e.stopImmediatePropagation();away()});`
@@ -150,9 +188,9 @@ func named(method string) string {
 	return `;{const i=document.createElement('input');i.type='hidden';i.name='` + method + `';form.append(i)}`
 }
 
-// fillOne fills in the form of a page that does something, and looks where it
-// went.
-func (s *sendingSite) fillOne(ctx context.Context, t *testing.T, page *Page, do string, sent bool) {
+// fillPage fills in the form of a page that does something.
+func (s *sendingSite) fillPage(ctx context.Context, t *testing.T, page *Page, do string) Result {
+	t.Helper()
 	var ok struct{}
 	if err := page.call("Page.navigate", object{"url": s.page(do)}, &ok); err != nil {
 		t.Fatal(err)
@@ -163,13 +201,19 @@ func (s *sendingSite) fillOne(ctx context.Context, t *testing.T, page *Page, do 
 	if r := page.Prepare(true); !r.Checked {
 		t.Fatal(r.Reason)
 	}
-	r := page.Fill([][]byte{[]byte("tester"), []byte("made-up")}, func() bool { return true })
+	return page.Fill([][]byte{[]byte("tester"), []byte("made-up")}, func() bool { return true })
+}
+
+// fillOne looks where it went.
+func (s *sendingSite) fillOne(ctx context.Context, t *testing.T, page *Page, do string, sent bool) {
+	r := s.fillPage(ctx, t, page, do)
 	if r.Filled != sent || r.Submitted != sent {
 		t.Errorf("%+v", r)
 	}
 	want := "site POST /ok"
 	if !sent {
 		// Whatever was to be sent comes before this.
+		var ok struct{}
 		if err := page.call("Runtime.evaluate", object{"expression": "setTimeout(()=>fetch('/after'),300)"}, &ok); err != nil {
 			t.Fatal(err)
 		}
@@ -304,7 +348,7 @@ func checkFormCases(t *testing.T, page *Page, eval func(string) bool) {
 				return
 			}
 			got = page.Fill([][]byte{[]byte("tester"), []byte("made-up")}, func() bool { return true })
-			if !got.Filled || got.Submitted != tc.click || !eval(`window.events===2 && document.querySelector('[name=login]').value==='tester'`) || eval(`window.clicked`) != tc.click {
+			if !got.Filled || got.Submitted || got.Pressed != tc.click || !eval(`window.events===2 && document.querySelector('[name=login]').value==='tester'`) || eval(`window.clicked`) != tc.click {
 				t.Errorf("fill: %s", got.Reason)
 			}
 		})

@@ -131,6 +131,15 @@ func (s *Service) lookOpen(ctx context.Context, viewerID kernel.OwnerID, inv *sh
 	}
 	if viewerID == "" {
 		p.Name = inv.SenderName
+		p.Handle = mailHandle(p.Handle)
+	} else if viewerID != inv.Sender && mailHandle(p.Handle) == "" && p.Handle != "" {
+		standing, err := s.d.Store.Standing(ctx, viewerID, inv.Sender)
+		if err != nil {
+			return InviteLook{}, err
+		}
+		if !standing.Contact {
+			p.Handle = ""
+		}
 	}
 	p.Name = p.MailName()
 	v := viewer{server: s.server()}

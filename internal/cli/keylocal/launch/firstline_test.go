@@ -13,6 +13,17 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
+// wholeDir is a new folder by the name the system has for it: a Mac's temporary
+// folder lies behind a link.
+func wholeDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 // looked are the files of a plan, held until the test is over.
 func looked(t *testing.T, plan keywire.Request) Files {
 	t.Helper()
@@ -37,7 +48,7 @@ func (all Files) paths() []string {
 
 func TestTheProgramOfAFirstLine(t *testing.T) {
 	for line, want := range map[string]string{
-		"/bin/sh\n": "/bin/sh ", " \t/bin/sh -e\n": "", "/bin/sh -e": "", "/usr/bin/env  sh": "", " /bin/sh": "", "/bin/sh ": "", "/bin/sh": "/bin/sh ", "/bin/sh\x00x\n": "", "./run\n": "", "/bin/sh " + strings.Repeat("x", 300): "",
+		"/bin/sh\n": "/bin/sh ", " \t/bin/sh -e\n": "/bin/sh ", "/bin/bash -pu": "/bin/bash ", "/usr/bin/perl -w": "/usr/bin/perl ", "/usr/bin/env  sh": "/usr/bin/env sh", " /bin/sh": "/bin/sh ", "/bin/sh ": "/bin/sh ", "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15": "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15 ", "/bin/sh": "/bin/sh ", "/bin/sh\x00x\n": "", "./run\n": "", "/bin/sh " + strings.Repeat("x", 300): "",
 		"/usr/bin/env sh\n": "/usr/bin/env sh", "/usr/bin/env python3.12": "/usr/bin/env python3.12", "/usr/bin/env -S node --flag 'a b'\n": "", "/usr/bin/env /opt/x\n": "",
 		"/usr/bin/env -Suv run --script\n": "", "/usr/bin/env --split-string=A=1 -u B deno run\n": "",
 		"\n": "", "": "", "/usr/bin/env\n": "", "/usr/bin/env -i sh\n": "", "/usr/bin/env -S PATH=/tmp sh\n": "", "/usr/bin/env -u PATH sh\n": "", "/usr/bin/env -P /tmp sh\n": "",
@@ -57,7 +68,7 @@ func TestTheProgramOfAFirstLine(t *testing.T) {
 func TestAnotherFileOfTheNameIsNoticed(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
 	path := file(t, second, "mine", "")
-	program, ok := lookAt(path)
+	program, ok := lookAt(path, nil, always, false)
 	if !ok {
 		t.Fatal("not there")
 	}
@@ -98,7 +109,7 @@ func TestAFirstLineThatLeadsNowhereIsRefused(t *testing.T) {
 }
 
 func TestFileArgumentsCountByContentsNotFirstLine(t *testing.T) {
-	dir := t.TempDir()
+	dir := wholeDir(t)
 	reader := file(t, dir, "reader", "fixture")
 	other := file(t, dir, "other", "fixture")
 	for _, line := range []string{"#!/usr/bin/env -S reader --quiet", "#!" + other, "#![allow(dead_code)]"} {
@@ -170,7 +181,7 @@ func TestEachFileThatAProgramIsGivenIsRemembered(t *testing.T) {
 // Times and sizes can stay as they were, so what is in a file counts by itself.
 func TestTheContentsCountByThemselves(t *testing.T) {
 	path := file(t, t.TempDir(), "plain", "one")
-	f, ok := lookAt(path)
+	f, ok := lookAt(path, nil, always, false)
 	if !ok || f.Sum == "" {
 		t.Fatalf("remembered %+v", f)
 	}
@@ -181,9 +192,89 @@ func TestTheContentsCountByThemselves(t *testing.T) {
 	}
 }
 
+// A file that is found by several paths is one file: it is read and counted
+// once, so two of 200 MB are no more than may be given.
+func TestAFileFoundByTwoPathsCountsOnce(t *testing.T) {
+	dir := wholeDir(t)
+	for _, name := range []string{"one", "two"} {
+		path := file(t, dir, name, "")
+		if err := os.Truncate(path, 200<<20); err != nil { // takes no room on the disk
+			t.Fatal(err)
+		}
+	}
+	files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "./one", "../" + filepath.Base(dir) + "/two"}, Folder: dir})
+	if got := files.paths(); len(got) != 5 || !files.Same() {
+		t.Errorf("remembered %q", got)
+	}
+}
+
+// A file too large to be read doesn't count: it is compared by its number, its
+// size and its times, however much else the command is given.
+func TestAFileTooLargeToReadDoesNotCount(t *testing.T) {
+	dir := wholeDir(t)
+	for name, size := range map[string]int64{"large": mostRead + 1, "one": 200 << 20, "two": 200 << 20} {
+		if err := os.Truncate(file(t, dir, name, ""), size); err != nil { // takes no room on the disk
+			t.Fatal(err)
+		}
+	}
+	files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "large", "one", "two"}, Folder: dir})
+	if files[1].Sum != "" || files[2].Sum == "" || !files.Same() {
+		t.Errorf("remembered %+v", files[1:3])
+	}
+}
+
+func always(os.FileInfo) bool { return true }
+
+// A file is counted and read once, by however many paths it is found.
+func TestAFileOfTwoPathsIsReadOnce(t *testing.T) {
+	dir := wholeDir(t)
+	file(t, dir, "one", "twelve bytes")
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l := looking{folder: dir, given: true}
+	defer func() { l.files.Close() }()
+	if err := l.arguments([]string{"one"}); err != nil {
+		t.Fatal(err)
+	}
+	l.files[0].Sum = "read before" // shows whether that is taken, or the file read again
+	if err := l.arguments([]string{"sub/../one", "./one"}); err != nil {
+		t.Fatal(err)
+	}
+	again := slices.ContainsFunc(l.files, func(f File) bool { return f.Sum != "read before" })
+	if len(l.files) < 3 || l.read != 12 || again {
+		t.Errorf("read %d bytes, remembered %+v", l.read, l.files)
+	}
+}
+
+// What is written to a file after it was counted isn't read, and it isn't the
+// same file any more.
+func TestAFileThatGrowsStaysWithinTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := file(t, dir, "log", "counted")
+	counted := File{}
+	f, ok := lookAt(path, nil, func(info os.FileInfo) bool {
+		counted.Size = info.Size()
+		file(t, dir, "log", "counted, and more")
+		return true
+	}, false)
+	if !ok {
+		t.Fatal("not there")
+	}
+	defer f.held.Close()
+	want, _ := lookAt(file(t, dir, "before", "counted"), nil, always, false)
+	defer want.held.Close()
+	if counted.Size != 7 || f.Size != 7 || f.Sum != want.Sum {
+		t.Errorf("counted %d bytes, read others: %+v", counted.Size, f)
+	}
+	if f.same() {
+		t.Error("nobody noticed what was added")
+	}
+}
+
 // Settings of the folder are remembered for programs that read them.
 func TestTheSettingsOfTheFolderAreRemembered(t *testing.T) {
-	for _, name := range settingsNames {
+	for _, name := range []string{".git/config", ".git/config.worktree", ".npmrc", "package.json"} {
 		for _, there := range []bool{false, true} {
 			top := t.TempDir()
 			below := filepath.Join(top, "a", "b")
@@ -209,7 +300,7 @@ func TestTheSettingsOfTheFolderAreRemembered(t *testing.T) {
 }
 
 func TestWhoReadsSettings(t *testing.T) {
-	for name, want := range map[string]bool{"git": true, "python3.12": true, "node-22": true, "psql": true, "curl": true, "cat": false, "gitleaks": false, "true": false, "shasum": false} {
+	for name, want := range map[string]bool{"git": true, "python3.12": true, "node-22": true, "psql": true, "curl": true, "svn": true, "hg": true, "svnadmin": false, "cat": false, "gitleaks": false, "true": false, "shasum": false} {
 		if readsSettings("/no/such/"+name) != want {
 			t.Errorf("%s: %t", name, !want)
 		}
@@ -221,7 +312,7 @@ func TestWhoReadsSettings(t *testing.T) {
 }
 
 func TestRunnableFileArgument(t *testing.T) {
-	dir := t.TempDir()
+	dir := wholeDir(t)
 	reader := file(t, dir, "reader", "fixture")
 	tool := file(t, dir, "tool", "fixture")
 	script := file(t, dir, "input", "#!"+tool+"\n")
@@ -234,17 +325,15 @@ func TestRunnableFileArgument(t *testing.T) {
 	if files.Same() {
 		t.Error("missed changed interpreter")
 	}
-	file(t, dir, "input", "#!relative\n")
-	var unclear *UnclearError
-	got, err := Look(plan)
-	got.Close()
-	if !errors.As(err, &unclear) || unclear.Script != script {
-		t.Errorf("first line: %v", err)
+	file(t, dir, "input", "#!relative\n") // whether that is ever run, nobody can say
+	files = looked(t, plan)
+	if file(t, dir, "input", "#!other\n"); files.Same() {
+		t.Error("missed changed input")
 	}
 }
 
 func TestEachRunnableArgumentHasItsOwnInterpreter(t *testing.T) {
-	dir := t.TempDir()
+	dir := wholeDir(t)
 	one := file(t, dir, "one", "fixture")
 	two := file(t, dir, "two", "fixture")
 	first := file(t, dir, "first", "#!"+one+"\n")
@@ -258,7 +347,7 @@ func TestEachRunnableArgumentHasItsOwnInterpreter(t *testing.T) {
 	}
 	l := looking{folder: dir}
 	defer func() { l.files.Close() }()
-	if err := l.arguments([]string{"reader", "first", "second"}); err != nil {
+	if err := l.arguments([]string{"first", "second"}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(l.files.paths(), want) {
@@ -277,12 +366,22 @@ func TestUnreadablePrograms(t *testing.T) {
 		f.Close()
 		t.Skip("this user can read execute-only files")
 	}
-	for _, plan := range []keywire.Request{{Program: other}, {Program: reader, Argv: []string{"reader", other}}, {Program: file(t, dir, "script", "#!"+other+"\n")}} {
+	for _, plan := range []keywire.Request{{Program: other}, {Program: "/bin/sh", Argv: []string{"sh", other}}, {Program: file(t, dir, "script", "#!"+other+"\n")}} {
 		files, err := Look(plan)
 		files.Close()
 		if err == nil {
 			t.Errorf("accepted %q %q", plan.Program, plan.Argv)
 		}
+	}
+	files := looked(t, keywire.Request{Program: reader, Argv: []string{"reader", other}}) // only given to it
+	if !files.Same() || !slices.Contains(files.paths(), other) {
+		t.Errorf("remembered %q", files.paths())
+	}
+	if err := os.Chmod(other, 0o700); err != nil { //nolint:gosec // so that it can be written
+		t.Fatal(err)
+	}
+	if file(t, dir, "other", "changed"); files.Same() {
+		t.Error("nobody noticed another one")
 	}
 }
 
@@ -290,10 +389,11 @@ func TestInterpreterBesideProgram(t *testing.T) {
 	dir := t.TempDir()
 	file(t, dir, "own-node", "fixture")
 	path := file(t, dir, "script", "#!/usr/bin/env own-node\n")
-	files, err := Look(keywire.Request{Program: path, Folder: dir})
-	files.Close()
-	var unclear *UnclearError
-	if !errors.As(err, &unclear) {
-		t.Errorf("local interpreter: %v", err)
+	files := looked(t, keywire.Request{Program: path, Folder: dir})
+	if !files.Same() || !slices.Contains(files.paths(), dir+"/own-node") {
+		t.Errorf("remembered %q", files.paths())
+	}
+	if file(t, dir, "own-node", "another"); files.Same() {
+		t.Error("nobody noticed another interpreter")
 	}
 }

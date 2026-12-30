@@ -54,7 +54,7 @@ func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*accessdoma
 }
 
 func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string, at time.Time) error {
-	owner, err := r.q.DeleteWebSession(ctx, tokenHash)
+	ended, err := r.q.DeleteWebSession(ctx, tokenHash)
 	r.returned(err, 1)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -62,7 +62,7 @@ func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string, at time.T
 	if err := r.ended(err); err != nil {
 		return wrap(err, "delete web session")
 	}
-	return r.webSessionsEnded(ctx, kernel.OwnerID(owner), at, []string{tokenHash})
+	return r.webSessionsEnded(ctx, kernel.OwnerID(ended.OwnerID), at, []string{tokenHash}, ended.DeviceID)
 }
 
 func toMachine(m db.Machine) *accessdomain.Machine {

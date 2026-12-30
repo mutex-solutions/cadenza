@@ -107,11 +107,11 @@ func TestRoomLooksAtTheOtherEnd(t *testing.T) {
 		t.Fatalf("found %d, %v", pid, err)
 	}
 	_ = unix.Close(hold)
-	if room, ok := (Tree{}).Room(got); !ok || room != nil {
+	if room, ok := (&Tree{}).Room(got); !ok || room != nil {
 		t.Errorf("this program itself: %+v, %t", room, ok)
 	}
 	_ = got.Close()
-	if _, ok := (Tree{}).Room(got); ok {
+	if _, ok := (&Tree{}).Room(got); ok {
 		t.Error("nobody at the other end is let through")
 	}
 }
@@ -130,44 +130,5 @@ func TestAskingTree(t *testing.T) {
 		if descends(pid, 7, above) != want {
 			t.Errorf("wrong tree for %d", pid)
 		}
-	}
-}
-
-// An agent (7) starts sh (8) for ask (9), then a different sh (10) for run
-// (11). The agent's own parent also starts an unrelated program (6).
-func TestAskingShellCanEnd(t *testing.T) {
-	parents := map[int]int{9: 8, 8: 7, 7: 2, 11: 10, 10: 7, 6: 2}
-	above := func(pid int) int { return parents[pid] }
-	programs := map[int]string{}
-	for pid, name := range map[int]string{7: "agent", 8: "sh", 10: "bash"} {
-		dir := t.TempDir()
-		if err := os.Symlink("/bin/"+name, dir+"/exe"); err != nil {
-			t.Fatal(err)
-		}
-		programs[pid] = dir
-	}
-	step := func(pid int) (Tree, bool) {
-		root := above(pid)
-		if root <= 1 {
-			return Tree{root: root}, false
-		}
-		shell, known := shellOf(programs[root])
-		if !known {
-			return Tree{}, false
-		}
-		return Tree{root: root}, shell
-	}
-	tree := askingRoot(9, step)
-	delete(parents, 8)
-	if tree.root != 7 || askingRoot(11, step).root != 7 || !descends(11, tree.root, above) || descends(6, tree.root, above) {
-		t.Errorf("root %d, want the agent", tree.root)
-	}
-	parents[8] = 1
-	if got := askingRoot(9, step).root; got != 8 {
-		t.Errorf("root %d, want the last shell before process 1", got)
-	}
-	parents[9] = 1
-	if askingRoot(9, step).root != 0 {
-		t.Error("process 1 was taken for an agent")
 	}
 }

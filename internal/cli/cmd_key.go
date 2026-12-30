@@ -10,28 +10,36 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/caller"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
 const keyHelp = `cadenza key pair | status
   Compare the eight words in your own terminal on each phone and browser.
-cadenza key use NAME --why TEXT [--field KIND:VARIABLE[:LABEL]] [--stdin] [--env NAME=VALUE] -- PROGRAM [ARG...]
+cadenza key use NAME --why TEXT [--field KIND:VARIABLE[:LABEL]] [--stdin | --input] [--env NAME=VALUE] -- PROGRAM [ARG...]
 cadenza key ask NAME --for 15m|1h|1d --why TEXT [same options] -- PROGRAM [ARG...]
 cadenza key run NAME -- PROGRAM [ARG...]
   use runs once. ask runs the first command and asks for time for any command.
   Commands run where the key was asked for. run from a sandbox that is stricter than that is refused:
   ask inside the sandbox instead. On a Mac this can't be told: there run leaves the caller's sandbox.
   The person may choose Once instead. Allow ten minutes to answer; background it if needed.
+  In a container or a sandbox keep the shell that started it until then: later commands have to come from the same agent.
+  If your agent is a script, keep it running while it uses the key. Run ask as a command of its own, not from a program
+  or a line of commands that goes on for a few seconds and ends: in a container or a sandbox on Linux the key ends with
+  whoever asked, and so do its running commands. Elsewhere a running command goes on until it ends, Stop or the end of the time.
   On Linux the helper can't compare Landlock rules or the contents of seccomp filters within the agent's process tree.
   Use --stdin wherever the program can read a key there: each field is a line of its input. Example:
     cadenza key use TOKEN --stdin --why TEXT -- gh auth login --with-token
   Without --stdin the key goes into the variable NAME, for programs that take nothing else: every other program of
   the same user can read it there while the program runs. Quote "$NAME" inside single-quoted sh -c scripts.
   Programs may keep or reveal values.
+  A command gets no input from you. With --input it does, and your human sees that you can send it more to do.
   The program doesn't get your environment, only PATH with the system's folders and its own, HOME, USER, LANG, LC_*,
   TERM, TZ, TMPDIR, XDG_RUNTIME_DIR and CADENZA_RUN, by which cadenza finds what it started. Add another one with
-  --env NAME=VALUE, e.g. a proxy or KUBECONFIG: your human sees it, and later runs get it too. Names that make a program load or run something are refused.
+  --env NAME=VALUE: later runs get it too, and your human sees it on the card. Only names of a secret or a login are
+  taken, those that end in TOKEN, KEY, SECRET, PASSWORD, PASS or USER, and a few known ones, e.g. HTTPS_PROXY or KUBECONFIG.
+  Put any other into the command, your human sees it there: -- env NAME=VALUE PROGRAM [ARG...]
   On a Mac your server's certificate has to be trusted in the keychain: SSL_CERT_FILE is not read there.
   Where memory can't be locked and swap may be readable, nothing is asked without --unlocked.
   The program that gets a key is an ordinary one: its own memory may go to the swap.
@@ -47,7 +55,9 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   Open just one tab at the exact HTTPS origin
   (HTTP only for localhost, 127.0.0.1 or [::1]). No frames or typing by focus.
   --field KIND[:ID|:name=NAME][:LABEL] finds username, password, otp, token or other.
-  Ask for otp alone with use. Only same-site POST forms can be submitted. Filled is not signed in.
+  Ask for otp alone with use. Filled is not signed in.
+  Without --submit no button is pressed. --submit presses the button of a POST form that goes to the same site.
+  It says submitted only where the browser was seen to send the form there. What the page itself sends, and where to, can't be stopped.
   A site that takes only a passkey: use NAME --site ORIGIN --fill PROFILE --field passkey --why TEXT.
   Nothing is filled: your human signs in at that browser and says so. Then look at the page again.
   ask --for also works for a site. Repeat the same plan in that tab with cadenza key run NAME.
@@ -55,12 +65,15 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   After Stop, or when the time is over, nothing new starts. Running commands end too.
   So does what they started, also in the background; after use it ends with the command.
   On a Mac a process that cut every tie to its command can be missed.
-  To run a script directly, use #!/absolute/interpreter or #!/usr/bin/env name on its first line.
-  Use one name on the system path, without options. Otherwise use -- INTERPRETER SCRIPT.
+  On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.
+  To run a script directly, use #!/absolute/interpreter, with one option at most, or #!/usr/bin/env name on its first
+  line. The name has to be in the program's PATH, see above. Otherwise use -- INTERPRETER SCRIPT.
   Before the first command starts, the helper checks the program, file arguments and their interpreters.
-  It refuses an unreadable program or runnable file argument unless only the system can change it.
+  It refuses a program or script to run that can't be read, unless only the system can change it.
   If it detects a change since your human was asked, it stops. It compares contents where it can;
   large or unreadable programs are compared by size and time. What these load or start themselves isn't compared.
+  A file counts in most spellings: x, --file=x, -fx, @x, x for x.js. One that the command doesn't name can't be seen.
+  The files a command is given may be 512 MB together. One larger than 256 MB isn't read and doesn't count.
   Settings of the folder and the home count too: your human sees that on the card.
   Copied keys and signed-in sessions go on.
 `
@@ -88,11 +101,12 @@ func (a *App) cmdKey(ctx context.Context, args []string) error {
 		return a.keyError(fmt.Sprintf("The command and its variables together can have at most %d bytes. Shorten them and try again.", w.MaxCommand))
 	}
 	if k.refused != "" {
-		return a.keyError(fmt.Sprintf(refusedVariable, k.refused))
+		return a.keyError(k.refused)
 	}
 	if !ok {
 		return a.keyError(checkCommand)
 	}
+	k.Above = a.keys.above
 	return a.handleKey(ctx, k)
 }
 
@@ -102,10 +116,15 @@ type keyArgs struct {
 	Unlocked bool   // go on where memory can't be locked and the swap is readable
 	Plan     w.Request
 	flags    *flags
-	refused  string // the name of a variable no program is given
+	refused  string       // why no program is given one of the variables
+	Above    caller.Above // of ask for a time: whose key it is to be
 }
 
-const refusedVariable = "No program gets a variable named %s here: it decides what the program loads or runs, and the card can't show that. Leave it out."
+const (
+	refusedField    = "No program gets a key in a variable named %s: it decides what the program loads or runs. Choose another name."
+	refusedVariable = "--env can't add %s. It takes names of a secret or a login, such as API_TOKEN, SSH_KEY or DB_USER, and how to reach the network, such as HTTPS_PROXY. If the program needs it, put it into the command, where your human sees it: -- env %s=VALUE PROGRAM [ARG...]"
+	refusedProgram  = "--env can't add %s: it decides what the program loads or runs, and the card can't show that. Leave it out."
+)
 
 const checkCommand = "Check the command and --why. Run cadenza key --help."
 
@@ -129,7 +148,7 @@ func parseKey(args []string, cwd string) (keyArgs, bool) {
 			return k, false
 		}
 	}
-	f, e := parseFlags("key", args, []string{"why", "for", "site", "fill", "field", "submit", "env"}, []string{"stdin", "unlocked"})
+	f, e := parseFlags("key", args, []string{"why", "for", "site", "fill", "field", "submit", "env"}, []string{"stdin", "unlocked", "input"})
 	if e != nil || len(f.pos) == 0 || !validKeyText(args, argv, cwd) {
 		return k, false
 	}
@@ -182,35 +201,15 @@ func (k *keyArgs) destination(argv []string, cwd string) bool {
 	r.Site = f.str("site")
 	r.Submit = f.str("submit")
 	if len(argv) > 0 {
-		r.Argv = argv
-		r.Folder = cwd
-		path, e := exec.LookPath(argv[0])
-		if e != nil {
+		if k.Port != "" || r.Site != "" || r.Submit != "" || !k.program(argv, cwd) {
 			return false
 		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(cwd, path)
-		}
-		r.Program = path
-		// Found before anybody is asked, and never looked up again: the card
-		// shows this path and this path runs.
-		if !w.CanonicalCommand(r.Argv, r.Program, r.Folder) {
-			return false
-		}
-		r.Method = w.Env
-		if f.bool("stdin") {
-			r.Method = w.Stdin
-		}
-		if k.Port != "" || r.Site != "" || r.Submit != "" {
-			return false
-		}
-		r.Vars = f.all("env")
 	}
 	if k.Op == "run" {
 		return len(f.bools) == 0
 	}
 	if len(argv) == 0 {
-		if !w.CanonicalSite(r.Site) || k.Port == "" || f.bool("stdin") || len(f.all("env")) > 0 {
+		if !w.CanonicalSite(r.Site) || k.Port == "" || f.bool("stdin") || f.bool("input") || len(f.all("env")) > 0 {
 			return false
 		}
 		k.Port = profileOrPort(k.Port, cwd)
@@ -218,6 +217,25 @@ func (k *keyArgs) destination(argv []string, cwd string) bool {
 		r.Argv = []string{}
 	}
 	return true
+}
+
+// program is found before anybody is asked, and never looked up again: the card
+// shows this path and this path runs.
+func (k *keyArgs) program(argv []string, cwd string) bool {
+	path, e := exec.LookPath(argv[0])
+	if e != nil {
+		return false
+	}
+	if !filepath.IsAbs(path) { // not tidied: the system follows a link before the ".." behind it
+		path = strings.TrimSuffix(cwd, "/") + "/" + strings.TrimPrefix(path, "./")
+	}
+	r := &k.Plan
+	r.Argv, r.Program, r.Folder, r.Vars = argv, path, cwd, k.flags.all("env")
+	r.Method, r.Input = w.Env, k.flags.bool("input")
+	if k.flags.bool("stdin") {
+		r.Method = w.Stdin // the key is its input then, and nothing else
+	}
+	return w.CanonicalCommand(argv, path, cwd) && (r.Method == w.Env || !r.Input)
 }
 
 // profileOrPort makes a folder's path whole, and leaves a port as it is.
@@ -251,21 +269,25 @@ func (k keyArgs) withFields() (keyArgs, bool) {
 	if len(r.Fields) == 0 && r.Method != w.Fill {
 		r.Fields = []w.Field{{Name: r.Name, Kind: w.Token, Label: r.Name}}
 	}
-	k.refused = refusedName(*r)
+	k.refused = refusedVariables(*r)
 	return k, k.refused == "" && strings.TrimSpace(r.Why) != "" && validKeyFields(*r)
 }
 
-// refusedName is the first variable that no program is given, as one of the
-// agent's or as the place of a key.
-func refusedName(r w.Request) string {
+// refusedVariables is what the agent hears of the first variable that no
+// program is given, as one of its own or as the place of a key.
+func refusedVariables(r w.Request) string {
 	for _, v := range r.Vars {
-		if name, _, _ := strings.Cut(v, "="); w.NamesProgram(name) {
-			return name
+		name, _, _ := strings.Cut(v, "=")
+		if w.NamesProgram(name) {
+			return fmt.Sprintf(refusedProgram, name)
+		}
+		if !w.NameMayBeAdded(name) {
+			return fmt.Sprintf(refusedVariable, name, name)
 		}
 	}
 	for _, f := range r.Fields {
 		if r.Method == w.Env && w.NamesProgram(f.Name) {
-			return f.Name
+			return fmt.Sprintf(refusedField, f.Name)
 		}
 	}
 	return ""

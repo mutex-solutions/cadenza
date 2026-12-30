@@ -60,7 +60,7 @@ function (site, fields, submit, values) {
   };
   // Whether what is sent now goes to the site that was approved, in this tab
   // and not in an address.
-  const straight = () => mine() && post() && ['', '_self'].includes(get(form,'target')) &&
+  const straight = () => button.form === form && inputs.every(x => x.form === form) && mine() && post() && ['', '_self'].includes(get(form,'target')) &&
     !document.querySelector('base[target]') && !button.matches('[formaction],[formmethod],[formtarget]');
   function aimed() {
     if (!form) return true;
@@ -85,7 +85,7 @@ function (site, fields, submit, values) {
     }
     if (!valid() || !here()) return fail('fill_failed');
     if (button && !press()) return fail('fill_failed');
-    return {filled:true,submitted:!!button,wrote};
+    return {filled:true,pressed:!!button,wrote};
   } catch { return fail('fill_failed'); }
   // The page's own handlers run between the look above and the sending, and may
   // aim the form elsewhere. So it is looked at again: after them, and once more
@@ -96,11 +96,18 @@ function (site, fields, submit, values) {
     // names of what is called here.
     const sure = () => { try { return straight(); } catch { return false; } };
     const look = e => {
-      if (e.target === form && !sure()) { held = true; e.preventDefault(); }
+      if (e.target !== form) return;
+      // Another button has an address of its own. What the page only says it
+      // sent isn't sent.
+      if (!sure() || e.isTrusted && e.submitter !== button) { held = true; e.preventDefault(); }
     };
     // Not form.addEventListener: a field of that name stands in for it.
     const on = EventTarget.prototype.addEventListener, off = EventTarget.prototype.removeEventListener;
-    const first = e => { if (e.target === form) on.call(form, 'submit', look, {once:true}); };
+    // The page may have moved the button to another form: that one isn't sent.
+    const first = e => {
+      if (e.target === form) on.call(form, 'submit', look, {once:true});
+      else if (e.isTrusted && e.submitter === button) { held = true; e.preventDefault(); }
+    };
     on.call(window, 'submit', first, true);
     on.call(window, 'submit', look);
     try { button.click(); } finally {

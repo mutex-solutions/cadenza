@@ -82,6 +82,8 @@ export function AnsweredCard({
   const asked = askedText(q) || (reply.question_text ?? "");
   const [whole, setWhole] = useState(false);
   const cut = useCut(box, asked);
+  const refused =
+    notify.reopening?.failed && notify.reopening.reply === reply.id && Object.keys(answers.read(wordsKey.answer(q.id))).length > 0;
   const again = opened && card.canAnswerAgain;
   useOpeningClick(again); // Answer again becomes Cancel
   const ended = !!reply.session_ended;
@@ -96,7 +98,7 @@ export function AnsweredCard({
   const picked = reply.delivered ? `${agent} has it` : notPickedUp(reply);
   return (
     <section
-      className={`cz-ask answered${again ? " again" : ""}${whole ? " whole" : ""}`}
+      className={`cz-ask answered${again || refused ? " again" : ""}${whole ? " whole" : ""}`}
       id={`answered-${q.id}`}
       aria-label={others ? S.member.answered : "Your answer"}
       aria-labelledby={`answered-${q.id} asked-${q.id}`}
@@ -145,6 +147,7 @@ export function AnsweredCard({
         </button>
       )}
       <ErrorText error={takeBack.error} />
+      {refused && !again && <AnswerForm q={q} agent={agent} notify={notify} labelledBy={`asked-${q.id}`} to={goes} />}
       {again && (
         <p className="cz-hint" role={ended ? "status" : undefined}>
           {ended ? answerWords.sessionEnded(agent) : answerWords.correctionHint(agent, others)}

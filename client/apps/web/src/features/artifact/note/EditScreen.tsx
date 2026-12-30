@@ -4,13 +4,19 @@ import { useEffect, useState } from "react";
 import { askServerHas } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
+import { unsentNotes } from "../../../app/keptNotes.ts";
 import { sourceNames } from "../../sources/sourceNames.ts";
 import { useServices } from "../../../app/services.tsx";
 
 const NotePage = lazy(() => import("./NotePage.tsx"));
 const CanvasEditor = lazy(() => import("../editor/CanvasEditor.tsx"));
 
+/** Whether the note has text here that the source did not get. It was written on the note page. */
+const hasWords = (source: string, { id, draftId }: { id?: string; draftId?: string }) =>
+  unsentNotes(source).some(({ entry }) => entry.note === (id ? `a:${id}` : `d:${draftId}`));
+
 export default function EditScreen(props: { id?: string; draftId?: string }) {
+  const { id, draftId } = props;
   const { client, source, sources } = useServices();
   // This server came with this page. Another source is asked, again on every opening: it may have been updated.
   const [notes, setNotes] = useState<boolean | "unknown" | undefined>(source ? undefined : true);
@@ -20,12 +26,13 @@ export default function EditScreen(props: { id?: string; draftId?: string }) {
     let live = true;
     askServerHas(client, "notes").then(
       (yes) => live && setNotes(yes),
-      () => live && setNotes("unknown"),
+      // The words show without the server, and each save asks it first (noteSending.ts).
+      () => live && setNotes(hasWords(source.id, { id, draftId }) || "unknown"),
     );
     return () => {
       live = false;
     };
-  }, [client, source, attempt]);
+  }, [client, source, attempt, id, draftId]);
   const loading = <p className="muted lib-msg">{S.app.loading}</p>;
   if (notes === undefined) return loading;
   if (notes === "unknown")

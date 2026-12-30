@@ -65,6 +65,7 @@ type Request struct {
 	Unlocked                                                   bool     // the helper's memory for the values isn't locked
 	Keeps                                                      bool     // the browser's profile stays, with what is filled in
 	Settings                                                   bool     // the program reads settings of its folder or the home by itself
+	Input                                                      bool     // the agent can send the program input, and with it more to do
 	Suite                                                      string
 	Key                                                        []byte `json:"-"`
 }

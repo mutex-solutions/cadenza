@@ -3,6 +3,38 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.27
+
+Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
+
+### What you notice
+
+- **Use synced settings** takes over everything: the look, notes and notifications. It also holds when the other server is away, or when you sign out before it is done. A newer choice always wins, and **No names** in notifications is never replaced by an older, more open choice.
+- **Your other servers stay in the list** when a new server answers at your address. They are shown signed out, with name and address, and what you haven't sent yet waits there until you sign in again.
+- **Devices you approved with a code** can sign out only themselves and the devices they approved. For the others, the apps say how to do it.
+- **A full phone** still keeps your answers, comments and notes: the app holds some room free for them.
+- **Long notes with large text.** iPhone: the line you write in stays in view, and **Find** shows a long match from its beginning.
+- **Links and invitations made before v0.3.26** show their sender's name again.
+
+### Repairs
+
+- Web: a number and Enter answer a question also right after **Undo**. New words are kept if the old answer can't be taken back.
+- Web: the controls under **Usage** stay in place when loading ends.
+- Web, Phone: a note of a server that is away opens with its unsent words.
+- An artifact with a picture close to 25 MB can be saved as a `.cadenza` file. If there is no room, a preview is left out, never a picture.
+- A name that a mail program would turn into a link isn't shown to people who don't know its owner. This now covers international web addresses, the page of an invitation and shared links.
+
+### For agents
+
+- An agent whose session has ended can't change anything any more: that now includes done, archive, replies and withdrawals.
+- Windows: what an interrupted upgrade left behind is removed the next time.
+
+### If you run your own server
+
+- **Company sign-in with Google** goes by the company that Google names for an account, not by the ending of its email address. If you set domains under **Who can join**, list the one Google uses for your company. Somebody who is refused reads which domain it is.
+- After the upgrade, look through **Settings → Server admin → Users** once: people who already joined stay signed in, also those Google sign-in would refuse now.
+- A device that was approved by a code can't finish signing in once the device that approved it is signed out.
+
 ## v0.3.26
 
 Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.

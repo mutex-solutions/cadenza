@@ -40,9 +40,9 @@ func appParent(ctx context.Context, r parentReader, p *accessdomain.Principal) (
 	return nil, "", kernel.Forbidden("this key can't sign an app in").WithFix("sign in to the app from a browser")
 }
 
-// parentSignedIn refuses an app device whose parent sign-in was signed out
-// or removed, so signing out a browser or removing a device ends the apps
-// signed in from it.
+// parentSignedIn requires a live Local web session or a browser that was
+// neither signed out nor removed. The browser may have expired: the app
+// keeps its own clock, including its SSO idle limit and inherited deadline.
 func parentSignedIn(ctx context.Context, r parentReader, d *accessdomain.Device, now time.Time) error {
 	if d.Parent == "" {
 		return nil

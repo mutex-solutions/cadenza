@@ -8,9 +8,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal"
 )
 
-// unreadable is what Awake says when the system doesn't tell: later than any
+// Unreadable is what Awake says when the system doesn't tell: later than any
 // deadline, so nothing goes on without a clock.
-const unreadable = time.Duration(math.MaxInt64)
+const Unreadable = time.Duration(math.MaxInt64)
 
 type clock struct{}
 

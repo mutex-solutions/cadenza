@@ -309,14 +309,14 @@ func TestAnInvitationNamesABlockerAsTheyWereKnown(t *testing.T) {
 	if err := c.Sharing.Block(t.Context(), c.ana, string(other), true); err != nil {
 		t.Fatal(err)
 	}
-	name, handle := "Quiet Person", "quiet.place"
+	name, handle := "Quiet Person", "quiet.person"
 	if _, err := c.Sharing.SetPeople(t.Context(), c.ana, sharing.PeopleInput{Name: &name, Handle: &handle}); err != nil {
 		t.Fatal(err)
 	}
 	if body := c.open(token).Body.String(); !strings.Contains(body, "@ana on cadenza.test") || strings.Contains(body, name) || strings.Contains(body, handle) {
 		t.Errorf("signed in: %s", body)
 	}
-	if body := c.open(c.danToken).Body.String(); !strings.Contains(body, "@quiet.place on cadenza.test") {
+	if body := c.open(c.danToken).Body.String(); !strings.Contains(body, "@quiet.person on cadenza.test") {
 		t.Errorf("somebody else: %s", body)
 	}
 }

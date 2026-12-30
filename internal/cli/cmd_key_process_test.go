@@ -195,6 +195,7 @@ type keyFixture struct {
 	ends     []string
 	swap     string // memory can't be locked; whether its swap is safe
 	env      []string
+	called   func()       // when anything is called, before it is answered
 	asked    func()       // when a request arrives, before anybody answers
 	wrap     []string     // what the next commands run in
 	heard    bytes.Buffer // everything that was sent here
@@ -206,6 +207,9 @@ func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 	defer f.Unlock()
 	t := f.t
 	f.reached = true
+	if f.called != nil {
+		f.called()
+	}
 	b, _ := io.ReadAll(r.Body)
 	fmt.Fprintln(&f.heard, r.URL, r.Header, string(b))
 	checkKeyMarker(t, b)
@@ -258,6 +262,11 @@ func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		session()
 		f.ask(out, p)
 	default:
+		if f.mode == "start limit" && strings.HasSuffix(r.URL.Path, "/"+w.OpStart) {
+			out.Header().Set("Retry-After", "90")
+			out.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		send(f.operation(r.URL.Path, p, token))
 	}
 }
@@ -483,6 +492,9 @@ func (f *keyFixture) grants() w.Grants {
 	}
 	if result, ok := strings.CutPrefix(f.mode, "ended "); ok && result != "" {
 		return w.Grants{Grants: []w.Grant{{ID: kernel.NewID("kr"), Name: "JOB", State: w.Closed, Result: result}}}
+	}
+	if slices.Contains(f.ends, w.EndLost) {
+		return w.Grants{Grants: []w.Grant{{ID: f.plan.ID, Name: f.plan.Name, State: w.Closed, Result: w.Lost, Until: time.Now().Unix() + 900}}}
 	}
 	return w.Grants{}
 }
@@ -717,7 +729,7 @@ func TestKeyStopEndsTheRunningProgram(t *testing.T) {
 			f.duration, f.reports = w.QuarterHour, nil
 			f.Unlock()
 		}
-		run(137, append(ask, "--why", "read", "--", "/bin/sh", "-c", "read line")...)
+		run(137, append(ask, "--why", "read", "--input", "--", "/bin/sh", "-c", "read line")...)
 		f.Lock()
 		if last := f.receipts[2*i+1]; !slices.Equal(f.reports, []string{w.Running, w.Failed}) || last.Status != 137 || last.Reason != w.Stopped {
 			t.Errorf("%s: reports after Stop: %v, %+v", ask[0], f.reports, last)
@@ -741,7 +753,7 @@ func TestKeyTimeOverEndsTheRunningProgram(t *testing.T) {
 	f.duration = w.QuarterHour
 	f.mode = "time-over"
 	f.Unlock()
-	run(137, "ask", "JOB", "--for", "15m", "--why", "read", "--", "/bin/sh", "-c", "read line")
+	run(137, "ask", "JOB", "--for", "15m", "--why", "read", "--input", "--", "/bin/sh", "-c", "read line")
 	f.Lock()
 	defer f.Unlock()
 	if !slices.Equal(f.reports, []string{w.Running, w.Failed}) || f.receipts[1].Status != 137 || f.receipts[1].Reason != w.Expired {
@@ -765,7 +777,7 @@ func TestKeyLogoutEndsTheRunningProgram(t *testing.T) {
 		a.ConfigDir = dir
 		out <- cmdLogout(t.Context(), a, nil)
 	}()
-	run(137, "use", "ONCE", "--why", "read", "--", "/bin/sh", "-c", "read line")
+	run(137, "use", "ONCE", "--why", "read", "--input", "--", "/bin/sh", "-c", "read line")
 	must(t, <-out)
 	f.Lock()
 	defer f.Unlock()

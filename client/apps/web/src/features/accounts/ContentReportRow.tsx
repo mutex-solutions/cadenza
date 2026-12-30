@@ -73,7 +73,7 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           <small>This is about your own page, so another admin decides it. You can't see who sent it or what they wrote.</small>
         ) : (
           <small>
-            From {r.name}, <a href={`mailto:${r.email}`}>{r.email}</a>
+            From {r.name}, <a href={`mailto:${encodeURIComponent(r.email).replace("%40", "@")}`}>{r.email}</a>
           </small>
         )}
         {r.details && <pre className="set-box snapshot">{r.details}</pre>}

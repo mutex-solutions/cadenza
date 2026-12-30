@@ -95,7 +95,8 @@ function early(handlers: KeyHandlers) {
   return async () => {
     act(() => tell(true));
     press("k", { ctrlKey: true });
-    await waitFor(() => expect(last).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(last).toHaveBeenCalled());
+    expect(last).toHaveBeenCalledTimes(1);
   };
 }
 
@@ -193,4 +194,15 @@ it.each([
   const looked = vi.spyOn(e, "timeStamp", "get");
   await ready();
   expect(looked).not.toHaveBeenCalled();
+});
+
+it("Escape cancels a waiting search and its text before the keys load", async () => {
+  const versions = vi.fn();
+  const ready = early({ versions });
+  press("k", { ctrlKey: true });
+  press("v");
+  press("Escape");
+  expect(press("Enter").defaultPrevented).toBe(false);
+  await ready();
+  expect(versions).not.toHaveBeenCalled();
 });

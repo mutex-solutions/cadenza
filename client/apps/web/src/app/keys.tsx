@@ -163,6 +163,13 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
           const last = early.current.findLast(({ e }) => (e.key === "Escape" && !composing(e)) || opensField(e));
           if (last && last.e.key !== "Escape" && freshKey(last.e, last.move)) e.preventDefault();
         }
+        if (e.key === "Escape" && !composing(e)) {
+          const search = early.current.findIndex((key) => isSearchKey(key.e) && freshKey(key.e, key.move));
+          if (search >= 0) {
+            early.current.splice(search);
+            return;
+          }
+        }
         early.current.push(keep(e));
       }
       if (isSearchKey(e)) e.preventDefault();

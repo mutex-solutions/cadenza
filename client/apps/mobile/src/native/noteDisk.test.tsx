@@ -147,10 +147,11 @@ it("recovers offline words after the full phone closes the app and sends them on
   fill();
   const mine = T("Plan", "offline words");
   n.type(mine);
-  expect(await n.session.safe()).toBe(false);
-  expect(n.session.state.status).toBe("failed");
+  expect(await n.session.safe()).toBe(true);
   fill(); // Other writes take the remaining space before Home.
   await n.session.keepNow();
+  // The words are on the phone, so nothing says that they are not.
+  expect(n.session.state).toMatchObject({ status: "onPhone", error: undefined });
   expect(link.saved).toEqual([]);
 
   const fresh = restart();
@@ -177,7 +178,7 @@ it("shares one reserve, leaves it on unrelated errors and keeps newer saves and 
   expect(mockFree()).toBe(free);
   mockFs.denied = false;
   fill();
-  await expect(disk.write("a.json", "first")).rejects.toThrow();
+  await disk.write("a.json", "first");
   expect(await disk.read("a.json")).toBe("first");
   await disk.write("a.json", "newer");
   expect(await noteDisk("phone").read("a.json")).toBe("newer");
@@ -234,7 +235,7 @@ it("prepares each source folder with the shared reserve and removes only that fo
   expect(mockFree()).toBe(mockFs.capacity - reserve);
 });
 
-it.each(["mkdir", "write", "rename"])("keeps a copy and warns on a generic %s failure without room", async (step) => {
+it.each(["mkdir", "write", "rename"])("keeps the words on a generic %s failure without room", async (step) => {
   await noteDisk("phone").list();
   const disk = noteDisk("home");
   if (step !== "mkdir") await disk.list();
@@ -243,12 +244,23 @@ it.each(["mkdir", "write", "rename"])("keeps a copy and warns on a generic %s fa
   if (step === "rename") mockFs.capacity += text.length;
   mockFs.failAt = step;
   mockFs.fullError = new Error("write failed");
-  await expect(disk.write("a.json", text)).rejects.toThrow("Couldn't save on this phone");
+  await disk.write("a.json", text);
   expect(mockFs.files.has("doc/notes/reserve")).toBe(false);
   expect(await noteDisk("home").read("a.json")).toBe(text);
   mockFs.capacity += 8 * reserve;
   await disk.list();
   expect(mockFs.files.get("doc/notes/reserve")).toHaveLength(reserve);
+});
+
+it("finishes a rename without needing room for a second copy of a large note", async () => {
+  const disk = noteDisk("home");
+  await disk.list();
+  fill();
+  const text = "x".repeat(reserve + 1);
+  mockFs.capacity += text.length;
+  mockFs.failAt = "rename";
+  await disk.write("a.json", text);
+  expect(await noteDisk("home").read("a.json")).toBe(text);
 });
 
 it("checks free space before removing a partial write", async () => {
@@ -258,7 +270,7 @@ it("checks free space before removing a partial write", async () => {
   mockFs.capacity += reserve;
   mockFs.fullError = new Error("write failed");
   const text = "x".repeat(reserve + 1);
-  await expect(disk.write("a.json", text)).rejects.toThrow("Couldn't save on this phone");
+  await disk.write("a.json", text);
   expect((await disk.read("a.json"))?.length).toBe(text.length);
 });
 
@@ -282,6 +294,27 @@ it("still recognizes a full disk when the space lookup throws", async () => {
   expect(mockFs.files.has("doc/notes/reserve")).toBe(true);
   mockFs.denied = false;
   fill();
-  await expect(disk.write("a.json", "words")).rejects.toThrow();
+  await disk.write("a.json", "words");
   expect(await disk.read("a.json")).toBe("words");
+});
+
+it("says so when the phone is full again while the reserve is gone, and keeps the words written before", async () => {
+  const n = open({ store: new NoteStore(noteDisk("home")), link: undefined });
+  await n.store.list();
+  await n.session.start();
+  fill();
+  n.type(T("Plan", "kept"));
+  await n.session.flush();
+  expect(mockFs.files.has("doc/notes/reserve")).toBe(false);
+  fill();
+  n.type(T("Plan", "kept, and not kept"));
+  await expect(n.session.flush()).rejects.toThrow("Couldn't save on this phone");
+  expect(n.session.state.status).toBe("failed");
+  expect(n.store.unwritten("n1")).toBe(true);
+  expect((await new NoteStore(noteDisk("home")).get("n1"))?.text.body).toBe("kept");
+  // Room again: the same words are written, and the reserve is there for the next time.
+  mockFs.capacity += 8 * reserve;
+  await n.session.flush();
+  expect(n.store.unwritten("n1")).toBe(false);
+  expect(mockFs.files.get("doc/notes/reserve")).toHaveLength(reserve);
 });

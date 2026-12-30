@@ -82,10 +82,14 @@ export function Verdict({
     };
     const out = await orAskAgain(() => client.call("answer", { params: { id: q.id }, body }), notify.changed);
     const sent = verdict === "approve" ? `Approved. Sent to ${sentTo(goes, agent)}` : "Sent: what should change";
-    notify.done(again ? answerWords.correctionSent(agent) : sent, async () => {
-      await client.call("reply-take-back", { params: { id: out.reply } });
-      notify.changed();
-    });
+    notify.done(
+      again ? answerWords.correctionSent(agent) : sent,
+      async () => {
+        await client.call("reply-take-back", { params: { id: out.reply } });
+      },
+      undefined,
+      { reply: out.reply, review: true },
+    );
   };
   const answer = useAction(() => {
     // What waits is sent by the queue, which keeps its own words.

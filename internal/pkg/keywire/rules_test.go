@@ -97,3 +97,59 @@ func TestWordList(t *testing.T) {
 		t.Errorf("%v, want %v", got, v.Words)
 	}
 }
+
+// Where these name a folder or a file, the program takes from it what it runs.
+// The file of a cluster's or a cloud's sign-in is taken: it is compared as a
+// file argument is.
+func TestVariablesOfSettingsThatRunSomething(t *testing.T) {
+	for _, name := range []string{"HGRCPATH", "WGETRC", "SYSTEM_WGETRC", "COMPILER_PATH", "GCC_EXEC_PREFIX", "GNUPGHOME"} {
+		if !keywire.NamesProgram(name) || keywire.VariableFits(name+"=/work/x") {
+			t.Errorf("%s is taken", name)
+		}
+	}
+	for _, name := range []string{"KUBECONFIG", "AWS_CONFIG_FILE", "HGUSER", "GNUPG_KEY"} {
+		if !keywire.VariableFits(name + "=/work/x") {
+			t.Errorf("%s is refused", name)
+		}
+	}
+}
+
+// A key isn't put into such a variable either, in small letters or large ones.
+func TestNamesThatRunProgramsHaveNoCase(t *testing.T) {
+	for _, name := range []string{
+		"ld_preload", "Git_Ssh", "less_key", "python_token", "XDG_CONFIG_DIRS", "AWKPATH", "AWKLIBPATH", "GRADLE_USER_HOME", "ANSIBLE_CONFIG", "TF_CLI_CONFIG_FILE",
+		"RCLONE_CONFIG", "GLAB_CONFIG_DIR", "BUNDLE_APP_CONFIG", "COMPOSER", "CGO_CFLAGS_ALLOW", "CGO_LDFLAGS_ALLOW",
+	} {
+		if !keywire.NamesProgram(name) || keywire.VariableFits(name+"=x") {
+			t.Errorf("%s is taken", name)
+		}
+	}
+	for _, name := range []string{"RCLONE_CONFIG_PASS", "ANSIBLE_VAULT_PASSWORD", "github_token"} {
+		if keywire.NamesProgram(name) {
+			t.Errorf("%s is refused", name)
+		}
+	}
+}
+
+// Only a name that says that it holds a secret or a login is taken, or one that
+// is known to. Of the others nobody can say what a program does with them.
+func TestOnlyNamesThatSayWhatTheyHoldAreTaken(t *testing.T) {
+	for _, name := range []string{
+		"GITHUB_TOKEN", "github_token", "SSH_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "CLIENT_SECRET", "PGPASSWORD", "RCLONE_CONFIG_PASS", "DB_USER", "PGUSER", "SMTP_USERNAME", "KEY_PASSPHRASE",
+		"HTTPS_PROXY", "no_proxy", "SSL_CERT_FILE", "DATABASE_URL", "PGHOST",
+	} {
+		if !keywire.VariableFits(name + "=x") {
+			t.Errorf("%s is refused", name)
+		}
+	}
+	for _, name := range []string{
+		"RCLONE_SFTP_SSH", "GOAUTH", "AWKPATH", "AWKLIBPATH", "RCLONE_PASSWORD_COMMAND", "RCLONE_CONFIG", "KUBECTL_EXTERNAL_DIFF", "CLOUDSDK_PYTHON", "BUN_OPTIONS", "R_PROFILE", "R_PROFILE_USER", "R_ENVIRON_USER", "MAVEN_ARGS",
+		"GRADLE_USER_HOME", "HELM_PLUGINS", "ANSIBLE_CONFIG", "TF_CLI_CONFIG_FILE", "RESTIC_PASSWORD_COMMAND", "BORG_RSH", "BORG_PASSCOMMAND", "CARGO_HOME", "DOCKER_CONFIG", "VIMINIT", "MYSQL_HOME", "XDG_CONFIG_DIRS",
+		"GLAB_CONFIG_DIR", "BUNDLE_APP_CONFIG", "COMPOSER", "CGO_CFLAGS_ALLOW", "CGO_LDFLAGS_ALLOW", "NODE_ENV", "PIP_INDEX_URL", "LANG",
+		"SSH_ASKPASS", "LESSKEY", "PYTHON_TOKEN", "LD_KEY", // the names that run programs win
+	} {
+		if keywire.VariableFits(name + "=x") {
+			t.Errorf("%s is taken", name)
+		}
+	}
+}

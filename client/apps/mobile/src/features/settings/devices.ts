@@ -13,6 +13,7 @@ export interface Thing {
   at: number;
   /** What the time says. */
   fact: string;
+  endRefused?: boolean;
   verb: string;
   ask: string;
   end: () => Promise<unknown>;
@@ -51,6 +52,7 @@ async function phonesAndBrowsers(client: Client, local: boolean, me: string | un
         .filter((d) => d.id !== me)
         .map((d) => ({
           id: d.id,
+          endRefused: d.end_refused,
           name: d.name,
           ...seen(d.last_seen_at),
           verb: W.remove,
@@ -60,17 +62,18 @@ async function phonesAndBrowsers(client: Client, local: boolean, me: string | un
         })),
     };
   }
-  const { devices } = await client.call("signin-devices");
+  const { devices, end_others_refused } = await client.call("signin-devices");
   const mine = devices.find((d) => d.current);
   return {
     here: mine && (mine.name || W.thisPhone),
-    endOthers: devices.some((d) => !d.current) && !mine?.approved_by,
+    endOthers: devices.some((d) => !d.current) && !(end_others_refused ?? mine?.approved_by),
     others: devices
       .filter((d) => !d.current)
       .map((d) => {
         const name = d.name || W.aDevice;
         return {
           id: d.id,
+          endRefused: d.end_refused,
           name,
           ...seen(d.last_used_at),
           verb: W.signOut,

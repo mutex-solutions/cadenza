@@ -122,6 +122,7 @@ export default function ArtifactPage({ id }: { id: string }) {
     heading,
     column,
     loaded,
+    view,
     refresh,
     reloadAccess: access.reload,
     askWhose,

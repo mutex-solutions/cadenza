@@ -67,6 +67,14 @@ describe("a permission for a time", () => {
     expect(face(timed, given, NOW + 899)).toMatchObject({ stop: true, clock: { big: "1 minute left" } });
   });
 
+  it.each([3600, 86400])("never says more is left than was chosen, with the reader %i seconds behind", (behind) => {
+    const now = NOW - behind;
+    const active = known(timed, given);
+    expect.soft(face(timed, given, now).clock).toMatchObject({ big: "15 minutes left", share: 1 });
+    expect.soft(rowFace(active, now, true)).toMatchObject({ end: "15 min left", share: 1 });
+    expect.soft(veiledFace({ ...active, veil: "compare" }, now).below).toBe("15 minutes left");
+  });
+
   it.each([-600, -60, 60, 600])("follows the server with the reader off by %i seconds", (offset) => {
     const now = given.until + offset;
     const active = known(timed, given);
@@ -84,7 +92,7 @@ describe("a permission for a time", () => {
     const until = new Date(2026, 11, 29, 14, 15).getTime() / 1000;
     for (const closed of [until - 2, 0]) {
       const row = known(timed, { ...over, result, asked: until - 900, given: until - 900, until, closed });
-      const expected = `until ${local(closed || until)}`;
+      const expected = closed ? `until ${local(closed)}` : `scheduled until ${local(until)}`;
       for (const now of [until - 600, until + 600]) {
         expect.soft(faceOf(row, timed, now).below).toContain(expected);
         expect.soft(rowFace(row, now).end).toContain(expected);
@@ -140,11 +148,24 @@ describe("a permission for a time", () => {
     expect(above(timed, row, NOW + 600)).toBe(text);
   });
 
+  it("distinguishes a sign-in expiring without a recorded close from signing out", () => {
+    const now = given.until + 60;
+    const stopped = { ...given, state: "closed", result: "stopped" };
+    const expired = known(timed, { ...stopped, closed: 0 });
+    const signedOut = known(timed, { ...stopped, closed: NOW + 240 });
+    const scheduled = `${endText(NOW, now)} scheduled until ${endText(given.until, now)}`;
+    const actual = `until ${endText(NOW + 240, now)}`;
+    expect.soft(rowFace(expired, now).end).toContain(scheduled);
+    expect.soft(faceOf(expired, timed, now).below).toBe(`Any command, ${scheduled}`);
+    expect.soft(rowFace(signedOut, now).end).toContain(`${endText(NOW, now)} ${actual}`);
+    expect.soft(faceOf(signedOut, timed, now).below).toBe(`Any command, ${actual} (4 of 15 minutes)`);
+  });
+
   it("leaves out how long it had where its closing never arrived", () => {
     const stopped = { ...given, state: "closed", result: "stopped" };
     const below = (closed: number, now: number) => face(timed, { ...stopped, closed }, now).below;
     for (const now of [NOW + 300, NOW + 6000]) {
-      expect.soft(below(0, now)).toBe(`Any command, ${endText(NOW, now)} until ${endText(given.until, now)}`);
+      expect.soft(below(0, now)).toBe(`Any command, ${endText(NOW, now)} scheduled until ${endText(given.until, now)}`);
       expect.soft(below(NOW, now)).toBe(`Any command, until ${endText(NOW, now)} (0 of 15 minutes)`);
       expect.soft(below(NOW + 240, now)).toBe(`Any command, until ${endText(NOW + 240, now)} (4 of 15 minutes)`);
     }
@@ -160,7 +181,7 @@ describe("a permission for a time", () => {
     const from = "Claude Code on Studio";
     expect.soft(seen(over)).toEqual(["Any command", `${from}, ${start} until ${until} · Time over · Not used`]);
     expect.soft(seen({ ...stopped, closed: NOW + 240 })[1]).toBe(`${from}, ${start} until ${local(NOW + 240)} · Stopped · Not used`);
-    expect.soft(seen({ ...stopped, closed: 0 })[1]).toBe(`${from}, ${start} until ${until} · Stopped · Not used`);
+    expect.soft(seen({ ...stopped, closed: 0 })[1]).toBe(`${from}, ${start} scheduled until ${until} · Stopped · Not used`);
     expect
       .soft(seen(over, signIn({ duration: 900 })))
       .toEqual(["Username and password", `${from}, ${start} until ${until} · Time over · Not used`]);
@@ -240,7 +261,7 @@ describe("one use", () => {
     expect(["stopped", "expired", "lost", ""].map(ended)).toEqual([
       "Stopped",
       "Ended with its time",
-      "Ended with Cadenza on the computer",
+      "Ended with the agent or Cadenza on the computer",
       "Failed, code 137",
     ]);
   });
@@ -331,7 +352,7 @@ describe("a filled page", () => {
     const says = "This browser keeps what is filled in.";
     expect(face(signIn(), filled)).toMatchObject({ stage: "filled", reason: says });
     const { log } = face(signIn({ duration: 900 }), { ...filled, ...given });
-    expect(log?.items[0]?.about).toBe(`${local(NOW)} · Filled · Not submitted · ${says}`);
+    expect(log?.items[0]?.about).toBe(`${local(NOW)} · Filled · Not known if submitted · ${says}`);
   });
 
   it("counts a part as a use, and no answer as maybe", () => {
@@ -341,18 +362,18 @@ describe("a filled page", () => {
     expect(above(signIn(), { ...once, unknown: 1 })).toBe("May have been used at");
   });
 
-  it("says whether the button was pressed, only where the agent asked for it", () => {
+  it("says whether the form was submitted, only where the agent asked for it", () => {
     const run = (submitted: boolean) => ({ ...once, confirmed: 1, runs: [keyRun({ argv: [], submitted })] });
     const say = (request: SignedRequest, change: Partial<KeyRequestRow>) => [face(request, change).below, word(request, change)];
     expect(say(signIn(), run(true))).toEqual(["Username and password · Submitted", "Filled · Submitted"]);
-    expect(say(signIn(), run(false))).toEqual(["Username and password · Not submitted", "Filled · Not submitted"]);
+    expect(say(signIn(), run(false))).toEqual(["Username and password · Not known if submitted", "Filled · Not known if submitted"]);
     for (const [request, change] of [
       [signIn({ submit: "" }), run(true)],
       [signIn({ submit: "" }), run(false)],
     ] as const)
       expect(say(request, change)).toEqual(["Username and password", "Filled"]);
     const again = { ...given, confirmed: 1, runs: run(false).runs };
-    expect(face(signIn({ duration: 900 }), again).log?.items[0]?.about).toBe(`${local(NOW)} · Filled · Not submitted`);
+    expect(face(signIn({ duration: 900 }), again).log?.items[0]?.about).toBe(`${local(NOW)} · Filled · Not known if submitted`);
   });
 
   it("of a passkey repeats only what the person said", () => {

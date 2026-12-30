@@ -132,6 +132,7 @@ const (
 	ReasonSSOOff           = "sso_off"            // company sign-in is off here
 	ReasonSSOOtherAnswer   = "sso_other_answer"   // the answer is not for this attempt
 	ReasonSSOMayNotJoin    = "sso_may_not_join"   // not one of the domains or groups that may join
+	ReasonSSONotCompany    = "sso_not_company"    // a Google account of none of the companies that may join
 	ReasonSSONoEmail       = "sso_no_email"       // no verified email at the provider
 	ReasonSSOAccountExists = "sso_account_exists" // an account with that email is there, not connected
 	ReasonSSOSignInAgain   = "sso_sign_in_again"  // connecting needs a recent sign-in: signing in again helps

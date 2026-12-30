@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
 // signinErrorPath is the web app's page that explains a failed sign-in.
@@ -30,7 +31,8 @@ func (a *API) signedInAs(r *http.Request) *accessdomain.Principal {
 // SSOCallback is where the SSO provider sends the browser back
 // (access.SSOCallbackPath). On success the browser gets its session and goes
 // where it started; otherwise to the sign-in page with the reason: a
-// code, never words, as anyone can write a link.
+// code, never words, as anyone can write a link. A refused Google account's
+// company domain goes along, for the page to check and show.
 func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
@@ -59,7 +61,11 @@ func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &ke) && ke.Reason != "" {
 		code = ke.Reason
 	}
-	http.Redirect(w, r, signinErrorPath+"?error="+url.QueryEscape(code), http.StatusSeeOther)
+	to := signinErrorPath + "?error=" + url.QueryEscape(code)
+	if refused, ok := errors.AsType[*access.NotCompanyError](err); ok && refused.HostedDomain != "" {
+		to += "&company=" + url.QueryEscape(kernel.ClipChars(refused.HostedDomain, 100))
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func clipText(s string, n int) string {

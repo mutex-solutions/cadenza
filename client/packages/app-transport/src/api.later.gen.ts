@@ -91,7 +91,7 @@ export const laterEndpoints = {
   "trusted-device-deny": { method: "POST", path: "/api/v1/trusted-devices/deny", auth: "owner" },
   /** Approved phones and browsers. */
   "trusted-devices": { method: "GET", path: "/api/v1/trusted-devices", auth: "owner" },
-  /** Remove an approved device; it is signed out. */
+  /** Remove an approved device; it is signed out. A device approved by code removes only itself and those it approved. */
   "trusted-device-remove": { method: "DELETE", path: "/api/v1/trusted-devices/{id}", auth: "owner" },
   /** Make the owner on first run: a password and the setup token, or the emailed code or link (Version.SetupByEmail). Refused while Version.OwnerUnclaimed. */
   "setup": { method: "POST", path: "/api/v1/auth/setup", auth: "none" },
@@ -271,7 +271,7 @@ export const laterEndpoints = {
   "email-verify-resend": { method: "POST", path: "/api/v1/auth/email/verify/resend", auth: "owner" },
   /** Browsers and phones where you are signed in. */
   "signin-devices": { method: "GET", path: "/api/v1/auth/devices", auth: "owner" },
-  /** Sign out one device. */
+  /** Sign out one device; a device approved by code only itself and those it approved. */
   "signin-device-end": { method: "DELETE", path: "/api/v1/auth/devices/{id}", auth: "owner" },
   /** Sign out everywhere else; not from a device approved by code. */
   "signin-devices-end-others": { method: "POST", path: "/api/v1/auth/devices/end-others", auth: "owner" },

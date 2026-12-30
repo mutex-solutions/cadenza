@@ -49,7 +49,7 @@ func TestSignOutEverywhereElseEndsApprovedDevices(t *testing.T) {
 }
 
 func signOutElsewhereFromAnApprovedDevice(t *testing.T, e *testkit.Env, owner kernel.OwnerID, sg *access.Signin, change func(back bool)) {
-	here, mine := connects(t, e, owner, "Pixel 9")
+	_, mine := connects(t, e, owner, "Pixel 9")
 	_, other := connects(t, e, owner, "Old phone")
 	waiting, err := e.Access.RequestDevice(ctx, ask("Tablet"))
 	if err != nil {
@@ -63,6 +63,9 @@ func signOutElsewhereFromAnApprovedDevice(t *testing.T, e *testkit.Env, owner ke
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantKind(t, sg.EndOtherDevices(ctx, p), kernel.KindForbidden)
+	asDevice(t, e, other)
+	p = asOwner(owner)
 	before, err := sg.SecurityLog(ctx, owner)
 	if err != nil {
 		t.Fatal(err)
@@ -72,16 +75,15 @@ func signOutElsewhereFromAnApprovedDevice(t *testing.T, e *testkit.Env, owner ke
 			t.Fatal(err)
 		}
 	}
-	if _, err := e.Access.Authenticate(ctx, mine); err != nil {
-		t.Errorf("the device that asked: %v", err)
-	}
+	_, err = e.Access.Authenticate(ctx, mine)
+	wantKind(t, err, kernel.KindUnauthorized)
 	_, err = e.Access.Authenticate(ctx, other)
 	wantKind(t, err, kernel.KindUnauthorized)
 	change(true) // only a Local server hands over what was approved in Local mode
 	if poll, err := e.Access.PollDevice(ctx, waiting.RequestID, waiting.Secret); err != nil || poll.Out.Status != access.DeviceDenied {
 		t.Errorf("the one that waited: %+v %v", poll, err)
 	}
-	if list, err := e.Access.Devices(ctx, owner); err != nil || len(list.Devices) != 1 || list.Devices[0].ID != here {
+	if list, err := e.Access.Devices(ctx, asOwner(owner)); err != nil || len(list.Devices) != 0 {
 		t.Errorf("still listed: %+v %v", list, err)
 	}
 	after, err := sg.SecurityLog(ctx, owner)
@@ -90,8 +92,7 @@ func signOutElsewhereFromAnApprovedDevice(t *testing.T, e *testkit.Env, owner ke
 	}
 }
 
-// An app that was handed its sign-in by an approved device stays, and the
-// device is signed out as a browser would be.
+// An app handed its sign-in by an approved device has the same limit.
 func TestSignOutEverywhereElseFromAnAppOfAnApprovedDevice(t *testing.T) {
 	inEachMode(t, signOutElsewhereFromAnApp)
 }
@@ -118,14 +119,11 @@ func signOutElsewhereFromAnApp(t *testing.T, e *testkit.Env, owner kernel.OwnerI
 	if asked, err = e.Access.Authenticate(ctx, app.AccessToken); err != nil {
 		t.Fatal(err)
 	}
-	if err := sg.EndOtherDevices(ctx, asked); err != nil {
-		t.Fatal(err)
-	}
+	wantKind(t, sg.EndOtherDevices(ctx, asked), kernel.KindForbidden)
 	if _, err := e.Access.Authenticate(ctx, app.AccessToken); err != nil {
 		t.Errorf("the app that asked: %v", err)
 	}
-	_, err = e.Access.Authenticate(ctx, browserToken)
-	wantKind(t, err, kernel.KindUnauthorized)
+	asDevice(t, e, browserToken)
 }
 
 // In Public mode a device this account approved and that has not collected its

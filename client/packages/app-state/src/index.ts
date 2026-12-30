@@ -200,6 +200,7 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
+export { choosing, notificationTurn, onSettingsSaved } from "./notifications/choices.ts";
 export {
   SHOWS_TITLE,
   SHOWS_TOAST,
@@ -461,15 +462,18 @@ export {
   joinStamps,
   knowSources,
   newerStamps,
+  noteNotifications,
   notificationValues,
   parseSyncChoice,
   sourceEntries,
   stampChanges,
+  stampMeanwhile,
   stampOwnChanges,
   syncCategory,
   syncNotifications,
+  toSynced,
 } from "./sync/settingsSync.ts";
-export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
+export type { JoinMode, SeenChoices, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
 export { artifactOpened } from "./recent/opened.ts";

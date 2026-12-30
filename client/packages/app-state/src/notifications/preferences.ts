@@ -2,6 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings, NotificationSettingsChange } from "@cadenza/app-transport/api";
 import { askServerHas } from "../serverFeatures.ts";
+import { choosing, notificationTurn } from "./choices.ts";
 import { SHOWS_TOAST, showsNow, type Shows } from "./shows.ts";
 
 /** The switches for kinds of notification, in the order Settings shows them. what: under the words "When an agent". */
@@ -74,8 +75,16 @@ export async function changeNotificationSettings(
   client: Client,
   change: (now: NotificationSettings) => NotificationSettings,
 ): Promise<{ before: NotificationSettings; after: NotificationSettings }> {
-  const before = await client.call("notification-settings");
-  return { before, after: await saveNotificationChanges(client, before, change(before)) };
+  let before!: NotificationSettings;
+  let fields: string[] = [];
+  const saving = notificationTurn(client, async () => {
+    before = await client.call("notification-settings");
+    const next = change(before);
+    fields = Object.keys(changed(before, next) ?? {});
+    return saveNotificationChanges(client, before, next);
+  });
+  const after = await choosing(client, saving, undefined, () => fields);
+  return { before, after };
 }
 
 /** Turns quiet hours on or off; turning them on uses this device's time zone, so they follow the owner. */

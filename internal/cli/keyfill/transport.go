@@ -18,7 +18,10 @@ import (
 
 var errPage = errors.New("browser connection lost")
 
-const maxMessage = 1 << 20
+const (
+	maxMessage = 1 << 20
+	maxSkipped = 1 << 28
+)
 
 // Only a local DevTools page endpoint. Neither proxies nor redirects are
 // involved. A browser Origin header would require relaxing Chromium's policy.
@@ -26,6 +29,8 @@ type socket struct {
 	net.Conn
 	r   *bufio.Reader
 	seq int
+	// event hears what the browser says between its answers, if anybody listens.
+	event func(method string, params json.RawMessage)
 }
 
 func connect(addr, id string) (*socket, error) {
@@ -33,7 +38,9 @@ func connect(addr, id string) (*socket, error) {
 	if e != nil {
 		return nil, errPage
 	}
-	s := &socket{Conn: c, r: bufio.NewReader(c)}
+	// A small buffer keeps nothing of a message: it is read straight to where it
+	// is wiped.
+	s := &socket{Conn: c, r: bufio.NewReaderSize(c, 16)}
 	if !s.upgrade(addr, id) {
 		_ = c.Close()
 		return nil, errPage
@@ -66,37 +73,70 @@ func (s *socket) upgrade(addr, id string) bool {
 // oversized replies rather than attempting to recover a lost acknowledgment.
 func (s *socket) receive() ([]byte, error) {
 	var data []byte
-	op := byte(1)
+	op, skip := byte(1), false
+	fail := func() ([]byte, error) { clear(data); return nil, errPage }
 	for {
 		var h [2]byte
 		if _, err := io.ReadFull(s.r, h[:]); err != nil || h[0]&127 != op || h[1] >= 128 {
-			return nil, errPage
+			return fail()
 		}
 		op = 0
-		n := uint64(h[1])
-		switch n {
-		case 126:
-			var size uint16
-			if binary.Read(s.r, binary.BigEndian, &size) != nil {
-				return nil, errPage
-			}
-			n = uint64(size)
-		case 127:
-			if binary.Read(s.r, binary.BigEndian, &n) != nil {
-				return nil, errPage
-			}
+		n, err := s.frameSize(h[1])
+		if err != nil {
+			return fail()
 		}
-		if n > maxMessage || len(data)+int(n) > maxMessage {
-			return nil, errPage
+		if skip || n > maxMessage || len(data)+int(n) > maxMessage {
+			skip = true
+			clear(data)
+			// Only what the browser says by itself is that long, not an answer.
+			if s.event == nil || n > maxSkipped || !s.discard(int64(n)) {
+				return nil, errPage
+			}
+			if h[0] >= 128 {
+				return []byte("{}"), nil
+			}
+			continue
 		}
 		at := len(data)
-		data = append(data, make([]byte, n)...)
+		longer := append(make([]byte, 0, at+int(n)), data...)
+		clear(data)
+		data = longer[:at+int(n)]
 		if _, err := io.ReadFull(s.r, data[at:]); err != nil {
-			return nil, errPage
+			return fail()
 		}
 		if h[0] >= 128 {
 			return data, nil
 		}
+	}
+}
+
+// discard reads over n bytes. They may have a value in them: io.Discard would
+// leave its last part in a buffer that others get.
+func (s *socket) discard(n int64) bool {
+	buf := make([]byte, 16<<10)
+	defer clear(buf)
+	for n > 0 {
+		got, err := s.r.Read(buf[:min(n, int64(len(buf)))])
+		if n -= int64(got); err != nil && n > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// frameSize reads the extended length when it does not fit in the header.
+func (s *socket) frameSize(length byte) (uint64, error) {
+	switch length {
+	case 126:
+		var size uint16
+		err := binary.Read(s.r, binary.BigEndian, &size)
+		return uint64(size), err
+	case 127:
+		var size uint64
+		err := binary.Read(s.r, binary.BigEndian, &size)
+		return size, err
+	default:
+		return uint64(length), nil
 	}
 }
 
@@ -178,14 +218,25 @@ func (s *socket) callWith(method string, params object, values [][]byte, result 
 	for {
 		raw, e := s.receive()
 		var reply struct {
-			ID     int
-			Result json.RawMessage
+			ID             int
+			Method         string
+			Result, Params json.RawMessage
 		}
-		if e != nil || json.Unmarshal(raw, &reply) != nil {
+		if e != nil {
+			return errPage
+		}
+		// What the browser says of a form it sends has the filled values too.
+		e = json.Unmarshal(raw, &reply)
+		clear(raw)
+		if e != nil {
 			return errPage
 		}
 		if reply.ID == s.seq {
 			return json.Unmarshal(reply.Result, result)
 		}
+		if reply.ID == 0 && s.event != nil {
+			s.event(reply.Method, reply.Params)
+		}
+		clear(reply.Params)
 	}
 }
