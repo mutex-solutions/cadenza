@@ -67,20 +67,36 @@ it("asks only for the missing artifact, then stops once it shows", async () => {
   sync.stop();
 });
 
-it("waits while hidden or offline and backs off between failures", async () => {
+it("backs off and reaches the server even when the browser reports offline", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const { sync, reads, calls } = await open(vi.fn().mockImplementationOnce(lost).mockImplementationOnce(lost).mockReturnValue(ok));
+  // Marking the result read is a separate write with its own offline check.
+  vi.spyOn(sync, "markRead").mockResolvedValue(undefined);
+  await tick(1999);
+  expect(reads()).toBe(1);
+  await tick(1);
+  expect(reads()).toBe(2);
+  await tick(3999);
+  expect(reads()).toBe(2);
+  await tick(1);
+  expect(screen.getByText("Thread t1")).toBeTruthy();
+  await tick(60000);
+  expect(calls.filter((c) => c.method === "GET").map((c) => c.url)).toEqual([path, path, path]);
+  sync.stop();
+});
+
+it("waits while hidden and resumes when visible even if the browser reports offline", async () => {
   const { sync, reads } = await open();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   fireEvent(document, new Event("visibilitychange"));
   fireEvent(window, new Event("online"));
   await tick(10000);
   expect(reads()).toBe(1);
-  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   visibility.mockReturnValue("visible");
   fireEvent(document, new Event("visibilitychange"));
-  await tick(10000);
-  expect(reads()).toBe(1);
-  online.mockReturnValue(true);
-  fireEvent(window, new Event("online"));
+  await tick(0);
+  expect(reads()).toBe(2);
   await tick(3999);
   expect(reads()).toBe(2);
   await tick(1);

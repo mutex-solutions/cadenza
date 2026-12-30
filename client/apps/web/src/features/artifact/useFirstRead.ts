@@ -65,10 +65,7 @@ function opening(sync: HomeSync, id: string, home: boolean, report: (error: unkn
   let timer: ReturnType<typeof setTimeout> | undefined;
   function cancel() {
     clearTimeout(timer);
-    document.removeEventListener("visibilitychange", resume);
-  }
-  function resume() {
-    if (navigator.onLine) read();
+    document.removeEventListener("visibilitychange", read);
   }
   function read() {
     if (page.signal.aborted || reading) return;
@@ -78,12 +75,12 @@ function opening(sync: HomeSync, id: string, home: boolean, report: (error: unkn
       if (state === emptySyncState || state.threads[id]) return;
       // A reconnect can arrive while hidden or before Retry-After expires.
       if (document.visibilityState === "hidden") {
-        document.addEventListener("visibilitychange", resume, { once: true });
+        document.addEventListener("visibilitychange", read, { once: true });
         return;
       }
       const wait = earliest - Date.now();
       if (wait > 0) {
-        timer = setTimeout(resume, wait);
+        timer = setTimeout(read, wait);
         return;
       }
     }
@@ -100,10 +97,10 @@ function opening(sync: HomeSync, id: string, home: boolean, report: (error: unkn
     if (!home || !(error instanceof ApiError && error.offline)) return;
     earliest = Date.now() + nextTryIn(error, 0);
     const delay = retryDelay(attempts++, error);
-    // An open stream can stay quiet throughout an outage. Only this page's first read needs a timer.
+    // The stream can stay quiet, and a local server can answer even when the browser reports offline.
     if (away(sync.getState(), error)) {
       timer = setTimeout(() => {
-        if (away(sync.getState(), error)) resume();
+        if (away(sync.getState(), error)) read();
       }, delay);
     }
   }
