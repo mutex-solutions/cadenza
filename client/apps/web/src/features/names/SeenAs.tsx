@@ -1,5 +1,5 @@
 /** "They will see you as @mai.tran Change", before the button that makes the name live. Nothing once it is. */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { NameLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { breakAtDots } from "./breakAtDots.tsx";
@@ -9,6 +9,8 @@ import "./names.css";
 export function SeenAs({
   line,
   kind,
+  retry,
+  onRead,
   host,
   here,
 }: {
@@ -16,11 +18,32 @@ export function SeenAs({
   kind: keyof typeof S.names.seen;
   /** The source it goes through, when that is another one. */
   host?: string;
+  /** Share has room for trying the sender read again, without submitting the form. */
+  retry?: (again: () => void) => ReactNode;
+  /** Even an empty line can be the final answer. */
+  onRead?: (host: string) => void;
   /** The server the name is on, when the line says so. */
   here?: string;
 }) {
   const s = useSyncExternalStore(line.subscribe, line.getState);
-  useEffect(() => void line.load(host), [line, host]);
+  const [attempt, setAttempt] = useState(0);
+  const [missed, setMissed] = useState<typeof s>();
+  useEffect(() => {
+    const loading = line.load(host);
+    if (!retry) return;
+    // Every answer, even an older server's 404, publishes a snapshot. A failed read leaves this one in place.
+    const before = line.getState();
+    let live = true;
+    void loading.then(() => {
+      if (!live) return;
+      if (line.getState() === before) setMissed(before);
+      else if (host) onRead?.(host);
+    });
+    return () => {
+      live = false;
+    };
+  }, [line, host, retry, attempt, onRead]);
+  if (retry && s === missed && !s.name && !s.look) return retry(() => setAttempt((n) => n + 1));
   if (!s.name && !s.look) return null;
   const server = s.server || here;
   return (

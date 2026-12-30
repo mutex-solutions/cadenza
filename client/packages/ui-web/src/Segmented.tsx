@@ -42,7 +42,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          tabIndex={o.value === value || (i === 0 && !chosen) ? 0 : -1}
+          tabIndex={!disabled && (o.value === value || (i === 0 && !chosen)) ? 0 : -1}
           disabled={disabled}
           onKeyDown={(e) => onKey(e, i)}
           onClick={() => busy !== true && o.value !== value && onChange(o.value)}
