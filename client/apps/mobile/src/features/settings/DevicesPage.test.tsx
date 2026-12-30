@@ -57,6 +57,14 @@ const sure = async () => {
 afterEach(() => void jest.restoreAllMocks());
 
 describe("Devices", () => {
+  it.each([LOCAL, PUBLIC])("lists a device without offering a refused sign-out in %j", async (version) => {
+    const list = { devices: [pixel, { ...firefox, end_refused: true }], end_others_refused: true };
+    await show({ version, "signin-devices": list, "trusted-devices": list, "trusted-device-requests": { requests: [] } }, "d1");
+    expect(await screen.findByText(firefox.name)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Firefox/ })).toBeNull();
+    expect(screen.queryByTestId("sign-out-others")).toBeNull();
+  });
+
   it("lists this phone, the others, the CLIs and the sessions, each with when", async () => {
     await show({
       sessions: { sessions: [session] },

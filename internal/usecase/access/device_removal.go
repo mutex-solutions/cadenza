@@ -9,7 +9,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// RemoveDevice signs an approved device out for good; it has to ask again.
+// RemoveDevice signs an approved device out for good; it has to ask again. It
+// is the caller's own, or another that it may sign out (mayEnd).
 func (s *Service) RemoveDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
 	owner := p.Owner
 	return s.deviceTx(ctx, id, func(r Repo) error {
@@ -20,10 +21,21 @@ func (s *Service) RemoveDevice(ctx context.Context, p *accessdomain.Principal, i
 		if id == p.WebDevice {
 			// Removing this browser cancels its outstanding approvals but leaves
 			// devices that already connected signed in.
-			if err := r.RemoveTrustedDevice(ctx, owner, id, now); err != nil {
+			return r.RemoveTrustedDevice(ctx, owner, id, now)
+		}
+		// Before the caller hears what it may not do: a device that isn't there is not found.
+		if d, err := r.GetTrustedDevice(ctx, id); err != nil || d.Owner != owner || d.Removed() {
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 				return err
 			}
-			return r.CancelRequestsApprovedBy(ctx, owner, id)
+			return kernel.NotFound("no device %s", id)
+		}
+		by, err := r.LocalApprover(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := mayEnd(ctx, r, p, by, s.isLocal(), now); err != nil {
+			return err
 		}
 		if err := r.RetireTrustedDevice(ctx, owner, id, now); err != nil {
 			return err
@@ -59,11 +71,8 @@ func endDeviceTree(ctx context.Context, r Repo, p *accessdomain.Principal, root 
 		}
 	}
 	for _, id := range gone {
-		if err := r.CancelRequestsApprovedBy(ctx, p.Owner, id); err != nil {
-			return err
-		}
 		switch {
-		case !strings.HasPrefix(id, "dv_"):
+		case !strings.HasPrefix(id, prefixTrusted):
 			_, err = r.EndSigninDevice(ctx, p.Owner, id, now)
 		case id == root:
 			err = r.EndDeviceSessions(ctx, p.Owner, id, now)
@@ -91,30 +100,4 @@ func keepCaller(ctx context.Context, r Repo, p *accessdomain.Principal, now time
 		return err
 	}
 	return r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID)
-}
-
-// Recheck the approver under the same lock as removal.
-func recordLocalApproval(ctx context.Context, r Repo, p *accessdomain.Principal, d *DeviceRequest) error {
-	id, _ := p.Client()
-	if id == "" {
-		return nil
-	}
-	if p.WebDevice != "" {
-		by, err := r.GetTrustedDevice(ctx, id)
-		if err != nil {
-			return err
-		}
-		if by.Owner != p.Owner || by.Removed() {
-			return kernel.Unauthorized("this device was removed")
-		}
-	} else {
-		by, err := r.GetSigninDevice(ctx, id)
-		if err != nil {
-			return err
-		}
-		if by.Account != p.Owner || by.EndedAt != nil {
-			return kernel.Unauthorized("this device was signed out")
-		}
-	}
-	return r.RecordLocalApproval(ctx, d, id)
 }

@@ -76,11 +76,11 @@ func testAppTreeAsks(t *testing.T, s Store) {
 	checkSignedIn(t, a, map[string]bool{"d_root": false, "d_phone": false, "d_next": false, "d_old_app": false, "d_watch": false, "d_app": true, "d_tablet": true})
 }
 
-// The app that asks hangs two devices below the one it signs out.
+// An app of a code-approved device cannot sign out an earlier approver.
 func testAppTreeAsksBelow(t *testing.T, s Store) {
 	a := s.Access()
-	must(t, appTree(t, a).EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_old_app"}, "d_root"))
-	checkSignedIn(t, a, map[string]bool{"d_root": false, "d_phone": false, "d_next": false, "d_app": false, "d_tablet": false, "d_old_app": true, "d_watch": true})
+	wantEndRefused(t, appTree(t, a).EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_old_app"}, "d_root"))
+	checkSignedIn(t, a, map[string]bool{"d_root": true, "d_phone": true, "d_next": true, "d_app": true, "d_tablet": true, "d_old_app": true, "d_watch": true})
 }
 
 // localAppTree is a Local device with two apps signed in from it. Each
@@ -104,8 +104,8 @@ func testAppTreeLocal(t *testing.T, s Store) {
 func testAppTreeAsksLocal(t *testing.T, s Store) {
 	a := s.Access()
 	localAppTree(t, a)
-	must(t, appDevices(a).RemoveDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_app"}, "dv_root"))
-	checkSignedIn(t, a, map[string]bool{"d_app": true, "d_tablet": true, "d_second": false, "d_watch": false, "d_other": true})
+	wantEndRefused(t, appDevices(a).RemoveDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_app"}, "dv_root"))
+	checkSignedIn(t, a, map[string]bool{"d_app": true, "d_tablet": true, "d_second": true, "d_watch": true, "d_other": true})
 }
 
 // The app's browser was signed out while the app asked: asking doesn't bring
@@ -114,6 +114,6 @@ func testAppTreeAsksTooLate(t *testing.T, s Store) {
 	a := s.Access()
 	sg := appTree(t, a)
 	must(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_next"}, "d_next"))
-	must(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_old_app"}, "d_root"))
+	wantEndRefused(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_old_app"}, "d_root"))
 	checkSignedIn(t, a, map[string]bool{"d_old_app": false})
 }

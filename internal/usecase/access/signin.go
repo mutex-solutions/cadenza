@@ -345,9 +345,10 @@ func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token st
 	if token == "" {
 		return nil, nil
 	}
-	old, err := r.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
+	hash := kernel.HashSecret(token)
+	old, err := r.GetSigninDeviceByToken(ctx, hash)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, nil
+		return nil, s.endWebSession(ctx, r, hash)
 	}
 	if err != nil {
 		return nil, err

@@ -306,14 +306,6 @@ UPDATE device_requests SET status = 'cancelled' WHERE owner_id = $1 AND status =
 UPDATE device_requests SET status = 'cancelled'
 WHERE install_hash = $1 AND status IN ('pending', 'approved')
 `
-	case "CancelRequestsApprovedBy":
-		return `-- name: CancelRequestsApprovedBy :exec
-UPDATE device_requests SET status = 'cancelled'
-WHERE device_requests.owner_id = $1 AND device_requests.status = 'approved'
-  AND (device_requests.approved_by = $2 OR device_requests.device_id IN (
-    SELECT l.device_id FROM device_requests l WHERE l.owner_id = $1
-      AND l.status = 'linked' AND l.approved_by = $2))
-`
 	case "CancelShareInvites":
 		return `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = $1 WHERE email = $2 AND claimed_at IS NULL AND expires_at > $1
@@ -1110,7 +1102,7 @@ DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
 `
 	case "DeleteWebSession":
 		return `-- name: DeleteWebSession :one
-DELETE FROM web_sessions WHERE token_hash = $1 RETURNING owner_id
+DELETE FROM web_sessions WHERE token_hash = $1 RETURNING owner_id, device_id
 `
 	case "DeliverHeldNotifications":
 		return `-- name: DeliverHeldNotifications :execrows
@@ -2338,6 +2330,10 @@ SELECT s.machine_id FROM agent_sessions s JOIN machines m ON m.owner_id = s.owne
 WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS NULL
   AND s.last_used_at > $3
 `
+	case "LocalApprover":
+		return `-- name: LocalApprover :one
+SELECT approved_by FROM device_requests WHERE id = $1 AND status = 'linked'
+`
 	case "LockAndGetThread":
 		return `-- name: LockAndGetThread :one
 UPDATE threads SET next_seq = next_seq WHERE owner_id = $1 AND id = $2
@@ -3496,6 +3492,12 @@ WHERE id = $2 AND removed_at IS NULL
 	case "TouchTrustedDevice":
 		return `-- name: TouchTrustedDevice :exec
 UPDATE trusted_devices SET last_seen_at = $1 WHERE id = $2 AND removed_at IS NULL
+`
+	case "TrustedDeviceSignedIn":
+		return `-- name: TrustedDeviceSignedIn :one
+SELECT COUNT(*) FROM trusted_devices d JOIN web_sessions w ON w.device_id = d.id
+WHERE d.id = $1 AND d.owner_id = $2 AND d.removed_at IS NULL
+  AND w.owner_id = d.owner_id AND w.expires_at > $3
 `
 	case "TryEmailCode":
 		return `-- name: TryEmailCode :one

@@ -2537,10 +2537,12 @@ export interface SigninDevice {
   last_used_at: number;
   current?: boolean;
   approved_by?: string;
+  end_refused?: boolean;
 }
 
 export interface SigninDeviceList {
   devices: SigninDevice[];
+  end_others_refused?: boolean;
 }
 
 export interface SigninMethods {
@@ -2729,6 +2731,7 @@ export interface TrustedDevice {
   kind: string;
   created_at: number;
   last_seen_at: number;
+  end_refused?: boolean;
 }
 
 export interface TrustedDeviceList {

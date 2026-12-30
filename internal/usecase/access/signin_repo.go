@@ -26,8 +26,10 @@ type SigninRepo interface {
 	VerifyAccountEmail(ctx context.Context, id kernel.OwnerID, email string) (bool, error)
 
 	// Whatever ends a sign-in, here or of a Local device, also closes the keys
-	// given through it and through the apps handed from it. The account's lock
-	// (LockOwner) comes first: whoever gives a key takes it too.
+	// given through it and through the apps handed from it, and cancels what
+	// they approved and no device has collected. Everything that ends a sign-in,
+	// gives a key, approves a device or collects an approval locks in one order:
+	// the account (LockOwner), its computers by id, then keys and approvals.
 
 	CreateSigninDevice(ctx context.Context, d *accessdomain.Device) error
 	GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error)

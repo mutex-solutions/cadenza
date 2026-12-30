@@ -93,7 +93,7 @@ A signed-in person: the web and phone apps.
 | `trusted-device-approve` | `POST /api/v1/trusted-devices/approve` | owner-only | Approve the device showing this code: the owner in Local mode; in Public mode anyone signed in, for their own account. | `DeviceCodeInput` | `TrustedDevice` |
 | `trusted-device-deny` | `POST /api/v1/trusted-devices/deny` | owner-only | Deny the device showing this code. | `DeviceCodeInput` |  |
 | `trusted-devices` | `GET /api/v1/trusted-devices` | owner-only | Approved phones and browsers. |  | `TrustedDeviceList` |
-| `trusted-device-remove` | `DELETE /api/v1/trusted-devices/{id}` | owner-only | Remove an approved device; it is signed out. |  |  |
+| `trusted-device-remove` | `DELETE /api/v1/trusted-devices/{id}` | owner-only | Remove an approved device; it is signed out. A device approved by code removes only itself and those it approved. |  |  |
 | `logout` | `POST /api/v1/auth/logout` | owner-only | Log out. |  |  |
 | `me` | `GET /api/v1/me` | owner-only | The logged-in owner. |  | `Me` |
 | `synced-settings` | `GET /api/v1/settings-sync/{category}` | owner-only | The settings your phones and browsers sync through this source: appearance, notifications, sources or notes. |  | `SyncedSettings` |
@@ -175,7 +175,7 @@ A signed-in person: the web and phone apps.
 | `email-address` | `POST /api/v1/auth/email-address` | owner-only | Set the email address sign-in links and shares go to, after a fresh sign-in; the new address works once verified. | `EmailAddressInput` |  |
 | `email-verify-resend` | `POST /api/v1/auth/email/verify/resend` | owner-only | Send a new verification email to the pending address. |  |  |
 | `signin-devices` | `GET /api/v1/auth/devices` | owner-only | Browsers and phones where you are signed in. |  | `SigninDeviceList` |
-| `signin-device-end` | `DELETE /api/v1/auth/devices/{id}` | owner-only | Sign out one device. |  |  |
+| `signin-device-end` | `DELETE /api/v1/auth/devices/{id}` | owner-only | Sign out one device; a device approved by code only itself and those it approved. |  |  |
 | `signin-devices-end-others` | `POST /api/v1/auth/devices/end-others` | owner-only | Sign out everywhere else; not from a device approved by code. |  |  |
 | `security-log` | `GET /api/v1/auth/log` | owner-only | Sign-ins, failures, setting changes and detected token reuse, newest first. |  | `SecurityLog` |
 | `signin-settings` | `GET /api/v1/auth/settings` | admin | This server's sign-in methods and company SSO. |  | `SigninSettings` |

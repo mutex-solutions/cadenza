@@ -16,6 +16,15 @@ const device = (i: number, current = false) => ({
 });
 
 describe("Settings → Devices on a source people sign in to", () => {
+  it("offers sign-out only for devices this sign-in may end", async () => {
+    const devices = [device(0, true), { ...device(1), end_refused: true }, device(2)];
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices, end_others_refused: true } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByRole("button", { name: "Sign out Browser 2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out Browser 1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+
   it("lists phones and browsers apart, by the name each one has, with this browser first", async () => {
     const devices = [
       { ...device(1), name: "Firefox on Linux", where: "203.0.113.7" },

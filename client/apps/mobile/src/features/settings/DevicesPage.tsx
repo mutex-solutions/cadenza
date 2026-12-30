@@ -34,18 +34,22 @@ export function DevicesPage() {
     if (data) knowFacts(client, { devices: (data.here ? 1 : 0) + data.others.length + data.clis.length });
   }, [client, data]);
   if (!data) return null;
-  const open = [...data.others, ...data.clis, ...data.sessions, ...data.notified].find((t) => t.id === openId);
+  const open = [...data.others, ...data.clis, ...data.sessions, ...data.notified].find((t) => t.id === openId && !t.endRefused);
   const row = (t: Thing) => (
     <SettingRow
       key={t.id}
       title={t.name}
       value={t.failed ? S.notifications.sendFailed : thingAge(t)}
       bad={t.failed}
-      chevron
-      onPress={() => {
-        setError("");
-        setOpenId(t.id);
-      }}
+      chevron={!t.endRefused}
+      onPress={
+        t.endRefused
+          ? undefined
+          : () => {
+              setError("");
+              setOpenId(t.id);
+            }
+      }
       testID={`device-${t.id}`}
     />
   );

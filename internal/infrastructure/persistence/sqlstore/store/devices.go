@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -69,7 +71,7 @@ func (r *repo) EndDeviceSessions(ctx context.Context, owner kernel.OwnerID, id s
 	if err := r.ended(err); err != nil {
 		return wrap(err, "sign the device out")
 	}
-	return r.webSessionsEnded(ctx, owner, at, hashes)
+	return r.webSessionsEnded(ctx, owner, at, hashes, id)
 }
 
 func (r *repo) openDeviceRequest(d db.DeviceRequest) (*access.DeviceRequest, error) {
@@ -149,8 +151,17 @@ func (r *repo) CancelApprovedDeviceRequests(ctx context.Context, owner kernel.Ow
 	return wrap(r.q.CancelApprovedDeviceRequests(ctx, string(owner)), "cancel approved device requests")
 }
 
-func (r *repo) CancelRequestsApprovedBy(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return wrap(r.q.CancelRequestsApprovedBy(ctx, db.CancelRequestsApprovedByParams{OwnerID: string(owner), ApprovedBy: id}), "cancel approvals by device")
+func (r *repo) LocalApprover(ctx context.Context, deviceID string) (string, error) {
+	by, err := r.q.LocalApprover(ctx, deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return by, wrap(err, "read who approved a device")
+}
+
+func (r *repo) TrustedDeviceSignedIn(ctx context.Context, owner kernel.OwnerID, id string, now time.Time) (bool, error) {
+	n, err := r.q.TrustedDeviceSignedIn(ctx, db.TrustedDeviceSignedInParams{ID: id, OwnerID: string(owner), Now: ms(now)})
+	return n > 0, wrap(err, "check an approved device")
 }
 
 func (r *repo) DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error {

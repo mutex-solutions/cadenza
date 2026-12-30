@@ -143,9 +143,11 @@ function TrustedRow({ device: d, mine, onRemoved, say }: { device: TrustedDevice
           {mine && `${d.name} · `}Approved {timeAgo(d.created_at)} · last seen {timeAgo(d.last_seen_at)}
         </small>
       </span>
-      <button type="button" className="set-link bad" onClick={() => setConfirm(true)} aria-label={`Remove ${d.name}`}>
-        Remove
-      </button>
+      {!d.end_refused && (
+        <button type="button" className="set-link bad" onClick={() => setConfirm(true)} aria-label={`Remove ${d.name}`}>
+          Remove
+        </button>
+      )}
       {confirm && (
         <Confirm
           danger

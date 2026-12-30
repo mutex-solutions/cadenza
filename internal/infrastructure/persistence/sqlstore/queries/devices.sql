@@ -60,12 +60,14 @@ WHERE install_hash = sqlc.arg(install_hash) AND status IN ('pending', 'approved'
 -- The requests an owner approved that no device has collected yet.
 UPDATE device_requests SET status = 'cancelled' WHERE owner_id = sqlc.arg(owner_id) AND status = 'approved';
 
--- name: CancelRequestsApprovedBy :exec
-UPDATE device_requests SET status = 'cancelled'
-WHERE device_requests.owner_id = sqlc.arg(owner_id) AND device_requests.status = 'approved'
-  AND (device_requests.approved_by = sqlc.arg(approved_by) OR device_requests.device_id IN (
-    SELECT l.device_id FROM device_requests l WHERE l.owner_id = sqlc.arg(owner_id)
-      AND l.status = 'linked' AND l.approved_by = sqlc.arg(approved_by)));
+-- name: LocalApprover :one
+-- A link has the id of the device that was approved.
+SELECT approved_by FROM device_requests WHERE id = sqlc.arg(id) AND status = 'linked';
+
+-- name: TrustedDeviceSignedIn :one
+SELECT COUNT(*) FROM trusted_devices d JOIN web_sessions w ON w.device_id = d.id
+WHERE d.id = sqlc.arg(id) AND d.owner_id = sqlc.arg(owner_id) AND d.removed_at IS NULL
+  AND w.owner_id = d.owner_id AND w.expires_at > sqlc.arg(now);
 
 -- name: DeleteDeviceRequestsBefore :exec
 -- A device that removed itself can still connect two approvals.

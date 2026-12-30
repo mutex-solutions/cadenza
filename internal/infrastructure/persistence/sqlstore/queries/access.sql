@@ -15,7 +15,7 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(owner_id), sqlc.arg(created_at), sqlc.arg
 SELECT * FROM web_sessions WHERE token_hash = sqlc.arg(token_hash);
 
 -- name: DeleteWebSession :one
-DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash) RETURNING owner_id;
+DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash) RETURNING owner_id, device_id;
 
 -- name: DeleteOwnerWebSessions :many
 DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id) RETURNING token_hash;
