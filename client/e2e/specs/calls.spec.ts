@@ -7,6 +7,14 @@ import { artifacts } from "../src/scenario.ts";
 // Requests must reach page.route, not the service worker.
 test.use({ serviceWorkers: "block" });
 
+// These counts are for an online browser. With only loopback, Chromium reports offline
+// and the client probes /version before each write, even when the server is reachable.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "onLine", { get: () => true });
+  });
+});
+
 function record(page: Page, app: App) {
   const calls: string[] = [];
   const pending = new Set<Request>();
