@@ -77,7 +77,7 @@ describe("the app opened while its server is away", () => {
     await waitFor(() => expect(b.kept()).toBeTruthy());
     b.at.away = true;
     const services = b.open();
-    await row();
+    const saved = await row();
     expect(services.sources.getState().enabled).toBe(false);
     b.at.routes = {
       ...routes,
@@ -87,7 +87,9 @@ describe("the app opened while its server is away", () => {
     b.at.away = false;
     const show = await screen.findByRole("button", { name: /1 new (or changed )?artifact\. Show/ });
     expect(screen.queryByRole("link", { name: /^New plan/ })).toBeNull();
+    expect((await row()) === saved).toBe(true);
     fireEvent.click(show);
+    expect((await row()) === saved).toBe(true);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
     expect(screen.queryByText("Can't reach the server.")).toBeNull();

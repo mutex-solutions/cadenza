@@ -1,13 +1,16 @@
 /**
  * What the keys need and the first screen doesn't: the key list with its matcher, what the app's own keys and the library list's do,
- * and landing focus after a jump.
+ * and landing focus after a jump. A pressed row is held still from then on too.
  */
+import "./rowPress.ts";
 import { createMatcher, type KeyId } from "@cadenza/keys";
 import { composing } from "@cadenza/ui-web";
 import { insidePopup } from "./fieldKeys.ts";
 import { singleKeysPref } from "./prefs.ts";
 import { modalOpen, typingIn } from "./keyTarget.ts";
 export { rowKeys } from "../features/library/rowKeys.ts";
+export { starRow } from "../features/library/starRow.ts";
+export { watchRows } from "../features/library/watchRows.ts";
 export { shellKeys } from "./shell/shellKeys.ts";
 export { awaitField, cancelField, runKept } from "./fieldKeys.ts";
 

@@ -52,6 +52,7 @@ export default defineConfig({
               "first-script.spec.ts",
               "note-delete.spec.ts",
               "offline-start.spec.ts",
+              "row-press.spec.ts",
               "steady-rows.spec.ts",
               "narrow-reading.spec.ts",
               "pages.spec.ts",
@@ -80,6 +81,7 @@ export default defineConfig({
               "first-read.spec.ts",
               "first-script.spec.ts",
               "ipv6.spec.ts",
+              "row-press.spec.ts",
               "signout-away.spec.ts",
             ],
             use: {

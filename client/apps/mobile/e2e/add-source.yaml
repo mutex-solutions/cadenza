@@ -34,9 +34,10 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: "Signed in to .*"
     timeout: 20000
-# The library has a band for each source: the first with its work, the second still empty.
-- extendedWaitUntil:
-    visible: "10.0.2.2.* · Local · \\d+ needs? you"
+# Below what needs you, the library has a band for each source: the first with its work, the second still empty.
+- scrollUntilVisible:
+    element: "10.0.2.2.* · Local · \\d+ needs? you"
+    direction: DOWN
     timeout: 10000
 - scrollUntilVisible:
     element: "^${SECOND_URL.split('/')[2].replace(/[.]/g, '[.]')} Local · nothing yet$"
@@ -49,8 +50,14 @@ appId: solutions.mutex.cadenza
     timeout: 60000
 - tapOn:
     id: "chip-filter"
+- extendedWaitUntil:
+    visible:
+      id: "filter-sheet"
+    timeout: 5000
+- scrollUntilVisible:
+    element: "vm0"
+    direction: DOWN
 - assertVisible: "Where"
-- assertVisible: "vm0"
 - back
 # Remove the second source again.
 - tapOn:

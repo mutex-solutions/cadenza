@@ -1,5 +1,5 @@
 # Text size (test guide look-text): Settings → Text size offers Small,
-# Default and Large, and marks the one chosen. Inputs: SERVER_URL, PASSWORD.
+# Normal and Large, and marks the one chosen. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
@@ -17,13 +17,13 @@ appId: solutions.mutex.cadenza
 - assertVisible: "Text size"
 - assertVisible: "Small"
 - assertVisible:
-    text: "Default"
+    text: "Normal"
     selected: true
 - tapOn: "Large"
 - assertVisible:
     text: "Large"
     selected: true
-- tapOn: "Default"
+- tapOn: "Normal"
 - assertVisible:
-    text: "Default"
+    text: "Normal"
     selected: true

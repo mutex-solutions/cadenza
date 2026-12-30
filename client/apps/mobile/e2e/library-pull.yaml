@@ -7,6 +7,8 @@ appId: solutions.mutex.cadenza
     start: "50%, 35%"
     end: "50%, 85%"
     duration: 600
+    # The answer stands for 1.5 s: waiting until the screen rests would miss it.
+    waitToSettleTimeoutMs: 50
 - extendedWaitUntil:
     visible: "Up to date"
     timeout: 15000

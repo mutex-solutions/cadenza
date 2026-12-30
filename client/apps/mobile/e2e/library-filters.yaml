@@ -16,9 +16,18 @@ appId: solutions.mutex.cadenza
     timeout: 5000
 - assertVisible: "Who"
 - assertVisible: "Access"
+# Agents and machines fill the sheet: the rest is further down.
+- scrollUntilVisible:
+    element: "vm0"
+    direction: DOWN
+    centerElement: true
 - assertVisible: "Where"
-- assertVisible: "Also"
 - tapOn: "vm0"
+- scrollUntilVisible:
+    element: "Approved.*"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "Also"
 - tapOn: "Approved.*"
 # Back closes the sheet; the filter line says Filter 2 and lists each filter.
 - back
