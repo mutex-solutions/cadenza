@@ -89,6 +89,9 @@ for (const [look, way] of [
 
     await page.reload();
     await expect(waits(page)).toBeVisible();
+    // The preview can move the button between pointer down and pointer up.
+    const map = page.locator(".post-summary img");
+    await expect.poll(() => map.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await putIn(page).click();
     await expect(page.getByText(/still being edited somewhere else/)).toBeVisible();
     expect(await note()).toMatchObject({ version: 2, drawings: [first] });
