@@ -111,6 +111,7 @@ func TestSourceQuestionsShareAMinute(t *testing.T) {
 			t.Errorf("copy: %+v, want %+v", again, first)
 		}
 	}
+	f.Clock.Advance(time.Minute) // connecting also asked the source
 	for range 58 {
 		_, err := svc.HostCan(ctx, f.ana, host.ID)
 		must(t, err)
@@ -130,4 +131,48 @@ func TestSourceQuestionsShareAMinute(t *testing.T) {
 	if link.polls.Load() != 2 || source.calls.Load() != 60 {
 		t.Errorf("next minute: %d polls, %d questions", link.polls.Load(), source.calls.Load())
 	}
+}
+
+func TestEachRemoteChangeCountsOnce(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	page := published{fixture: f, svc: home, host: h.ID, w: w}.make(t, sharing.PublishInput{})
+	for range sharing.HostAsksPerMinute - 2 {
+		_, err := home.HostCan(ctx, f.ana, h.ID)
+		must(t, err)
+	}
+	_, err := home.RenewPage(ctx, f.ana, page.ID, page.Link)
+	must(t, err)
+	_, err = home.SetPage(ctx, f.ana, page.ID, sharing.CopySetInput{On: new(true)})
+	wantKind(t, err, kernel.KindRateLimited, "switch once the minute is spent")
+	_, err = home.UpdateCopy(ctx, f.ana, page.ID)
+	wantKind(t, err, kernel.KindRateLimited, "update")
+	_, err = home.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	wantKind(t, err, kernel.KindRateLimited, "publish")
+	_, err = home.Send(ctx, f.ana, f.artifact, sharing.SendInput{HostID: h.ID, To: "@bao", SendID: "send-test1"})
+	wantKind(t, err, kernel.KindRateLimited, "send")
+	_, err = home.CopyLink(ctx, f.ana, f.artifact, sharing.CopyLinkInput{HostID: h.ID, SendID: "link-test1"})
+	wantKind(t, err, kernel.KindRateLimited, "link")
+	must(t, home.RemoveCopy(ctx, f.ana, page.ID))
+}
+
+func TestUnpublishingSeveralPagesCountsOnce(t *testing.T) {
+	f, home, w, h := twoServers(t)
+	p := published{fixture: f, svc: home, host: h.ID, w: w}
+	p.canvas(t)
+	p.make(t, sharing.PublishInput{})
+	p.make(t, sharing.PublishInput{})
+	for range sharing.HostAsksPerMinute - 3 {
+		_, err := home.HostCan(ctx, f.ana, h.ID)
+		must(t, err)
+	}
+	other := p.make(t, sharing.PublishInput{})
+	for range 119 {
+		_, err := home.SetPage(ctx, f.ana, other.ID, sharing.CopySetInput{On: new(false)})
+		must(t, err)
+	}
+	if n := len(p.unpublish(t).Closed); n != 2 {
+		t.Fatalf("closed %d pages, want both", n)
+	}
+	_, err := home.SetPage(ctx, f.ana, other.ID, sharing.CopySetInput{On: new(false)})
+	wantKind(t, err, kernel.KindRateLimited, "after closing both")
 }

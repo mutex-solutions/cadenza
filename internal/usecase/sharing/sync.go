@@ -181,6 +181,8 @@ func (s *Service) syncCopy(ctx context.Context, listed sharingdomain.Sent, st li
 	if err != nil || down || !sent.Due(st.Latest) {
 		return false, err
 	}
+	// Scheduled updates have their own turns, apart from actions and page checks.
+	ctx = context.WithValue(ctx, actionKey{}, &sourceAction{service: s, owner: listed.Owner, scheduled: true})
 	return true, s.updateTo(ctx, sent, snap, librarydomain.ByServer())
 }
 

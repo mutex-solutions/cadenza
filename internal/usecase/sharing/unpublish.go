@@ -26,6 +26,8 @@ type Unpublished struct {
 // apps that ignore the response body. A retry closes what is left.
 // With keepPages, for the Undo of Republish, pages and links stay as they are.
 func (s *Service) Unpublish(ctx context.Context, owner kernel.OwnerID, id string, keepPages bool) (Unpublished, error) {
+	ctx, endAction := s.closingAction(ctx, owner)
+	defer endAction()
 	if err := s.d.Artifacts.SetPublished(ctx, owner, id, false); err != nil {
 		return Unpublished{}, err
 	}
@@ -166,6 +168,8 @@ type StillOff struct{ Pages, Links int }
 // Republish lets agents read the artifact again, reopening only pages and
 // links named by Undo. A concurrent Unpublish wins and returns a conflict.
 func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string, open []string) (StillOff, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	if err := s.d.Artifacts.SetPublished(ctx, owner, id, true); err != nil {
 		return StillOff{}, err
 	}

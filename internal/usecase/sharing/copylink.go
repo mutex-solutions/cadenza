@@ -17,6 +17,8 @@ import (
 
 // CopyLink freezes a version on a share host and returns the link to accept it at.
 func (s *Service) CopyLink(ctx context.Context, owner kernel.OwnerID, artifactID string, in CopyLinkInput) (SentCopy, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
 	if err != nil {
 		return SentCopy{}, err
@@ -119,16 +121,11 @@ func (s *Service) checkCopyLinks(ctx context.Context, h *sharingdomain.Host) err
 // CopyReaders is who accepted a copy by its link, as its host says now, after
 // the last one read ("" for the first page).
 func (s *Service) CopyReaders(ctx context.Context, owner kernel.OwnerID, id, after string) (CopyReaders, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	sent, r, conn, err := s.linkHost(ctx, owner, id)
 	if err != nil {
 		return CopyReaders{}, err
-	}
-	if !s.isHere(conn.URL) {
-		leave, err := s.asking.enter(ctx, owner)
-		if err != nil {
-			return CopyReaders{}, err
-		}
-		defer leave()
 	}
 	look := s.looks.start(sent.ID)
 	defer look.end()
@@ -142,6 +139,8 @@ func (s *Service) CopyReaders(ctx context.Context, owner kernel.OwnerID, id, aft
 // TakeOutReader takes a copy by link from one person who accepted it. The
 // others keep it, and the link brings this person back never again.
 func (s *Service) TakeOutReader(ctx context.Context, owner kernel.OwnerID, id, person string) error {
+	ctx, endAction := s.closingAction(ctx, owner)
+	defer endAction()
 	sent, r, conn, err := s.linkHost(ctx, owner, id)
 	if err != nil {
 		return err
@@ -191,9 +190,6 @@ func (s *Service) copyLinkState(ctx context.Context, sent *sharingdomain.Sent) L
 		return LinkUnknown
 	}
 	out, err := r.Readers(ctx, conn, sent.RemoteID, "")
-	if ctx.Err() == nil || err == nil {
-		s.looks.heard(sent.HostID, !kernel.Is(err, kernel.KindUnavailable), s.d.Clock.Now())
-	}
 	switch {
 	case err != nil:
 		return LinkUnknown

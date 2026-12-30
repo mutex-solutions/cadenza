@@ -24,6 +24,8 @@ import (
 // same way again answers with what is already there: the link, the waiting
 // request, or the owner's no.
 func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in AgentShareInput) (AgentShareOutput, error) {
+	ctx, endAction := s.startAction(ctx, a.Owner, agentAsk)
+	defer endAction()
 	if (in.To == "") == (in.ToPerson == "") {
 		return AgentShareOutput{}, kernel.Invalid("say where to share it").
 			WithFix("use --to <host> to publish, or --to-person <email|@handle> to send")
@@ -136,6 +138,8 @@ func answered(ctx context.Context, r Repo, earlier []sharingdomain.PublishReques
 // for stands: waiting, denied, or what allowing it made. A no reads as
 // waiting until the owner can no longer press Undo (sharingdomain.UndoWindow).
 func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id string) (AgentShareOutput, error) {
+	ctx, endAction := s.startAction(ctx, a.Owner, agentAsk)
+	defer endAction()
 	req, err := s.askedRequest(ctx, a, id)
 	if err != nil {
 		return AgentShareOutput{}, err

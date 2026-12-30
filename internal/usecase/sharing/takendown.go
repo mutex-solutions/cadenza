@@ -250,34 +250,11 @@ func (s *Service) askRestored(ctx context.Context, sent []sharingdomain.Sent) {
 	defer cancel()
 	asking := requestgroup.Group{Cancel: cancel}
 	free := make(chan struct{}, restoredAtOnce)
-	now := s.d.Clock.Now()
 	for i := range sent {
-		if c := &sent[i]; c.TakenDown && !c.Removed() && !s.looks.silent(c.HostID, now) {
+		if c := &sent[i]; c.TakenDown && !c.Removed() {
 			free <- struct{}{}
-			asking.Go(func() {
-				defer func() { <-free }()
-				if s.askedElsewhere(ctx, c) {
-					leave, err := s.asking.enter(ctx, c.Owner)
-					if err != nil {
-						return
-					}
-					defer leave()
-				}
-				s.askPage(ctx, c)
-			})
+			asking.Go(func() { defer func() { <-free }(); s.askPage(s.automatic(ctx, c.Owner), c) })
 		}
 	}
 	asking.Wait()
-}
-
-// askedElsewhere reports whether askPage asks another server about c.
-func (s *Service) askedElsewhere(ctx context.Context, c *sharingdomain.Sent) bool {
-	if c.HostID == "" || s.linkDown(c.Link) {
-		return false
-	}
-	if c.Audience != sharingdomain.AudienceLink {
-		return !s.linkHere(c.Link)
-	}
-	h, err := s.host(ctx, s.d.Store, c.Owner, c.HostID)
-	return err == nil && !s.isHere(h.URL)
 }
