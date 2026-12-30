@@ -83,9 +83,15 @@ INSERT INTO invite_stops (email, created_at) VALUES ($1, $2) ON CONFLICT (email)
 `
 	case "AddKeyRequest":
 		return `-- name: AddKeyRequest :exec
-INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, warned)
+INSERT INTO key_requests (id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, name, method, site, fields, submit, polled_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11, $12)
+  $7, $8, $9, $10, $11, $12,
+  $13, $14, $15, $16, $17)
+`
+	case "AddKeyRun":
+		return `-- name: AddKeyRun :exec
+INSERT INTO key_runs(owner_id,request_id,attempt,kind,command,authorized_at)
+VALUES ($1,$2,$3,$4,$5,$6)
 `
 	case "AddMemberUsage":
 		return `-- name: AddMemberUsage :one
@@ -265,6 +271,18 @@ ORDER BY r.id
 SELECT DISTINCT r.id FROM replies r JOIN reply_grants g ON g.owner_id = r.owner_id AND g.reply_id = r.id
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.author_id = $3
 ORDER BY r.id
+`
+	case "BarKeyHelper":
+		return `-- name: BarKeyHelper :exec
+INSERT INTO key_removed_helpers (owner_id, verify_key, removed_at) VALUES ($1, $2, $3)
+ON CONFLICT (owner_id, verify_key) DO NOTHING
+`
+	case "BarMachineKeyHelper":
+		return `-- name: BarMachineKeyHelper :exec
+INSERT INTO key_removed_helpers (owner_id, verify_key, removed_at)
+SELECT h.owner_id, h.verify_key, CAST($1 AS BIGINT) FROM key_helpers h
+WHERE h.owner_id = $2 AND h.machine_id = $3 AND h.state <> 'removed'
+ON CONFLICT (owner_id, verify_key) DO NOTHING
 `
 	case "BeforeNewAgentSession":
 		return `-- name: BeforeNewAgentSession :one
@@ -446,7 +464,7 @@ WHERE owner_id = $1 AND artifact_id = $2 AND state = 'asked'
 `
 	case "CloseOpenKeyRequests":
 		return `-- name: CloseOpenKeyRequests :execrows
-UPDATE key_requests SET last_report_missing = (state IN ('live', 'stopping')), state = 'closed', result = $1, sealed = NULL,
+UPDATE key_requests SET state = 'closed', result = $1, sealed = NULL,
   closed_at = $2
 WHERE state <> 'closed'
 `
@@ -635,6 +653,10 @@ WHERE status = 'received' AND reason IN ('copyright', 'illegal')
 	case "CountOpenQuestionsOfSession":
 		return `-- name: CountOpenQuestionsOfSession :one
 SELECT COUNT(*) FROM questions WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
+`
+	case "CountRemovedKeyHelpers":
+		return `-- name: CountRemovedKeyHelpers :one
+SELECT COUNT(*) FROM key_removed_helpers WHERE owner_id = $1 AND verify_key = $2
 `
 	case "CountReports":
 		return `-- name: CountReports :one
@@ -965,8 +987,8 @@ DELETE FROM device_requests WHERE device_requests.expires_at < $1
     AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')))
 `
 	case "DeleteDeviceSessions":
-		return `-- name: DeleteDeviceSessions :exec
-DELETE FROM web_sessions WHERE device_id = $1
+		return `-- name: DeleteDeviceSessions :many
+DELETE FROM web_sessions WHERE device_id = $1 RETURNING token_hash
 `
 	case "DeleteDraft":
 		return `-- name: DeleteDraft :exec
@@ -1020,8 +1042,8 @@ DELETE FROM email_codes WHERE expires_at <= $1 OR used_at IS NOT NULL
 DELETE FROM pairings WHERE expires_at < $1 AND status <> 'approved'
 `
 	case "DeleteOwnerWebSessions":
-		return `-- name: DeleteOwnerWebSessions :exec
-DELETE FROM web_sessions WHERE owner_id = $1
+		return `-- name: DeleteOwnerWebSessions :many
+DELETE FROM web_sessions WHERE owner_id = $1 RETURNING token_hash
 `
 	case "DeletePasskey":
 		return `-- name: DeletePasskey :execrows
@@ -1081,8 +1103,8 @@ DELETE FROM security_log WHERE owner_id = ''
 DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
 `
 	case "DeleteWebSession":
-		return `-- name: DeleteWebSession :exec
-DELETE FROM web_sessions WHERE token_hash = $1
+		return `-- name: DeleteWebSession :one
+DELETE FROM web_sessions WHERE token_hash = $1 RETURNING owner_id
 `
 	case "DeliverHeldNotifications":
 		return `-- name: DeliverHeldNotifications :execrows
@@ -1197,6 +1219,12 @@ DELETE FROM agent_archives WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = $1 AND ended = 0
 `
+	case "EndMachineKeyRequests":
+		return `-- name: EndMachineKeyRequests :exec
+UPDATE key_requests SET result = CASE WHEN state = 'waiting' THEN 'ended' ELSE 'stopped' END, state = 'closed', sealed = NULL,
+  closed_at = $1
+WHERE owner_id = $2 AND machine_id = $3 AND state <> 'closed'
+`
 	case "EndMailedCopies":
 		return `-- name: EndMailedCopies :many
 UPDATE copy_recipients SET state = 'declined', prev_state = '', updated_at = $1
@@ -1227,6 +1255,12 @@ RETURNING person_id, artifact_id
 	case "EndQuestionRetries":
 		return `-- name: EndQuestionRetries :exec
 UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < $1
+`
+	case "EndSessionKeyRequests":
+		return `-- name: EndSessionKeyRequests :exec
+UPDATE key_requests SET result = CASE WHEN state = 'waiting' THEN 'ended' ELSE 'stopped' END, state = 'closed', sealed = NULL,
+  closed_at = $1
+WHERE owner_id = $2 AND session_id = $3 AND state <> 'closed'
 `
 	case "EnsureEmailCodeGuard":
 		return `-- name: EnsureEmailCodeGuard :exec
@@ -1296,6 +1330,10 @@ UPDATE sent_copies SET remote_id = $1, link = $2, title = $3, version = $4,
   to_person = $5, sync = $6, sync_paused = $7, sent_by = $8, taken_down = $9,
   ends_at = $10, updated_at = $11
 WHERE owner_id = $12 AND id = $13 AND removed_at IS NULL
+`
+	case "FirstKeyRuns":
+		return `-- name: FirstKeyRuns :many
+SELECT attempt, kind FROM key_runs WHERE owner_id = $1 AND request_id = $2 ORDER BY attempt LIMIT CAST($3 AS BIGINT)
 `
 	case "ForgetDeniedRequests":
 		return `-- name: ForgetDeniedRequests :exec
@@ -1445,15 +1483,19 @@ SELECT sharp FROM picture_settings WHERE owner_id = $1
 `
 	case "GetKeyHelper":
 		return `-- name: GetKeyHelper :one
-SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = $1 AND machine_id = $2
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by, created_at, changed_at FROM key_helpers WHERE owner_id = $1 AND machine_id = $2
 `
 	case "GetKeyRequest":
 		return `-- name: GetKeyRequest :one
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE owner_id = $1 AND id = $2
 `
 	case "GetKeyRequestOfHelper":
 		return `-- name: GetKeyRequestOfHelper :one
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE id = $1
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE id = $1
+`
+	case "GetKeyRun":
+		return `-- name: GetKeyRun :one
+SELECT owner_id, request_id, attempt, kind, command, authorized_at, reported_at, launched, result, code, reason, page, submitted FROM key_runs WHERE owner_id = $1 AND request_id = $2 AND attempt = $3
 `
 	case "GetLevel":
 		return `-- name: GetLevel :one
@@ -1728,6 +1770,10 @@ WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = $1 AND device_id = $2 AND kind = $3 AND status = 'failed'
 `
+	case "LastKeyRun":
+		return `-- name: LastKeyRun :one
+SELECT CAST(COALESCE(MAX(attempt), 0) AS BIGINT) AS attempt, CAST(COUNT(*) AS BIGINT) AS total FROM key_runs WHERE owner_id = $1 AND request_id = $2
+`
 	case "LatestEventSeq":
 		return `-- name: LatestEventSeq :one
 SELECT CAST(COALESCE(MAX(seq), (SELECT CAST(value AS BIGINT) FROM settings WHERE key = 'pruned:' || CAST($1 AS TEXT)),
@@ -1879,6 +1925,11 @@ ORDER BY r.accepted_at, r.person_id LIMIT CAST($4 AS BIGINT)
 		return `-- name: ListDeviceApprovals :many
 SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = $1 AND s.approved_by <> ''
 UNION ALL
+SELECT s.id, s.parent_id FROM signin_devices s WHERE s.owner_id = $1 AND s.parent_id <> ''
+UNION ALL
+SELECT s.id, w.device_id FROM signin_devices s JOIN web_sessions w ON w.token_hash = SUBSTR(s.parent_id, 4)
+WHERE s.owner_id = $1 AND s.parent_id LIKE 'ws:%' AND w.owner_id = s.owner_id
+UNION ALL
 SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
 WHERE d.owner_id = $1 AND r.owner_id = d.owner_id
   AND r.status = 'linked' AND r.approved_by <> ''
@@ -1935,11 +1986,19 @@ ORDER BY l.created_at DESC, l.id, j.place
 `
 	case "ListKeyHelpers":
 		return `-- name: ListKeyHelpers :many
-SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered, retry_at, created_at, changed_at FROM key_helpers WHERE owner_id = $1 ORDER BY created_at, machine_id
+SELECT owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by, created_at, changed_at FROM key_helpers WHERE owner_id = $1 ORDER BY created_at, machine_id
 `
 	case "ListKeyRequests":
 		return `-- name: ListKeyRequests :many
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 ORDER BY asked_at DESC, id
+SELECT q.id, q.owner_id, q.machine_id, q.session_id, q.helper_id, q.verify_key, q.request, q.signature, q.asked_at, q.deadline_at, q.state, q.result, q.answered_by, q.sealed, q.closed_at, q.name, q.method, q.site, q.fields, q.submit, q.duration, q.expires_at, q.given_at, q.picked_at, q.polled_at FROM key_requests q WHERE q.owner_id = $1 AND (q.state <> 'closed' OR q.id IN (
+  SELECT n.id FROM key_requests n WHERE n.owner_id = $1 ORDER BY n.asked_at DESC, n.id LIMIT CAST($2 AS BIGINT)))
+ORDER BY q.asked_at DESC, q.id
+`
+	case "ListKeyRequestsSince":
+		return `-- name: ListKeyRequestsSince :many
+SELECT id, name, method, site, state, result, given_at, expires_at, closed_at FROM key_requests
+WHERE owner_id = $1 AND machine_id = $2 AND (asked_at > $3 OR state <> 'closed')
+ORDER BY asked_at DESC, id LIMIT 200
 `
 	case "ListLatestTemplates":
 		return `-- name: ListLatestTemplates :many
@@ -2007,7 +2066,7 @@ SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted
 `
 	case "ListOpenKeyRequests":
 		return `-- name: ListOpenKeyRequests :many
-SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, warned, answered_by, uses, status, last_report_missing, sealed, closed_at FROM key_requests WHERE owner_id = $1 AND machine_id = $2 AND state <> 'closed'
+SELECT id, owner_id, machine_id, session_id, helper_id, verify_key, request, signature, asked_at, deadline_at, state, result, answered_by, sealed, closed_at, name, method, site, fields, submit, duration, expires_at, given_at, picked_at, polled_at FROM key_requests WHERE owner_id = $1 AND machine_id = $2 AND state <> 'closed'
 ORDER BY asked_at, id
 `
 	case "ListOpenPublishRequests":
@@ -2019,6 +2078,10 @@ ORDER BY created_at, id
 		return `-- name: ListOpenShareInvitesTo :many
 SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name FROM share_invites WHERE email = $1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > $2
 ORDER BY created_at, id
+`
+	case "ListOwnComputersWithOpenKeyRequests":
+		return `-- name: ListOwnComputersWithOpenKeyRequests :many
+SELECT DISTINCT machine_id FROM key_requests WHERE owner_id = $1 AND state <> 'closed' ORDER BY machine_id
 `
 	case "ListPageReaders":
 		return `-- name: ListPageReaders :many
@@ -2117,6 +2180,11 @@ FROM (
 ) p JOIN reports r ON r.id = p.id
 ORDER BY p.place, r.created_at DESC, r.id DESC
 `
+	case "ListRunningKeyRequests":
+		return `-- name: ListRunningKeyRequests :many
+SELECT DISTINCT request_id FROM key_runs
+WHERE owner_id = $1 AND result = 'running' AND reported_at > $2 ORDER BY request_id
+`
 	case "ListSSOIssuers":
 		return `-- name: ListSSOIssuers :many
 SELECT DISTINCT issuer FROM sso_identities WHERE owner_id = $1 ORDER BY issuer
@@ -2135,6 +2203,14 @@ LIMIT 1000
 		return `-- name: ListSentTo :many
 SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down, name, ends_at, off_at, sync_paused, accepted_at FROM sent_copies WHERE owner_id = $1 AND recipient_id = $2
 ORDER BY created_at DESC, id DESC
+`
+	case "ListSessionKeyRequests":
+		return `-- name: ListSessionKeyRequests :many
+SELECT q.id, q.name, q.method, q.site, q.state, q.result, q.given_at, q.expires_at, q.closed_at FROM key_requests q
+WHERE q.owner_id = $1 AND q.session_id = $2 AND (q.state <> 'closed' OR q.id IN (
+  SELECT n.id FROM key_requests n WHERE n.owner_id = $1 AND n.session_id = $2
+  ORDER BY n.asked_at DESC, n.id LIMIT 200))
+ORDER BY q.asked_at DESC, q.id
 `
 	case "ListShareHosts":
 		return `-- name: ListShareHosts :many
@@ -2823,6 +2899,11 @@ DELETE FROM invite_stops WHERE email = $1
 UPDATE machines SET removed_at = $1
 WHERE owner_id = $2 AND id = $3 AND removed_at IS NULL
 `
+	case "RemoveMachineKeyHelper":
+		return `-- name: RemoveMachineKeyHelper :exec
+UPDATE key_helpers SET state = 'removed', round = round + 1, approved_by = '[]', changed_at = $1
+WHERE owner_id = $2 AND machine_id = $3 AND state <> 'removed'
+`
 	case "RemoveSent":
 		return `-- name: RemoveSent :exec
 UPDATE sent_copies SET removed_at = CAST($1 AS BIGINT), updated_at = CAST($1 AS BIGINT)
@@ -2962,21 +3043,27 @@ ON CONFLICT (owner_id, sha256) DO NOTHING
 	case "SaveKeyHelper":
 		return `-- name: SaveKeyHelper :exec
 
-INSERT INTO key_helpers (owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, warned, approved_by, unanswered,
-  retry_at, created_at, changed_at)
+INSERT INTO key_helpers (owner_id, machine_id, helper_id, verify_key, statement, signature, state, round, approved_by,
+  created_at, changed_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11, $12,
-  $13, $14)
+  $7, $8, $9, $10, $11)
 ON CONFLICT (owner_id, machine_id) DO UPDATE SET helper_id = excluded.helper_id, verify_key = excluded.verify_key,
-  statement = excluded.statement, signature = excluded.signature, state = excluded.state, round = excluded.round, warned = excluded.warned,
-  approved_by = excluded.approved_by, unanswered = excluded.unanswered, retry_at = excluded.retry_at, changed_at = excluded.changed_at
+  statement = excluded.statement, signature = excluded.signature, state = excluded.state, round = excluded.round,
+  approved_by = excluded.approved_by, changed_at = excluded.changed_at
+`
+	case "SaveKeyReport":
+		return `-- name: SaveKeyReport :execrows
+UPDATE key_runs SET reported_at = $1, launched = $2, result = $3, code = $4,
+  reason = $5, page = $6, submitted = $7
+WHERE owner_id = $8 AND request_id = $9 AND attempt = $10
 `
 	case "SaveKeyRequest":
 		return `-- name: SaveKeyRequest :execrows
-UPDATE key_requests SET state = $1, result = $2, warned = $3, answered_by = $4,
-  uses = $5, status = $6, last_report_missing = $7, sealed = $8,
-  closed_at = $9
-WHERE owner_id = $10 AND id = $11 AND state <> 'closed'
+UPDATE key_requests SET state = $1, result = $2, answered_by = $3, sealed = $4,
+  duration = $5, expires_at = $6, given_at = $7,
+  picked_at = $8, polled_at = $9, closed_at = $10
+WHERE owner_id = $11 AND id = $12
+  AND (state <> 'closed' OR (result = 'consumed' AND $1 = 'closed' AND $2 = 'stopped'))
 `
 	case "SaveNotifySettings":
 		return `-- name: SaveNotifySettings :exec
@@ -3231,9 +3318,9 @@ UPDATE signin_devices SET ended_at = $1
 WHERE owner_id = $2 AND id = $3 AND ended_at IS NULL
 `
 	case "SigninEndOtherDevices":
-		return `-- name: SigninEndOtherDevices :execrows
+		return `-- name: SigninEndOtherDevices :many
 UPDATE signin_devices SET ended_at = $1
-WHERE owner_id = $2 AND id <> $3 AND ended_at IS NULL
+WHERE owner_id = $2 AND id <> $3 AND ended_at IS NULL RETURNING id
 `
 	case "SigninGetDevice":
 		return `-- name: SigninGetDevice :one

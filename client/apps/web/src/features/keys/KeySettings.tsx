@@ -1,44 +1,46 @@
-/** Settings → Keys for agents. Loaded only for a source that offers it, with its words. */
-import { useState } from "react";
-import { keyPins, type KeyPlace, type KeyTools } from "@cadenza/key-card";
-import { keyCrypto } from "@cadenza/key-card/seal";
+/** Settings → Keys for agents. Loaded only for a source that offers it, with its words and the sealing. */
+import { useEffect, useState } from "react";
 import { agentKeys } from "@cadenza/strings/agentKeys";
-import { Button, Icon, Segmented } from "@cadenza/ui-web";
-import { KeyComputers } from "./KeyComputers.tsx";
-import { KeyHistory } from "./KeyHistory.tsx";
+import { Icon, Segmented } from "@cadenza/ui-web";
+import { onKeysPage } from "../../app/keysPage.ts";
+import { Link, navigate } from "../../app/router.tsx";
+import { KeyComputer } from "./KeyComputer.tsx";
+import { KeyComputerList } from "./KeyComputerList.tsx";
+import { KeyLists } from "./KeyLists.tsx";
 import { KeyRequest } from "./KeyRequest.tsx";
-import { browserPins } from "./pinStore.ts";
+import { ownPageOnly } from "./ownPage.ts";
+import { placeOf, tabPath, type KeyTab } from "./places.ts";
+import { webKeys } from "./tools.ts";
+import "./keys.css";
 
 export const title: string = agentKeys.title;
 export const hint: string = agentKeys.hint;
 
-const VIEWS = [
-  { value: "computers", label: agentKeys.computers },
-  { value: "history", label: agentKeys.history },
-] as const;
+const TABS = (["use", "requests", "computers"] as const).map((value) => ({ value, label: agentKeys.tabs[value] }));
 
-const tools: KeyTools = { crypto: keyCrypto, pins: keyPins, store: browserPins };
-
-/** part: what follows in the address: a request, or the computer to open at. */
+/** part: what follows in the address: a list, a request or a computer. */
 export function KeySettings({ part }: { part?: string }) {
-  const [at, setAt] = useState<KeyPlace>(() =>
-    part?.startsWith("kr_") ? { view: "history", request: part } : { view: "computers", machine: part },
-  );
-  const toComputer = (machine: string) => setAt({ view: "computers", machine });
+  const { tab, request, machine } = placeOf(part);
+  const [own] = useState(onKeysPage);
+  useEffect(() => ownPageOnly(own), [own]);
+  if (!own) return null;
   return (
-    <section className="set-section" aria-label={agentKeys.title}>
-      <Segmented label={agentKeys.show} options={VIEWS} value={at.view} onChange={(view) => setAt({ view })} />
-      {at.request ? (
-        <>
-          <Button variant="link" icon={<Icon name="back" size={18} />} onClick={() => setAt({ view: "history" })}>
-            {agentKeys.toHistory}
-          </Button>
-          <KeyRequest {...tools} id={at.request} onOpenComputer={toComputer} />
-        </>
-      ) : at.view === "computers" ? (
-        <KeyComputers {...tools} machine={at.machine} />
+    <section className="set-section keys" aria-label={agentKeys.title}>
+      <Segmented label={agentKeys.show} options={TABS} value={tab} onChange={(to: KeyTab) => navigate(tabPath(to))} />
+      {(request || machine) && (
+        <Link to={tabPath(tab)} className="linkbtn key-all">
+          <Icon name="back" size={16} />
+          {agentKeys.toAll[tab]}
+        </Link>
+      )}
+      {request ? (
+        <KeyRequest key={request} id={request} tools={webKeys} />
+      ) : machine ? (
+        <KeyComputer key={machine} machine={machine} tools={webKeys} onGone={() => navigate(tabPath("computers"), { replace: true })} />
+      ) : tab === "computers" ? (
+        <KeyComputerList tools={webKeys} />
       ) : (
-        <KeyHistory {...tools} onOpenComputer={toComputer} onOpenRequest={(request) => setAt({ view: "history", request })} />
+        <KeyLists key={tab} tab={tab} tools={webKeys} />
       )}
     </section>
   );

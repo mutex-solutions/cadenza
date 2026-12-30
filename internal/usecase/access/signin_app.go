@@ -451,6 +451,9 @@ func (s *Signin) renew(ctx context.Context, r Repo, rt *RefreshToken, accessHash
 
 // reuse signs the device out and logs the reuse.
 func (s *Signin) reuse(ctx context.Context, r Repo, b *eventlog.Batch, rt *RefreshToken) error {
+	if err := r.LockOwner(ctx, rt.Account); err != nil {
+		return err
+	}
 	d, err := r.GetSigninDevice(ctx, rt.DeviceID)
 	if err != nil {
 		return err

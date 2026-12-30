@@ -52,6 +52,15 @@ func TestOnlyTheFixIsReworded(t *testing.T) {
 	}
 }
 
+func TestToolPairingHintWithOrWithoutBackticks(t *testing.T) {
+	for _, fix := range []string{"run `cadenza login <server-url>`", "sign in again with cadenza login"} {
+		err := kernel.Unauthorized("not paired").WithFix("%s", fix)
+		if got := errorText(err); got != "not paired (fix: ask your human to pair this machine with the server again)" {
+			t.Errorf("%q: %s", fix, got)
+		}
+	}
+}
+
 func TestOutdatedToolAsksForAnUpdate(t *testing.T) {
 	msg, fix := spec.OutdatedCLI("0.3.22", "0.3.23", "0.3.23")
 	err := &kernel.Error{Kind: kernel.KindOutdated, Msg: msg, Fix: fix}

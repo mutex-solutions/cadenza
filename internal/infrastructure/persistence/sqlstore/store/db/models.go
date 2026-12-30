@@ -391,34 +391,59 @@ type KeyHelper struct {
 	Signature  string
 	State      string
 	Round      int64
-	Warned     string
 	ApprovedBy string
-	Unanswered int64
-	RetryAt    int64
 	CreatedAt  int64
 	ChangedAt  int64
 }
 
+type KeyRemovedHelper struct {
+	OwnerID   string
+	VerifyKey string
+	RemovedAt int64
+}
+
 type KeyRequest struct {
-	ID                string
-	OwnerID           string
-	MachineID         string
-	SessionID         string
-	HelperID          string
-	VerifyKey         string
-	Request           string
-	Signature         string
-	AskedAt           int64
-	DeadlineAt        int64
-	State             string
-	Result            string
-	Warned            string
-	AnsweredBy        string
-	Uses              int64
-	Status            int64
-	LastReportMissing bool
-	Sealed            sql.NullString
-	ClosedAt          sql.NullInt64
+	ID         string
+	OwnerID    string
+	MachineID  string
+	SessionID  string
+	HelperID   string
+	VerifyKey  string
+	Request    string
+	Signature  string
+	AskedAt    int64
+	DeadlineAt int64
+	State      string
+	Result     string
+	AnsweredBy string
+	Sealed     sql.NullString
+	ClosedAt   sql.NullInt64
+	Name       string
+	Method     string
+	Site       string
+	Fields     string
+	Submit     string
+	Duration   int64
+	ExpiresAt  int64
+	GivenAt    int64
+	PickedAt   int64
+	PolledAt   int64
+}
+
+type KeyRun struct {
+	OwnerID      string
+	RequestID    string
+	Attempt      int64
+	Kind         string
+	Command      string
+	AuthorizedAt int64
+	ReportedAt   int64
+	Launched     bool
+	Result       string
+	Code         int64
+	Reason       string
+	Page         string
+	Submitted    bool
 }
 
 type Machine struct {

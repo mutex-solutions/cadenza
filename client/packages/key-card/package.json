@@ -10,9 +10,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./seal": "./src/seal.ts",
+    "./test/fake": "./src/test/fake.ts",
     "./test/helper": "./src/test/helper.ts",
-    "./test/stories": "./src/test/stories.ts",
-    "./test/trusting": "./src/test/trusting.ts"
+    "./test/stub": "./src/test/stub.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

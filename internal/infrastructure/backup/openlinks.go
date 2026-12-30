@@ -32,10 +32,13 @@ const openFormat = 1
 // but for the addresses of what is taken down and the email addresses that
 // want no invitations.
 type openFile struct {
-	checksum string          // identifies a retry of this exact list
-	Access   map[string]bool `json:"access"`
-	Format   int             `json:"open_links_format"`
-	SavedAt  time.Time       `json:"saved_at"`
+	RemovedHelpers   []sqlstore.RemovedHelper `json:"removed_helpers"`
+	UnmatchedHelpers map[string]bool          `json:"unmatched_helpers,omitempty"`
+	BlockedHelpers   map[string]bool          `json:"blocked_helpers,omitempty"`
+	checksum         string                   // identifies a retry of this exact list
+	Access           map[string]bool          `json:"access"`
+	Format           int                      `json:"open_links_format"`
+	SavedAt          time.Time                `json:"saved_at"`
 	// Server tells this server and its backups from every other server.
 	Server   string               `json:"server"`
 	Links    map[string]savedLink `json:"links"` // by the copy's id
@@ -130,6 +133,7 @@ func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, 
 		return 0, 0, kernel.Conflict("this server has no owner, so no link").WithFix("check the server's CADENZA_DATA_DIR and CADENZA_DATABASE")
 	}
 	saved := openFile{Access: make(map[string]bool, len(open.Access)), Format: openFormat, SavedAt: now.UTC(), Server: server, Links: make(map[string]savedLink, len(open.Links))}
+	saved.saveHelpers(open)
 	for _, a := range open.Access {
 		saved.Access[a.Stamp] = true
 	}
@@ -206,6 +210,7 @@ func (f openFile) against(open sqlstore.OpenThings, withOlder bool) (closed sqls
 	out = f.reopened(closed, older)
 	closed.Shares = f.compareShares(open.Shares, &out)
 	f.compareAccess(open, &closed, &out)
+	f.compareHelpers(open, &closed, &out)
 	f.compareAnswers(open, &closed, &out)
 	if withOlder {
 		closed.Links = append(closed.Links, older...)

@@ -1,6 +1,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"sync/atomic"
@@ -126,6 +127,9 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 			return s.newOwner(ctx, r, hash, "")
 		}
 		if err != nil {
+			return err
+		}
+		if err := r.LockOwner(ctx, o.ID); err != nil {
 			return err
 		}
 		if err := r.UpdateOwnerPassword(ctx, o.ID, hash); err != nil {
@@ -389,12 +393,9 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := s.checkStillThere(ctx, r, owner); err != nil {
 			return err
 		}
-		name = clipName(name)
-		if name == "" {
-			name = p.Hostname
-		}
-		if name == "" {
-			name = "machine"
+		name, err = pairedName(ctx, r, owner, cmp.Or(clipName(name), p.Hostname, "machine"))
+		if err != nil {
+			return err
 		}
 		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now,
 			// Placeholder hash until the machine claims its key; no key matches it.

@@ -29,7 +29,7 @@ func testAccess(t *testing.T, s Store) {
 		t.Fatalf("owner = %+v (a new password keeps how the owner was made)", got)
 	}
 	must(t, a.CreateWebSession(ctx, &accessdomain.WebSession{TokenHash: "legacy", Owner: owner, CreatedAt: t0, ExpiresAt: t0.Add(time.Hour)}))
-	must(t, a.DeleteOwnerWebSessions(ctx, owner))
+	must(t, a.DeleteOwnerWebSessions(ctx, owner, t0))
 	_, err = a.GetWebSession(ctx, "legacy")
 	wantNotFound(t, err)
 	testSignin(t, a)

@@ -2,6 +2,8 @@ package access
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -12,6 +14,18 @@ import (
 // unpair each computer in the same transaction as the password and log entry.
 func (s *Service) endOwnerAccess(ctx context.Context, r Repo, b *eventlog.Batch, owner kernel.OwnerID) error {
 	now := s.clock.Now()
+	// All computers first and by id, as everything that locks several: ending
+	// the sign-ins below locks those with a key, out of that order.
+	machines, err := r.ListMachines(ctx, owner)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(machines, func(a, b MachineRow) int { return strings.Compare(a.ID, b.ID) })
+	for _, m := range machines {
+		if err := r.LockRequests(ctx, owner, m.ID); err != nil {
+			return err
+		}
+	}
 	if err := r.ReplaceRecoveryCodes(ctx, owner, nil, now); err != nil {
 		return err
 	}
@@ -34,11 +48,7 @@ func (s *Service) endOwnerAccess(ctx context.Context, r Repo, b *eventlog.Batch,
 			return err
 		}
 	}
-	if err := r.DeleteOwnerWebSessions(ctx, owner); err != nil {
-		return err
-	}
-	machines, err := r.ListMachines(ctx, owner)
-	if err != nil {
+	if err := r.DeleteOwnerWebSessions(ctx, owner, now); err != nil {
 		return err
 	}
 	for _, m := range machines {

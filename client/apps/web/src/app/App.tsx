@@ -26,6 +26,7 @@ import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
+import { onKeysPage } from "./keysPage.ts";
 import { forgetWords } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
@@ -324,6 +325,12 @@ function SignedIn() {
 
   useLiveSources(auth === "in", services);
 
+  // Signing in has a page of its own, with the check for people and the providers that a page for keys keeps out.
+  const elsewhere = auth !== "in" && auth !== "checking" && auth !== "error" && onKeysPage();
+  useEffect(() => {
+    if (elsewhere) location.replace(`/signin?return=${encodeURIComponent(location.pathname)}`);
+  }, [elsewhere]);
+
   /** The server signed somebody in, and then knew nobody: the browser kept no cookie. */
   const [dropped, setDropped] = useState(false);
   const signedIn = useCallback(() => {
@@ -361,7 +368,8 @@ function SignedIn() {
     };
   }, [client, resetSession, role, services]);
 
-  switch (auth) {
+  const shown: Auth = elsewhere ? "checking" : auth;
+  switch (shown) {
     case "setup":
     case "login":
     case "app":
@@ -374,7 +382,7 @@ function SignedIn() {
       return (
         <BeforeApp>
           <SignedOutScreens
-            screen={auth}
+            screen={shown}
             dropped={dropped}
             version={version}
             back={back}
@@ -404,13 +412,13 @@ function SignedIn() {
       return (
         <SessionProvider value={session}>
           <KeyProvider ready={auth === "in"}>
-            {auth === "checking" ? (
-              <p className="muted lib-msg">{S.app.loading}</p>
-            ) : (
+            {auth === "in" ? (
               <>
                 <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
                 <Shell />
               </>
+            ) : (
+              <p className="muted lib-msg">{S.app.loading}</p>
             )}
           </KeyProvider>
         </SessionProvider>

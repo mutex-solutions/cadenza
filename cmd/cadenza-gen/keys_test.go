@@ -83,11 +83,7 @@ func TestNothingGeneratedNamesKeysForAgents(t *testing.T) {
 func TestKeyTypesAreTheOwners(t *testing.T) {
 	ts := generated()[keysFile]
 	for _, want := range []string{
-		`export type Admin = "no" | "unknown" | "yes";`,
-		"  round: number;\n  warned: Admin;\n",
-		"  mine: boolean;\n  last_report_missing: boolean;\n",
-		"export interface Approve {\n  helper: string;\n  round: number;\n  warn: Admin;\n  unblock?: boolean;\n}",
-		"export interface Answer {\n  sealed: string;\n  seen_warn: Admin;\n}",
+		"  helper_id: string;", "  removed: boolean;", "  duration: number;", "  confirmed: number;", "  unknown: number;", "  did_not_run: number;", "export interface KeyRun {",
 	} {
 		if !strings.Contains(ts, want) {
 			t.Errorf("api.keys.gen.ts lacks %q", want)

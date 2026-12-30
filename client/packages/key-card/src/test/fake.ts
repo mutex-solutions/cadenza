@@ -1,6 +1,10 @@
-/** Stand-ins for the tests of other parts: nothing passes a check, nothing is sealed, and pins last as long as the page. */
-import { strongest } from "../strongest.ts";
-import type { KeyCrypto, KeyPins, KeyTools, Pin, PinStore, Row } from "../types.ts";
+/** Screen stand-ins: no answers, and pins last only as long as the test. */
+import type { KeyRequestRow } from "@cadenza/app-transport/keysApi";
+import vectors from "../testdata/vectors.json";
+import { keyChecks, readRequest } from "../wire.ts";
+import { fromBase64 } from "../text.ts";
+import { keyPins } from "../pin.ts";
+import type { KeyCrypto, KeyTools, PinStore } from "../types.ts";
 
 const refusingCrypto: KeyCrypto = {
   checkRequest: () => ({ ok: false, why: "not-paired" }),
@@ -17,38 +21,41 @@ function memoryStore(): PinStore {
   };
 }
 
-const keyOf = (row: Row) => JSON.stringify([row.account, row.machine]);
-const samePub = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+export const fakeKeyTools = (): KeyTools => ({ crypto: { ...refusingCrypto }, pins: keyPins, store: memoryStore() });
 
-function memoryPins(): KeyPins {
-  // One write at a time for each row: a warning must not land on a pin another write just replaced.
-  const writes = new Map<string, Promise<unknown>>();
-  const readPin = async (store: PinStore, row: Row): Promise<Pin | undefined> => {
-    const raw = await store.get(keyOf(row));
-    if (raw === undefined) return undefined;
-    const kept = JSON.parse(raw) as Omit<Pin, "pub"> & { pub: number[] };
-    return { ...kept, pub: new Uint8Array(kept.pub) };
+/** Pass the pin only after simulating comparison. Use the row's asked time as the test clock. */
+export function fakeKeyCard(kind: "token" | "fill" | "otp" | "passkey", on: boolean) {
+  const { body, sig } = kind === "token" ? { body: vectors.request, sig: vectors.sig } : vectors[kind];
+  const request = readRequest(body);
+  if (typeof request === "string") throw new Error("bad example");
+  const { id, account, machine, server, asked } = request;
+  const row: KeyRequestRow = {
+    ...vectors.owner.row,
+    id,
+    asked,
+    request: body,
+    sig,
+    state: "waiting",
+    result: "",
+    mine: false,
+    given: 0,
+    duration: 0,
+    until: 0,
+    closed: 0,
+    confirmed: 0,
+    unknown: 0,
+    did_not_run: 0,
+    runs: [],
   };
+  const pin = { pub: fromBase64(vectors.helper_public)!, server, name: row.name, user: vectors.words_user };
+  const tools = fakeKeyTools();
+  if (on) tools.crypto = { ...tools.crypto, ...keyChecks };
   return {
-    words: () => [],
-    readPin,
-    savePin(store, row, pin, intent) {
-      const write = async () => {
-        const old = await readPin(store, row);
-        const same = !!old && samePub(old.pub, pin.pub);
-        let kept: Pin;
-        if (intent === "compared") kept = same ? { ...pin, warn: strongest(pin.warn, old.warn) } : pin;
-        else if (same && old.server === pin.server && old.user === pin.user) kept = { ...old, warn: strongest(old.warn, pin.warn) };
-        else return undefined;
-        await store.set(keyOf(row), JSON.stringify({ ...kept, pub: [...kept.pub] }));
-        return kept;
-      };
-      const next = (writes.get(keyOf(row)) ?? Promise.resolve()).then(write, write);
-      writes.set(keyOf(row), next);
-      return next;
-    },
+    row,
+    tools,
+    pin,
+    pair: { body: vectors.pair, sig: vectors.pair_sig },
+    expected: { id, account, machine },
+    features: on ? ["agent-keys-v2"] : [],
   };
 }
-
-/** A set of its own for whoever asks. */
-export const fakeKeyTools = (): KeyTools => ({ crypto: refusingCrypto, pins: memoryPins(), store: memoryStore() });

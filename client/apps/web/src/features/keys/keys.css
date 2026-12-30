@@ -1,0 +1,645 @@
+/* Keys for agents: what waits, what is in use, and the computers that may ask. */
+.keys {
+  container: keys / inline-size;
+}
+.keys p,
+.keys h2,
+.keys h3,
+.keys ul,
+.keys ol,
+.keys dl,
+.keys dd {
+  margin: 0;
+  padding: 0;
+}
+.keys ul,
+.keys ol {
+  list-style: none;
+}
+.keys :is(h2, h3) {
+  letter-spacing: 0;
+}
+.key-all {
+  margin-top: 0.5rem;
+}
+.key-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.125rem;
+  margin-top: 1rem;
+  padding: 1.5rem;
+  border-radius: 0.875rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 400 0.9375rem/1.375rem var(--ui);
+  overflow-wrap: anywhere;
+}
+.key-all + .key-card {
+  margin-top: 0.5rem;
+}
+/* ---- the largest thing: a site or a name ---- */
+.key-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+  container-type: inline-size;
+  color: var(--text2);
+}
+.key-head p:first-child {
+  text-wrap: balance;
+}
+/* It stays on one line: it shrinks to the width it has (--n letters of .575em, each rounded up), down to 14px. */
+.key-head h2 {
+  font: 700 max(0.875rem, min(1.625rem, (100cqi - var(--n) * 0.5px) / (var(--n) * 0.575))) / 1.3 var(--mono);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+/* What stands before the registered name is small, and never cut. */
+.key-head h2 small {
+  display: block;
+  font: 500 0.8125rem/1.25rem var(--mono);
+  letter-spacing: 0;
+  color: var(--text2);
+}
+.key-pc {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--lineStrong);
+}
+.keys .key-odd {
+  color: var(--warn);
+}
+.key-says {
+  display: grid;
+  gap: 0.125rem;
+  padding-left: 0.75rem;
+  box-shadow: inset 2px 0 0 var(--lineStrong);
+}
+.key-says h3,
+.key-use h3 {
+  font: 400 0.8125rem/1.125rem var(--ui);
+  color: var(--muted);
+}
+.key-says p {
+  color: var(--text2);
+}
+/* ---- how it gets there, and who could read it ---- */
+.key-reads {
+  display: grid;
+  gap: 0.5rem;
+}
+.key-reads p {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.5rem;
+  align-items: start;
+}
+.key-reads .icon {
+  margin-top: 0.125rem;
+  color: var(--text2);
+}
+.key-reads span {
+  text-wrap: pretty;
+}
+.key-reads b {
+  font-weight: 700;
+}
+.key-changed {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 700;
+  text-wrap: pretty;
+}
+/* ---- the command ---- */
+.key-use {
+  min-width: 0;
+  padding: 0.875rem 1rem 1rem 1.1875rem;
+  border-radius: 0.625rem;
+}
+.key-once,
+.key-time.single {
+  background: var(--sheet2);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 3px 0 0 var(--ink);
+}
+/* As large as the text asks while it fits on one line (--n letters). If it would wrap: 130% of the text, for good. */
+.key-cmd {
+  --lh: 1.42;
+  --size: 1.1875rem;
+  --held: 24.7px;
+  display: block;
+  margin-top: 0.25rem;
+  container-type: inline-size;
+  font: 600 1rem / var(--lh) var(--mono);
+  letter-spacing: -0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.key-cmd > span {
+  position: relative;
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  font-size: max(0.8125rem, min(var(--size), max(var(--held), (100cqi - var(--n) * 0.5px) / ((var(--n) + 2) * 0.595))));
+}
+/* A line that goes on below has a dim arrow in front, so nobody takes it for two. */
+.key-cmd > span::before {
+  --on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7H4a2.5 2.5 0 0 0 0 7h9M9.5 10.5L13 14l-3.5 3.5'/%3E%3C/svg%3E");
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(var(--lh) * 1em);
+  bottom: 0;
+  width: 1.5ch;
+  background: var(--muted);
+  mask: var(--on) 0 0 / 1.5ch calc(var(--lh) * 1em) repeat-y;
+}
+/* An argument moves to the next line as a whole, as long as it fits on one. */
+.key-cmd i,
+.key-more dd i {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+  font-style: normal;
+}
+/* The first one is there already. Where it is longer than the line, it goes on beside the arrow, not under it. */
+.key-cmd i:first-child {
+  display: inline;
+}
+.key-cmd.long {
+  --lh: 1.57;
+  --size: 0.875rem;
+  --held: 18.2px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+/* What the agent added has the size of a script: the command stays the largest. */
+.key-added {
+  margin-top: 0.625rem;
+}
+.key-use .key-added .key-cmd {
+  --size: 0.875rem;
+  --held: 18.2px;
+  font-weight: 500;
+}
+.key-time .key-once {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.key-time .key-cmd:not(.long) {
+  --size: 1.0625rem;
+  --held: 22.1px;
+}
+.key-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.25rem;
+  margin-bottom: -0.5rem;
+  cursor: pointer;
+  list-style: none;
+  font: 400 0.8125rem/1.125rem var(--ui);
+  color: var(--text2);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--lineStrong);
+}
+.key-more summary::-webkit-details-marker {
+  display: none;
+}
+.key-more[open] summary .icon {
+  transform: rotate(90deg);
+}
+.key-more dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.625rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+.key-more dt {
+  color: var(--text2);
+}
+.key-more dd {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+.key-more .key-odd {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+/* ---- for a time: the first use, the choice, and with a clock what follows ---- */
+.key-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: 1rem;
+  background: var(--pencilSoft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pencil) 45%, var(--sheet));
+}
+.key-time h3 {
+  color: var(--text2);
+}
+.key-time .seg {
+  background: color-mix(in srgb, var(--pencil) 14%, var(--sheet3));
+}
+.key-time.single .seg {
+  background: var(--sheet3);
+}
+.key-time .seg > button {
+  padding: 0 0.375rem;
+}
+.key-time .seg small {
+  color: var(--ink);
+}
+.key-what {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: center;
+}
+.key-what > .icon {
+  color: var(--pencilText);
+}
+.key-what b {
+  display: block;
+  font: 700 1.1875rem/1.625rem var(--ui);
+  letter-spacing: -0.015em;
+}
+.key-meter {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 0.1875rem;
+  background: color-mix(in srgb, var(--pencil) 28%, var(--sheet));
+}
+.key-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pencil);
+}
+/* ---- the fields ---- */
+.key-give {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.key-fld > label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+.key-fld > label small {
+  font-size: 0.75rem;
+  color: var(--text2);
+}
+.key-fld > label code {
+  font: 500 0.8125rem/1.125rem var(--mono);
+  color: var(--text2);
+}
+.key-fld .key-code {
+  font-size: 1.25rem;
+  letter-spacing: 0.2em;
+}
+.key-note {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--warn);
+}
+.key-note:empty {
+  display: none;
+}
+/* What to look for in the password manager, and a button that copies it. */
+.key-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+.key-find > .key-hint {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.key-find > .btn {
+  flex: none;
+  min-width: 5rem;
+  min-height: 2.75rem;
+}
+.key-find .nw {
+  white-space: nowrap;
+}
+.key-fld .key-hint {
+  margin-top: 0.25rem;
+}
+.key-hint {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--text2);
+}
+.key-send > .btn {
+  flex: 1 1 auto;
+}
+.key-send > .btn.pri {
+  flex-grow: 3;
+}
+.key-after {
+  color: var(--text2);
+  text-wrap: pretty;
+}
+.key-time .key-after {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+}
+/* ---- what it was used for ---- */
+.key-log {
+  display: grid;
+  gap: 0.5rem;
+}
+.key-log h3,
+.key-eight h3 {
+  font: 600 0.9375rem/1.375rem var(--ui);
+  color: var(--ink);
+}
+.key-log ul {
+  border-radius: 0.625rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.key-log li {
+  display: grid;
+  gap: 0.0625rem;
+  padding: 0.5625rem 0.875rem;
+}
+.key-log li + li {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.key-log li p {
+  font: 500 0.875rem/1.3125rem var(--mono);
+  white-space: pre-wrap;
+}
+.key-log li p.none {
+  font: 400 0.875rem/1.3125rem var(--ui);
+  color: var(--text2);
+}
+.key-log small {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--muted);
+}
+.key-log small.no {
+  color: var(--bad);
+}
+/* ---- the eight words, numbered as the terminal shows them ---- */
+.key-eight ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.key-eight li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--sheet2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 600 1rem/1.5rem var(--mono);
+}
+.key-eight li small {
+  font: 400 0.75rem/1 var(--mono);
+  color: var(--muted);
+}
+.key-eight > p {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--text2);
+}
+/* ---- lists ---- */
+.key-rows {
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.seg + .key-rows {
+  margin-top: 0.75rem;
+}
+.key-rows li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: 0.875rem;
+}
+.key-rows li + li {
+  box-shadow: 0 -1px 0 var(--line);
+}
+.key-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  padding: 0.75rem 0 0.75rem 0.875rem;
+  color: var(--ink);
+  font: 400 0.9375rem/1.375rem var(--ui);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.key-open:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: -2px;
+}
+.key-open > .icon {
+  align-self: center;
+  color: var(--muted);
+}
+.key-tx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.0625rem;
+  container-type: inline-size;
+}
+.key-tx b {
+  font-weight: 600;
+  font-size: max(0.8125rem, min(0.9375rem, (100cqi - var(--n) * 0.5px) / (var(--n) * 0.605)));
+}
+.key-tx small {
+  font-size: 0.8125rem;
+  line-height: 1.1875rem;
+  color: var(--muted);
+}
+.key-tx small.all,
+.key-tx small.cut {
+  color: var(--text2);
+}
+.key-tx small.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.key-tx small.hot {
+  color: var(--pencilText);
+  font-weight: 600;
+}
+.key-tx .key-meter {
+  margin: 0.375rem 0 0.1875rem;
+  background: var(--sheet3);
+}
+.key-ic {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--sheet3);
+  color: var(--text2);
+}
+.key-ic.t {
+  background: var(--pencilSoft);
+  color: var(--pencilText);
+}
+.key-rows .btn.sm {
+  flex: none;
+}
+.key-lib {
+  padding: 1.25rem 0 0.5rem;
+}
+.keys .key-none {
+  margin: 0 0.125rem;
+  color: var(--muted);
+}
+.key-lib h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0.125rem 0.5rem;
+  font: 500 0.9375rem/1.375rem var(--ui);
+}
+.key-lib h2 .icon {
+  color: var(--pencilText);
+}
+/* By its own width in letters, so at every text size: the details first, the button below them. */
+@container (max-width: 30rem) {
+  .key-rows li:has(> .btn) {
+    flex-wrap: wrap;
+    gap: 0;
+    padding: 0 0.875rem;
+  }
+  .key-rows li:has(> .btn) > .key-open {
+    flex: 1 1 100%;
+    padding-left: 0;
+  }
+  .key-rows li > .btn.sm {
+    flex: 1 1 100%;
+    min-height: 2.75rem;
+    margin-bottom: 0.875rem;
+  }
+}
+@container (max-width: 16rem) {
+  .key-open {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem 0;
+  }
+  .key-open > .icon {
+    display: none;
+  }
+  .key-tx small.cut {
+    display: block;
+  }
+}
+@media (max-width: 40rem) {
+  .key-card {
+    padding: 1.125rem 1rem;
+  }
+}
+/* On a phone or in a narrow window a request that waits has the first screen for itself: who, where, what, and the first field. */
+@media (max-width: 40rem) {
+  .set-page:has(.key-give) :is(.set-title, .set-chip),
+  .keys:has(.key-give) > .seg {
+    display: none;
+  }
+  .key-card:has(.key-give) {
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    padding-top: 0.75rem;
+  }
+  /* With large text the command stands right under the name: the rest of its card is longer than the screen. */
+  .key-card[data-large] > :first-child {
+    order: -2;
+  }
+  .key-card[data-large] > .key-use {
+    order: -1;
+  }
+}
+/* Large text on a small screen: what stood side by side goes below, and the edges take less. */
+@container keys (max-width: 16rem) {
+  .key-card {
+    padding: 0.75rem 0.625rem;
+  }
+  .key-time {
+    padding: 0.75rem 0.625rem;
+  }
+  .key-once {
+    padding: 0.75rem 0.5rem 0.75rem 0.75rem;
+  }
+  .key-what {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem 0;
+  }
+}
+/*
+ * Large text on a card for a page: the first field stands as high as it can. The page's title and the lists are left
+ * out, and how it is filled goes below the fields.
+ */
+.set-page:has(.key-card[data-tight]) :is(.set-title, .set-chip),
+.keys:has(.key-card[data-tight]) > .seg {
+  display: none;
+}
+.key-card[data-tight] {
+  gap: 0.5rem;
+}
+.key-card[data-tight] :is(.key-reads, .key-give) {
+  display: contents;
+}
+.key-card[data-tight] .key-find {
+  order: 2;
+  display: block;
+}
+.key-card[data-tight] :is(.key-fld, .key-note) {
+  order: 3;
+}
+.key-card[data-tight] .key-reads > p {
+  order: 4;
+}
+.key-card[data-tight] .key-send {
+  order: 5;
+}
+/* The button is a word at the end of its sentence. */
+.key-card[data-tight] .key-find > .key-hint {
+  display: inline;
+}
+.key-card[data-tight] .key-find > .btn {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  margin: -0.16rem 0 -0.16rem 0.5rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--pencilText);
+  font-size: 0.8125rem;
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

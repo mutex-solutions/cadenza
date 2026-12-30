@@ -117,7 +117,7 @@ describe("the app opened while its server is away", () => {
   });
 
   const heading = { name: "Keys for agents" };
-  const offered = { body: { mode: "local", features: ["agent-keys"] } };
+  const offered = { body: { mode: "local", features: ["agent-keys-v2"] } };
 
   async function openKeys(section = "agent-keys") {
     localStorage.setItem(SIGNED_IN, "mark");

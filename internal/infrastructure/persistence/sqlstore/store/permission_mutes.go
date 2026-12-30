@@ -53,11 +53,8 @@ func (r *repo) Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machi
 
 // EndSessionAccess is part of the access store: a revoked session's grants
 // go and its open access requests and publish requests close, in the
-// revoke's transaction.
+// revoke's transaction (which holds the machine's request lock).
 func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]access.EndedAccess, error) {
-	if err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
-		return nil, wrap(err, "lock the session's requests")
-	}
 	if n, err := r.lockSessionArtifacts(ctx, owner, sessionID); err != nil || n == 0 {
 		return nil, err
 	}
@@ -95,7 +92,7 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 // and its sessions' go, its open questions, access requests and publish
 // requests close, and artifact rules naming it
 // become owner-only (keeping Hidden), in the removal's transaction (which
-// holds the machine's request lock).
+// holds the machine's request lock). Its use of keys ends too, for good.
 func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {
 	if err := r.lockMachineArtifacts(ctx, owner, machineID); err != nil {
 		return nil, err
@@ -139,6 +136,9 @@ func (r *repo) EndMachineAccess(ctx context.Context, owner kernel.OwnerID, machi
 	}
 	for _, rule := range rules {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessChanged, ArtifactID: rule, RefID: rule})
+	}
+	if err := r.endMachineKeys(ctx, owner, machineID, at); err != nil {
+		return nil, err
 	}
 	asked, err := r.closeMachineAsks(ctx, owner, machineID, at)
 	return append(out, asked...), err

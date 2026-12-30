@@ -128,11 +128,14 @@ const HERE: readonly string[] = [
   STORE_KEYS.install,
 ];
 
+/** How high the group of keys in use stood in the library for one source. */
+export const keysRoomKey = (sourceId: string) => `cadenza.library.keys-room.${keyPart(sourceId)}`;
+
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean =>
   HERE.includes(key) ||
   key.startsWith(KEY_PIN) ||
-  [tokenKey, accountKey, serverKey, notifySettingsKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
+  [tokenKey, accountKey, serverKey, notifySettingsKey, keysRoomKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
 
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
@@ -151,4 +154,5 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   shareDestKey,
   ...WORDS_KEYS,
   notesFeatureKey,
+  keysRoomKey,
 ];

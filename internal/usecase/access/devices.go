@@ -91,6 +91,10 @@ type DeviceRepo interface {
 	// RemoveTrustedDevice removes a device that isn't removed and deletes its
 	// web sessions; a NotFound error if there is no such device.
 	RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	// RetireTrustedDevice and EndDeviceSessions are the two halves of it, for
+	// what has to look at the web sessions in between.
+	RetireTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
+	EndDeviceSessions(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error
 
 	// CreateDeviceRequest stores d; a Conflict error if another live request
 	// (pending or approved) has its code.
@@ -113,7 +117,8 @@ type DeviceRepo interface {
 	CancelApprovedDeviceRequests(ctx context.Context, owner kernel.OwnerID) error
 	// RecordLocalApproval keeps the link after the request itself expires.
 	RecordLocalApproval(ctx context.Context, d *DeviceRequest, by string) error
-	// ListDeviceApprovals maps each approving device to the devices it approved.
+	// ListDeviceApprovals maps each device to what hangs on it: the devices it
+	// approved, and the apps signed in from it.
 	ListDeviceApprovals(ctx context.Context, owner kernel.OwnerID) (map[string][]string, error)
 	CancelRequestsApprovedBy(ctx context.Context, owner kernel.OwnerID, id string) error
 	DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error

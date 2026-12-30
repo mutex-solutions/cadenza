@@ -327,3 +327,22 @@ func TestAMachinesNameIsCutByCharacters(t *testing.T) {
 		t.Fatalf("renamed to %q: %v", p.MachineName, err)
 	}
 }
+
+func TestPairNamesAreDistinct(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	for i, want := range []string{"Studio", "studio 2", "Studio 3"} {
+		start, err := e.Access.PairStart(ctx, "Studio", access.PairOrigin{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := ""
+		if i == 1 {
+			name = "studio"
+		}
+		got, err := e.Access.PairApprove(ctx, owner, start.Code, name)
+		if err != nil || got.Name != want {
+			t.Fatalf("got %q want %q: %v", got.Name, want, err)
+		}
+	}
+}

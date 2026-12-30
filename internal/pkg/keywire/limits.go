@@ -2,15 +2,16 @@ package keywire
 
 import (
 	"crypto/ed25519"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
 
 // The limits of a request, in bytes and seconds.
 const (
-	maxBody    = 4096
+	maxBody    = 16 << 10
 	maxSays    = 200
-	maxLabel   = 60
+	MaxCommand = 8 << 10
 	maxSeconds = 600
 	keySize    = 1216      // an X-Wing public key
 	maxNumber  = 1<<53 - 1 // the apps count no further exactly
@@ -18,23 +19,19 @@ const (
 	hexDigits  = "0123456789abcdef"
 )
 
-// refused are the letters no words of an agent and no label may have: they
-// don't show, or change how the rest shows. A fixed list, for Go and the apps
-// know different versions of Unicode.
-var refused = [][2]rune{
-	{0x0000, 0x001f}, {0x007f, 0x009f}, {0x00ad, 0x00ad}, {0x061c, 0x061c}, {0x180e, 0x180e}, {0x200b, 0x200f}, {0x2028, 0x202e},
-	{0x2060, 0x206f}, {0xe000, 0xf8ff}, {0xfeff, 0xfeff}, {0xfff9, 0xfffb}, {0xe0000, utf8.MaxRune},
-}
+// Emoji bases, without keycap characters, regional indicators or modifiers.
+// Go has no Emoji property. Keep the same rule as the card for joined signs.
+const emoji = `[©®‼⁉™ℹ↔-↙↩-↪⌚-⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪-▫▶◀◻-◾☀-☄☎☑☔-☕☘☝☠☢-☣☦☪☮-☯☸-☺♀♂♈-♓♟-♠♣♥-♦♨♻♾-♿⚒-⚗⚙⚛-⚜⚠-⚡⚧⚪-⚫⚰-⚱⚽-⚾` +
+	`⛄-⛅⛈⛎-⛏⛑⛓-⛔⛩-⛪⛰-⛵⛷-⛺⛽✂✅✈-✍✏✒✔✖✝✡✨✳-✴❄❇❌❎❓-❕❗❣-❤➕-➗➡➰➿⤴-⤵⬅-⬇⬛-⬜⭐⭕〰〽㊗㊙🀄🃏🅰-🅱🅾-🅿🆎🆑-🆚🈁-🈂🈚🈯🈲-🈺🉐-🉑` +
+	`🌀-🌡🌤-🎓🎖-🎗🎙-🎛🎞-🏰🏳-🏵🏷-🏺🐀-📽📿-🔽🕉-🕎🕐-🕧🕯-🕰🕳-🕺🖇🖊-🖍🖐🖕-🖖🖤-🖥🖨🖱-🖲🖼🗂-🗄🗑-🗓🗜-🗞🗡🗣🗨🗯🗳🗺-🙏🚀-🛅🛋-🛒🛕-🛘🛜-🛥🛩🛫-🛬🛰🛳-🛼` +
+	`🟠-🟫🟰🤌-🤺🤼-🥅🥇-🧿🩰-🩼🪀-🪊🪎-🫆🫈🫍-🫜🫟-🫪🫯-🫸][\x{fe0e}\x{fe0f}]?[🏻-🏿]?`
+
+var joined = regexp.MustCompile(emoji + `(?:\x{200d}` + emoji + `)*`)
+var notText = regexp.MustCompile(`[^ \p{L}\p{Nd}\p{M}\p{P}\p{S}\x{200d}]`)
+var hidden = regexp.MustCompile(`[\x{200d}\x{e0100}-\x{e01ef}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180d}\x{180f}\x{2800}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}\x{1bca0}-\x{1bca3}\x{1d159}\x{1d173}-\x{1d17a}]`)
 
 func freeText(s string, limit int) bool {
-	return len(s) <= limit && utf8.ValidString(s) && !strings.ContainsFunc(s, func(c rune) bool {
-		for _, r := range refused {
-			if c >= r[0] && c <= r[1] {
-				return true
-			}
-		}
-		return false
-	})
+	return len(s) <= limit && utf8.ValidString(s) && !notText.MatchString(s) && (!hidden.MatchString(s) || !hidden.MatchString(joined.ReplaceAllString(s, "*")))
 }
 
 // plain is for everything a program wrote: visible ASCII and spaces.
@@ -60,34 +57,102 @@ func counts(all ...int64) bool {
 
 func helperName(s string) bool { return len(s) == helperSize && strings.Trim(s, hexDigits) == "" }
 
-func (r Request) fits() bool {
-	if len(r.Fields) != 1 || len(r.Key) != keySize || !helperName(r.Helper) {
-		return false
-	}
-	switch r.Admin {
-	case AdminNo, AdminUnknown, AdminYes:
-	default:
-		return false
-	}
-	return plain(r.ID, r.Server, r.Account, r.Machine, r.Profile, r.Address, r.Fields[0].Name) && plain(r.Methods...) &&
-		freeText(r.Fields[0].Label, maxLabel) && freeText(r.SaysAgent, maxSays) && freeText(r.SaysTask, maxSays) && freeText(r.SaysWhy, maxSays) &&
-		counts(r.Asked, r.Deadline) && r.Asked < r.Deadline && r.Deadline-r.Asked <= maxSeconds
+// words reports whether an agent's text fits and has a letter that shows. It
+// is one rule for everything an agent says: its name, its reason, its labels.
+func words(s string, limit int) bool { return freeText(s, limit) && strings.Trim(s, " ") != "" }
+
+// argument is the same rule for a part of a command, which may also be empty
+// or plain spaces: a card shows both.
+func argument(s string) bool {
+	return freeText(argumentWhitespace.Replace(s), MaxCommand)
 }
 
-func (s Statement) fits() bool {
-	switch s.Reason {
-	case "":
-		if s.Op == OpEnd {
-			return false
-		}
-	case EndExit, EndDeadline, EndStop, EndClock, EndAdmin, EndEcho, EndLost:
-		if s.Op != OpEnd {
-			return false
-		}
-	default:
+var namePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+var argumentWhitespace = strings.NewReplacer("\n", " ", "\t", " ")
+
+// CanonicalCommand reports whether a card can show the command exactly as it
+// runs: whole paths, and only letters that show.
+func CanonicalCommand(argv []string, program, folder string) bool {
+	if len(argv) == 0 || argv[0] == "" || !strings.HasPrefix(program, "/") || !strings.HasPrefix(folder, "/") || hidden.MatchString(program) || hidden.MatchString(folder) || !freeText(program, maxBody) || !freeText(folder, maxBody) {
 		return false
 	}
-	return plain(s.ID) && helperName(s.Helper) && counts(s.At, int64(s.Uses), int64(s.Status)) && s.Status <= 999
+	n := 0
+	for _, a := range argv {
+		n += len(a) + 1
+		if n > MaxCommand || !argument(a) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r Request) identityFits() bool {
+	return helperName(r.Helper) && CanonicalHTTPS(r.Server) && r.Account != "" && r.ID != "" && r.Machine != "" && r.Session != "" &&
+		plain(r.ID, r.Account, r.Machine, r.Session) && words(r.Agent, maxSays)
+}
+
+func (r Request) fits() bool {
+	return len(r.Key) == keySize && r.identityFits() && namePattern.MatchString(r.Name) && r.planFits() && r.Duration.Valid() &&
+		words(r.Why, maxSays) && counts(r.Asked, r.Deadline) && r.Asked < r.Deadline && r.Deadline-r.Asked <= maxSeconds
+}
+
+func (s Statement) noCommand() bool { return len(s.Argv) == 0 && s.Program == "" && s.Folder == "" }
+func (s Statement) startFits() bool {
+	if s.Attempt == 0 || s.Reason != "" || s.Result != "" || s.Status != 0 || s.Uses != 0 || (s.Kind != Run && s.Kind != Automatic) {
+		return false
+	}
+	if s.Method == Fill {
+		return s.noCommand()
+	}
+	return (s.Method == Env || s.Method == Stdin) && (s.noCommand() && s.Kind == Run || CanonicalCommand(s.Argv, s.Program, s.Folder))
+}
+func (s Statement) reportFits() bool {
+	if s.Attempt == 0 || s.Uses != 0 {
+		return false
+	}
+	if s.Method == Fill {
+		return s.fillReportFits()
+	}
+	return s.Method == "" && !s.Submitted && s.Page == "" && s.runReportFits()
+}
+
+func (s Statement) runReportFits() bool {
+	if s.Result == Failed { // by itself, or why its computer ended it
+		return s.Status > 0 && s.Status <= 255 && (s.Reason == "" || s.Reason == Stopped || s.Reason == Expired || s.Reason == Lost)
+	}
+	return s.Reason == "" && s.Status == 0 && (s.Result == Running || s.Result == Worked || s.Result == DidNotRun)
+}
+func (s Statement) checkOrEnd() bool {
+	if s.Attempt != 0 || s.Result != "" {
+		return false
+	}
+	if s.Op == OpCheck {
+		return s.Reason == ""
+	}
+	switch s.Reason {
+	case EndDeadline, EndLost, EndCancel, EndLogout:
+		return s.Op == OpEnd
+	}
+	return false
+}
+func (s Statement) fits() bool {
+	if s.ID == "" || !plain(s.ID) || !helperName(s.Helper) || !counts(s.At, s.Attempt, int64(s.Uses), int64(s.Status)) || s.Status > 999 {
+		return false
+	}
+	if s.Op == OpReport {
+		return s.noCommand() && s.Kind == "" && s.reportFits()
+	}
+	if s.Page != "" || s.Submitted {
+		return false
+	}
+	if s.Op == OpStart {
+		return s.startFits()
+	}
+	if !s.noCommand() || s.Method != "" || s.Kind != "" {
+		return false
+	}
+	return s.checkOrEnd()
 }
 
 func (p Pair) fits() bool {

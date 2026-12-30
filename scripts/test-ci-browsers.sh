@@ -57,6 +57,13 @@ run 0
 [ "$(count '^node .*install-deps chromium webkit$')" = 1 ] || { echo 'A first try that worked was not the only one.' >&2; exit 1; }
 [ "$(count '^pnpm exec playwright install --only-shell chromium webkit$')" = 1 ] || { echo 'The browsers were not fetched.' >&2; exit 1; }
 
+[ "$(count '^pnpm ')" = 1 ] || { echo 'A whole browser was fetched that nobody asked for.' >&2; exit 1; }
+
+export BROWSERS_WHOLE=chromium
+run 0
+unset BROWSERS_WHOLE
+[ "$(count '^pnpm exec playwright install --no-shell chromium$')" = 1 ] || { echo 'The whole browser was not fetched.' >&2; exit 1; }
+
 run 1
 [ "$(count '^node ')" = 1 ] && [ "$(count '^dpkg --configure -a$')" = 1 ] && [ "$(count '^pnpm ')" = 1 ] ||
   { echo 'A slow first try was not followed by a second that installs.' >&2; cat "$t/calls" >&2; exit 1; }

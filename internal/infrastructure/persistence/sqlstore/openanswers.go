@@ -5,7 +5,6 @@ import (
 	"database/sql"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // What people closed for themselves: a copy or a page they turned down or took
@@ -55,7 +54,19 @@ func readAnswers(ctx context.Context, q Querier, d Dialect, out *OpenThings) err
 			return err
 		})
 		if err != nil {
-			return kernel.Internal(err, "read what is in people's libraries")
+			return Fault(err, "read what is in people's libraries")
+		}
+	}
+	return nil
+}
+
+func closeAnswers(picked OpenThings, now int64, d Dialect, run func(string, ...any) error) error {
+	if err := closeStops(picked, run); err != nil {
+		return err
+	}
+	for _, a := range picked.Answers {
+		if err := closeAnswer(a, now, d, run); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -85,7 +96,7 @@ func readStops(ctx context.Context, q Querier, out *OpenThings) error {
 		})
 	}
 	if err != nil {
-		return kernel.Internal(err, "read which addresses want no invitations")
+		return Fault(err, "read which addresses want no invitations")
 	}
 	return nil
 }

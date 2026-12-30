@@ -46,7 +46,7 @@ func TestPolicyAllowsTurnstileOnlyWhenOn(t *testing.T) {
 	if err != nil || !c.Turnstile {
 		t.Fatalf("site config: %+v %v", c, err)
 	}
-	if h := string(pagesHeaders(c)); !strings.Contains(h, TurnstileOrigin) {
+	if h := string(pagesHeaders(c, nil)); !strings.Contains(h, TurnstileOrigin) {
 		t.Fatalf("Pages headers without Turnstile: %s", h)
 	}
 }

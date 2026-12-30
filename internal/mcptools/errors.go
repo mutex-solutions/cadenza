@@ -154,7 +154,7 @@ func errorText(err error) string {
 		switch {
 		case e.Kind == kernel.KindOutdated:
 			fix = "ask your human to update the local CLI and reconnect"
-		case strings.Contains(fix, "`cadenza login"):
+		case strings.Contains(fix, "`cadenza login"), fix == "sign in again with cadenza login":
 			fix = "ask your human to pair this machine with the server again"
 		case strings.Contains(fix, "--session"):
 			fix = "reconnect in the agent session that made the request"

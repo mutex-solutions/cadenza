@@ -6,7 +6,7 @@ type Auth string
 // Who may call an endpoint.
 const (
 	AuthNone    Auth = "none"     // anyone (pairing start, health)
-	AuthMachine Auth = "machine"  // a paired machine's key; may only create session keys
+	AuthMachine Auth = "machine"  // a paired machine's key, scoped to that machine
 	AuthSession Auth = "session"  // an agent session key
 	AuthOwner   Auth = "owner"    // the logged-in owner (web or Android app)
 	AuthAny     Auth = "any"      // a session key or the owner
@@ -27,7 +27,7 @@ const (
 	// their own account only; an agent's key is refused. Anything that reads
 	// or changes the whole server is GuardAdmin instead.
 	GuardOwnerOnly Guard = "owner-only"
-	// GuardMachineKey: a machine key, which can only mint session keys for its machine.
+	// GuardMachineKey: a machine key for its own machine, not a session.
 	GuardMachineKey Guard = "machine-key"
 	// GuardArtifact: the artifact the call names (directly, or through a
 	// question, reply or post in it) must pass the permission check. Hidden or

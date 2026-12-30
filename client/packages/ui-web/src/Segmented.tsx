@@ -5,6 +5,8 @@ interface Segment<T extends string> {
   value: T;
   label: string;
   icon?: IconName;
+  /** A small word under the label, e.g. which one was asked for. */
+  note?: string;
 }
 
 export interface SegmentedProps<T extends string> {
@@ -49,6 +51,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
         >
           {o.icon && <Icon name={o.icon} size={16} />}
           {o.label}
+          {o.note && <small>{o.note}</small>}
         </button>
       ))}
     </div>

@@ -88,6 +88,18 @@ describe("previewing the sign-in page", () => {
   });
 });
 
+describe("signed out on a page for keys", () => {
+  it("goes to the sign-in page, which comes back, and shows no sign-in there", async () => {
+    history.replaceState(null, "", "/settings/agent-keys/kr_1");
+    const go = vi.spyOn(location, "replace").mockImplementation(() => undefined);
+    const { services } = makeServices({ ...signedIn, "GET /api/v1/me": () => unauthorized });
+    renderWith(<App />, services);
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Fsettings%2Fagent-keys%2Fkr_1"));
+    expect(document.querySelector("input")).toBeNull();
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("handing the sign-in to an app", () => {
   it("asks before a signed-in browser signs an app in", async () => {
     history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=cadenza%3A%2F%2Fsignin");

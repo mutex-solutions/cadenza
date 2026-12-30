@@ -27,6 +27,7 @@ import { RecentSection } from "./RecentSection";
 import { RowMenuSheet } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
 import { ShareRequestCard } from "./ShareRequestCard";
+import { KeysInLibrary } from "../keys/KeysInLibrary";
 import { ShareRequestsHead } from "./ShareRequestsHead";
 import { ShareRequestRow } from "./ShareRequestRow";
 import { SharedPages } from "./SharedPages";
@@ -252,14 +253,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
               }
             />
             {showNotify ? <NotifyCard /> : null}
-            {showMoved ? (
-              <View style={styles.moved}>
-                {sources.list?.map((s) => (
-                  <MovedNotice key={s.id} source={s} />
-                ))}
-              </View>
-            ) : null}
+            {showMoved ? <MovedNotices /> : null}
             <LibraryUsage refresh={pulls} />
+            {view.query.trim() || opened.showing ? null : <KeysInLibrary />}
             {opened.showing ? (
               <RecentSection
                 entries={opened.entries}
@@ -392,6 +388,17 @@ function ListEnd({ room, libs, onMore }: { room: number; libs: ReturnType<typeof
       {onMore && libs.some((l) => l.reachable && l.view?.next) ? (
         <LinkButton testID="load-more" label={S.library.loadMore} onPress={onMore} />
       ) : null}
+    </View>
+  );
+}
+
+function MovedNotices() {
+  const { sources } = useShell();
+  return (
+    <View style={styles.moved}>
+      {sources.list?.map((s) => (
+        <MovedNotice key={s.id} source={s} />
+      ))}
     </View>
   );
 }

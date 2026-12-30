@@ -153,6 +153,7 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
       if (e.defaultPrevented) return matcher?.reset();
       if (matcher) return matcher.take(e);
       const typing = typingIn(e.target);
+      // What is typed into a field, a password too, is never kept here.
       // AltGr types a letter and says ctrl and alt, on Windows.
       if (typing && (e.altKey || (!e.ctrlKey && !e.metaKey && e.key !== "Escape"))) return;
       if (!modalOpen()) {
