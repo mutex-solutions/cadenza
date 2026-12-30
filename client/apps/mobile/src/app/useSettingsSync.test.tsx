@@ -68,9 +68,9 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[], appearance
   } as unknown as Sources;
   const setAppearance = jest.fn();
   const setLook = jest.fn();
-  function Probe(p: { list: Source[] }) {
+  function Probe(p: { list: Source[]; dark?: boolean }) {
     ref.current = useSettingsSync({
-      appearance,
+      appearance: p.dark ? "dark" : appearance,
       setAppearance,
       look,
       setLook,
@@ -170,6 +170,90 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.syncNow());
     expect(setAppearance).toHaveBeenCalledTimes(1);
     expect(setLook).toHaveBeenCalledTimes(1);
+  });
+
+  async function firstMerge(notifications = false) {
+    const server = fakeServer({ appearance: { appearance: { v: "auto", t: 0 }, font: { v: "plex", t: 0 } } });
+    const phone = setup(server, [home]);
+    const { Probe, ref } = phone;
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => {
+      expect(await ref.current!.turnOn(home.url, notifications ? ["appearance", "notifications"] : ["appearance"])).toBe(true);
+      await ref.current!.join("theirs");
+    });
+    const answer = server.call.getMockImplementation()!;
+    server.call.mockImplementationOnce(answer); // me
+    return { ...phone, view, server, answer };
+  }
+
+  it("keeps the first choice after an offline merge until reconnect succeeds", async () => {
+    const { server, ref, setAppearance } = await firstMerge();
+    server.call.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await expect(ref.current!.syncNow()).rejects.toThrow("offline");
+    });
+    expect(ref.current!.last).toBe(0);
+    await act(() => ref.current!.syncNow());
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance.mock.calls).toEqual([["auto"]]);
+  });
+
+  it.each(["disable", "source", "category"])("drops the pending appearance preference on %s", async (event) => {
+    const { ref } = await firstMerge(true);
+    const { choice, setChoice } = ref.current!;
+    await act(() =>
+      setChoice({
+        ...choice,
+        on: event !== "disable",
+        through: event === "source" ? acme.url : home.url,
+        categories: event === "category" ? ["notifications"] : choice.categories,
+      }),
+    );
+    expect(JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!)).not.toHaveProperty("appearanceJoin");
+  });
+
+  it("does not repeat a successful appearance merge when notifications fail", async () => {
+    const { server, answer, ref, setAppearance } = await firstMerge(true);
+    server.call.mockImplementationOnce(answer).mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await expect(ref.current!.syncNow()).rejects.toThrow("offline");
+    });
+    await act(() => ref.current!.syncNow());
+    expect(setAppearance.mock.calls).toEqual([["auto"]]);
+  });
+
+  it.each(["edit", "disable", "source", "category", "unmount", "success"])("a slow first appearance reply after %s", async (event) => {
+    const { server, answer, ref, Probe, view, setAppearance, setLook } = await firstMerge(true);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.call.mockImplementationOnce(async (...args) => {
+      const out = await answer(...args);
+      await gate;
+      return out;
+    });
+    let round!: Promise<void>;
+    await act(async () => void (round = ref.current!.syncNow()));
+    expect(server.sent.appearance![0]!.appearance).toMatchObject({ v: "light", t: 0 });
+    const { choice, setChoice } = ref.current!;
+    if (event === "edit") await view.rerender(<Probe list={[home]} dark />);
+    if (event === "disable") await act(() => setChoice({ ...choice, on: false }));
+    if (event === "source") await act(() => setChoice({ ...choice, through: acme.url }));
+    if (event === "category") await act(() => setChoice({ ...choice, categories: ["notifications"] }));
+    if (event === "unmount") await view.unmount();
+    await act(async () => {
+      release();
+      await round;
+    });
+    expect(setAppearance.mock.calls).toEqual(event === "success" ? [["auto"]] : []);
+    if (event === "edit" || event === "success") {
+      expect(setLook.mock.calls).toEqual([[{ font: "plex" }]]);
+      await act(() => ref.current!.syncNow());
+      if (event === "edit") expect(server.docs.appearance!.appearance?.v).toBe("dark");
+    } else {
+      expect(setLook).not.toHaveBeenCalled();
+      expect(server.sent.notifications).toBeUndefined();
+      expect(ref.current!.last).toBe(0);
+    }
   });
 
   it("uses only the parts of a synced look this app knows", async () => {
