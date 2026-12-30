@@ -91,12 +91,29 @@ type fileWorld struct {
 }
 
 func newFileWorld(s Store) *fileWorld {
+	haveAccount(s, owner)
 	w := &fileWorld{s: s, clock: kernel.NewFakeClock(t0),
 		blobs: &memBlobs{objs: map[string]int64{}, proofs: map[string]string{}, signed: map[string]string{}}}
 	w.blobs.written, w.blobs.now = map[string]time.Time{}, w.clock.Now
 	w.files = files.NewService(s.Files(), w.blobs, w.clock)
 	w.lib = w.library(w.files)
 	return w
+}
+
+// haveAccount makes id an account unless it is one: only an account that is
+// there stores something new.
+func haveAccount(s Store, id kernel.OwnerID) {
+	_, err := s.Account().GetAccount(ctx, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		a := &account.Account{ID: id, Role: account.RoleMember, CreatedAt: t0}
+		if id == owner {
+			a.Email = "ana@example.com"
+		}
+		err = s.Account().CreateAccount(ctx, a)
+	}
+	if err != nil {
+		panic(err)
+	}
 }
 
 func (w *fileWorld) library(f library.Files) *library.Service {

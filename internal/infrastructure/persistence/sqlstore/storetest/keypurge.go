@@ -20,9 +20,10 @@ import (
 func KeyPurge(t *testing.T, open func(t *testing.T) (KeyStore, *sql.DB)) {
 	for name, fn := range map[string]func(*keyWorld, *sql.DB){
 		"HistoryStaysAMonth":        purgeHistory,
+		"HistoryWhileOff":           historyWhileOff,
 		"UnfetchedKeysGo":           purgeUnfetched,
 		"InUse":                     purgeInUse,
-		"BeforeTheDeadline":         purgeBeforeTheDeadline,
+		"BeforeTheirTime":           purgeBeforeTheirTime,
 		"NothingComesBack":          purgeNothingComesBack,
 		"AccountDeletedMeanwhile":   purgeDeletedAccount,
 		"DamagedComputer":           purgeDamagedComputer,
@@ -41,7 +42,7 @@ func KeyPurge(t *testing.T, open func(t *testing.T) (KeyStore, *sql.DB)) {
 	}
 }
 
-var openKeyStates = []keydomain.RequestState{keydomain.RequestWaiting, keydomain.RequestSent, keydomain.RequestLive, keydomain.RequestStopping}
+var openKeyStates = []keydomain.RequestState{keydomain.RequestWaiting, keydomain.RequestSent, keydomain.RequestLive}
 
 const month = 30 * 24 * time.Hour
 
@@ -63,12 +64,12 @@ func (w *keyWorld) purge(want int) {
 
 // stored is a request as it is stored, which no call settled on the way. It
 // holds sealed bytes only while it is sent.
-func (w *keyWorld) stored(id string, state keydomain.RequestState, result string, missing bool) *keydomain.Request {
+func (w *keyWorld) stored(id string, state keydomain.RequestState, result string) *keydomain.Request {
 	w.Helper()
 	q, err := w.store.Keys().KeyRequest(w.ctx, owner, id)
 	must(w.T, err)
-	if q.State != state || q.Result != result || q.LastReportMissing != missing {
-		w.Errorf("stored: %s %q, missing %t; want %s %q, missing %t", q.State, q.Result, q.LastReportMissing, state, result, missing)
+	if q.State != state || q.Result != result {
+		w.Errorf("stored: %s %q, want %s %q", q.State, q.Result, state, result)
 	}
 	w.sealedOnlyInSent(id)
 	return q
@@ -85,8 +86,8 @@ func (w *keyWorld) gone(id string) {
 func purgeHistory(w *keyWorld, _ *sql.DB) {
 	w.allowed()
 	end := func() string {
-		id := w.at(keydomain.RequestLive)
-		_, err := w.end(id, 1, 200, keywire.EndExit)
+		id := w.at(keydomain.RequestLive, keywire.Hour)
+		_, err := w.end(id)
 		must(w.T, err)
 		return id
 	}
@@ -96,11 +97,11 @@ func purgeHistory(w *keyWorld, _ *sql.DB) {
 	w.remove()
 	w.pass(month - time.Millisecond)
 	w.purge(0)
-	w.stored(old, keydomain.RequestClosed, "exit", false)
+	w.stored(old, keydomain.RequestClosed, "ended")
 	w.pass(time.Millisecond)
 	w.purge(1)
 	w.gone(old)
-	w.stored(next, keydomain.RequestClosed, "exit", false)
+	w.stored(next, keydomain.RequestClosed, "ended")
 	w.pass(time.Millisecond)
 	w.purge(1)
 	w.gone(next)
@@ -112,56 +113,45 @@ func purgeHistory(w *keyWorld, _ *sql.DB) {
 // A sealed key that nobody fetches doesn't wait for a call to be deleted.
 func purgeUnfetched(w *keyWorld, _ *sql.DB) {
 	expired, waiting := w.allowed(), w.another()
-	unfetched, unanswered := expired.at(keydomain.RequestSent), waiting.at(keydomain.RequestWaiting)
-	w.pass(10 * time.Minute)
+	unfetched, unanswered := expired.at(keydomain.RequestSent, keywire.Hour), waiting.ask(nil)
+	w.pass(time.Minute)
 	w.purge(0)
-	w.stored(unfetched, keydomain.RequestClosed, "expired", false)
-	w.stored(unanswered, keydomain.RequestClosed, "expired", false)
-	_, err := waiting.tryAsk() // the computer waits as after any other call
-	w.refused("asking after nobody answered", err, kernel.KindRateLimited, kernel.ReasonTooMany)
-	ended := expired.at(keydomain.RequestSent)
-	_, err = w.store.Access().RevokeAgentSession(w.ctx, owner, expired.agent.SessionID, w.clock.Now())
-	must(w.T, err)
-	w.purge(0)
-	w.stored(ended, keydomain.RequestClosed, "cancelled", false)
+	w.stored(unfetched, keydomain.RequestClosed, "lost")
+	w.stored(unanswered, keydomain.RequestClosed, "ended")
 }
 
-// A key in use is to be stopped at the deadline, and is over a minute later,
-// by the server's own clock. Its month starts then, however late that is.
+// A key given for a time is over at its end, by the server's own clock. Its
+// month starts then, however late somebody notices.
 func purgeInUse(w *keyWorld, _ *sql.DB) {
-	id := w.allowed().at(keydomain.RequestLive)
-	if _, err := w.svc.Purge(w.ctx, w.clock.Now().Add(time.Hour)); err != nil {
+	id := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	if _, err := w.svc.Purge(w.ctx, w.clock.Now().Add(2*time.Hour)); err != nil {
 		w.Error(err)
 	}
-	w.stored(id, keydomain.RequestLive, "", false)
-	w.pass(10 * time.Minute)
+	w.stored(id, keydomain.RequestLive, "")
+	w.pass(3 * time.Hour)
 	w.purge(0)
-	w.stored(id, keydomain.RequestStopping, "", false)
-	w.pass(2 * month)
+	if q := w.stored(id, keydomain.RequestClosed, "over"); !q.ClosedAt.Equal(t0.Add(time.Hour)) {
+		w.Errorf("closed at %v", q.ClosedAt)
+	}
+	w.pass(month - 2*time.Hour)
 	w.purge(0)
-	w.stored(id, keydomain.RequestClosed, "unconfirmed", true)
-	w.pass(month + time.Millisecond)
+	w.pass(time.Millisecond)
 	w.purge(1)
 	w.gone(id)
 }
 
-func purgeBeforeTheDeadline(w *keyWorld, _ *sql.DB) {
+func purgeBeforeTheirTime(w *keyWorld, _ *sql.DB) {
+	w.allowed()
 	ids := map[keydomain.RequestState]string{}
-	for i, state := range openKeyStates {
-		c := w
-		if i > 0 {
-			c = w.another()
-		} else {
-			w.allowed()
-		}
-		ids[state] = c.at(state)
+	for _, state := range openKeyStates {
+		ids[state] = w.another().at(state, keywire.Once)
 	}
-	w.pass(10*time.Minute - time.Second)
+	w.pass(30*time.Second - time.Millisecond)
 	w.purge(0)
 	for state, id := range ids {
-		w.stored(id, state, "", false)
+		w.stored(id, state, "")
 	}
-	if got, err := w.check(ids[keydomain.RequestSent], 0, 0); err != nil || got.Sealed != w.sealed {
+	if got, err := w.check(ids[keydomain.RequestSent]); err != nil || got.Sealed != w.sealed {
 		w.Errorf("the check after a purge: %s with %d letters, %v", got.State, len(got.Sealed), err)
 	}
 }
@@ -170,41 +160,31 @@ func purgeBeforeTheDeadline(w *keyWorld, _ *sql.DB) {
 // or not.
 func purgeNothingComesBack(w *keyWorld, _ *sql.DB) {
 	w.allowed()
-	round := 1
-	for state, want := range map[keydomain.RequestState]struct {
-		state   keydomain.RequestState
-		result  string
-		missing bool
-	}{
-		keydomain.RequestSent: {keydomain.RequestClosed, "cancelled", false},
-		keydomain.RequestLive: {keydomain.RequestStopping, "", false},
-	} {
+	for _, state := range openKeyStates {
+		want := "stopped"
+		if state == keydomain.RequestWaiting {
+			want = "ended"
+		}
 		for _, purged := range []bool{false, true} {
 			purge := func() {
 				if purged {
 					w.purge(0)
 				}
 			}
-			id := w.at(state)
+			id := w.at(state, keywire.Hour)
 			_, err := w.block()
 			must(w.T, err)
-			round++
 			purge()
-			must(w.T, w.approve(round, true))
+			must(w.T, w.approve(w.looked().Round, true))
 			w.purge(0)
-			w.stored(id, want.state, want.result, want.missing)
+			w.stored(id, keydomain.RequestClosed, want)
 			w.remove()
-			round++
 			purge()
-			_, err = w.pair(w.helper)
-			must(w.T, err)
-			must(w.T, w.approve(round, false))
+			w.fresh()
+			w.allowed()
 			w.purge(0)
-			w.stored(id, want.state, want.result, want.missing)
-			if want.state == keydomain.RequestStopping {
-				_, err = w.end(id, 1, 200, keywire.EndStop)
-				must(w.T, err)
-			}
+			w.stored(id, keydomain.RequestClosed, want)
+			w.newSession()
 		}
 	}
 }
@@ -224,7 +204,7 @@ func (h hookedKeys) InTx(ctx context.Context, fn func(keyuse.Repo) error) error 
 // and the purge writes nothing for it.
 func purgeDeletedAccount(w *keyWorld, db *sql.DB) {
 	must(w.T, w.store.Account().CreateAccount(w.ctx, &account.Account{ID: owner, Email: "lan@example.com", Role: account.RoleMember, CreatedAt: t0}))
-	w.allowed().at(keydomain.RequestSent)
+	w.allowed().at(keydomain.RequestSent, keywire.Hour)
 	txs := 0
 	svc := keyuse.NewService(keyuse.Deps{Store: hookedKeys{w.store.Keys(), func() {
 		if txs++; txs == 2 { // the first lists the computers
@@ -251,7 +231,7 @@ func purgeDeletedAccount(w *keyWorld, db *sql.DB) {
 // Switched off, its request is closed like every other.
 func purgeDamagedComputer(w *keyWorld, db *sql.DB) {
 	w.allowed()
-	bad, good := w.at(keydomain.RequestSent), w.another().at(keydomain.RequestSent)
+	bad, good := w.at(keydomain.RequestSent, keywire.Hour), w.another().at(keydomain.RequestSent, keywire.Hour)
 	if _, err := db.ExecContext(w.ctx, `DELETE FROM key_helpers WHERE machine_id = $1`, w.agent.MachineID); err != nil {
 		w.Fatal(err)
 	}
@@ -259,16 +239,16 @@ func purgeDamagedComputer(w *keyWorld, db *sql.DB) {
 	if _, err := w.svc.Purge(w.ctx, w.clock.Now()); !kernel.Is(err, kernel.KindInternal) {
 		w.Errorf("purge with a damaged computer: %v", err)
 	}
-	w.stored(good, keydomain.RequestClosed, "expired", false)
-	w.stored(bad, keydomain.RequestSent, "", false)
+	w.stored(good, keydomain.RequestClosed, "lost")
+	w.stored(bad, keydomain.RequestSent, "")
 	must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), false))
-	w.stored(bad, keydomain.RequestClosed, "off", false)
+	w.stored(bad, keydomain.RequestClosed, "off")
 }
 
 // What storage can't do is an error of the call that needed it.
 func purgeStorageFails(w *keyWorld, db *sql.DB) {
-	id := w.allowed().at(keydomain.RequestLive)
-	_, err := w.end(id, 1, 200, keywire.EndExit)
+	id := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	_, err := w.end(id)
 	must(w.T, err)
 	w.pass(month + time.Millisecond)
 	fails := func(what string, call func(r keyuse.PurgeRepo) error) {
@@ -293,56 +273,59 @@ func purgeStorageFails(w *keyWorld, db *sql.DB) {
 	fails("listing", func(r keyuse.PurgeRepo) error { _, err := r.ComputersWithOpenKeyRequests(w.ctx); return err })
 }
 
-// Switched off, on and off again from each state, before the deadline and
+// Switched off, on and off again from each state, before its time is up and
 // after it: nothing is open, no sealed key is left and nothing comes back.
 func startSwitchedOff(w *keyWorld, _ *sql.DB) {
 	w.allowed()
-	for _, late := range []time.Duration{0, 10 * time.Minute, 2 * time.Hour} {
+	for _, late := range []time.Duration{0, time.Minute, 2 * time.Hour} {
 		for _, state := range openKeyStates {
-			missing := state == keydomain.RequestLive || state == keydomain.RequestStopping
-			id := w.at(state)
+			id := w.at(state, keywire.Hour)
 			w.pass(late)
 			off := w.clock.Now()
 			must(w.T, w.svc.Reconcile(w.ctx, off, false))
 			for _, on := range []bool{true, false, true} {
-				if q := w.stored(id, keydomain.RequestClosed, "off", missing); !q.ClosedAt.Equal(off) {
+				if q := w.stored(id, keydomain.RequestClosed, "off"); !q.ClosedAt.Equal(off) {
 					w.Errorf("closed at %v, want %v", q.ClosedAt, off)
 				}
 				w.pass(time.Second)
 				must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), on))
 			}
 			w.purge(0)
-			w.stands(id, "closed", "off", missing)
-			if got, err := w.check(id, 5, 200); err != nil || got != (keywire.State{State: "closed", Result: "off"}) {
+			w.stands(id, "closed", "off")
+			if got, err := w.check(id); err != nil || got.State != "closed" || got.Result != "off" || got.Sealed != "" || got.Remaining != 0 {
 				w.Errorf("from %s: a check after it: %+v, %v", state, got, err)
 			}
-			if got := w.stands(id, "closed", "off", missing); got.Uses != 0 {
-				w.Errorf("from %s: a check after it counted", state)
+			if got, err := w.start(id, aStart(keywire.Automatic, 1)); err != nil || got.Authorized {
+				w.Errorf("from %s: a start after it: %+v, %v", state, got, err)
 			}
 		}
 	}
-	if h := w.helperRow(); h.State != "approved" || h.Round != 1 {
+	if h := w.helperRow(); h.State != "allowed" || h.Round != 1 {
 		w.Errorf("the computer after switching off: %+v", h)
 	}
 }
 
-// Switching off leaves alone how a request ended before, and keeps the last
-// count it heard of one in use.
+// Switching off leaves alone how a request ended before, and what is known of
+// its starts. A command that still runs may say how it ended once keys are on.
 func startSwitchedOffKeepsEnds(w *keyWorld, _ *sql.DB) {
-	ended := w.allowed().at(keydomain.RequestLive)
-	_, err := w.end(ended, 3, 200, keywire.EndExit)
+	ended := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	w.started(ended, aStart(keywire.Run, 1))
+	must(w.T, w.report(ended, 1, keywire.Worked, 0))
+	_, err := w.end(ended)
 	must(w.T, err)
-	live := w.at(keydomain.RequestLive)
-	_, err = w.check(live, 2, 404)
-	must(w.T, err)
-	was := w.stored(ended, keydomain.RequestClosed, "exit", false)
+	live := w.at(keydomain.RequestLive, keywire.Hour)
+	w.started(live, aStart(keywire.Run, 1))
+	was := w.stored(ended, keydomain.RequestClosed, "ended")
 	w.pass(time.Minute)
 	must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), false))
-	if q := w.stored(ended, keydomain.RequestClosed, "exit", false); q.Uses != 3 || q.Status != 200 || !q.ClosedAt.Equal(was.ClosedAt) {
-		w.Errorf("the request that was over: %d uses, last reply %d, closed %v", q.Uses, q.Status, q.ClosedAt)
+	if q := w.stored(ended, keydomain.RequestClosed, "ended"); !q.ClosedAt.Equal(was.ClosedAt) {
+		w.Errorf("the request that was over: closed %v", q.ClosedAt)
 	}
-	if q := w.stored(live, keydomain.RequestClosed, "off", true); q.Uses != 2 || q.Status != 404 {
-		w.Errorf("the request in use: %d uses, last reply %d", q.Uses, q.Status)
+	must(w.T, w.report(live, 1, keywire.Failed, 2))
+	for id, result := range map[string]string{ended: "ended", live: "off"} {
+		if got := w.stands(id, "closed", result); got.Counts.Confirmed != 1 {
+			w.Errorf("the one that is %s: %+v", result, got.Counts)
+		}
 	}
 }
 
@@ -353,22 +336,15 @@ func startSwitchedOn(w *keyWorld, _ *sql.DB) {
 		w.Helper()
 		must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), true))
 	}
-	for state, after := range map[keydomain.RequestState]struct {
-		result  string
-		missing bool
-	}{
-		keydomain.RequestWaiting:  {"expired", false},
-		keydomain.RequestSent:     {"expired", false},
-		keydomain.RequestLive:     {"unconfirmed", true},
-		keydomain.RequestStopping: {"unconfirmed", true},
-	} {
-		id := w.at(state)
+	for state, result := range map[keydomain.RequestState]string{
+		keydomain.RequestWaiting: "ended", keydomain.RequestSent: "lost", keydomain.RequestLive: "over"} {
+		id := w.at(state, keywire.QuarterHour)
 		on()
-		w.stored(id, state, "", false)
-		w.pass(11 * time.Minute)
+		w.stored(id, state, "")
+		w.pass(15 * time.Minute)
 		on()
-		w.stored(id, keydomain.RequestClosed, after.result, after.missing)
-		w.pass(31 * time.Minute) // nobody answered: the computer has to wait
+		w.stored(id, keydomain.RequestClosed, result)
+		w.newSession()
 	}
 }
 
@@ -378,18 +354,19 @@ func purgeRace(w *keyWorld, _ *sql.DB) {
 	w.allowed()
 	for _, state := range openKeyStates {
 		for range 3 {
-			id := w.at(state)
-			w.pass(10*time.Minute - time.Second)
+			w.pass(keydomain.CountedFor) // what got no key before doesn't make this round wait
+			id := w.at(state, keywire.Once)
+			w.pass(29 * time.Second)
 			var fetched atomic.Int32
 			acts := []func() error{
 				func() error { _, err := w.svc.Purge(w.ctx, w.clock.Now()); return err },
 				func() error { return w.svc.Reconcile(w.ctx, w.clock.Now(), true) },
-				func() error { w.pass(100 * time.Millisecond); return nil }, // past the deadline on the way
-				func() error { _, err := w.answer(id); return err },
+				func() error { w.pass(100 * time.Millisecond); return nil }, // past its time on the way
+				func() error { _, err := w.answer(id, 0); return err },
 				func() error { _, err := w.svc.Stop(w.ctx, owner, id); return err },
-				func() error { _, err := w.end(id, 1, 200, keywire.EndExit); return err },
+				func() error { _, err := w.end(id); return err },
 				func() error {
-					got, err := w.check(id, 0, 0)
+					got, err := w.check(id)
 					if got.Sealed != "" {
 						fetched.Add(1)
 					}
@@ -409,8 +386,8 @@ func purgeRace(w *keyWorld, _ *sql.DB) {
 				w.Errorf("from %s: %s %q with %d sealed letters, fetched %d times", state, q.State, q.Result, len(q.Sealed), fetched.Load())
 			}
 			w.purge(0)
-			w.stored(id, keydomain.RequestClosed, q.Result, q.LastReportMissing)
-			w.pass(31 * time.Minute)
+			w.stored(id, keydomain.RequestClosed, q.Result)
+			w.newSession()
 		}
 	}
 }
@@ -418,20 +395,20 @@ func purgeRace(w *keyWorld, _ *sql.DB) {
 // The month is counted from the time a purge is given, and a start with keys
 // off closes at the time it is given. The service's own clock only settles.
 func purgeTheTimeGiven(w *keyWorld, _ *sql.DB) {
-	id := w.allowed().at(keydomain.RequestLive)
-	_, err := w.end(id, 1, 200, keywire.EndExit)
+	id := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	_, err := w.end(id)
 	must(w.T, err)
 	if n, err := w.svc.Purge(w.ctx, w.clock.Now().Add(month)); err != nil || n != 0 {
 		w.Errorf("a purge given a month later: %d deleted, %v, want 0", n, err)
 	}
-	w.stored(id, keydomain.RequestClosed, "exit", false)
+	w.stored(id, keydomain.RequestClosed, "ended")
 	if n, err := w.svc.Purge(w.ctx, w.clock.Now().Add(month+time.Millisecond)); err != nil || n != 1 {
 		w.Errorf("a purge given a month and a millisecond later: %d deleted, %v, want 1", n, err)
 	}
 	w.gone(id)
-	open, at := w.at(keydomain.RequestSent), w.clock.Now().Add(-time.Hour)
+	open, at := w.at(keydomain.RequestSent, keywire.Hour), w.clock.Now().Add(-time.Hour)
 	must(w.T, w.svc.Reconcile(w.ctx, at, false))
-	if q := w.stored(open, keydomain.RequestClosed, "off", false); !q.ClosedAt.Equal(at) {
+	if q := w.stored(open, keydomain.RequestClosed, "off"); !q.ClosedAt.Equal(at) {
 		w.Errorf("closed at %v, want the time given, %v", q.ClosedAt, at)
 	}
 }
@@ -439,14 +416,38 @@ func purgeTheTimeGiven(w *keyWorld, _ *sql.DB) {
 // A start deletes nothing, with keys on or off, however old it is: history
 // stays until a purge.
 func startDeletesNothing(w *keyWorld, _ *sql.DB) {
-	old := w.allowed().at(keydomain.RequestLive)
-	_, err := w.end(old, 1, 200, keywire.EndExit)
+	old := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	_, err := w.end(old)
 	must(w.T, err)
 	w.pass(2 * month)
 	for _, on := range []bool{true, false, true} {
 		must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), on))
-		w.stored(old, keydomain.RequestClosed, "exit", false)
+		w.stored(old, keydomain.RequestClosed, "ended")
 	}
 	w.purge(1)
 	w.gone(old)
+}
+
+// A server left off for 31 days clears both the request and its starts.
+func historyWhileOff(w *keyWorld, db *sql.DB) {
+	id := w.allowed().at(keydomain.RequestLive, keywire.Hour)
+	w.started(id, aStart(keywire.Run, 1))
+	must(w.T, w.svc.Reconcile(w.ctx, w.clock.Now(), false))
+	w.pass(month)
+	sweep := func(want int) {
+		w.Helper()
+		if n, err := w.svc.PurgeHistory(w.ctx, w.clock.Now()); err != nil || n != want {
+			w.Fatalf("history: %d deleted, %v, want %d", n, err, want)
+		}
+	}
+	sweep(0)
+	w.stored(id, keydomain.RequestClosed, "off")
+	w.pass(24 * time.Hour)
+	sweep(1)
+	w.gone(id)
+	var starts int
+	must(w.T, db.QueryRowContext(w.ctx, `SELECT COUNT(*) FROM key_runs WHERE request_id = $1`, id).Scan(&starts))
+	if starts != 0 {
+		w.Errorf("%d starts left after deleting history", starts)
+	}
 }

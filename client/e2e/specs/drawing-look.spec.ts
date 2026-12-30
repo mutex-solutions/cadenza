@@ -132,6 +132,21 @@ test("Edit pressed at once begins from the version an agent just saved", async (
   const { thread } = await agent.json<{ thread: string }>(["post", file, "--title", "Map"]);
   await page.goto(`/a/${thread}`);
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  // The next visit holds back every read, so Edit needs the local copy, which can lag behind the button.
+  await page.waitForFunction(
+    (id) =>
+      new Promise<boolean>((done, fail) => {
+        const open = indexedDB.open("cadenza", 1);
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction("kv").objectStore("kv").get("sync:v1");
+          open.result.close();
+          get.onerror = () => fail(get.error);
+          get.onsuccess = () => done(!!get.result?.threads?.[id]);
+        };
+      }),
+    thread,
+  );
   await page.goto("about:blank");
   const change = await machine.file(sessions.s1, "change.json", JSON.stringify({ set: [{ id: "t1", text: "Pier" }] }));
   await agent.json(["draw", thread, "1", change]);

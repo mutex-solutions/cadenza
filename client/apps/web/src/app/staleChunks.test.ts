@@ -49,6 +49,26 @@ afterEach(() => {
   reload.mockClear();
 });
 
+it("reads the server's page as text only, for a page for keys lets nothing be made of text", async () => {
+  const untilLoaded = await freshPage();
+  vi.stubGlobal(
+    "DOMParser",
+    class {
+      parseFromString = () => {
+        throw new TypeError("This document requires 'TrustedHTML' assignment.");
+      };
+    },
+  );
+  const load = vi
+    .fn(gone)
+    .mockImplementationOnce(gone)
+    .mockResolvedValue("screen" as never);
+  const got = vi.fn();
+  void untilLoaded(load).then(got);
+  await pass(100);
+  expect(got).toHaveBeenCalledWith("screen");
+});
+
 describe("a script that can't be loaded while the server is down", () => {
   it("is asked for again once the server answers, without a reload", async () => {
     const untilLoaded = await freshPage();

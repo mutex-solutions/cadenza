@@ -1,6 +1,6 @@
 import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useState } from "react";
-import { deleteDraft, draftRowText, renameDraft, showDeleted, type Deleted, type DraftText } from "@cadenza/app-state";
+import { sourceWords, deleteDraft, draftRowText, renameDraft, showDeleted, type Deleted, type DraftText } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { deleteNote, noteBusy, renameNote } from "../../lib/notes/remove";
@@ -70,11 +70,12 @@ function useWritten() {
     const conn = sources.conns[place];
     if (place === PHONE || !conn) return deleteNote(key, title, at);
     const still = at.store.samePerson();
-    const link = { id: place, name: conn.source.name, client: conn.client };
+    const name = sourceWords(sources.list, conn.source);
+    const link = { id: place, name, client: conn.client };
     return deleteNote(key, title, {
       ...at,
       source: {
-        name: conn.source.name,
+        name,
         hold: (state) => sourceLink(link, { state }, still),
         anew: (text: DraftText) => sourceLink(link, { onlyYou: true }, still).snapshot(text),
         away: sourceAway,
@@ -151,7 +152,8 @@ export function DraftSheets(props: { held: Held | null; onShow: (held: Held | nu
 
   const { of, place = PHONE } = held ?? {};
   const note = of?.kind === "note" ? of : undefined;
-  const ask = held ? question(held, sources.conns[place]?.source.name ?? "the source") : undefined;
+  const current = sources.conns[place]?.source;
+  const ask = held ? question(held, current ? sourceWords(sources.list, current) : "the source") : undefined;
   return (
     <>
       <MenuSheet

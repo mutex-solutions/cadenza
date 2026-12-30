@@ -3,6 +3,7 @@ import embed, { type VisualizationSpec } from "vega-embed";
 import { describe, expect, it } from "vitest";
 import { LOOKS, putOn } from "../test/looks.ts";
 import { contrast, parseColor } from "../theme-colors.ts";
+import { renderChart } from "../lazy/chart.ts";
 import { themedConfig } from "./chartLook.ts";
 
 const values = ["a", "b", "c", "d"].flatMap((k, i) => [1, 2, 3, 4].map((n) => ({ k, day: `d${n}`, n: n * (i + 1) })));
@@ -49,6 +50,29 @@ async function colorsOf(look: (typeof LOOKS)[number], spec: object): Promise<{ w
 }
 
 describe("a chart in the reader's theme", () => {
+  it.each(["row", "column"])("keeps full category labels apart in each %s", async (channel) => {
+    const { el, done } = putOn(LOOKS.find((l) => l.dark)!);
+    const stop = new AbortController();
+    const root = document.documentElement.style;
+    const before = root.fontSize;
+    try {
+      root.fontSize = "34px";
+      Object.defineProperty(el, "clientWidth", { value: 900 });
+      const days = ["Wednesday", "Thursday", "Saturday"];
+      const data = { values: values.map((v) => ({ ...v, day: days[v.n % days.length] })) };
+      const spec = { data, mark: "bar", encoding: { x, y, [channel]: byName.x } };
+      await renderChart(el, spec, () => themedConfig(el, spec), stop.signal);
+      expect(el.querySelector(".cell > g > path.background")?.getAttribute("d")).toContain("v110");
+      const labels = [...el.querySelectorAll(".role-axis-label text")].filter((t) => days.includes(t.textContent ?? ""));
+      expect(new Set(labels.map((t) => t.textContent))).toEqual(new Set(days));
+      for (const label of labels) expect(label.getAttribute("transform")).toMatch(/rotate\((-90|270)\)/);
+    } finally {
+      root.fontSize = before;
+      stop.abort();
+      done();
+    }
+  });
+
   it.each(LOOKS)("can be read in $name, whatever it is made of", async (look) => {
     const faint: string[] = [];
     for (const [name, spec] of Object.entries(CHARTS)) {

@@ -63,13 +63,15 @@ type PostView struct {
 	// RestoredFrom is the seq of the version this one puts back; left out for
 	// a new one, and in what agents and copies get.
 	RestoredFrom int `json:"restored_from,omitempty"`
-	// Author is the person who made it when that is not the owner.
+	// Author is the person or agent who made it when that is not the owner.
 	Author *Author `json:"author,omitempty"`
 }
 
-// Author is a person who wrote or made something beside the owner.
+// Author names a person or agent who wrote or made something beside the owner.
 type Author struct {
 	Person
+	// Agent: the writer is an agent. Name includes the label for older apps.
+	Agent bool `json:"agent,omitempty"`
 	// You: it is the caller.
 	You bool `json:"you,omitempty"`
 }
@@ -158,7 +160,7 @@ type ReplyView struct {
 	SessionEnded bool `json:"session_ended,omitempty"`
 	// To is the agent session it is for; absent when nobody gets it.
 	To *AgentRef `json:"to,omitempty"`
-	// Author is the person who wrote it when that is not the owner.
+	// Author is the person or agent who wrote it when that is not the owner.
 	Author *Author `json:"author,omitempty"`
 }
 

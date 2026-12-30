@@ -7,6 +7,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+python3 -I "$root/scripts/launchd_test.py"
 # shellcheck source=scripts/test-guard.sh
 . "$root/scripts/test-guard.sh"
 t=$(mktemp -d)

@@ -168,7 +168,7 @@ var routeLimits = map[string]routeLimit{
 	"notification-settings-set":    {400, 2, 2},
 	"notification-test":            {503, 3, 3},
 	"notifications":                {200, 3, 3},
-	"pair-approve":                 {200, 8, 11},
+	"pair-approve":                 {200, 9, 12}, // rare manual action: count pairings for a unique code and read the account's machine names
 	"pair-poll":                    {200, 1, 2},
 	"pair-start":                   {201, 3, 5},
 	"passkey-add-finish":           {401, 4, 4},

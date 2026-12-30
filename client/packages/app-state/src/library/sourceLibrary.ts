@@ -2,7 +2,7 @@
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, Machine } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
-import { OlderServer } from "./askLibrary.ts";
+import { askLibrary, OlderServer } from "./askLibrary.ts";
 import { HOSTED_URL, sourceId } from "../sources/address.ts";
 import type { Source } from "../sources/sources.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
@@ -36,6 +36,8 @@ export interface Loaded {
 
 /** A source's library as it last loaded, kept on the device so it shows when the source can't be reached. */
 export interface KeptLibrary {
+  /** A first page kept separately, also when a read mark changes on it. */
+  fallback?: true;
   items: LibraryItem[];
   /** Starred rows further down than `items` goes. */
   starred?: LibraryItem[];
@@ -49,6 +51,22 @@ export interface KeptLibrary {
 export interface KeptLibraries {
   load(sourceId: string): Promise<KeptLibrary | undefined>;
   save(sourceId: string, lib: KeptLibrary): Promise<void>;
+}
+
+// One attempt per connection, even if the person keeps typing or another source rebuilds the library.
+const checked = new WeakSet<Client>();
+
+/** A search can already be on when someone signs in. Keep one ordinary page without changing the screen. */
+export async function keepFirst(kept: KeptLibraries, conn: SourceConnection, loaded: Loaded, limit: number): Promise<void> {
+  const {
+    client,
+    source: { id },
+  } = conn;
+  if (!client || checked.has(client) || loaded.lastOk === undefined) return;
+  checked.add(client);
+  if (await kept.load(id)) return;
+  const { items, counts } = await askLibrary(client, { limit });
+  if (!(await kept.load(id))) await kept.save(id, { items, counts, machines: loaded.machines, at: loaded.lastOk, fallback: true });
 }
 
 /**

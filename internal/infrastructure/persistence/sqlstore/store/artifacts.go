@@ -25,10 +25,29 @@ func toDraft(x db.Draft) (*library.Draft, error) {
 }
 
 func (r *repo) CreateDraft(ctx context.Context, d *library.Draft) error {
-	err := r.q.CreateDraft(ctx, db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
+	return draftStored(d, r.q.CreateDraft(ctx, newDraft(d)))
+}
+
+func newDraft(d *library.Draft) db.CreateDraftParams {
+	return db.CreateDraftParams{ID: d.ID, OwnerID: string(d.Owner), ArtifactID: d.ArtifactID, Title: d.Title,
 		Body: d.Body, Files: toJSON(d.Files), CreatedAt: ms(d.CreatedAt), UpdatedAt: ms(d.UpdatedAt), ClientID: d.ClientID,
 		ClientName: d.ClientName, Revision: max(d.Revision, 1), BaseVersion: int64(d.BaseVersion), Live: d.Live,
-		KeptRevision: d.KeptRevision, OnlyOwner: d.OnlyOwner, MentionSeq: d.MentionSeq})
+		KeptRevision: d.KeptRevision, OnlyOwner: d.OnlyOwner, MentionSeq: d.MentionSeq}
+}
+
+// AddDraft asks for the account as AddThread does.
+func (r *repo) AddDraft(ctx context.Context, d *library.Draft) error {
+	n, err := r.q.AddDraft(ctx, db.AddDraftParams(newDraft(d)))
+	if err != nil || n > 0 {
+		return draftStored(d, err)
+	}
+	if err := r.CheckAccount(ctx, d.Owner); err != nil {
+		return err
+	}
+	return r.CreateDraft(ctx, d)
+}
+
+func draftStored(d *library.Draft, err error) error {
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("%s already has a draft", d.ArtifactID).WithFix("save into that draft")
 	}

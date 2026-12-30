@@ -77,7 +77,7 @@ describe("the app opened while its server is away", () => {
     await waitFor(() => expect(b.kept()).toBeTruthy());
     b.at.away = true;
     const services = b.open();
-    await row();
+    const saved = await row();
     expect(services.sources.getState().enabled).toBe(false);
     b.at.routes = {
       ...routes,
@@ -87,7 +87,9 @@ describe("the app opened while its server is away", () => {
     b.at.away = false;
     const show = await screen.findByRole("button", { name: /1 new (or changed )?artifact\. Show/ });
     expect(screen.queryByRole("link", { name: /^New plan/ })).toBeNull();
+    expect((await row()) === saved).toBe(true);
     fireEvent.click(show);
+    expect((await row()) === saved).toBe(true);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
     expect(screen.queryByText("Can't reach the server.")).toBeNull();
@@ -115,7 +117,7 @@ describe("the app opened while its server is away", () => {
   });
 
   const heading = { name: "Keys for agents" };
-  const offered = { body: { mode: "local", features: ["agent-keys"] } };
+  const offered = { body: { mode: "local", features: ["agent-keys-v2"] } };
 
   async function openKeys(section = "agent-keys") {
     localStorage.setItem(SIGNED_IN, "mark");
@@ -212,6 +214,26 @@ describe("the app opened while its server is away", () => {
     expect(localStorage.getItem(SIGNED_IN)).toBeNull();
     await act(async () => release());
     expect(localStorage.getItem(SIGNED_IN)).toBeNull();
+  });
+
+  it("starts over when another server answers than the one the saved copy is from", async () => {
+    const b = browser();
+    const at = (id: string, title: string) => ({
+      ...routes,
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", server_id: id.repeat(64) } }),
+      "GET /api/v1/library": () => libPage([libItem("t1", { title })]),
+    });
+    b.at.routes = at("a", "Saved plan");
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    b.at.away = true;
+    b.open();
+    await row();
+    b.at.routes = at("b", "Of the new server");
+    b.at.away = false;
+    expect(await screen.findByRole("link", { name: /^Of the new server/ })).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem("cadenza.server/home")).toBe(`${"a".repeat(16)} ${"b".repeat(16)}`));
   });
 
   it("shows nothing kept under another sign-in", async () => {

@@ -28,7 +28,7 @@ const BLOCKS: Record<string, Draw> = {
   webpage: fileBlock,
   gallery,
   compare,
-  chart: (ctx, s) => chart(ctx, s.value),
+  chart: (ctx, s) => chart(ctx, s.value, partName(s)),
   diagram: (ctx, s) => diagram(ctx, str(obj(s.value).mermaid)),
   table: (ctx, s) => table(ctx, obj(s.value), partName(s)),
   metrics: (ctx, s) => metrics(ctx, arr(s.value)),

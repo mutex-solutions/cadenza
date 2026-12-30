@@ -13,7 +13,7 @@ import { UntilField } from "./original/ShareFields.tsx";
 import { useLinkCopy } from "./original/useLinkCopy.ts";
 import type { Shared } from "./shared.ts";
 
-export function useCopyLink(what: Shared, host: string, line: NameLine, sending: boolean) {
+export function useCopyLink(what: Shared, host: string, line: NameLine, sending: boolean, hidden: boolean) {
   const { client } = useServices();
   const begin = useLinkCopy();
   const [days, setDays] = useState<PageDays>(7);
@@ -61,13 +61,13 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
     ),
     fields: (
       <>
-        <UntilField days={days} disabled={copy.busy} showHint={false} onChange={setDays} />
+        <UntilField days={days} disabled={hidden || copy.busy} showHint={false} onChange={setDays} />
         <div className="cell-g">
           <SwitchRow
             label={S.shareOriginal.onePerson}
             hint={S.shareOriginal.onePersonHint}
             on={one}
-            disabled={copy.busy}
+            disabled={hidden || copy.busy}
             onToggle={() => setOne(!one)}
           />
         </div>

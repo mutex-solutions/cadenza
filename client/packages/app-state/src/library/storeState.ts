@@ -38,6 +38,8 @@ export interface LibraryStoreOptions {
   pageSize?: number;
   /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
   debounceMs?: number;
+  /** True when the source will refresh changed rows itself after a server-requested wait. */
+  defer?: (reload: () => void) => boolean;
   groupBy?: GroupBy;
   now?: () => number;
 }

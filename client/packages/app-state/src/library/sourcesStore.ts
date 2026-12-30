@@ -12,7 +12,7 @@ import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from ".
 import { OwnChanges } from "./ownChanges.ts";
 import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { readKept, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { keepFirst, readKept, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
 import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
@@ -419,6 +419,7 @@ export class SourcesLibraryStore {
       this.loaded.set(id, next);
       this.moved(id);
       if (queryKey === PLAIN) this.keep(id, next, at);
+      else if (this.kept) void keepFirst(this.kept, conn, next, this.pageSize).catch(() => undefined);
       this.publish();
       return true;
     } catch (err) {

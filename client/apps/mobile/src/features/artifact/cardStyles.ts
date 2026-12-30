@@ -15,6 +15,9 @@ export const cardStyles = StyleSheet.create({
     marginTop: 22,
   },
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
+  // With very large text the time goes under the words: beside it they would have room for one letter.
+  headLarge: { flexWrap: "wrap" },
+  whenLarge: { flexBasis: "100%" },
   who: { fontFamily: MONO, fontSize: 13, fontWeight: "600", flex: 1 },
   question: { fontFamily: SANS, fontSize: 19, lineHeight: 27, fontWeight: "500" },
   small: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },

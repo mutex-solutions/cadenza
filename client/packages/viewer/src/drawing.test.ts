@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { renderPost, setLazyLoaders } from "./core.ts";
 import { drawing } from "./drawing.ts";
+import { flush, installIO, options } from "./test/setup.ts";
+import type { MediaHost } from "./types.ts";
+
+const never = () => new Promise<never>(() => undefined);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -61,4 +66,37 @@ it("draws the scene, not a picture that is named like one", () => {
     )?.attachments.map((a) => a.file?.name);
   expect(drawn([picture])).toBeUndefined();
   expect(drawn([picture, scene])).toEqual(["flow.excalidraw", "Map · version 1"]);
+});
+
+it("says a drawing's words and what is joined in it, from the file of its shapes", async () => {
+  installIO();
+  const elements = [
+    { id: "a", type: "text", text: "Checkout" },
+    { id: "b", type: "text", text: "Payment" },
+    { id: "c", type: "arrow", startBinding: { elementId: "a" }, endBinding: { elementId: "b" }, endArrowhead: "arrow" },
+  ];
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (hash: string) => {
+    asked.push(hash);
+    return new Response(hash === "json" ? JSON.stringify({ elements }) : saved);
+  });
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:picture");
+  const shown = async (size: number, media?: MediaHost) => {
+    const [picture, scene] = post.attachments;
+    const attachments = [picture!, { ...scene!, file: { ...scene!.file, name: "map.excalidraw", type: "application/json", size } }];
+    const drawn = drawing({ ...post, summary: "Checkout Payment", attachments }, false, async (hash) => hash)!;
+    const box = document.createElement("div");
+    renderPost(box, drawn.attachments, options({ resolveFile: drawn.resolveFile, ...(media ? { media } : {}) }));
+    await vi.waitFor(() => expect(box.querySelector("img")!.getAttribute("src")).toBe("blob:picture"));
+    await flush();
+    return box.querySelector("img")!;
+  };
+  const words = "Checkout Payment. Joined: Checkout to Payment";
+  setLazyLoaders({ chart: never, diagram: never, media: never });
+  expect((await shown(900, {})).getAttribute("aria-label")).toBe(`Open picture: ${words}`);
+  expect((await shown(900)).alt).toBe(words);
+  // A large file isn't loaded for this, and one that can't be loaded changes nothing.
+  asked.length = 0;
+  expect((await shown(600 * 1024)).alt).toBe("Checkout Payment");
+  expect(asked).toEqual(["light"]);
 });

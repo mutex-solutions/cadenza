@@ -5,6 +5,7 @@ import type { FileOrigin } from "@cadenza/app-transport/api";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { artifactPath } from "./paths.ts";
+import { sourceNames } from "../sources/sourceNames.ts";
 import "../sources/registry.ts";
 
 export function OriginLine({ origin }: { origin: FileOrigin }) {
@@ -26,7 +27,7 @@ function CopyLine({ origin, source, id }: { origin: FileOrigin; source: string; 
   const client = home ? (services.home ?? services).client : other && sources.scope(other.source.id)?.client;
   const [original, setOriginal] = useState<Original>({ is: "unknown" });
   useEffect(() => watchOriginal(client, id, origin.version, setOriginal), [client, id, origin.version]);
-  const name = home ? st.homeName : (other?.source.name ?? sourceId(source));
+  const name = sourceNames(st).name(home ? "" : sourceId(source)) ?? sourceId(source);
   const signedOut = other?.status === "signed-out";
   const path = (home ? "" : `/sources/${encodeURIComponent(sourceId(source))}`) + artifactPath(id);
   return (

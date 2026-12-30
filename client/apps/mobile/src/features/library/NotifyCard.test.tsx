@@ -108,6 +108,11 @@ describe("the card about notifications", () => {
     expect(await store.getDevice(HOME.id)).toEqual({ deviceId: "d1" });
   });
 
+  it("names the server asking when its namesake is signed out", async () => {
+    await show(sourcesOf([HOME, WORK, aSource("https://other.test", "Home")], [HOME, WORK]));
+    expect(await screen.findByText("From Home (cz.local), on this phone.")).toBeTruthy();
+  });
+
   it("asks right after the first sign-in", async () => {
     const { rerender } = await show(sourcesOf([HOME], []));
     expect(screen.queryByTestId("notify-card")).toBeNull();

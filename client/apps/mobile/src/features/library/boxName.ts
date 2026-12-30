@@ -9,7 +9,7 @@ export function boxName(rows: readonly LibraryRow[], i: number): string {
     const r = rows[n];
     if (r?.kind === "session") return [r.agent, r.repo].filter(Boolean).join(" ");
     if (r?.kind === "group" || r?.kind === "day") return r.title;
-    if (r?.kind === "band") return r.name;
+    if (r?.kind === "band") return [r.name, r.hint].filter(Boolean).join(", ");
   }
   return "";
 }

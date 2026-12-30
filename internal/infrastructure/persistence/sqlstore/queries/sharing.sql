@@ -392,9 +392,10 @@ FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = sqlc.arg(owner_id) ORDER BY b.created_at, b.person_id;
 
 -- name: CreateShareInvite :exec
-INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only)
+INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name)
 VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(email), sqlc.arg(copy_id), sqlc.arg(token_hash), sqlc.arg(created_at),
-  sqlc.arg(expires_at), sqlc.narg(claimed_at), sqlc.arg(email_only));
+  sqlc.arg(expires_at), sqlc.narg(claimed_at), sqlc.arg(email_only),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = sqlc.arg(sender_id)), ''));
 
 -- name: ShareInviteByHash :one
 SELECT * FROM share_invites WHERE token_hash = sqlc.arg(token_hash);

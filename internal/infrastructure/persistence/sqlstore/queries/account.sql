@@ -7,6 +7,9 @@ VALUES (sqlc.arg(id), sqlc.arg(email), sqlc.arg(pending_email), sqlc.arg(name), 
 -- name: GetAccount :one
 SELECT * FROM accounts WHERE id = sqlc.arg(id);
 
+-- name: GetTwoAccounts :many
+SELECT * FROM accounts WHERE id = sqlc.arg(first) OR id = sqlc.arg(second);
+
 -- name: GetAccountByEmail :one
 -- Only verified addresses live in email; a pending address never matches.
 SELECT * FROM accounts WHERE email = sqlc.arg(email) AND email <> '';

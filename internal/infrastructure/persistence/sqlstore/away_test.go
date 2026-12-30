@@ -154,3 +154,49 @@ func TestAReadWithAnswersLostStoredNothing(t *testing.T) {
 		}
 	}
 }
+
+type interruptedRead struct {
+	lostAnswers
+	table   string
+	reached bool
+}
+
+func (d *interruptedRead) Connect(context.Context) (driver.Conn, error) { return d, nil }
+func (d *interruptedRead) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	return d, nil
+}
+func (*interruptedRead) Commit() error   { return nil }
+func (*interruptedRead) Rollback() error { return nil }
+func (d *interruptedRead) QueryContext(_ context.Context, q string, _ []driver.NamedValue) (driver.Rows, error) {
+	if strings.Contains(q, "FROM "+d.table+" ") {
+		d.reached = true
+		return nil, io.ErrUnexpectedEOF
+	}
+	return &restoreRows{column: strings.Contains(q, "pragma_table_info") || strings.Contains(q, "information_schema.columns")}, nil
+}
+
+type restoreRows struct{ column bool }
+
+func (*restoreRows) Columns() []string { return []string{"name", "type"} }
+func (*restoreRows) Close() error      { return nil }
+func (r *restoreRows) Next(dst []driver.Value) error {
+	if !r.column {
+		return io.EOF
+	}
+	r.column = false
+	dst[0], dst[1] = "id", "text"
+	return nil
+}
+func TestRestoreReadWhileAway(t *testing.T) {
+	for _, dialect := range []Dialect{SQLite, Postgres} {
+		for _, table := range []string{"key_helpers", "copy_recipients"} {
+			d := &interruptedRead{table: table}
+			db := sql.OpenDB(d)
+			_, err := ReadOpen(t.Context(), db, dialect, nil)
+			db.Close()
+			if !d.reached || !kernel.HasReason(err, kernel.ReasonDatabaseAway) {
+				t.Errorf("%d %s: reached %t, want database away, got %v", dialect, table, d.reached, err)
+			}
+		}
+	}
+}

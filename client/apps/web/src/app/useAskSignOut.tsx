@@ -7,14 +7,16 @@ import { allAnswers, writtenFor } from "../features/artifact/cards/answers.ts";
 import { unsavedDrafts } from "../features/artifact/editor/unsavedDrafts.ts";
 import { unsentNotes } from "./keptNotes.ts";
 import { words } from "./unsentStore.ts";
-import { HOME } from "./unsentWords.ts";
+import { bare, HOME } from "./unsentWords.ts";
 
 type Doing = Parameters<typeof leavingWords.lost>[1];
 
 /** What leaving one source deletes here, in words, or leaving this server, which deletes what waits for all of them. @internal */
 export function lostHere(doing: Doing, source?: string): string {
   const drafts = unsavedDrafts();
-  const sources = source ? [source] : [...new Set([HOME, ...words.sources(), ...writtenFor(), ...drafts.sources()])];
+  const all = [...new Set([source ?? HOME, ...words.sources(), ...writtenFor(), ...drafts.sources()])];
+  // Also what waits for a server that was at the same address before.
+  const sources = source ? all.filter((s) => bare(s) === source) : all;
   // Text of a canvas that saves itself counts like the text of a draft.
   const canvases = sources.reduce((n, s) => n + drafts.count(s) + unsentNotes(s).length, 0);
   const answers = sources.flatMap((s) => allAnswers(s).map(([key, w]) => [`${s}/${key}`, w] as const));

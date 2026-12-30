@@ -234,6 +234,7 @@ func testUndeleteQuotaRace(t *testing.T, s Store) {
 // One upload sent many times at once, for the account's last place: every call
 // gets the one artifact.
 func testUploadRetryQuotaRace(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	lib := limited(s, 1)
 	file := media.FileRef{SHA256: strings.Repeat("a", 64), Size: 4, Type: media.TypePNG, Name: "a.png"}
 	must(t, s.Files().SaveFile(ctx, &files.Record{Owner: owner, SHA256: file.SHA256, Size: file.Size, Type: file.Type, Name: file.Name, CreatedAt: t0}))
@@ -251,6 +252,7 @@ func testUploadRetryQuotaRace(t *testing.T, s Store) {
 // Notes that become artifacts while others are begun: together they never pass
 // the limit, and none that was begun is refused.
 func testNoteQuotaRace(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	const limit = racePairs + 2
 	lib := limited(s, limit)
 	begun := make([]library.DraftOutput, racePairs)

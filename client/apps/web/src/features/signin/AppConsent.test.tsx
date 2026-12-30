@@ -35,4 +35,19 @@ describe("AppConsent", () => {
     expect(screen.getByRole("heading").textContent).toBe("Use this server from https://web.example.org?");
     expect(screen.getAllByText("https://web.example.org").length).toBeGreaterThan(0);
   });
+
+  it("names a web app on this host too, but not this server's own link to the phone app", () => {
+    const { services } = makeServices({});
+    const heading = (redirect: string) => {
+      history.replaceState(null, "", "/signin?app_challenge=ch&app_redirect=" + encodeURIComponent(redirect));
+      const { unmount } = renderWith(<AppConsent go={() => {}} onCancel={() => {}} />, services);
+      const said = screen.getByRole("heading").textContent;
+      unmount();
+      return said;
+    };
+    const { host, origin } = location;
+    expect(heading(`${origin}/sources/callback?state=s`)).toBe(`Use this server from ${origin}?`);
+    expect(heading(`https://${host}/sources/callback?state=s`)).toBe(`Use this server from https://${host}?`);
+    expect(heading(`${origin}/app/signin?state=s`)).toBe("Sign in the app?");
+  });
 });

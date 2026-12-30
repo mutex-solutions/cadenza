@@ -125,3 +125,5 @@ const styles = StyleSheet.create({
   x: { minWidth: 36, minHeight: 36, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   input: { flexGrow: 1, flexBasis: 140, minWidth: 0, minHeight: 44, paddingHorizontal: 8, fontFamily: MONO, fontSize: 15 },
 });
+
+export const emptyField = { hint: styles.hint, box: styles.box, input: styles.input };

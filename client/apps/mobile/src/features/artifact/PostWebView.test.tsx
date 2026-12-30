@@ -56,6 +56,28 @@ beforeEach(() => {
 });
 
 describe("PostWebView", () => {
+  it("has a page without its viewer ask again, and draws the posts anew in the same page once it is there", async () => {
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    await send({ type: "ready" });
+    const page = webPage();
+    jest.useFakeTimers();
+    try {
+      await send({ type: "error", message: "viewer not loaded" });
+      mockInject.mockReset();
+      await act(async () => void jest.advanceTimersByTime(5_000));
+      expect(mockInject.mock.calls).toEqual([[jsCall("again")]]);
+      await send({ type: "ready" });
+      expect(mockInject).toHaveBeenCalledWith(jsCall("render", POSTS));
+      expect(mockInject).toHaveBeenCalledWith(jsCall("markers", "p1", MARKERS.p1));
+      expect(webPage()).toBe(page);
+      mockInject.mockReset();
+      await act(async () => void jest.advanceTimersByTime(60_000));
+      expect(mockInject).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   it("hands the page the viewer part it asks for, or nothing when there is none", async () => {
     const part = jest.fn(async (name: string) => (name === "chart" ? "window.CadenzaViewerLazy={chart:{}}" : undefined));
     await render(<PostWebView {...setup()} part={part} />);
@@ -572,6 +594,16 @@ describe("PostWebView", () => {
       await send({ type: "ready" });
       expect(drawnWith()).toHaveLength(2);
       expect(drawnWith()[1]).toBe(jsCall("render", PAGED, { p1: { page: "plan" } }));
+    });
+
+    it("keeps the requested page and part until the viewer can draw them", async () => {
+      const go = { postId: "p1", place: { page: "sharing", part: "rules" }, how: "replace" as const };
+      await render(<PostWebView {...setup()} posts={PAGED} go={go} />);
+      await frames();
+      await send({ type: "ready" });
+      await send({ type: "error", message: "viewer not loaded" });
+      await send({ type: "ready" });
+      expect(drawnWith()[1]).toBe(jsCall("render", PAGED, { p1: go.place }));
     });
 
     it("opens the page asked for once, with the post when that isn't drawn yet", async () => {

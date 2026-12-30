@@ -3,7 +3,7 @@
 // It takes the transport as types only: a value import would split the transport out of the first bundle's chunk.
 import type { ApiError, Client } from "@cadenza/app-transport";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
-import { dropOldAnswers } from "./unsentWords.ts";
+import { dropOldAnswers, SERVERS } from "./unsentWords.ts";
 
 /** True when the server's answer settles nothing: out of reach, failing, or asking to try again later. */
 const unheard = (e: unknown) => {
@@ -13,8 +13,8 @@ const unheard = (e: unknown) => {
 
 /**
  * Follows what another tab did. Tabs share one session, and each holds things in memory: when another signs out this one
- * does too, when it lets someone else in, this one starts over, and when it signs in, one that waits at sign-in (the
- * only one with a check) follows.
+ * does too, when it lets someone else in, or finds another server at an address, this one starts over, and when it signs
+ * in, one that waits at sign-in (the only one with a check) follows.
  */
 export function changedElsewhere(
   e: StorageEvent,
@@ -22,7 +22,7 @@ export function changedElsewhere(
   resetSession: () => Promise<void>,
   check?: () => Promise<void>,
 ): void {
-  if (e.key === ACCOUNT_KEY && e.oldValue && e.newValue !== e.oldValue) {
+  if ((e.key === ACCOUNT_KEY || e.key?.startsWith(SERVERS)) && e.oldValue && e.newValue !== e.oldValue) {
     dropOldAnswers();
     void sync.clear().finally(() => location.reload());
   } else if (e.key === SIGNED_IN && e.newValue) void check?.();
@@ -30,9 +30,10 @@ export function changedElsewhere(
   else if (e.key === SIGNED_IN && e.oldValue && !read(SIGNED_IN)) void resetSession();
 }
 
-export function dropTraces(): Promise<void> {
+/** over: another server is there, and what a sign-in had at the one before goes too. */
+export function dropTraces(over = false): Promise<void> {
   clearPrivateCaches();
-  return stopNotifications();
+  return stopNotifications(over);
 }
 
 /** Drops the offline shell from this page, even when the API is on another origin or logout failed. */
@@ -58,13 +59,13 @@ function clearPrivateCaches(): void {
  * Takes the account's notifications off the screen and stops new ones here. The server stops them too when it hears of
  * the sign-out; it may not have.
  */
-async function stopNotifications(): Promise<void> {
+async function stopNotifications(over: boolean): Promise<void> {
   try {
     const reg = await navigator.serviceWorker?.getRegistration?.("/sw.js");
     for (const n of (await reg?.getNotifications?.()) ?? []) n.close();
     await navigator.clearAppBadge?.();
     // This may come late: whoever signed in since keeps theirs.
-    if (read(SIGNED_IN)) return;
+    if (!over && read(SIGNED_IN)) return;
     // Without permission there is no subscription, and WebKit on Linux never comes back from being asked for one.
     if (typeof Notification !== "undefined" && Notification.permission === "granted")
       await (await reg?.pushManager?.getSubscription())?.unsubscribe();

@@ -352,6 +352,12 @@ func (s *Signin) endOld(ctx context.Context, r Repo, b *eventlog.Batch, token st
 	if err != nil {
 		return nil, err
 	}
+	if old.EndedAt != nil {
+		return old, nil
+	}
+	if err := r.LockOwner(ctx, old.Account); err != nil {
+		return nil, err
+	}
 	if ended, err := r.EndSigninDevice(ctx, old.Account, old.ID, now); err != nil || !ended {
 		return old, err
 	}
@@ -450,5 +456,14 @@ func (s *Signin) allowed(ctx context.Context, r Repo, acct *Account, method stri
 		return nil
 	}
 	acct.Role, acct.RoleFromSSO = AccountMember, false
-	return r.SetSigninRole(ctx, acct.ID, AccountMember, false)
+	return setSigninRole(ctx, r, acct.ID, AccountMember, false)
+}
+
+// setSigninRole changes a role under the account's lock, which what an admin
+// does holds until it is stored: that is before the change, or refused after.
+func setSigninRole(ctx context.Context, r Repo, id kernel.OwnerID, role AccountRole, fromSSO bool) error {
+	if err := r.LockOwner(ctx, id); err != nil {
+		return err
+	}
+	return r.SetSigninRole(ctx, id, role, fromSSO)
 }

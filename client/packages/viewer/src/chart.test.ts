@@ -60,6 +60,13 @@ describe("sizedToContainer", () => {
     expect(sizedToContainer({ mark: "bar", autosize: "pad" })).toMatchObject({ width: "container", autosize: "pad" });
   });
 
+  it.each(["column", "row", "facet"])("leaves the cell size to Vega-Lite for encoding.%s", async (channel) => {
+    const { sizedToContainer } = await import("./lazy/chart.ts");
+    const spec = { mark: "bar", encoding: { [channel]: { field: "k", type: "nominal" } } };
+    expect(sizedToContainer(spec)).toBe(spec);
+    expect(sizedToContainer({ ...spec, width: 45 })).toEqual({ ...spec, width: 45, height: 180 });
+  });
+
   it("leaves Vega specs, compositions and non-objects alone", async () => {
     const { sizedToContainer } = await import("./lazy/chart.ts");
     for (const spec of [{ marks: [] }, { hconcat: [] }, { facet: {}, spec: {} }, { repeat: [] }, [1], null, "x"]) {
@@ -112,6 +119,26 @@ describe("sizedToContainer", () => {
     expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom", -45]);
     document.documentElement.style.fontSize = "";
     el.remove();
+  });
+
+  it("hides the picture from a screen reader where its values are said beside it, also when it is drawn again", async () => {
+    const { renderChart } = await import("./lazy/chart.ts");
+    const draw = async (said: boolean) => {
+      const el = document.createElement("div");
+      if (said) el.dataset.said = "";
+      for (let i = 0; i < 2; i++) {
+        embed.mockImplementationOnce((async (box: HTMLElement) => {
+          box.innerHTML = "<svg></svg><input>";
+          box.setAttribute("role", "graphics-document");
+          box.setAttribute("aria-label", "Vega visualization");
+          return { finalize };
+        }) as unknown as typeof embed);
+        await renderChart(el, { mark: "bar" });
+      }
+      return [el.getAttribute("role"), el.getAttribute("aria-label"), el.querySelector("svg")!.getAttribute("aria-hidden")];
+    };
+    expect(await draw(true)).toEqual([null, null, "true"]);
+    expect(await draw(false)).toEqual(["graphics-document", "Vega visualization", null]);
   });
 
   it("takes the old chart down when it is drawn again", async () => {

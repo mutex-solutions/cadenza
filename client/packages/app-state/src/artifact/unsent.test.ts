@@ -97,6 +97,25 @@ describe("words that can't be sent any more", () => {
     expect(leftWords(v, kept, "p2", owner, false)).toEqual({ unsent: [], arrived: [] });
   });
 
+  it("keeps unfinished comments on a superseded review, not the queue or a send in progress", () => {
+    const v = view(["p1", "p2"], [question({ review: true, status: "replaced" })]);
+    const spot = { attachment: 2, block: "a", quote: "Make it so" };
+    const drafts = [
+      { id: "2:a:", text: "Why?", spot },
+      { id: "-1:text:Summary:", text: "Keep" },
+    ];
+    const read = reader({
+      "p1.comment": { text: "On its way", sending: "1" },
+      "p1.comments": { list: JSON.stringify([{ id: "c", text: "Waiting" }]) },
+      "p1.spots": { list: JSON.stringify(drafts) },
+      "p2.comment": { text: "New" },
+    });
+    expect(leftWords(v, read, "p2").unsent).toEqual([
+      { key: "p1.spots/2:a:", text: "“Make it so” in A: Why?", why: newVersion },
+      { key: "p1.spots/-1:text:Summary:", text: "Summary: Keep", why: newVersion },
+    ]);
+  });
+
   it("are none while the question is open or its answer can be corrected", () => {
     expect(why(view(["p1"], [question()]), { q: { note: "Hm" } })).toEqual([]);
     expect(why(view(["p1", "p2"], [question({ status: "answered" })], [answer()]), { "q.again": { note: "Hm" } })).toEqual([]);

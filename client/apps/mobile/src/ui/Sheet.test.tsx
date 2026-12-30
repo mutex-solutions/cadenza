@@ -68,11 +68,36 @@ describe("Sheet", () => {
       await screen.unmount();
       return [inside, numberOfLines];
     };
-    expect(await footerScrolls(3, 216)).toEqual([true, 1]);
+    expect(await footerScrolls(3, 216)).toEqual([true, 2]);
     expect(await footerScrolls(3, 0)).toEqual([false, 2]);
     expect(await footerScrolls(1.5, 216)).toEqual([false, 2]);
     // A tall phone has the room beside its keyboard.
     expect(await footerScrolls(2, 336, 956)).toEqual([false, 2]);
+    Dimensions.set({ window: before });
+  });
+  it("gives a title two lines with the largest text while you write, and scrolls it away on a phone held sideways", async () => {
+    const before = Dimensions.get("window");
+    const metrics = jest.spyOn(Keyboard, "metrics");
+    const linesOf = async (height: number, keyboard: number, fontScale: number, onBack?: () => void) => {
+      Dimensions.set({ window: { ...before, height, fontScale } });
+      metrics.mockReturnValue({ screenX: 0, screenY: height - keyboard, width: 402, height: keyboard });
+      await render(
+        <Sheet visible testID="sheet" title="Write your own…" onClose={() => undefined} onBack={onBack}>
+          <Text>Body</Text>
+        </Sheet>,
+        { wrapper: SafeArea },
+      );
+      const { numberOfLines } = screen.getByRole("header").props;
+      expect(within(screen.getByTestId("sheet-body")).queryByRole("header") !== null).toBe(height === 402);
+      await screen.unmount();
+      return numberOfLines;
+    };
+    expect(await linesOf(874, 301, 3.12)).toBe(2);
+    // Also in a step, whose title is whole while the keyboard is down.
+    expect(await linesOf(874, 301, 3.12, () => undefined)).toBe(2);
+    expect(await linesOf(667, 260, 3.12)).toBe(2);
+    expect(await linesOf(402, 240, 3.12)).toBe(2);
+    expect(await linesOf(874, 301, 1)).toBe(2);
     Dimensions.set({ window: before });
   });
   it("offers a screen reader one Close, after the title: Android doesn't hide what is beside a modal view", async () => {

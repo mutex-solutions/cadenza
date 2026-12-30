@@ -38,3 +38,13 @@ func TestReplyMentionRanges(t *testing.T) {
 		t.Fatalf("reply mentions = %s, want %s", got.Mentions, want)
 	}
 }
+
+func TestCommentKeepsTheAgentLabelOnOneLine(t *testing.T) {
+	v := library.ThreadView{Replies: []library.ReplyView{{AuthorAgent: "mai\neditor"}}}
+	for owner, want := range map[string]string{"": "mai editor, agent", "ana": "mai editor, agent of @ana"} {
+		by := ThreadViewWithAuthors(v, owner, nil).Replies[0].Author
+		if by == nil || !by.Agent || by.Handle != owner || by.Name != want {
+			t.Errorf("owner %q: author %+v, want %q", owner, by, want)
+		}
+	}
+}

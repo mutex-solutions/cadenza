@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { askKeys } from "@cadenza/app-state/keys/switch";
 import { useApp } from "../../context";
+import { EdgeSwipe } from "../../ui/EdgeSwipe";
 import { useKeyScreens } from "./useKeyScreens";
 
 /** signedOut: the sign-in it was opened with is over, so nothing of its keys is shown whatever it says. */
@@ -25,5 +26,5 @@ export function KeysScreen({ signedOut, ...props }: { machine?: string; request?
     if (gone) onBack();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time they are gone; onBack is new with every draw
   }, [gone]);
-  return screens ? <screens.KeySettings {...props} /> : null;
+  return screens ? <screens.KeySettings {...props} /> : <EdgeSwipe onSwipe={onBack} />;
 }

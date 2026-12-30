@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  sourceWords,
   isFiltering,
   libraryRows,
   newsOf,
@@ -41,8 +42,13 @@ function totals(state: SourcesLibraryState): LibraryTotals {
 
 /** filterNames labels sources and machines from what the library loaded. */
 function filterNames(state: SourcesLibraryState): FilterNames {
+  // Every source, also the ones the filter leaves out of the rows: a namesake among them needs its address.
+  const list = state.allLibs.map((l) => l.source);
   return {
-    source: (id) => state.libs.find((l) => l.source.id === id)?.source.name ?? id,
+    source: (id) => {
+      const s = list.find((s) => s.id === id);
+      return s ? sourceWords(list, s) : id;
+    },
     machine: (src, m) => state.libs.find((l) => l.source.id === src)?.machines.find((x) => x.id === m)?.name ?? m,
   };
 }
@@ -86,9 +92,10 @@ export function useLibraryView(
   const now = useMinuteClock();
   // A search or a filter shows every match, whatever is folded.
   const limited = !isFiltering(state.filter);
+  const searching = state.filter.q.trim() !== "";
   const rows: LibraryRow[] = useMemo(
-    () => libraryRows(state.libs, groupBy, { now, limited, folded: (key) => folded.has(key), always }),
-    [state.libs, groupBy, now, limited, folded, always],
+    () => libraryRows(state.libs, groupBy, { now, limited, searching, folded: (key) => folded.has(key), always }),
+    [state.libs, groupBy, now, limited, searching, folded, always],
   );
   // New artifacts and updates on every source shown, waiting behind one button.
   const news = state.libs.flatMap((l) => (l.view ? newsOf(l.view, limited ? groupBy : "none") : []));

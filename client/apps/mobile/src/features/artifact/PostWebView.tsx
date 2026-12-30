@@ -22,6 +22,7 @@ import { useFlood } from "./useFlood";
 import { usePageLook } from "./usePageLook";
 import { usePageMoves } from "./usePageMoves";
 import { usePageQuestions } from "./usePageQuestions";
+import { useViewerAgain } from "./useViewerAgain";
 import { useViewerScript } from "./useViewerScript";
 
 // The package's class defaults its extra props to `undefined`, which makes
@@ -127,6 +128,7 @@ export function PostWebView(props: Props) {
   const web = useRef<Web>(null);
   const mounted = useAfterFirstFrame();
   const viewerJs = useViewerScript(props.viewer);
+  const viewerAgain = useViewerAgain(web);
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
   const [loads, setLoads] = useState(0);
@@ -231,6 +233,16 @@ export function PostWebView(props: Props) {
     if ("id" in m) web.current?.injectJavaScript(jsCall("resolved", m.id, null));
   }
 
+  /** The page is there and empty: everything is drawn on it anew. */
+  function pageReady() {
+    drawn.current = null;
+    drawnNew();
+    viewerAgain.there();
+    setReady(true);
+    setLoads((n) => n + 1);
+    props.onFull(false);
+  }
+
   const openLink = useLinks();
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
@@ -238,11 +250,7 @@ export function PostWebView(props: Props) {
     if ("sha256" in m && !filesShown()[m.sha256]) return refuseFile(m);
     switch (m.type) {
       case "ready":
-        drawn.current = null;
-        drawnNew();
-        setReady(true);
-        setLoads((n) => n + 1);
-        props.onFull(false);
+        pageReady();
         break;
       case "resolve":
         props.resolveFile(m.sha256).then(
@@ -309,6 +317,7 @@ export function PostWebView(props: Props) {
         props.onPlaces?.(m.list);
         break;
       case "error":
+        viewerAgain.refused();
         break;
     }
   }

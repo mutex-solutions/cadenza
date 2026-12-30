@@ -45,7 +45,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 	`.*\.md|LICENSE|NOTICE|\.editorconfig|\.gitleaks\.toml|` +
 	`\.claude-plugin/.*|` +
 	`\.github/ISSUE_TEMPLATE/.*|\.github/dependabot\.yml|\.github/tools/firebase-tools/.*|scripts/sign-(?:android|ios)\.sh|` +
-	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|phone-release|e2e-together|windows-installer)\.yml` +
+	`\.github/workflows/(?:bench|bundle-size|gitleaks|ci-health|release|android-release|android-firebase|android-play|ios|ios-dev|ios-testflight|macos|ota|phone-release|e2e-together|windows-installer|windows-cli)\.yml` +
 	`)$`)
 
 // generated matches files cadenza-gen writes: hand edits to them must meet
@@ -80,8 +80,8 @@ var rules = []rule{
 	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},
 	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web, UI}},
-	// The owner's side of keys for agents: internal/e2e/keys runs it.
-	{regexp.MustCompile(`^client/(apps/web/src/features/keys|packages/key-card|packages/app-state/src/keys|packages/app-transport)/|^client/packages/strings/src/screens/agentKeys\.ts$`), []Area{Go}},
+	// The Go suite compares shared wire examples byte for byte.
+	{regexp.MustCompile(`^client/packages/(key-card/src/testdata|app-transport)/`), []Area{Go}},
 	{regexp.MustCompile(`^tools/mockdata/`), []Area{Go, UI}},
 	{regexp.MustCompile(`^internal/app/(server|publicpages)\.go$`), []Area{UI}},
 	{regexp.MustCompile(`^internal/(spec|template|adapters/(httpapi|specmap|publicpage|webapp))/`), []Area{UI}},

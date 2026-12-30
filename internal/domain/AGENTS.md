@@ -5,7 +5,8 @@ Entities and rules with no I/O, one package per context, named `<context>domain`
 
 ## Rules here
 
-- Imports only the standard library and `internal/kernel` (depguard rule `domain`). No `spec`, no ports,
+- Imports only the standard library and `internal/kernel` (depguard rule `domain`). `keydomain` alone may also
+  import `internal/pkg/keywire`, for signed requests and their shared limits (rule `keydomain`). No `spec`, no ports,
   no `context.Context`, no storage, no clock other than a `time.Time` passed in.
 - Aggregates guard their own rules: constructors validate, fields are unexported where it matters, and
   state changes go through methods that return errors.

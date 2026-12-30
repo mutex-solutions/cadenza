@@ -23,9 +23,11 @@ import { Icon } from "../../ui/Icon";
 import { SeenAs } from "../names/SeenAs";
 import { sendAs, useNameLine, useNameLineState } from "../names/useNameLine";
 import { CardButton } from "./CardButton";
+import { cardStyles } from "./cardStyles";
 import { req as reqStyle } from "./requestCard";
 import { useSettled } from "./useSettled";
 import { LiveText } from "../../ui/spoken";
+import { useVeryLargeText } from "../../ui/useLargeText";
 
 /**
  * Where an agent wants to publish or send this: a share host, or a person.
@@ -42,6 +44,7 @@ export function publishWhere(r: PublishRequest): string {
  */
 export function PublishCard(props: { req: PublishRequest; session?: Session; above?: number; onDone: () => void }) {
   const { colors } = useTheme();
+  const large = useVeryLargeText();
   const { client } = useApp();
   const { toast } = useShell();
   const [busy, setBusy] = useState(false);
@@ -93,10 +96,10 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
 
   return (
     <View testID="publish-card" style={[reqStyle.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-      <View style={styles.whoRow}>
+      <View style={[styles.whoRow, large && cardStyles.headLarge]}>
         <Icon name={person ? "users" : "globe"} size={15} color={colors.accentInk} />
         <Text style={[styles.head, { color: colors.accentInk }]}>{person ? "Send request" : "Publish request"}</Text>
-        <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>{agoText(req.created_at)}</Text>
+        <Text style={[reqStyle.small, { color: colors.mutedOnFill }, large && cardStyles.whenLarge]}>{agoText(req.created_at)}</Text>
       </View>
       <Text style={[reqStyle.body, { color: colors.text }]}>
         <Text style={{ fontWeight: "700" }}>{agent}</Text> on {machine} wants to {publishWhere(req)}

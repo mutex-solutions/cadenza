@@ -44,6 +44,7 @@ export default defineConfig({
           {
             name: "webkit",
             testMatch: [
+              "another-server.spec.ts",
               "public-forms.spec.ts",
               "wide-table.spec.ts",
               "outage.spec.ts",
@@ -51,10 +52,15 @@ export default defineConfig({
               "first-script.spec.ts",
               "note-delete.spec.ts",
               "offline-start.spec.ts",
+              "row-keys.spec.ts",
+              "row-press.spec.ts",
               "steady-rows.spec.ts",
               "narrow-reading.spec.ts",
               "pages.spec.ts",
               "engines.spec.ts",
+              "keys-page.spec.ts",
+              "early-keys.spec.ts",
+              "note-exit.spec.ts",
               "ipv6.spec.ts",
               "signout-away.spec.ts",
               // The iPhone draws an artifact with this engine.
@@ -68,11 +74,18 @@ export default defineConfig({
           {
             name: "firefox",
             testMatch: [
+              "another-server.spec.ts",
               "attach.spec.ts",
+              "share-steady.spec.ts",
               "engines.spec.ts",
+              "early-keys.spec.ts",
+              "note-exit.spec.ts",
               "first-read.spec.ts",
               "first-script.spec.ts",
               "ipv6.spec.ts",
+              "keys-page.spec.ts",
+              "row-keys.spec.ts",
+              "row-press.spec.ts",
               "signout-away.spec.ts",
             ],
             use: {

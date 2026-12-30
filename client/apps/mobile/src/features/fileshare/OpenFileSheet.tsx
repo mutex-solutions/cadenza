@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
-import { clipTitle, uploadFiles, type Client } from "@cadenza/app-transport";
+import { sourceWords, cadenzaFile, haveLine, sharpChoice, uploadTo } from "@cadenza/app-state";
+import { clipTitle, type Client } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -15,6 +15,7 @@ import { placesOf } from "../../lib/newPlace";
 import { SourcePicker } from "../sources/SourcePicker";
 import { useChosenSource } from "../sources/useChosenSource";
 import { LiveText } from "../../ui/spoken";
+import { useVeryLargeText } from "../../ui/useLargeText";
 
 /** The source a file goes to. */
 interface Place {
@@ -79,25 +80,26 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
   async function pick(at: Place) {
     const first = cadenzaFile(await pickFiles());
     if (!first) return;
-    const [ref] = await uploadFiles(at.client, await readFiles([first], sharpChoice(at.client)));
+    const [ref] = await uploadTo(at.client, await readFiles([first], sharpChoice(at.client)));
     if (ref) await open(at, ref, false, true);
   }
 
   const have = preview?.have;
-  const name = places.find((p) => p.id === to)?.name;
+  const place = places.find((p) => p.id === to);
+  const name = place && sourceWords(sources.list, place);
   return (
     <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} step={preview?.status} testID="open-file-sheet">
       {to && have && file ? (
         <>
           <LiveText style={[styles.hint, { color: colors.text }]}>{haveLine(have, preview.version)}</LiveText>
-          <View style={styles.two}>
-            <View style={styles.fill}>
+          <Two>
+            <Half>
               <Button title="Add anyway" busy={busy} onPress={() => void run((at) => open(at, file, true, false))} testID="open-file-add" />
-            </View>
-            <View style={styles.fill}>
+            </Half>
+            <Half>
               <Button title="Open" kind="primary" onPress={() => show(to, have.artifact_id)} testID="open-file-have" />
-            </View>
-          </View>
+            </Half>
+          </Two>
         </>
       ) : to && preview && file ? (
         <>
@@ -106,11 +108,11 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
             {titleLine(preview.title)}” (v
             {preview.version}, {preview.files} {preview.files === 1 ? "file" : "files"}).
           </Text>
-          <View style={styles.two}>
-            <View style={styles.fill}>
+          <Two>
+            <Half>
               <Button title="Don't open" onPress={props.onClose} />
-            </View>
-            <View style={styles.fill}>
+            </Half>
+            <Half>
               <Button
                 title="Open it"
                 kind="primary"
@@ -118,8 +120,8 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
                 onPress={() => void run((at) => open(at, file, true, true))}
                 testID="open-file-accept"
               />
-            </View>
-          </View>
+            </Half>
+          </Two>
         </>
       ) : (
         <>
@@ -137,8 +139,13 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
   );
 }
 
+/** Two buttons beside each other. With very large text they are under each other: half the width has no room for a word. */
+const Two = (props: { children: ReactNode }) => <View style={[styles.two, useVeryLargeText() && styles.under]}>{props.children}</View>;
+const Half = (props: { children: ReactNode }) => <View style={useVeryLargeText() ? undefined : styles.fill}>{props.children}</View>;
+
 const styles = StyleSheet.create({
   hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   two: { flexDirection: "row", gap: 10 },
+  under: { flexDirection: "column" },
   fill: { flex: 1 },
 });

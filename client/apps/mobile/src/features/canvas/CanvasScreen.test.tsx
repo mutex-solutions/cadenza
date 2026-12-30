@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { AccessibilityInfo, AppState, Linking, StyleSheet } from "react-native";
+import { AccessibilityInfo, AppState, Dimensions, Linking, StyleSheet } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
 import { openNotes } from "../note/openNotes";
@@ -166,6 +166,35 @@ describe("CanvasScreen", () => {
     });
     expect(screen.getByTestId("canvas-body").props.value).toBe("one");
     expect(screen.queryByTestId("canvas-error")).toBeNull();
+  });
+
+  it.each([
+    [320, 2, true],
+    [390, 2, true],
+    [320, 1, false],
+    [768, 2, false],
+  ] as const)("gives New note its own row only when crowded (%i at %i×)", async (width, fontScale, crowded) => {
+    const window = Dimensions.get("window");
+    Dimensions.set({ window: { ...window, width: 768, fontScale } });
+    const view = await renderInApp(<CanvasScreen />, setup());
+    try {
+      const bar = screen.getByTestId("canvas-cancel").parent!;
+      await fireEvent(bar, "layout", { nativeEvent: { layout: { width } } });
+      const title = screen.getByRole("header", { name: "New note" });
+      const cancel = screen.getByTestId("canvas-cancel");
+      const publish = screen.getByTestId("canvas-publish");
+      expect(title).toHaveStyle(crowded ? { width: "100%" } : { flex: 1 });
+      if (crowded) expect(bar).toHaveStyle({ flexWrap: "wrap" });
+      expect(bar.children).toEqual(crowded ? [title, cancel, publish] : [cancel, title, publish]);
+    } finally {
+      await view.unmount();
+      Dimensions.set({ window });
+    }
+  });
+
+  it("lets Attach move to another line with large text", async () => {
+    await renderInApp(<CanvasScreen />, setup());
+    expect(screen.getByTestId("canvas-attach").parent).toHaveStyle({ flexWrap: "wrap" });
   });
 
   it("wraps and prefixes with the toolbar, and previews the Markdown", async () => {

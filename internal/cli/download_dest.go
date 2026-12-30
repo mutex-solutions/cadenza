@@ -6,19 +6,48 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-func downloadBase(name string) string {
-	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+// downloadBase is the name a file called name is saved under on the system
+// goos.
+func downloadBase(goos, name string) string {
+	name = path.Base(strings.ReplaceAll(name, "\\", "/"))
 	if name == "." || name == ".." || name == "/" || name == "" {
 		return "file"
 	}
+	if goos == "windows" {
+		return windowsName(name)
+	}
 	return name
+}
+
+// windowsDevice matches the names that mean a device on Windows, also with an
+// ending.
+var windowsDevice = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *([.:]|$)`)
+
+// windowsName is the nearest name to name that Windows gives a file: other
+// systems allow more, and a file from there would not be saved at all.
+func windowsName(name string) string {
+	name = strings.TrimRight(name, ". ")
+	if name == "" {
+		return "file"
+	}
+	if windowsDevice.MatchString(name) {
+		name = "_" + name
+	}
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`<>:"|?*`, r) {
+			return '_'
+		}
+		return r
+	}, name)
 }
 
 func numberedDownload(base string, n int) string {

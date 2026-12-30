@@ -12,6 +12,7 @@ import { MENTIONS_SCRIPT } from "./hostMentions";
 import { COMMENTS_SCRIPT } from "./hostComments";
 import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
+import { PARTS_SCRIPT } from "./hostParts";
 import { hostCsp } from "./hostPolicy";
 import { PICTURES_SCRIPT } from "./hostPictures";
 import { SIDEWAYS_SCRIPT } from "./hostSideways";
@@ -49,6 +50,9 @@ interface HostType {
   sans: string;
   mono: string;
 }
+
+/** From here on a heading has no room beside anything. */
+const VERY_LARGE = 2;
 
 const DEFAULT_TYPE: HostType = { scale: 1, sans: "", mono: "" };
 
@@ -123,37 +127,7 @@ const BRIDGE = `
   }
   var pending = {};
   var nextId = 1;
-  var V = window.CadenzaViewer;
-  if (V && V.injectStyles) V.injectStyles();
-  // The viewer's parts come from the app, which keeps them; the server's address is the way back when it has none.
-  var parts = {};
-  function lazy(name) { return (window.CadenzaViewerLazy || {})[name]; }
-  // Without the nonce: the policy then holds it to the server's own address, also when the server names another one.
-  function fromServer(name, resolve, reject) {
-    var s = document.createElement("script");
-    s.src = "/viewer/viewer-" + name + ".js";
-    s.onload = function () { s.remove(); if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
-    s.onerror = function () { s.remove(); reject(new Error(name + " did not load")); };
-    document.head.appendChild(s);
-  }
-  function part(name) {
-    if (lazy(name)) return Promise.resolve(lazy(name));
-    return new Promise(function (resolve, reject) {
-      parts[name] = function (text) {
-        delete parts[name];
-        if (typeof text !== "string") { fromServer(name, resolve, reject); return; }
-        var s = document.createElement("script");
-        s.nonce = NONCE;
-        s.text = text;
-        document.head.appendChild(s);
-        s.remove();
-        if (lazy(name)) resolve(lazy(name)); else fromServer(name, resolve, reject);
-      };
-      send({ type: "part", name: name });
-    });
-  }
-${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
+${LOOK_SCRIPT}${PARTS_SCRIPT}
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -215,7 +189,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         p.className = "cz-host-error";
         p.textContent = "Couldn't load the viewer from the server. Check your connection and open the artifact again.";
         root.appendChild(p);
-        send({ type: "error", message: "viewer not loaded" });
+        noViewer();
         return;
       }
       posts.forEach(function (post) {
@@ -301,6 +275,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         lightMentions(sec);
       });
     },
+    again: again,
     part: function (name, text) {
       if (parts[name]) parts[name](text);
     },
@@ -449,6 +424,10 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 ${px(15, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 ${px(12, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    // With very large text a word beside the letter would run under the comment button: then it goes below it.
+    ...(t.scale >= VERY_LARGE ? ["#posts .cz-slot>h3{flex-wrap:wrap;row-gap:0;overflow-wrap:anywhere}"] : []),
+    // Safari reads the letter of a counter out although it is told not to; a viewer from before the attribute has only that.
+    '#posts .cz-slot>h3[data-post-letter]::before{content:"[" attr(data-post-letter) "]";content:"[" attr(data-post-letter) "]" / ""}',
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",

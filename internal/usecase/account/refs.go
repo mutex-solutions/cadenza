@@ -3,6 +3,7 @@ package account
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -69,6 +70,12 @@ func CheckRefs(tables []Table) error {
 // checkAttached holds each reply to the artifacts one may attach: whoever opens
 // its artifact looks every one of them up.
 func checkAttached(tables []Table) error {
+	threads := map[string]bool{}
+	for _, row := range rowsOf(tables, "threads") {
+		if id, _ := row["id"].(string); id != "" {
+			threads[id] = true
+		}
+	}
 	for i, r := range rowsOf(tables, "replies") {
 		raw, _ := r["artifacts"].(string)
 		if raw == "" {
@@ -78,6 +85,14 @@ func checkAttached(tables []Table) error {
 		if json.Unmarshal([]byte(raw), &ids) != nil || len(ids) > library.MaxReplyArtifacts {
 			return kernel.Invalid("the export is damaged: replies row %d attaches more than %d artifacts, or unreadable ones", i+1, library.MaxReplyArtifacts).
 				WithFix("export it again from the server it came from")
+		}
+		kept := slices.DeleteFunc(ids, func(id string) bool { return !threads[id] })
+		if len(kept) != len(ids) {
+			data, err := json.Marshal(kept)
+			if err != nil {
+				return err
+			}
+			r["artifacts"] = string(data)
 		}
 	}
 	return nil

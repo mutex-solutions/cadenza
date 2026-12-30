@@ -109,10 +109,10 @@ func (q *Queries) CountReports(ctx context.Context, now sql.NullInt64) (CountRep
 
 const createReport = `-- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from, page_owner)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9,
-  ?10, ?11, ?12, ?13, ?14, ?15)
+  ?10, ?11, ?12, ?13, ?14, ?15, ?16)
 `
 
 type CreateReportParams struct {
@@ -131,6 +131,7 @@ type CreateReportParams struct {
 	ShownAt      int64
 	SeenVersion  int64
 	TextFrom     string
+	PageOwner    sql.NullString
 }
 
 func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) error {
@@ -150,6 +151,7 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) erro
 		arg.ShownAt,
 		arg.SeenVersion,
 		arg.TextFrom,
+		arg.PageOwner,
 	)
 	return err
 }
@@ -201,7 +203,7 @@ func (q *Queries) DropMissingReport(ctx context.Context, id string) (int64, erro
 }
 
 const getReport = `-- name: GetReport :one
-SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
 FROM reports r WHERE r.id = ?1
 `
 
@@ -240,6 +242,7 @@ func (q *Queries) GetReport(ctx context.Context, id string) (GetReportRow, error
 		&i.Report.SeenVersion,
 		&i.Report.PageStart,
 		&i.Report.TextFrom,
+		&i.Report.PageOwner,
 		&i.FirstText,
 	)
 	return i, err
@@ -248,7 +251,7 @@ func (q *Queries) GetReport(ctx context.Context, id string) (GetReportRow, error
 const listReports = `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.page_owner, r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -293,6 +296,7 @@ type ListReportsRow struct {
 	CounterSignature string
 	CounterAt        sql.NullInt64
 	RestoreAfter     sql.NullInt64
+	PageOwner        sql.NullString
 	ShownTitle       string
 	ShownSummary     string
 	ShownVersion     int64
@@ -340,6 +344,7 @@ func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]Lis
 			&i.CounterSignature,
 			&i.CounterAt,
 			&i.RestoreAfter,
+			&i.PageOwner,
 			&i.ShownTitle,
 			&i.ShownSummary,
 			&i.ShownVersion,

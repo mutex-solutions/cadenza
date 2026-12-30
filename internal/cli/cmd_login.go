@@ -272,6 +272,9 @@ func cmdLogout(_ context.Context, a *App, args []string) error {
 			return err
 		}
 	}
+	if err := forgetKeys(dir); err != nil {
+		return err
+	}
 	return a.print(map[string]string{"logged_out": dir, "note": "remove this CLI in Settings → Devices too, so its key stops working on the server"})
 }
 

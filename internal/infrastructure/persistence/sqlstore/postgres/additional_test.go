@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -230,6 +231,7 @@ func TestConcurrentSaveAndPublishDraftDoesNotLoseSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: "o_1", Role: account.RoleMember, CreatedAt: time.Now()}))
 	store := &draftBarrierStore{Store: s.Library(), publishRead: make(chan struct{}), saveCommitted: make(chan struct{})}
 	clock := kernel.NewFakeClock(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC))
 	lib := library.NewService(library.Deps{Store: store, Files: storedFiles{}, Renderer: plainText{},

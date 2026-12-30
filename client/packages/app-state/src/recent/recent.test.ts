@@ -3,7 +3,7 @@ import { libItem } from "../test/library.ts";
 import { RECENT_LIMIT, forgetRecent, parseRecent, rememberOpened, serializeRecent, type RecentEntry } from "./recent.ts";
 import { artifactOpened, artifactUrl } from "./opened.ts";
 import { linkOpened } from "./recent.ts";
-import { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./listWords.ts";
+import { recentLabel, recentLine, recentMatching, recentSource, recentTitle, recentWhen } from "./listWords.ts";
 import { recentItem, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
 
@@ -224,4 +224,21 @@ describe("RecentStore", () => {
     s.show(true);
     expect(s.getState().showing).toBe(true);
   });
+});
+
+it("gives only an artifact of a namesake its current address, and leaves every other entry as it was kept", () => {
+  const list = [
+    { id: "", name: "Home", url: "https://now.test:9090" },
+    { id: "other", name: "Home", url: "https://now.test:8080" },
+    { id: "work", name: "Work", url: "https://work.test" },
+  ];
+  expect(recentSource(art("a", 0), list).where).toBe("Home (now.test:9090)");
+  const apart = art("a", 0, { source: "work", where: "Work" });
+  expect(recentSource(apart, list)).toBe(apart);
+  const gone = art("a", 0, { source: "gone" });
+  expect(recentSource(gone, list)).toBe(gone);
+  // A public page and a shared link say the address they were opened at, which no source's name replaces.
+  expect(recentSource(pub, list)).toBe(pub);
+  const link: RecentEntry = { ...pub, kind: "shared", source: "other" };
+  expect(recentSource(link, list)).toBe(link);
 });

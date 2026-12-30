@@ -1,0 +1,233 @@
+//go:build linux || darwin
+
+package cli
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/mutex-solutions/cadenza/internal/cli/keyfill"
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/memory"
+)
+
+// The public socket accepts run only. Automatic delivery is possible only
+// through the inherited socket pair. Neither connection carries key values.
+// keyUnfit says that nobody was asked: what the agent wrote is no request, e.g.
+// a reason that is too long.
+const keyUnfit = "unfit"
+
+// keySandbox refuses a caller that is more shut in than the helper, before the
+// server hears of a start.
+const keySandbox = "sandbox"
+
+// keyChanged refuses a program that isn't the file any more that it was when
+// the person was asked.
+const keyChanged = "changed"
+
+// keyUnclear refuses a script before anybody is asked: it can't be told what
+// would run it, so nobody could say either that it is still the same.
+const keyUnclear = "unclear"
+
+type keyReply struct {
+	ID, Error         string
+	Script            string // with unclear
+	Execute           bool
+	Got               []string // with Execute: names of variables the program gets by the question
+	Notes             []string // what the agent should know before anybody is asked
+	Until             int64
+	Deadline          time.Duration
+	Fits              int // how many fields of the page would fit, where not one is meant
+	Filled, Submitted bool
+	SignedIn          bool          // the person says so; only for a passkey
+	Wait              time.Duration // with too_many
+}
+
+func keyWrite(c io.Writer, v any) bool {
+	b, e := json.Marshal(v)
+	if e != nil || len(b) > 65535 {
+		return false
+	}
+	if binary.Write(c, binary.BigEndian, uint16(len(b))) != nil { //nolint:gosec // bounded to 65535 above
+		return false
+	}
+	_, e = c.Write(b)
+	return e == nil
+}
+
+func keyRead(c io.Reader, v any) bool {
+	var n uint16
+	if binary.Read(c, binary.BigEndian, &n) != nil {
+		return false
+	}
+	b := make([]byte, n)
+	defer clear(b)
+	_, e := io.ReadFull(c, b)
+	return e == nil && json.Unmarshal(b, v) == nil
+}
+
+func keyPeer(c *net.UnixConn) bool {
+	raw, e := c.SyscallConn()
+	if e != nil {
+		return false
+	}
+	ok := false
+	e = raw.Control(func(fd uintptr) {
+		var buf [1]byte
+		_, _, err := unix.Recvfrom(int(fd), buf[:], unix.MSG_PEEK|unix.MSG_DONTWAIT)
+		ok = err == unix.EAGAIN && keyOwner(int(fd))
+	})
+	return e == nil && ok
+}
+
+func keyFileConn(f *os.File) *net.UnixConn {
+	defer f.Close()
+	c, e := net.FileConn(f)
+	if e != nil {
+		return nil
+	}
+	u, ok := c.(*net.UnixConn)
+	if !ok {
+		_ = c.Close()
+		return nil
+	}
+	return u
+}
+
+func lockKey(path string) *os.File {
+	f, e := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	if e != nil {
+		return nil
+	}
+	if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		_ = f.Close()
+		return nil
+	}
+	return f
+}
+
+func removeSocket(path string, original os.FileInfo) {
+	if current, e := os.Lstat(path); e == nil && current.Mode()&os.ModeSocket != 0 && os.SameFile(original, current) {
+		_ = os.Remove(path)
+	}
+}
+
+func keyDial(path string) (*net.UnixConn, error) {
+	c, e := net.DialTimeout("unix", path, time.Second)
+	if e != nil {
+		return nil, e
+	}
+	return c.(*net.UnixConn), nil
+}
+
+// helperVariables are all the helper gets from the environment of whoever asked
+// first: where its files are, and how it reaches the server. Tests add theirs.
+var helperVariables = []string{
+	"CADENZA_AGENT_KEYS", "CADENZA_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME", "TMPDIR", "XDG_RUNTIME_DIR",
+	"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR",
+}
+
+func helperEnvironment() []string {
+	env := []string{"PATH=/usr/bin:/bin"}
+	for _, name := range helperVariables {
+		if value, ok := os.LookupEnv(name); ok {
+			env = append(env, name+"="+value)
+		}
+	}
+	return env
+}
+
+func (k *keyAgent) spawn(lock *os.File, args keyArgs) *net.UnixConn {
+	self, e := os.Executable()
+	if e != nil {
+		return nil
+	}
+	fds, e := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if e != nil {
+		return nil
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	child := os.NewFile(uintptr(fds[1]), "keeper")
+	defer child.Close()
+	parent := keyFileConn(os.NewFile(uintptr(fds[0]), "caller"))
+	if parent == nil {
+		return nil
+	}
+	cmd := exec.Command(self, "key", "--server", k.server, "--keeper")
+	cmd.Env = helperEnvironment()
+	cmd.ExtraFiles = []*os.File{child, lock}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if cmd.Start() != nil {
+		_ = parent.Close()
+		return nil
+	}
+	go func() { _ = cmd.Wait() }()
+	_ = parent.SetDeadline(time.Now().Add(10 * time.Second))
+	args.Plan.Agent = k.c.sess.Agent
+	args.Plan.Session = k.c.sess.ID
+	args.Plan.Helper = k.identity.ID()
+	if !keyWrite(parent, args) {
+		_ = parent.Close()
+		return nil
+	}
+	return parent
+}
+
+// harden shuts the helper's memory. Tests let it fail.
+var harden = memory.Harden
+
+func (a *App) keeperChild(ctx context.Context, server string) error {
+	if harden() != nil { // before the identity's own key is read
+		return &exitError{code: 3}
+	}
+	launch.Adopt()
+	c := keyFileConn(os.NewFile(3, "caller"))
+	if c == nil {
+		return &exitError{code: 3}
+	}
+	defer c.Close()
+	// The program this helper starts doesn't get the lock: one that stays
+	// behind would hold its name for as long as it runs.
+	unix.CloseOnExec(4)
+	lock := os.NewFile(4, "lock")
+	defer lock.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	var args keyArgs
+	if !keyRead(c, &args) || !keyPeer(c) || args.Op != "use" && args.Op != "ask" {
+		return &exitError{code: 3}
+	}
+	args.flags = &flags{values: map[string][]string{"server": {server}, "session": {args.Plan.Session}, "agent-name": {args.Plan.Agent}}}
+	a.sweepBrowsers(ctx)
+	k, e := a.keyAgent(ctx, args)
+	if e != nil || k == nil || args.Plan.Helper != k.identity.ID() {
+		return &exitError{code: 3}
+	}
+	stat, e := lock.Stat()
+	current, err := os.Lstat(k.path + ".lock")
+	if e != nil || err != nil || !os.SameFile(stat, current) || unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+		return &exitError{code: 3}
+	}
+	_ = c.SetDeadline(time.Time{})
+	if tidy := k.keep(ctx, args, c); tidy != nil {
+		_ = c.Close()
+		_ = lock.Close()
+		<-tidy
+	}
+	return nil
+}
+
+func (a *App) sweepBrowsers(ctx context.Context) {
+	if state, e := a.keyState(); e != nil || !keyfill.SweepProfiles(ctx, state) {
+		a.tell("A previous browser profile may still be there. Check the browsers folder.\n")
+	}
+}

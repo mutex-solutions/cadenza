@@ -275,3 +275,8 @@ describe("Settings", () => {
     expect(moves(shell)).toEqual([{ type: "pop" }]);
   });
 });
+
+it("names duplicate servers by address even when one is signed out", async () => {
+  await show([HOME, { ...WORK, name: HOME.name }], [HOME]);
+  expect(screen.getByTestId(`source-${HOME.id}`).props.accessibilityLabel).toContain("cz.local");
+});

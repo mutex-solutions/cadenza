@@ -12,14 +12,17 @@ import (
 // the strongest warning, and a change by the owner otherwise just the state.
 func TestKeyRepliesHaveOnlyTheirOwnFields(t *testing.T) {
 	for name, want := range map[string]string{
-		"key-helper-pair":    `{"state":"pending","warned":"no"}`,
-		"key-helper-approve": `{"state":"approved","warned":"unknown"}`,
+		"key-helper-pair":    `{"state":"new"}`,
+		"key-helper-approve": `{"state":"allowed"}`,
 		"key-helper-block":   `{"state":"blocked"}`,
 		"key-helper-remove":  `{"state":"removed"}`,
-		"key-ask":            `{"state":"waiting","warned":"yes"}`,
+		"key-ask":            `{"state":"waiting"}`,
 		"key-answer":         `{"state":"sent"}`,
+		"key-done":           `{"state":"closed"}`,
 		"key-refuse":         `{"state":"closed"}`,
-		"key-stop":           `{"state":"stopping"}`,
+		"key-stop":           `{"state":"closed"}`,
+		"key-start":          `{"state":"closed","authorized":true,"result":"consumed","attempt":1,"id":"kr_1"}`,
+		"key-report":         `{"state":"closed","result":"consumed"}`,
 		"key-check":          `{"state":"live","result":""}`,
 		"key-end":            `{"state":"closed","result":"expired"}`,
 	} {
@@ -46,8 +49,13 @@ func TestKeyEndpointsKeepTheirGuards(t *testing.T) {
 		guard        Guard
 	}
 	want := map[string]call{
-		"key-context":        {"GET", "/api/v1/key-context", AuthSession, GuardKeyMachine},
-		"key-helper-pair":    {"POST", "/api/v1/key-helpers", AuthSession, GuardKeyMachine},
+		"key-context":        {"GET", "/api/v1/key-context", AuthMachine, GuardMachineKey},
+		"key-helper-pair":    {"POST", "/api/v1/key-helpers", AuthMachine, GuardMachineKey},
+		"key-status":         {"GET", "/api/v1/key-status", AuthMachine, GuardMachineKey},
+		"key-grants":         {"GET", "/api/v1/key-grants", AuthSession, GuardKeyMachine},
+		"key-helper-nomatch": {"POST", "/api/v1/key-helpers/{machine}/nomatch", AuthOwner, GuardOwnerOnly},
+		"key-start":          {"POST", "/api/v1/key-requests/{id}/start", AuthKeyHelper, GuardKeyHelper},
+		"key-report":         {"POST", "/api/v1/key-requests/{id}/report", AuthKeyHelper, GuardKeyHelper},
 		"key-helpers":        {"GET", "/api/v1/key-helpers", AuthOwner, GuardOwnerOnly},
 		"key-helper-approve": {"POST", "/api/v1/key-helpers/{machine}/approve", AuthOwner, GuardOwnerOnly},
 		"key-helper-block":   {"POST", "/api/v1/key-helpers/{machine}/block", AuthOwner, GuardOwnerOnly},
@@ -56,6 +64,7 @@ func TestKeyEndpointsKeepTheirGuards(t *testing.T) {
 		"key-requests":       {"GET", "/api/v1/key-requests", AuthOwner, GuardOwnerOnly},
 		"key-request":        {"GET", "/api/v1/key-requests/{id}", AuthOwner, GuardOwnerOnly},
 		"key-answer":         {"POST", "/api/v1/key-requests/{id}/answer", AuthOwner, GuardOwnerOnly},
+		"key-done":           {"POST", "/api/v1/key-requests/{id}/done", AuthOwner, GuardOwnerOnly},
 		"key-refuse":         {"POST", "/api/v1/key-requests/{id}/refuse", AuthOwner, GuardOwnerOnly},
 		"key-stop":           {"POST", "/api/v1/key-requests/{id}/stop", AuthOwner, GuardOwnerOnly},
 		"key-check":          {"POST", "/api/v1/key-requests/{id}/check", AuthKeyHelper, GuardKeyHelper},
@@ -129,10 +138,10 @@ func TestOwnerKeyTypesMatchTheSharedExamples(t *testing.T) {
 			t.Errorf("registration %s: keys %v, %v", v.Owner.Registration[i], in.Keys, err)
 		}
 	}
-	if got, _ := json.Marshal(KeyRequestRow{}); !bytes.Contains(got, []byte(`"mine":false`)) || !bytes.Contains(got, []byte(`"last_report_missing":false`)) {
+	if got, _ := json.Marshal(KeyRequestRow{}); !bytes.Contains(got, []byte(`"mine":false`)) || !bytes.Contains(got, []byte(`"removed":false`)) {
 		t.Errorf("an empty row leaves a flag out: %s", got)
 	}
-	if got, _ := json.Marshal(KeyHelperRow{}); !bytes.Contains(got, []byte(`"round":0`)) || !bytes.Contains(got, []byte(`"warned":""`)) {
+	if got, _ := json.Marshal(KeyHelperRow{}); !bytes.Contains(got, []byte(`"round":0`)) || !bytes.Contains(got, []byte(`"helper_id":""`)) {
 		t.Errorf("an empty computer leaves a field out: %s", got)
 	}
 }

@@ -2,6 +2,7 @@ package account_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,7 +57,32 @@ func TestADecisionOnAReportTakenAwayDoesNothing(t *testing.T) {
 	}
 }
 
-// turns is a store that says when a transaction is asked for, and runs
+// SQLite checks Done when the writer is already taken (Pools.LockWrite).
+// Signal there, not before the second transaction reaches the writer.
+type waitingWriter struct {
+	context.Context
+	queued func()
+}
+
+func signalWriterWait(ctx context.Context, asked chan struct{}) context.Context {
+	return waitingWriter{ctx, sync.OnceFunc(func() { close(asked) })}
+}
+
+func (w waitingWriter) Done() <-chan struct{} {
+	w.queued()
+	return w.Context.Done()
+}
+
+func waitForWriter(t *testing.T, asked <-chan struct{}, done <-chan error) {
+	t.Helper()
+	select {
+	case <-asked:
+	case err := <-done:
+		t.Fatalf("the second transaction ended without waiting: %v", err)
+	}
+}
+
+// turns is a store that says when a transaction queues for the writer, and runs
 // beforeCommit once one has made its changes.
 type turns struct {
 	account.Store
@@ -71,7 +97,7 @@ func inTurn(e *testkit.Env, s turns) *account.Service {
 
 func (s turns) InTx(ctx context.Context, fn func(account.Repo) error) error {
 	if s.asked != nil {
-		close(s.asked)
+		ctx = signalWriterWait(ctx, s.asked)
 	}
 	return s.Store.InTx(ctx, func(r account.Repo) error {
 		err := fn(r)
@@ -102,9 +128,12 @@ func TestADecisionComesAfterItsAdminStopped(t *testing.T) {
 				go func() {
 					decided <- inTurn(e, turns{asked: asked}).ResolveReport(ctx, admin, id, account.ReportResolveInput{Action: account.ReportDismissed})
 				}()
-				<-asked
+				waitForWriter(t, asked, decided)
 			}}), owner, admin))
 			wantKind(t, <-decided, kernel.KindForbidden, "the decision")
+			if n := logged(t, e, "report-dismissed"); n != 0 {
+				t.Errorf("logged %d dismissals, want none", n)
+			}
 			wantHandler(t, e, id, "")
 			if n, err := e.Accounts.CountOpenReports(ctx); err != nil || n != 2 {
 				t.Errorf("%d open reports, %v; want 2", n, err)
@@ -133,9 +162,40 @@ func TestTwoAdminsDecideInTurn(t *testing.T) {
 		go func() {
 			decided <- inTurn(e, turns{asked: asked}).ResolveReport(ctx, other, id, account.ReportResolveInput{Action: account.ReportSuspended})
 		}()
-		<-asked
+		waitForWriter(t, asked, decided)
 	}})
 	must(t, first.ResolveReport(ctx, owner, id, account.ReportResolveInput{Action: account.ReportDismissed}))
 	wantKind(t, <-decided, kernel.KindConflict, "a different decision")
 	wantHandler(t, e, id, owner)
+}
+
+func TestDemotionWaitsForTheDecision(t *testing.T) {
+	e, owner, about, _ := reported(t)
+	admin, _ := e.Member(t, "ada@acme.dev", account.RoleAdmin)
+	id := openReport(t, e, admin, about, "c_2")
+	asked, demoted := make(chan struct{}), make(chan error, 1)
+	first := inTurn(e, turns{beforeCommit: func() {
+		go func() {
+			demoted <- inTurn(e, turns{asked: asked}).SetRole(ctx, owner, admin, account.RoleMember)
+		}()
+		waitForWriter(t, asked, demoted)
+	}})
+	answer := account.ReportResolveInput{Action: account.ReportDismissed}
+	must(t, first.ResolveReport(ctx, admin, id, answer))
+	must(t, <-demoted)
+	a, err := e.Store.Account().GetAccount(ctx, admin)
+	must(t, err)
+	if a.Role != account.RoleMember {
+		t.Errorf("role = %s, want member", a.Role)
+	}
+	rep, err := e.Store.Account().GetAccountReport(ctx, id)
+	must(t, err)
+	if rep.Status != account.ReportDismissed || rep.HandledBy != admin {
+		t.Errorf("report is %s, handled by %q; want dismissed, %q", rep.Status, rep.HandledBy, admin)
+	}
+	must(t, e.Accounts.ResolveReport(ctx, owner, id, answer))
+	wantHandler(t, e, id, admin)
+	if n := logged(t, e, "report-dismissed"); n != 1 {
+		t.Errorf("logged %d dismissals, want one", n)
+	}
 }

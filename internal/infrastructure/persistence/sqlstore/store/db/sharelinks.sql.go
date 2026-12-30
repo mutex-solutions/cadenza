@@ -45,9 +45,10 @@ func (q *Queries) AcceptShareLink(ctx context.Context, arg AcceptShareLinkParams
 
 const createShareLink = `-- name: CreateShareLink :exec
 
-INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
-  ?8, ?9, ?10, ?11)
+  ?8, ?9, ?10, ?11,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = ?2), ''))
 `
 
 type CreateShareLinkParams struct {
@@ -83,7 +84,7 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 }
 
 const findShareLink = `-- name: FindShareLink :one
-SELECT l.id, l.owner_id, l.artifact_id, l.name, l.role, l.one_person, l.token_hash, l.address_sealed, l.sent_to_sealed, l.ends_at, l.off_at, l.deleted_at, l.used_by, l.used_at, l.created_at, t.title, t.kind, t.updated_at FROM share_links l
+SELECT l.id, l.owner_id, l.artifact_id, l.name, l.role, l.one_person, l.token_hash, l.address_sealed, l.sent_to_sealed, l.ends_at, l.off_at, l.deleted_at, l.used_by, l.used_at, l.created_at, l.sender_name, t.title, t.kind, t.updated_at FROM share_links l
 JOIN threads t ON t.id = l.artifact_id AND t.owner_id = l.owner_id
 JOIN accounts o ON o.id = l.owner_id AND o.suspended_at IS NULL
 WHERE l.token_hash = ?1 AND l.deleted_at = 0
@@ -118,6 +119,7 @@ func (q *Queries) FindShareLink(ctx context.Context, tokenHash string) (FindShar
 		&i.ShareLink.UsedBy,
 		&i.ShareLink.UsedAt,
 		&i.ShareLink.CreatedAt,
+		&i.ShareLink.SenderName,
 		&i.Title,
 		&i.Kind,
 		&i.UpdatedAt,
@@ -126,7 +128,7 @@ func (q *Queries) FindShareLink(ctx context.Context, tokenHash string) (FindShar
 }
 
 const getShareLink = `-- name: GetShareLink :one
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE id = ?1
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE id = ?1
 `
 
 // Deleted ones too.
@@ -149,12 +151,13 @@ func (q *Queries) GetShareLink(ctx context.Context, id string) (ShareLink, error
 		&i.UsedBy,
 		&i.UsedAt,
 		&i.CreatedAt,
+		&i.SenderName,
 	)
 	return i, err
 }
 
 const listShareLinks = `-- name: ListShareLinks :many
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE owner_id = ?1 AND artifact_id = ?2 AND sent_to_sealed = '' AND deleted_at = 0
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE owner_id = ?1 AND artifact_id = ?2 AND sent_to_sealed = '' AND deleted_at = 0
 ORDER BY created_at DESC, id DESC
 `
 
@@ -189,6 +192,7 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 			&i.UsedBy,
 			&i.UsedAt,
 			&i.CreatedAt,
+			&i.SenderName,
 		); err != nil {
 			return nil, err
 		}

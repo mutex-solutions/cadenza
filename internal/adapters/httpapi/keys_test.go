@@ -1,6 +1,8 @@
 package httpapi_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -56,8 +59,9 @@ func rawCall(t *testing.T, h http.Handler, method, path, token string) (int, htt
 func keyCallers(t *testing.T, h *harness) map[spec.Auth]string {
 	t.Helper()
 	_, person := h.Owner(t)
-	agent, _ := h.Session(t, h.Machine(t, "studio"), "asker")
-	return map[spec.Auth]string{spec.AuthOwner: person, spec.AuthSession: agent}
+	machine := h.Machine(t, "studio")
+	agent, _ := h.Session(t, machine, "asker")
+	return map[spec.Auth]string{spec.AuthMachine: machine, spec.AuthOwner: person, spec.AuthSession: agent}
 }
 
 func namedFeatures(t *testing.T, h *harness) []string {
@@ -74,8 +78,8 @@ func TestKeyCallsAreOnlyWhereTheyWereMounted(t *testing.T) {
 	on, off := newHarness(t), newHarness(t)
 	on.API.MountKeys(spy.calls())
 	callers := keyCallers(t, on)
-	if len(spec.KeyEndpoints) != 14 {
-		t.Errorf("%d calls, want 14", len(spec.KeyEndpoints))
+	if len(spec.KeyEndpoints) != 20 {
+		t.Errorf("%d calls, want 20", len(spec.KeyEndpoints))
 	}
 	for _, e := range spec.KeyEndpoints {
 		path := keyPath(e)
@@ -90,7 +94,7 @@ func TestKeyCallsAreOnlyWhereTheyWereMounted(t *testing.T) {
 			t.Errorf("with the calls, %s %s: %d %s", e.Method, path, code, body)
 		}
 	}
-	if !slices.Equal(spy.guarded, []string{"key-check", "key-end"}) {
+	if !slices.Equal(spy.guarded, []string{"key-check", "key-start", "key-report", "key-end"}) {
 		t.Errorf("the helper's check was asked about %v", spy.guarded)
 	}
 	for range 2 {
@@ -172,5 +176,63 @@ func TestKeyCallsHaveTheUsualLimits(t *testing.T) {
 		if code, _, body := rawCall(t, h.API, check.Method, keyPath(check), ""); code != http.StatusTeapot {
 			t.Fatalf("a helper's check: %d %s", code, body)
 		}
+	}
+}
+
+func TestKeyBodyLimitAtTheSignedGuard(t *testing.T) {
+	h := newHarness(t)
+	var read int
+	calls := (&keySpy{}).calls()
+	calls.Guard = func(r *http.Request, _ spec.Endpoint) (*accessdomain.Principal, error) {
+		b, err := io.ReadAll(r.Body)
+		read = len(b)
+		return nil, err
+	}
+	h.API.MountKeys(calls)
+	e, _ := spec.LookupKey("key-start")
+	for _, n := range []int{64 << 10, (64 << 10) + 1} {
+		r := httptest.NewRequest(e.Method, keyPath(e), strings.NewReader(strings.Repeat("a", n)))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		read = 0
+		h.API.ServeHTTP(w, r)
+		if read != 64<<10 || (w.Code == http.StatusTeapot) != (n == 64<<10) {
+			t.Errorf("%d bytes: read %d, status %d", n, read, w.Code)
+		}
+	}
+}
+
+// The full envelope passes the owner route only on a server offering keys.
+func TestKeyAnswerBodyReachesOnlyTheMountedHandler(t *testing.T) {
+	e, _ := spec.LookupKey("key-answer")
+	answer := spec.Answer{Duration: 900, Sealed: keywire.Base64(make([]byte, keywire.SealedSize))}
+	body, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, off := newHarness(t), newHarness(t)
+	var got spec.Answer
+	calls := (&keySpy{}).calls()
+	calls.Handle = func(w http.ResponseWriter, r *http.Request, _ spec.Endpoint, _ *accessdomain.Principal) error {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	on.API.MountKeys(calls)
+	for h, want := range map[*harness]int{on: http.StatusNoContent, off: http.StatusNotFound} {
+		_, person := h.Owner(t)
+		r := httptest.NewRequest(e.Method, keyPath(e), bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+person)
+		w := httptest.NewRecorder()
+		h.API.ServeHTTP(w, r)
+		if w.Code != want || bytes.Contains(w.Body.Bytes(), []byte(answer.Sealed)) {
+			t.Errorf("answer: status %d, want %d or response repeated ciphertext", w.Code, want)
+		}
+	}
+	if got != answer {
+		t.Fatal("answer changed or truncated")
 	}
 }

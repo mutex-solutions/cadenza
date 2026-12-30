@@ -18,10 +18,10 @@ import (
 // awayStore is a database that is away when a session key is looked up.
 type awayStore struct{ access.Store }
 
-func (awayStore) GetAgentSessionByKeyHash(context.Context, string) (*accessdomain.AgentSession, error) {
+func (awayStore) GetAgentSessionByKeyHash(context.Context, string) (*accessdomain.AgentSession, *accessdomain.Machine, error) {
 	err := kernel.Unavailable("the server's database is not available right now").WithFix("try again shortly").WithReason(kernel.ReasonDatabaseAway)
 	err.Err = errors.New("dial tcp 10.0.0.5:5432: connection refused")
-	return nil, err
+	return nil, nil, err
 }
 
 // While the database is away nobody can say that a key is wrong: the agent

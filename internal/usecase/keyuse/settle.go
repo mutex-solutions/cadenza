@@ -8,12 +8,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// computer is one computer under its lock: its helper, or nil, and its open
-// requests, settled at now.
+// computer is one computer under its lock: its identity, or nil, and its open
+// requests, settled at now and stored that way.
 type computer struct {
 	Repo
-	owner  kernel.OwnerID
-	id     string
+	Computer
 	now    time.Time
 	helper *keydomain.Helper
 	open   []*keydomain.Request
@@ -22,10 +21,21 @@ type computer struct {
 // locked runs fn on a computer whose requests are settled, in one transaction
 // that holds its lock. What fn refuses goes back to the caller and leaves what
 // was stored so far; an error of fn undoes everything.
-func (s *Service) locked(ctx context.Context, owner kernel.OwnerID, machineID string, fn func(c *computer) (refused, err error)) error {
+func (s *Service) locked(ctx context.Context, m Computer, fn func(c *computer) (refused, err error)) error {
+	return s.lockedAfter(ctx, m, nothingFirst, fn)
+}
+
+func nothingFirst(Repo) error { return nil }
+
+// lockedAfter is locked for a call that needs something else first, in the
+// same transaction and before the computer's lock.
+func (s *Service) lockedAfter(ctx context.Context, m Computer, first func(Repo) error, fn func(c *computer) (refused, err error)) error {
 	var refused error
 	err := s.store.InTx(ctx, func(r Repo) error {
-		c, err := s.settled(ctx, r, owner, machineID)
+		if err := first(r); err != nil {
+			return err
+		}
+		c, err := s.settled(ctx, r, m)
 		if err != nil {
 			return err
 		}
@@ -38,71 +48,77 @@ func (s *Service) locked(ctx context.Context, owner kernel.OwnerID, machineID st
 	return refused
 }
 
+// signedIn looks again whether the person who gives something is still signed
+// in, under the lock that every end of a sign-in takes: it ends before, and
+// they give nothing, or after, and takes back what they gave.
+func (s *Service) signedIn(ctx context.Context, p Person) func(Repo) error {
+	return func(r Repo) error {
+		if err := r.LockOwner(ctx, p.Owner); err != nil {
+			return err
+		}
+		return r.CheckSignIn(ctx, p.SignIn, s.clock.Now())
+	}
+}
+
 // settled takes the computer's lock and settles its requests. The time is
 // read once the lock is held: waiting for it can take a while.
-func (s *Service) settled(ctx context.Context, r Repo, owner kernel.OwnerID, machineID string) (*computer, error) {
-	if err := r.LockRequests(ctx, owner, machineID); err != nil {
+func (s *Service) settled(ctx context.Context, r Repo, m Computer) (*computer, error) {
+	if err := r.LockRequests(ctx, m.Owner, m.MachineID); err != nil {
 		return nil, err
 	}
-	c := &computer{Repo: r, owner: owner, id: machineID, now: s.clock.Now()}
-	h, err := r.KeyHelper(ctx, owner, machineID)
+	c := &computer{Repo: r, Computer: m, now: s.clock.Now()}
+	h, err := r.KeyHelper(ctx, m.Owner, m.MachineID)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
-	if c.open, err = r.OpenKeyRequests(ctx, owner, machineID); err != nil {
+	if c.open, err = r.OpenKeyRequests(ctx, m.Owner, m.MachineID); err != nil {
 		return nil, err
 	}
 	if h == nil && len(c.open) > 0 {
-		return nil, kernel.Internal(nil, "a request for a key without its computer's helper")
+		return nil, kernel.Internal(nil, "a request for a key without its computer's identity")
 	}
 	c.helper = h
-	changed, err := c.settle(ctx)
-	if err == nil && changed {
-		err = c.save(ctx)
-	}
-	return c, err
+	return c, c.settle(ctx)
 }
 
-// settle closes, or tells to stop, what may not go on. The caller saves it.
-func (c *computer) settle(ctx context.Context) (changed bool, err error) {
-	for _, q := range c.open {
-		live, err := c.SessionLiveSince(ctx, c.owner, q.SessionID, time.Time{})
+// stands reports whether settling the computer's requests would change none.
+// It stores nothing and holds no lock.
+func (s *Service) stands(ctx context.Context, m Computer) (bool, error) {
+	open, err := s.store.OpenKeyRequests(ctx, m.Owner, m.MachineID)
+	if err != nil || len(open) == 0 {
+		return err == nil, err
+	}
+	h, err := s.store.KeyHelper(ctx, m.Owner, m.MachineID)
+	if err != nil {
+		return false, err
+	}
+	now := s.clock.Now()
+	for _, q := range open {
+		live, err := s.store.SessionLiveSince(ctx, m.Owner, q.SessionID, time.Time{})
 		if err != nil {
 			return false, err
 		}
-		before := q.State
-		q.Settle(c.helper, live, c.now)
-		changed = changed || q.State != before
+		if q.Settle(h, live, now); !q.Open() {
+			return false, nil
+		}
 	}
-	return changed, nil
+	return true, nil
 }
 
-// save stores the helper and the requests that were open, and forgets those
-// that are not any more.
-func (c *computer) save(ctx context.Context) error {
+// settle closes and stores what may not go on.
+func (c *computer) settle(ctx context.Context) error {
 	open := c.open[:0:0]
 	for _, q := range c.open {
-		if err := c.SaveKeyRequest(ctx, q); err != nil {
+		live, err := c.SessionLiveSince(ctx, c.Owner, q.SessionID, time.Time{})
+		if err != nil {
 			return err
 		}
-		if q.Open() {
+		if q.Settle(c.helper, live, c.now); q.Open() {
 			open = append(open, q)
+		} else if err := c.SaveKeyRequest(ctx, q); err != nil {
+			return err
 		}
 	}
 	c.open = open
-	if c.helper == nil {
-		return nil // what is left of the computer is over
-	}
-	return c.SaveKeyHelper(ctx, c.helper)
-}
-
-// request finds one of the computer's requests, as it is under the lock. An
-// open one is the one of c.open, so that save stores what is done to it.
-func (c *computer) request(ctx context.Context, id string) (*keydomain.Request, error) {
-	for _, q := range c.open {
-		if q.ID == id {
-			return q, nil
-		}
-	}
-	return c.KeyRequest(ctx, c.owner, id)
+	return nil
 }

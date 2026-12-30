@@ -1,8 +1,11 @@
 package sharing
 
 import (
+	"slices"
+
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // hostView is a host as the apps show it, with the copies sent there.
@@ -59,5 +62,15 @@ func personView(p sharingdomain.Profile, server string, contacts []sharingdomain
 	if name == "" && p.Handle == "" {
 		name = "Someone on " + server
 	}
-	return Person{ID: string(p.Owner), Handle: p.Handle, Name: name, Server: server, LooksLike: sharingdomain.LooksLike(p, contacts)}
+	return Person{ID: string(p.Owner), Handle: p.Handle, Name: name, Server: server, LooksLike: looksLike(p, contacts)}
+}
+
+// looksLike is sharingdomain.LooksLike, whatever width or style the letters of a name have.
+func looksLike(p sharingdomain.Profile, contacts []sharingdomain.Profile) string {
+	p.Name = textform.Plain(p.Name)
+	plain := slices.Clone(contacts)
+	for i := range plain {
+		plain[i].Name = textform.Plain(plain[i].Name)
+	}
+	return sharingdomain.LooksLike(p, plain)
 }

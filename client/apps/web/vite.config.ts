@@ -1,4 +1,5 @@
 import { drawingParts } from "./scripts/drawing-parts.mjs";
+import { keysPage } from "./scripts/keys-page.mjs";
 import { loadAgain } from "./scripts/load-again.mjs";
 import { drawingAssets } from "./scripts/drawing-assets.mjs";
 import { joinedGroups } from "./scripts/joined-files.mjs";
@@ -17,14 +18,15 @@ const bundleMap = process.env.BUNDLE_MAP === "1";
 const api = process.env.CADENZA_API ?? "http://localhost:8080";
 
 const AFTER_START = new RegExp(
-  "/client/(?:apps/web/src/app/laterCalls|packages/(?:" +
+  "/client/(?:" +
     [
-      "app-transport/src/(?:api\\.later\\.gen|sync/(?:deviceChange|emptyState))",
-      "app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|artifact/(?:access|offlineHint|tooLong)|library/(?:filterOptions|searchWords)|links/webAddress|recent/opened|signin/appSignIn|sharing/theirLine|sources/hosts)",
-      "strings/src/(?:untitledCanvas|screens/(?:libraryLater|menu))",
-      "ui-web/src/(?:Icon|focus)",
+      "apps/web/src/(?:app/(?:actions|clipboard|land|laterCalls|useLatest)|features/(?:artifact/paths|library/(?:copyRowLink|starRow)|sources/wording))",
+      "packages/app-transport/src/(?:api\\.later\\.gen|sayWhy|titleWords|download|storedFiles|sync/(?:deviceChange|emptyState))",
+      "packages/app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|accounts/accounts|artifact/(?:access|offlineHint|tooLong)|library/(?:filterOptions|news|searchWords|starTaps)|links/webAddress|recent/opened|signin/appSignIn|sharing/(?:questions|theirLine)|sources/(?:hosts|linkPlaces))",
+      "packages/strings/src/(?:untitledCanvas|screens/(?:keys|libraryLater|menu|toast))",
+      "packages/ui-web/src/(?:Icon|Segmented|focus|useOpeningClick)",
     ].join("|") +
-    "))\\.tsx?$",
+    ")\\.tsx?$",
 );
 
 // The Go server embeds dist/ and serves it at "/", falling back to index.html
@@ -39,6 +41,7 @@ export default defineConfig({
     loadAgain(),
     preloadFont(),
     smallStart(),
+    keysPage(),
     ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : []),
   ],
   css: { postcss: { plugins: [woff2Only()] } },
@@ -71,6 +74,7 @@ export default defineConfig({
     // chunks, making two of them over 100 KB; keep shared code in its own
     // chunks so each later chunk stays within its budget.
     rolldownOptions: {
+      optimization: { inlineConst: true },
       experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } },
       // All startup code in one file: it is always loaded together, and one file compresses better than twenty. The
       // note editor's packages are each cut small enough for a later chunk: a group takes its own packages only.

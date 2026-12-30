@@ -6,6 +6,7 @@ import { NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
 import { lostLines } from "./noteEdits.ts";
 import { mergeStrip } from "./noteWords.ts";
+import { triedBody, wasTried } from "./noteSave.ts";
 import type { NoteHoldState, OldDraft } from "./noteHoldState.ts";
 import { withoutBorrowedTitle } from "./noteTitle.ts";
 
@@ -70,9 +71,11 @@ export function arrivedText({ view }: NoteNow, state: NoteHoldState): (DraftText
   if (member) return undefined;
   for (const p of view.posts) {
     if (p.seq <= baseVersion || p.made_by?.kind !== "owner" || p.author) continue;
-    const mine = [unanswered, unansweredFirst].find((t) => t && t.body === p.summary);
+    const text = { ...latestOf({ ...view, posts: [p] }).text, title: p.title ?? "" };
+    // Of those tried in between only marks are kept, and the version has the words.
+    const between = () => (triedBody(state, text.body) ? (wasTried(state, text) ? text : { ...base, body: text.body }) : undefined);
+    const mine = [unanswered, unansweredFirst].find((t) => t?.body === text.body) ?? between();
     if (!mine) continue;
-    const { text } = latestOf({ ...view, posts: [p] });
     return {
       version: p.seq,
       title: p.title?.normalize() === mine.title.normalize() ? mine.title : base.title,
@@ -152,4 +155,13 @@ export async function findDraft(client: Client, id: string) {
     if (!isGone(e)) throw e;
     return undefined;
   }
+}
+
+/** Where to look for an unanswered or refused save. A new draft may have become a note by now. */
+export async function findChange(client: Client, { artifactId, draftId, newId, revision }: NoteHoldState) {
+  if (artifactId) return { canvas: artifactId, first: false };
+  const d = await findDraft(client, draftId ?? newId);
+  if (!d || (draftId && d.revision === revision)) return undefined;
+  // Under an id only this editor has, somebody went on from a try of its own: all of theirs stays.
+  return d.artifact_id ? { canvas: d.artifact_id, first: !draftId } : { draftOnly: d };
 }

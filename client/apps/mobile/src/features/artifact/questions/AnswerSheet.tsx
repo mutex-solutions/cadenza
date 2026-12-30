@@ -38,7 +38,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
   const { store } = questions;
   const attached = useAttached(
     useMemo(() => wordsPlace(store, key), [store, key]),
-    questions.clearError,
+    () => questions.clearError(id),
   );
   const { who } = useContext(WritersContext);
   const asked = questions.asked.find((a) => a.q.id === id);
@@ -142,7 +142,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
             reminderInFooter={offersSend}
             off={busy}
             onChange={(artifacts) => {
-              questions.clearError();
+              questions.clearError(id);
               keep({ ...words, artifacts, sending: undefined, failed: undefined });
             }}
           />

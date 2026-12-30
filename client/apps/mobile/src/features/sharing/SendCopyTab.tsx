@@ -25,18 +25,22 @@ import { Segmented } from "../../ui/Segmented";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
 import { SeenAs } from "../names/SeenAs";
-import { useNameLine } from "../names/useNameLine";
+import { useSendLine } from "./useSendLine";
 import { Alone, type AloneProps } from "./Alone";
 import { versionWords, type GiveProps } from "./give";
 import { HostCanError } from "./HostCanError";
 import { Lately } from "./Lately";
 import { PeopleToReach } from "./PeopleToReach";
+import { SendRoom } from "./SendRoom";
 import { useHostCan } from "./useHostCan";
 import { usePeopleSend } from "./usePeopleSend";
 import type { ViaNow } from "./useVia";
 
 export function SendCopyTab(
-  props: GiveProps & { people: PeopleList; via: ViaNow; onCopies: () => void } & Pick<AloneProps, "onConnected" | "pollMs">,
+  props: GiveProps & { touching: boolean; people: PeopleList; via: ViaNow; onCopies: () => void } & Pick<
+      AloneProps,
+      "onConnected" | "pollMs"
+    >,
 ) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -46,7 +50,7 @@ export function SendCopyTab(
   const host = useHostCan(via.gone || !hostId ? undefined : hostId);
   const invites = !!hostId && hasEmails(people);
   const waits = () => via.gone || (!!hostId && !host.can && hasEmails(people));
-  const line = useNameLine(client, hostId, via.gone);
+  const { line, reserve } = useSendLine(hostId, via.gone, props.touching);
   const { busy, empty, failed, send } = usePeopleSend(
     people,
     async () =>
@@ -100,7 +104,9 @@ export function SendCopyTab(
       ) : null}
       {via.gone ? <Note tone="error">{HOST_GONE}</Note> : null}
       {invites ? <HostCanError of={host} /> : null}
-      <SeenAs line={line} where="send" busy={busy} />
+      <SendRoom line={line} keep={reserve && "sender"}>
+        <SeenAs line={line} where="send" busy={busy} />
+      </SendRoom>
       <Button
         title={sendLabel(people.count())}
         kind="primary"

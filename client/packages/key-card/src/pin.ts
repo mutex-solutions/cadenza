@@ -1,22 +1,19 @@
 /** What this device remembers of each computer whose words the person compared. */
+import { sha256 } from "@noble/hashes/sha2.js";
 import { PlainError } from "@cadenza/app-transport";
-import type { Admin } from "@cadenza/app-transport/keysApi";
-import { samePin } from "./computers.ts";
-import { strongest } from "./strongest.ts";
 import type { KeyPins, Pin, PinStore, Row } from "./types.ts";
 import { words } from "./words.ts";
-
-const WARNINGS: readonly unknown[] = ["no", "unknown", "yes"] satisfies Admin[];
 
 /** The name a pin is kept under. A phone's secure store takes only these letters, and the ids come from a server. */
 function nameOf(row: Row): string {
   for (const id of [row.account, row.machine])
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("not an id of an account or a computer");
-  return `cadenza.key-pin.${row.account}.${row.machine}`;
+  const base = `cadenza.key-pin.${row.account}.${row.machine}`;
+  return row.server ? `${base}.${hex(sha256(new TextEncoder().encode(row.server)))}` : base;
 }
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-const write = (p: Pin) => JSON.stringify({ pub: hex(p.pub), server: p.server, name: p.name, user: p.user, warn: p.warn });
+const write = (p: Pin) => JSON.stringify({ pub: hex(p.pub), server: p.server, name: p.name, user: p.user });
 
 /** What write wrote; anything else is no pin, and the words are compared again. */
 function read(raw: string): Pin | undefined {
@@ -26,11 +23,11 @@ function read(raw: string): Pin | undefined {
   } catch {
     return undefined;
   }
-  const { pub, server, name, user, warn } = kept ?? {};
+  const { pub, server, name, user } = kept ?? {};
   if (typeof pub !== "string" || !/^([0-9a-f]{2}){32}$/.test(pub)) return undefined;
   if (typeof server !== "string" || typeof name !== "string" || typeof user !== "string") return undefined;
-  if (!server || !name || !user || !WARNINGS.includes(warn)) return undefined;
-  return { pub: Uint8Array.from(pub.match(/../g) ?? [], (b) => parseInt(b, 16)), server, name, user, warn: warn as Admin };
+  if (!server || !name || !user) return undefined;
+  return { pub: Uint8Array.from(pub.match(/../g) ?? [], (b) => parseInt(b, 16)), server, name, user };
 }
 
 /** What a browser has and a phone may lack. */
@@ -58,26 +55,32 @@ function inTurn<T>(name: string, write: () => Promise<T>): Promise<T> {
 }
 
 async function readPin(store: PinStore, row: Row): Promise<Pin | undefined> {
-  const raw = await store.get(nameOf(row));
-  return raw === undefined ? undefined : read(raw);
+  let raw = await store.get(nameOf(row));
+  if (raw === undefined && row.server) raw = await store.get(nameOf({ account: row.account, machine: row.machine }));
+  const pin = raw === undefined ? undefined : read(raw);
+  return !row.server || pin?.server === row.server ? pin : undefined;
 }
 
 export const keyPins: KeyPins = {
   words,
   readPin,
-  async savePin(store, row, pin, intent) {
+  async savePin(store, row, pin) {
     const name = nameOf(row);
     return inTurn(name, async () => {
-      const old = await readPin(store, row);
-      let kept: Pin;
-      // The key alone counts here: another name, server or user of it takes no warning back.
-      if (intent === "compared") kept = old && hex(old.pub) === hex(pin.pub) ? { ...pin, warn: strongest(pin.warn, old.warn) } : pin;
-      else if (old && samePin(old, pin)) kept = { ...old, warn: strongest(old.warn, pin.warn) };
-      else return undefined;
-      const raw = write(kept);
+      const raw = write(pin);
       if (!read(raw)) throw new Error("this pin could not be read again");
       await store.set(name, raw);
-      return kept;
+      return pin;
+    });
+  },
+  async deletePin(store, row) {
+    const name = nameOf(row);
+    return inTurn(name, async () => {
+      if (row.server) {
+        const old = { account: row.account, machine: row.machine };
+        if ((await readPin(store, old))?.server === row.server) await store.remove(nameOf(old));
+      }
+      await store.remove(name);
     });
   },
 };

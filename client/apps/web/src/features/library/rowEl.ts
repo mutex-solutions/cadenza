@@ -6,8 +6,8 @@ export function rowEl(list: ParentNode | null, id: string | undefined): HTMLElem
 }
 
 /** Right-clicking a row opens its ⋯ menu instead of the browser's. */
-export function openRowMenu(e: MouseEvent<HTMLLIElement>) {
-  const more = e.currentTarget.querySelector<HTMLButtonElement>(".row-more");
+export function openRowMenu(e: MouseEvent<HTMLLIElement> | Event) {
+  const more = (e.currentTarget as HTMLLIElement).querySelector<HTMLButtonElement>(".row-more");
   if (!more) return;
   e.preventDefault();
   if (more.getAttribute("aria-expanded") !== "true") more.click();

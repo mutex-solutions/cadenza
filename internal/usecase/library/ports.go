@@ -36,6 +36,10 @@ type Repo interface {
 	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
 	ImportSettings
 	CreateThread(ctx context.Context, t *Thread) error
+	// AddThread is CreateThread for a change by the account itself: it refuses
+	// an account that was deleted or suspended since the request came in, as
+	// CheckAccount does. The caller holds the account's lock.
+	AddThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	// GetThreadForUpdate is GetThread holding the thread's row lock until
 	// the transaction ends: a change read through it and written back can't

@@ -266,7 +266,7 @@ func TestRefusedPostUploadsNothing(t *testing.T) {
 		"the summary is longer than":    {"--summary", strings.Repeat("s", spec.MaxSummary+1), log},
 		"which needs a template":        {file("flow.mmd", "graph TD; a-->b"), log},
 		"a template slot needs a file": {"--template", "ui-change", "--data",
-			`{"summary":"x","after":{"file":"` + file("after.md", "text") + `"}}`, log},
+			`{"summary":"x","after":{"file":"` + inJSON(file("after.md", "text")) + `"}}`, log},
 	} {
 		res := f.run("", append([]string{"post", "--title", "Big"}, args...)...)
 		if res.code != spec.ExitError || !strings.Contains(res.errOut.String(), want) || f.called("POST /api/v1/uploads") != 0 {

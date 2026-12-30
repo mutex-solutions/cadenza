@@ -20,6 +20,9 @@ func (c catalogStore) Change(ctx context.Context, owner kernel.OwnerID, fn func(
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
+		if err := r.CheckAccount(ctx, owner); err != nil {
+			return err
+		}
 		return fn(r)
 	})
 }

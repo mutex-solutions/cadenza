@@ -16,9 +16,10 @@ ON CONFLICT (artifact_id, person_id) DO UPDATE SET role = excluded.role, state =
 WHERE share_people.owner_id = excluded.owner_id;
 
 -- name: CreateMailedLink :exec
-INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(role), 1, sqlc.arg(token_hash), sqlc.arg(address_sealed),
-  sqlc.arg(sent_to_sealed), sqlc.arg(ends_at), sqlc.arg(created_at));
+  sqlc.arg(sent_to_sealed), sqlc.arg(ends_at), sqlc.arg(created_at),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''));
 
 -- name: GetMailedLink :one
 SELECT * FROM share_links WHERE id = sqlc.arg(id) AND sent_to_sealed <> '';

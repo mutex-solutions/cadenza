@@ -23,6 +23,7 @@ export function MovedNotice({ source: s }: { source: Source }) {
       <View style={styles.actions}>
         <Button
           size="small"
+          style={{ flexShrink: 1 }}
           kind="primary"
           title={S.sources.useAddress}
           onPress={() => nav({ type: "push", screen: { name: "add-source", url: s.url, trusted: true } })}

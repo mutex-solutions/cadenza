@@ -30,6 +30,8 @@ export class Machine {
     private readonly dir: string,
     /** The CLI installed there: this build's, or an earlier release's. */
     private readonly bin = cliBin(),
+    /** What else is in its environment. */
+    private readonly more: NodeJS.ProcessEnv = {},
   ) {}
 
   /** A machine an earlier run paired under root (a mode stack's seed). */
@@ -38,10 +40,10 @@ export class Machine {
   }
 
   /** Runs `cadenza login`, reads the pairing code it prints, and approves it as the owner. */
-  static async pair(serverUrl: string, owner: Owner, name: string, root: string, bin?: string): Promise<Machine> {
+  static async pair(serverUrl: string, owner: Owner, name: string, root: string, bin?: string, more?: NodeJS.ProcessEnv): Promise<Machine> {
     const dir = join(root, "machines", name);
     await mkdir(dir, { recursive: true });
-    const m = new Machine(name, dir, bin);
+    const m = new Machine(name, dir, bin, more);
     const login = spawn(m.bin, ["login", serverUrl, "--name", name, "--no-browser"], { env: m.env() });
     let stderr = "";
     const exited = new Promise<number>((r) => login.once("exit", (c) => r(c ?? 1)));
@@ -95,7 +97,7 @@ export class Machine {
     // A stack behind a local CA (scripts/modes/hosted.sh) hands the CLI its CA bundle.
     if (process.env.SSL_CERT_FILE) env.SSL_CERT_FILE = process.env.SSL_CERT_FILE;
     if (session) Object.assign(env, { CADENZA_AGENT: session.agent, CADENZA_SESSION: session.id });
-    return env;
+    return Object.assign(env, this.more);
   }
 
   /** A folder that looks like a git checkout of the repo, so the CLI names the session's repo. */

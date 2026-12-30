@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
@@ -29,6 +30,7 @@ func newServiceOver(repo catalogdomain.Repo) *catalog.Service {
 	return catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
 }
 
+// testRepo is a store where o_1 has an account: only an open one stores anything.
 func testRepo(t *testing.T) catalogdomain.Repo {
 	t.Helper()
 	st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
@@ -36,6 +38,9 @@ func testRepo(t *testing.T) catalogdomain.Repo {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if err := st.Account().CreateAccount(ctx, &account.Account{ID: "o_1", Role: account.RoleOwner, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	return st.Catalog()
 }
 
@@ -176,19 +181,14 @@ func (h *historyCounter) Versions(ctx context.Context, owner kernel.OwnerID, kin
 	return h.Repo.Versions(ctx, owner, kind, name)
 }
 func TestBrowseReadsActiveOnly(t *testing.T) {
-	db, err := sqlite.OpenWrapped(ctx, ":memory:", migrated.Driver, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	r := &historyCounter{Repo: db.Catalog()}
+	r := &historyCounter{Repo: testRepo(t)}
 	s := catalog.NewService(r, upper{}, kernel.NewFakeClock(time.Unix(100, 0)))
 	for _, definition := range []string{custom, `{"name":"my-card","fields":[],"html":"Card","sample":{}}`} {
-		if _, err = s.Make(ctx, "owner", "agent", []byte(definition)); err != nil {
+		if _, err := s.Make(ctx, "o_1", "agent", []byte(definition)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err = s.Browse(ctx, "owner", catalog.Query{}); err != nil {
+	if _, err := s.Browse(ctx, "o_1", catalog.Query{}); err != nil {
 		t.Fatal(err)
 	}
 	if r.calls != 0 {
@@ -248,15 +248,10 @@ func TestRetryWaitingDefinition(t *testing.T) {
 }
 
 func TestListsSkipInvalidTemplateText(t *testing.T) {
-	db, err := sqlite.OpenWrapped(ctx, ":memory:", migrated.Driver, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	repo := db.Catalog()
+	repo := testRepo(t)
 	svc := catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
 	raw := strings.Replace(custom, "A database schema change", strings.Repeat("x", 201), 1)
-	err = repo.Change(ctx, "o_1", func(w catalogdomain.Writer) error {
+	err := repo.Change(ctx, "o_1", func(w catalogdomain.Writer) error {
 		if err := w.CreateTemplate(ctx, &catalogdomain.Stored{Owner: "o_1", Name: "db-migration", Version: 1, Definition: []byte(raw), Source: "agent", CreatedAt: time.Now()}); err != nil {
 			return err
 		}

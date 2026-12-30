@@ -101,12 +101,71 @@ it("signing out of a source takes its notifications off the screen and leaves th
   expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
 });
 
+it.each([HOME, WORK])("signing out of $name keeps only the other server's current and earlier notifications", async (leaving) => {
+  const { result, store } = await phone();
+  for (const s of [HOME, WORK]) {
+    for (const suffix of ["second", "third"]) {
+      await store.setDevice(s.id, { deviceId: suffix, route: "relay", relayServer: `relay-${s.name}-${suffix}` });
+    }
+  }
+  const names = (s: typeof HOME) => ["", "-second", "-third"].map((suffix) => `relay-${s.name}${suffix}`);
+  shows(...names(HOME), ...names(WORK), "unknown", undefined);
+  await act(() => result.current.signOut(leaving.id));
+  expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([id]) => id)).toEqual([
+    ...names(leaving),
+    "unknown",
+    "unnamed",
+  ]);
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+});
+
+it("a server that switched to direct delivery and back keeps its earlier notifications", async () => {
+  const { result, store } = await phone();
+  await store.setDevice(WORK.id, { deviceId: "mid", route: "fcm" });
+  await store.setDevice(WORK.id, { deviceId: "new", route: "relay", relayServer: "new-work" });
+  shows("relay-Work", "new-work", "unknown");
+  await act(() => result.current.signOut(HOME.id));
+  expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([["unknown"]]);
+});
+
+it("a new account does not keep the previous account's relay names", async () => {
+  const { result, store } = await phone();
+  await act(async () => void (await result.current.add(WORK.url, tokenOf("ben"))));
+  await store.setDevice(WORK.id, { deviceId: "new", route: "relay", relayServer: "new-work" });
+  jest.mocked(Notifications.dismissNotificationAsync).mockClear();
+  shows("relay-Work", "new-work");
+  await act(() => result.current.signOut(HOME.id));
+  expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([["relay-Work"]]);
+});
+
 it("signing out of one of two addresses of the same server takes that server's notifications", async () => {
   const { result, store } = await phone();
   await store.setDevice(WORK.id, { deviceId: "w", route: "relay", relayServer: "relay-Home" });
   shows("relay-Home");
   await act(() => result.current.signOut(HOME.id));
   await waitFor(() => expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([["relay-Home"]]));
+});
+
+it.each<[string, { home?: string; work?: string; same?: boolean }, string[]]>([
+  ["the source that stays: it keeps its notification", { home: "relay-Home" }, ["relay-Home"]],
+  ["the source that is left: only its own go", { work: "relay-Work" }, ["relay-Home"]],
+  ["the source that is left, another address of the server that stays", { work: "relay-Work", same: true }, ["relay-Home", "relay-Work"]],
+  ["both: what may be of the one that is left goes", {}, ["relay-Home", "relay-Work"]],
+])("a registration from before servers had names, of %s", async (_, { home, work, same }, gone) => {
+  const { result, store } = await phone();
+  await store.signedInAs(WORK.id, same ? "ana" : "ana-at-work", false);
+  for (const [id, relayServer] of [
+    [HOME.id, home],
+    [WORK.id, work],
+  ] as const) {
+    // An older install never knew the names saved by phone().
+    await store.forgetDevice(id);
+    await store.setDevice(id, { deviceId: id, ...(relayServer ? { relayServer } : {}) });
+  }
+  jest.mocked(Notifications.dismissNotificationAsync).mockClear();
+  shows("relay-Home", "relay-Work");
+  await act(() => result.current.signOut(HOME.id));
+  await waitFor(() => expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls.map(([n]) => n)).toEqual(gone));
 });
 
 it("signing out drops what was written there and not sent, and keeps the other source's", async () => {

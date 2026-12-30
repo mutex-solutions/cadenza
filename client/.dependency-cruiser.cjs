@@ -50,6 +50,7 @@ module.exports = {
           "^packages/app-transport/src/api\\.later\\.gen\\.ts$",
           "^packages/app-transport/src/client\\.ts$",
           "^packages/app-transport/src/api\\.keys\\.gen\\.ts$",
+          "^packages/app-transport/src/keyText\\.ts$",
           "^packages/app-transport/src/test/fakes\\.ts$",
           "^packages/tokens/src/look\\.ts$",
           "^packages/tokens/src/color\\.ts$",
@@ -59,10 +60,11 @@ module.exports = {
           "^packages/app-state/src/web\\.ts$",
           "^packages/app-state/src/sharing/mentionPattern\\.ts$",
           "^packages/app-state/src/library/drawingNotice\\.ts$",
-          "^packages/app-state/src/keys/(calls|card|receipt|switch)\\.ts$",
+          "^packages/app-state/src/keys/(calls|card|computers|fields|known|parts|plan|receipt|requests|switch|times)\\.ts$",
+          "^packages/app-state/src/test/keys\\.ts$",
           "^packages/app-state/src/test/library(Rows)?\\.ts$",
           "^packages/key-card/src/seal\\.ts$",
-          "^packages/key-card/src/test/(helper|stories|trusting)\\.ts$",
+          "^packages/key-card/src/test/(fake|helper|stories|stub|trusting)\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
           "^packages/app-state/src/test/nameServer\\.ts$",
@@ -139,10 +141,10 @@ module.exports = {
       from: {
         path: "^(apps|packages)/",
         pathNot:
-          "^(apps/[^/]+/src/features/keys/|packages/key-card/|packages/app-state/src/keys/(calls|card|receipt)\\.|packages/strings/src/screens/agentKeys\\.)",
+          "^(apps/[^/]+/src/features/keys/|packages/key-card/|packages/app-state/src/(keys/(?!switch\\.)|test/keys\\.)|packages/strings/src/screens/agentKeys\\.)",
       },
       to: {
-        path: "^packages/(key-card/|strings/src/screens/agentKeys\\.ts$|app-state/src/keys/(calls|card|receipt)\\.ts$|app-transport/src/api\\.keys\\.gen\\.ts$)",
+        path: "^packages/(key-card/|strings/src/screens/agentKeys\\.ts$|app-state/src/keys/(?!switch\\.)|app-transport/src/api\\.keys\\.gen\\.ts$)",
       },
     },
     {
@@ -152,14 +154,6 @@ module.exports = {
       severity: "error",
       from: { path: "^(apps|packages)/", pathNot: "(\\.(test|fake)\\.tsx?$|/test/)" },
       to: { path: "^(packages/key-card|apps/[^/]+)/src/test/" },
-    },
-    {
-      name: "phone-imports-sealing",
-      comment:
-        "The phone can't open the field for a key before a build of the app brings the parts for it (features/keys/phone.ts). Until then the sealing library would only make its code larger, past its limit. The build that brings them takes this rule out.",
-      severity: "error",
-      from: { path: "^apps/mobile/", pathNot: "(\\.test\\.tsx?$|/test/)" },
-      to: { path: "^packages/key-card/src/seal\\.ts$", reachable: true },
     },
     {
       name: "service-imports-workspace",

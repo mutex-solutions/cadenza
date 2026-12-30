@@ -1,6 +1,6 @@
 // What somebody filled in and has not saved, by source and sign-in like every unsent word (app/unsentStore.ts).
 import { words } from "../../app/unsentStore.ts";
-import { HAD, MARK, PREFIX, markOf, signInAt } from "../../app/unsentWords.ts";
+import { HAD, MARK, PREFIX, markOf, nameOfPlace, signInAt } from "../../app/unsentWords.ts";
 import { lock } from "../artifact/drawing/unsavedDrawings.ts";
 import { asLines, fitting, type Field } from "./fields.ts";
 import { filesUp } from "./filesUp.ts";
@@ -138,8 +138,7 @@ function hadOf(at: string, by: string): Had | undefined {
 window.addEventListener("storage", (e) => {
   if (!e.key?.startsWith(MARK)) return;
   // Signed out in another tab: this one's copy of the words goes too.
-  for (const at of tab(Object.keys) ?? [])
-    if (at.startsWith(HAD + PREFIX)) hadOf(at, signInAt(markOf(decodeURIComponent(at.slice((HAD + PREFIX).length).split("/")[0] ?? ""))));
+  for (const at of tab(Object.keys) ?? []) if (at.startsWith(HAD + PREFIX)) hadOf(at, signInAt(markOf(nameOfPlace(at.slice(HAD.length)))));
 });
 
 /**

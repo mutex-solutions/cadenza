@@ -103,6 +103,9 @@ type ShowOutput struct {
 	// NamesLeft is a warning about the names past the most one text looks
 	// up, for a server that looks names up.
 	NamesLeft string `json:"-"`
+	// NoNames is set for a post whose text names nobody: there is
+	// no lookup of names to report.
+	NoNames bool `json:"-"`
 }
 
 // DoneOutput says which artifact done marked ready: without an id it is the

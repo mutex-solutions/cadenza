@@ -342,6 +342,11 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 		if err != nil {
 			return err
 		}
+		// Both accounts, as suspending one takes them: the admin stays one until
+		// the answer is stored.
+		if err := r.LockOwners(ctx, admin, rep.AccountID); err != nil {
+			return err
+		}
 		if err := mayHandle(ctx, r, admin, rep); err != nil {
 			return err
 		}

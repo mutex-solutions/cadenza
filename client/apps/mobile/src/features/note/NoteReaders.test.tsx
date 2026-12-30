@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { PHONE } from "../../lib/notes/store";
 import { NOTE_PAUSE_MS } from "../../lib/notes/timing";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
@@ -17,8 +18,9 @@ jest.mock("../../native/editorPage", () => ({ editorPage: async () => "<html></h
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 
-async function show(at: Parameters<typeof NoteScreen>[0]["at"], place: NotePlace) {
-  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: place.client });
+async function show(at: Parameters<typeof NoteScreen>[0]["at"], place?: NotePlace) {
+  const home = place ? { ...HOME, name: place.name } : HOME;
+  const { Wrapper } = shellOf([home], { signedIn: [home.id], client: place?.client });
   await render(<NoteScreen at={at} place={place} />, { wrapper: Wrapper });
 }
 
@@ -145,5 +147,31 @@ describe("Note readers", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Only you" }));
     expect(await screen.findByTestId("access-sheet")).toBeTruthy();
     expect(s.server.versions("t_1")).toHaveLength(1);
+  });
+
+  it.each(["Studio West", "NorthwestArchitectureStudioLongName", "This phone only"])(
+    "keeps the readers together below %s when crowded",
+    async (name) => {
+      const local = name === "This phone only";
+      await show({ place: local ? PHONE : HOME.id }, local ? undefined : { ...source().place, name });
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      const place = screen.getByTestId("note-place");
+      expect(place).toHaveTextContent(local ? name : `In ${name}`);
+      expect(place.parent).toHaveStyle({ flexWrap: "wrap" });
+      const who = screen.getByTestId("note-who");
+      expect(who).toHaveTextContent("Only you");
+      const readers = who.parent?.parent;
+      expect(readers?.parent).toBe(place.parent);
+      expect(readers).toHaveStyle({ maxWidth: "100%", flexDirection: "row" });
+      expect(screen.getByText("·", { includeHiddenElements: true }).parent).toBe(readers);
+    },
+  );
+
+  it.each([false, true])("lets the readers action wrap beside its icon (saved: %s)", async (saved) => {
+    const s = source();
+    if (saved) s.server.note("t1", "one");
+    await show({ place: HOME.id, artifactId: saved ? "t1" : undefined }, s.place);
+    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(saved ? "All my agents" : "Only you"));
+    expect(screen.getByTestId("note-who")).toHaveStyle({ flexShrink: 1 });
   });
 });

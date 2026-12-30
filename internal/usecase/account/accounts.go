@@ -152,10 +152,6 @@ func (s *Service) SetRole(ctx context.Context, actor kernel.OwnerID, id kernel.O
 		return kernel.Invalid("the role is admin or member, not %q", role)
 	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		// A report this account is opening is opened before, or refused after.
-		if err := r.LockOwner(ctx, id); err != nil {
-			return err
-		}
 		if _, _, err := mayChange(ctx, r, actor, id); err != nil {
 			return err
 		}
@@ -183,16 +179,18 @@ func (s *Service) changeOther(ctx context.Context, actor, id kernel.OwnerID, cha
 	})
 }
 
-// mayChange reads both accounts and refuses a change the rules of changeOther
-// don't allow.
+// mayChange locks and reads both accounts and refuses a change the rules of
+// changeOther don't allow. A role changes, and an account is suspended or
+// deleted, under the same locks, so what is read here holds until the change
+// is stored. Nothing may be locked before.
 func mayChange(ctx context.Context, r Repo, actor, id kernel.OwnerID) (me, target *Account, err error) {
 	if actor == id {
 		return nil, nil, kernel.Forbidden("you can't change your own account here")
 	}
-	if me, err = r.GetAccount(ctx, actor); err != nil {
+	if err := r.LockOwners(ctx, actor, id); err != nil {
 		return nil, nil, err
 	}
-	if target, err = r.GetAccount(ctx, id); err != nil {
+	if me, target, err = r.GetTwoAccounts(ctx, actor, id); err != nil {
 		return nil, nil, err
 	}
 	switch {
@@ -218,6 +216,21 @@ func actingAdmin(ctx context.Context, r Repo, actor kernel.OwnerID) (*Account, e
 		return nil, kernel.Forbidden("only an admin of this server can do this")
 	}
 	return me, nil
+}
+
+// holdAdmin is actingAdmin for a change that may wait for nothing it holds: the
+// account stays an admin until the change is stored. The owner's account is
+// never suspended, deleted or given another role, so only another admin's is
+// locked and read again.
+func holdAdmin(ctx context.Context, r Repo, actor kernel.OwnerID) (*Account, error) {
+	me, err := actingAdmin(ctx, r, actor)
+	if err != nil || me.Role == RoleOwner {
+		return me, err
+	}
+	if err := r.LockOwner(ctx, actor); err != nil {
+		return nil, err
+	}
+	return actingAdmin(ctx, r, actor)
 }
 
 // CheckAdmin refuses an account that is not an admin who can act now. The HTTP

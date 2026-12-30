@@ -24,7 +24,7 @@ of the product with its own rules and words (`access`, `account`, `library`, `pe
 
 ```
 internal/
-  domain/           entities and rules with no I/O (standard library and kernel only)
+  domain/           entities and rules with no I/O (see the dependency rule below)
   usecase/<ctx>/    one package per context: its services (use cases), aggregates and ports
   adapters/         inbound: httpapi (the HTTP API), mcphttp (MCP), webapp, observe
   infrastructure/   outbound: persistence/sqlstore, blob/, push/, mail/, oidc, webauthn, markdown, backup
@@ -56,15 +56,16 @@ one wiring.
 ### The dependency rule
 
 Dependencies point inwards: adapters and infrastructure depend on the use cases; use cases depend on the
-domain and the pure rules; the domain depends on nothing but the standard library and `kernel`. Each rule
-below is a `depguard` rule in [.golangci.yml](.golangci.yml), applied to every file of the package and its
+domain and the pure rules; the domain depends on nothing but the standard library and `kernel`.
+Only `internal/domain/keydomain` may also import `internal/pkg/keywire` for signed requests and their shared limits.
+Each rule below is a `depguard` rule in [.golangci.yml](.golangci.yml), applied to every file of the package and its
 sub-directories except tests; breaking one fails `make lint` with the reason and the fix.
 
 | Code | May import | Never imports | depguard rule |
 |---|---|---|---|
 | `internal/kernel` | the standard library | anything else | `kernel` |
 | `internal/media`, `template`, `spec`, `cadenzafile` (pure rules: no I/O, shared by CLI and server) | the standard library, `kernel`, `media` | anything else | `pure-rules` |
-| `internal/domain/…` | the standard library, `kernel` | anything else | `domain` |
+| `internal/domain/…` | the standard library, `kernel`; `keydomain` alone also `keywire` | anything else | `domain`, `keydomain` |
 | `internal/usecase/…` | the standard library, `kernel`, `media`, `template`, `cadenzafile`, `domain`, `pkg`, other contexts' top-level package (their service API), `google/wire` in `provider.go`; `access` alone also `x/crypto/argon2` | `spec`, adapters, infrastructure, `internal/app`, the CLI, `testkit` | `usecase` |
 | Another context's sub-packages | — | — (from outside that context) | `no-internals-of-…` |
 | `internal/adapters/…` (HTTP, MCP, web app) | use cases, `domain`, `spec` (mapped in `adapters/specmap`), `kernel`, `pkg`, SDKs | infrastructure (only `internal/app` wires it), `internal/app`, the CLI, `testkit` | `adapters` |
@@ -113,7 +114,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/adapters/httpapi`, `internal/adapters/mcphttp` | adapter (in) | The HTTP API and the MCP endpoint: spec in, use case called, spec out. The API's route tables are `routes_*.go` and `handlers_*.go`, one per area. |
 | `internal/adapters/specmap` | adapter (in) | Converts the contract's types to the use cases' and back (`XFromSpec`, `XToSpec`). |
 | `internal/domain/permissiondomain` | domain | Access levels, per-artifact rules, grants, the `Policy` that decides what an agent may read. |
-| `internal/adapters/webapp` | adapter (in) | The embedded web app, served pre-compressed. |
+| `internal/adapters/webapp` | adapter (in) | The embedded web app, served pre-compressed. The page for keys for agents (`keyspage.go`) is built and served also while they are switched off, always with its own strict policy: one build serves every server, and only the app asks a server whether it has them. It costs about 70 KB of memory. |
 | `internal/adapters/publicpage` | adapter (in) | The script-free pages at `/p/`, `/s/`, `/l/` and `/invites/` that people read without the app. |
 | `internal/adapters/observe` | adapter (in) | Request ids, one log line and metrics per request, the Prometheus text format. |
 | `internal/infrastructure/persistence/sqlstore` | adapter (out) | SQL storage: `store` is the code both engines share, `sqlite` and `postgres` open it, one conformance suite (`storetest`). On SQLite, writes queue in Go for one writer connection, reads use their own pool, and a background checkpointer keeps the write-ahead log short. |

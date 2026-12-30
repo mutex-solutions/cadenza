@@ -3,6 +3,7 @@ import { isRefused, NoteHold, noteOwner, type DraftText } from "@cadenza/app-sta
 import { findDraft } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import { forgottenMark, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
+import { signInAt } from "../../../app/unsentWords.ts";
 import { claim, isNew, send, sendingEnded, tabLocks, untilForgotten, type KeptNote } from "./noteSending.ts";
 
 /** An id of this browser's own. Not randomUUID: a page over plain HTTP has none. */
@@ -20,10 +21,14 @@ export interface NoteStart {
   release: () => void;
   /** Whether the kept text was forgotten since (sign-out): then this editor neither stores nor sends. */
   mark: string;
+  /** Where this editor keeps writing, even if the page reconnects to another server. */
+  place: string;
   owner?: string;
   /** What this browser had stored for the editor. */
   stored?: string;
 }
+
+const editorPlace = (scope: string, mark: string) => `${scope}|${signInAt(mark).split("|")[1] ?? ""}`;
 
 /** Goes on from an editor's kept text as it is now; the caller has claimed the editor. */
 function goOn(client: Client, scope: string, editor: string, release: () => void, mark: string): NoteStart | undefined {
@@ -31,7 +36,18 @@ function goOn(client: Client, scope: string, editor: string, release: () => void
   if (!now) return undefined;
   const { kept, owner } = now.entry;
   const hold = NoteHold.from(untilForgotten(client, scope, mark), kept.state);
-  return { hold, text: kept.text, unsent: true, closed: kept.closed, editor, release, mark, owner, stored: now.stored };
+  return {
+    hold,
+    text: kept.text,
+    unsent: true,
+    closed: kept.closed,
+    editor,
+    release,
+    mark,
+    place: editorPlace(scope, mark),
+    owner,
+    stored: now.stored,
+  };
 }
 
 /** How long a reloaded page waits for a tab that is sending its note just now. */
@@ -52,7 +68,7 @@ export async function startNote(
   const known = at.draftId ?? newId;
   const key = at.artifactId ? `a:${at.artifactId}` : known ? `d:${known}` : undefined;
   // The app sends kept texts as it starts, and holds their places meanwhile.
-  if (newId) await sendingEnded();
+  if (newId) await sendingEnded(scope);
   if (key) {
     const mine: { editor: string; release: () => void }[] = [];
     for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
@@ -92,7 +108,16 @@ export async function startNote(
   const { text } = await hold.open();
   const owner = await who;
   const editor = makeId();
-  return { hold, text, unsent: false, editor, release: (await claim(editor)) ?? (() => undefined), mark, owner };
+  return {
+    hold,
+    text,
+    unsent: false,
+    editor,
+    release: (await claim(editor)) ?? (() => undefined),
+    mark,
+    place: editorPlace(scope, mark),
+    owner,
+  };
 }
 
 /**
@@ -101,7 +126,7 @@ export async function startNote(
  */
 async function refusedNewNote(client: Client, scope: string, mark: string): Promise<NoteStart | undefined> {
   // The app sends kept texts as it starts, and holds their places meanwhile.
-  await sendingEnded();
+  await sendingEnded(scope);
   for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
     if (!isNew(entry.kept)) continue;
     const release = await claim(editor);

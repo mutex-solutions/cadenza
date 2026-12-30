@@ -38,7 +38,9 @@ appId: solutions.mutex.cadenza
 - back
 - tapOn:
     id: "note-back"
-- extendedWaitUntil:
-    visible: "Phone note"
+# Under Today, below what needs you.
+- scrollUntilVisible:
+    element: "Phone note"
+    direction: DOWN
     timeout: 30000
 - takeScreenshot: note-write-4-library

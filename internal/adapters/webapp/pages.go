@@ -44,7 +44,12 @@ func WritePages(c SiteConfig, from fs.FS, out string) error {
 	if err := copyBuild(from, out); err != nil {
 		return err
 	}
-	for name, body := range pagesFiles(c) {
+	keys, err := newKeysPage(from, nil, c.APIURL)
+	if err != nil {
+		return err
+	}
+	files := pagesFiles(c, keys)
+	for name, body := range files {
 		if err := writeFile(filepath.Join(out, filepath.FromSlash(name)), body); err != nil {
 			return err
 		}
@@ -80,14 +85,17 @@ func writeFile(name string, b []byte) error {
 	return os.WriteFile(name, b, 0o644) //nolint:gosec // published web files, meant to be world-readable
 }
 
-func pagesFiles(c SiteConfig) map[string][]byte {
+func pagesFiles(c SiteConfig, keys *keysPage) map[string][]byte {
 	files := map[string][]byte{
 		"config.js":             configJS(c.APIURL),
 		"healthz":               []byte(healthBody),
-		"_headers":              pagesHeaders(c),
-		"_redirects":            pagesRedirects(c.APIURL),
+		"_headers":              pagesHeaders(c, keys),
+		"_redirects":            pagesRedirects(c.APIURL, keys),
 		assetsDir + "/404.html": []byte(pagesNotFound),
 		".well-known/404.html":  []byte(pagesNotFound),
+	}
+	if keys != nil {
+		files[keysPageFile] = keys.body
 	}
 	for name, body := range wellKnownFiles(c) {
 		files[name] = body
@@ -109,7 +117,7 @@ func wellKnownFiles(c SiteConfig) map[string][]byte {
 // pagesHeaders is the _headers file. Pages joins a header set by two
 // matching rules, so each rule detaches a header before setting it; rules
 // apply in file order, the broad one first.
-func pagesHeaders(c SiteConfig) []byte {
+func pagesHeaders(c SiteConfig, keys *keysPage) []byte {
 	security := http.Header{}
 	// A static file can't follow the browser's list of added servers, so with
 	// web sources on their pictures may come from anywhere they can be.
@@ -122,6 +130,16 @@ func pagesHeaders(c SiteConfig) []byte {
 	frame := http.Header{}
 	setPageFrameHeaders(frame)
 	writeRule(&b, "/"+pageFrame, frame)
+	if keys != nil {
+		page := http.Header{}
+		keys.setHeaders(page)
+		writeRule(&b, keysHome, page)
+		writeRule(&b, keysHome+"/*", page)
+		// Pages also serves the file by its own name, with and without the ending.
+		// Rules are compared with the address as it was written, so the app shows keys
+		// at the addresses above only (client/apps/web/src/app/keysPage.ts).
+		writeRule(&b, "/"+strings.TrimSuffix(keysPageFile, ".html")+"*", page)
+	}
 	writeRule(&b, "/healthz", http.Header{"Cache-Control": {cacheHealth}, "Content-Type": {healthType}})
 	for _, name := range slices.Sorted(maps.Keys(wellKnownFiles(c))) {
 		writeRule(&b, "/"+name, http.Header{"Cache-Control": {cacheWellKnown}, "Content-Type": {wellKnownType}})
@@ -140,12 +158,17 @@ func writeRule(b *bytes.Buffer, pattern string, h http.Header, remove ...string)
 }
 
 // pagesRedirects is the _redirects file: the server pages go to the API host
-// with the status Site uses.
-func pagesRedirects(api string) []byte {
+// with the status Site uses, and the addresses of keys show their own page.
+func pagesRedirects(api string, keys *keysPage) []byte {
 	var b strings.Builder
 	b.WriteString("# Written by cadenza-web pages: the script-free pages live on the API host.\n")
 	for _, prefix := range serverPages {
 		b.WriteString(prefix + "* " + api + prefix + ":splat " + strconv.Itoa(serverPageRedirect) + "\n")
+	}
+	if keys != nil {
+		// Pages names a page without its ending, and would send a browser there from the name with it.
+		page := " /" + strings.TrimSuffix(keysPageFile, ".html") + " 200\n"
+		b.WriteString(keysHome + page + keysHome + "/*" + page)
 	}
 	return []byte(b.String())
 }

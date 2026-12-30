@@ -41,6 +41,12 @@ describe("code left out of the phone app", () => {
     expect(ask(from, elsewhere)).toBe(elsewhere);
   });
 
+  it("has its own empty file for what a package says a phone doesn't have", () => {
+    const { emptyModulePath } = load("./metro.config.js").resolver;
+    expect(path.dirname(emptyModulePath)).toBe(path.join(app, "metro/empty"));
+    expect(load(emptyModulePath)).toEqual({});
+  });
+
   // -- What another part of the app does --
 
   it.each([

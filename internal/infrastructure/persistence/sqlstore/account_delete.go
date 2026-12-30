@@ -53,7 +53,8 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	id := string(del.Owner)
 	// The account's lock before every other: what it is storing in somebody
 	// else's artifact right now is stored before, and goes too.
-	if err := LockAccount(ctx, tx, d, del.Owner); err != nil {
+	// Who deletes it is locked with it, so they are still an admin when it goes.
+	if err := LockAccounts(ctx, tx, d, del.Owner, del.Actor); err != nil {
 		return nil, err
 	}
 	if err := checkDeletion(ctx, tx, p, del); err != nil {
@@ -177,7 +178,7 @@ func deleteOwnerRows(ctx context.Context, tx *sql.Tx, d Dialect, p, id string) (
 // lockArtifacts locks the account's artifacts before their files, in the order
 // every change to an artifact takes the two, so a reply with a photo and the
 // deletion can't wait for each other. SQLite has one writer at a time.
-func lockArtifacts(ctx context.Context, tx *sql.Tx, d Dialect, id string) error {
+func lockArtifacts(ctx context.Context, tx Execer, d Dialect, id string) error {
 	if d != Postgres {
 		return nil
 	}
@@ -190,8 +191,8 @@ func lockArtifacts(ctx context.Context, tx *sql.Tx, d Dialect, id string) error 
 
 // markForDeletion notes in the deletion's transaction that the files' bytes
 // may have to go, so the sweep deletes what this server doesn't get to.
-func markForDeletion(ctx context.Context, tx *sql.Tx, d Dialect, files []string) error {
-	q := "INSERT INTO pending_file_deletions (sha256) VALUES (" + placeholder(d, 1) + ") ON CONFLICT (sha256) DO NOTHING" //nolint:gosec // only a placeholder is joined
+func markForDeletion(ctx context.Context, tx Execer, d Dialect, files []string) error {
+	q := "INSERT INTO pending_file_deletions (sha256) VALUES (" + placeholder(d, 1) + ") ON CONFLICT (sha256) DO NOTHING"
 	for _, sha := range files {
 		if _, err := tx.ExecContext(ctx, q, sha); err != nil {
 			return Fault(err, "record a pending file deletion")

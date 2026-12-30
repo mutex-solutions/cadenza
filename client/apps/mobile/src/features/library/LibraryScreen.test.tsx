@@ -6,6 +6,7 @@ import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
+import { textAt } from "../../test/textSize";
 import { fakeClient } from "../../test/source";
 import { LibraryScreen, type LibraryScreenProps } from "./LibraryScreen";
 import { screenReaderProblems } from "../../test/a11y";
@@ -688,4 +689,35 @@ it("reads usage after reconnect if the library opened offline", async () => {
   online = true;
   await act(async () => onChange.mock.calls.forEach(([tell]) => tell()));
   expect(screen.getByText(/limit reached/)).toBeTruthy();
+});
+
+it("reads the address on a namesake's sign-in button", async () => {
+  const { props } = await setup({
+    libs: [
+      sourceLib("home", items),
+      sourceLib("work", [], { source: { id: "work", name: "home", host: "home.test:9090" }, signedIn: false }),
+    ],
+  });
+  await fireEvent.press(screen.getByRole("button", { name: /Sign in to home.*home.test:9090/ }));
+  expect(props.onSignIn).toHaveBeenCalledWith("work");
+});
+
+it("keeps a namesake's address visible beside a starred item with large text", async () => {
+  textAt(1.8);
+  try {
+    const home = sourceLib("home", [libItem("pin1", { starred: true })]);
+    const other = sourceLib("other", [], { source: { id: "other", name: "home", host: "other.example:9090" } });
+    await setup({ libs: [home, other] });
+    const row = screen.getByTestId("row-pin1");
+    expect(row.props.accessibilityLabel).toContain("home.example");
+    expect(within(row).getByText(/home.example/).props.numberOfLines).toBeUndefined();
+  } finally {
+    textAt(1);
+  }
+});
+
+it("names the address in the tag of a filter by one of two namesakes", async () => {
+  const lib = (id: string) => sourceLib(id, items, { source: { id, name: "Home", host: `${id}.example:9090` } });
+  await setup({ libs: [lib("home")], allLibs: [lib("home"), lib("other")], filter: { ...EMPTY_FILTER, where: { source: "home" } } });
+  expect(screen.getByRole("button", { name: "Remove Home (home.example:9090)" })).toBeTruthy();
 });

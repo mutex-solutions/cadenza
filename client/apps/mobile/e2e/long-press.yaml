@@ -5,11 +5,14 @@
 appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
-- scrollUntilVisible:
-    element: "Checkout tests"
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
+# Needs you shows its first rows only: the search finds the row wherever it stands.
+- tapOn:
+    id: "search"
+- inputText: "tests"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "Checkout tests"
+    timeout: 15000
 - longPressOn: "Checkout tests"
 - extendedWaitUntil:
     visible:

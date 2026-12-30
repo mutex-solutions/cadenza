@@ -72,7 +72,7 @@ func TestSetupLeavesAnotherOpencodePluginAlone(t *testing.T) {
 		t.Fatalf("setup: %v", out)
 	}
 	check, _, code := m.run("1.2.3", "setup", "--check")
-	if code != spec.ExitError || !strings.Contains(check, `"status":"not ours"`) || !strings.Contains(check, "move "+m.path(opencodePluginFile)+" away") {
+	if code != spec.ExitError || !strings.Contains(check, `"status":"not ours"`) || !strings.Contains(check, inJSON("move "+inCommand(t, m.path(opencodePluginFile))+" away")) {
 		t.Fatalf("check: %d %s", code, check)
 	}
 	m.mustRun("1.2.3", "setup", "--remove")

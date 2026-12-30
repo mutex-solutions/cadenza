@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem } from "@cadenza/app-state";
-import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
+import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem, uploadTo } from "@cadenza/app-state";
+import type { Client, SyncEngine, UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -102,7 +102,7 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
       if (!ok.length) return;
       setAttaching((c) => c + ok.length);
       try {
-        const refs = await uploadFiles(place.client, ok);
+        const refs = await uploadTo(place.client, ok);
         if (current !== n.session.current || current.state.closed) return;
         n.setFiles(attachFiles(current.state.text.files, refs));
         for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
@@ -289,20 +289,22 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             disabled={busy || moving}
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
-          <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
-            ·
-          </Text>
-          <NoteWho
-            onAgents={setAgentAccess}
-            people={mentions}
-            opening={!!props.at.artifactId && !state?.artifactId}
-            failed={mentions.failed || notSaved}
-            place={place}
-            artifactId={state?.artifactId}
-            onOpen={() => setSheet("access")}
-            startsOnlyYou={n.session.current?.startsOnlyYou}
-            onFirst={() => void openFirstAccess()}
-          />
+          <View style={styles.readers}>
+            <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
+              ·
+            </Text>
+            <NoteWho
+              onAgents={setAgentAccess}
+              people={mentions}
+              opening={!!props.at.artifactId && !state?.artifactId}
+              failed={mentions.failed || notSaved}
+              place={place}
+              artifactId={state?.artifactId}
+              onOpen={() => setSheet("access")}
+              startsOnlyYou={n.session.current?.startsOnlyYou}
+              onFirst={() => void openFirstAccess()}
+            />
+          </View>
         </View>
       )}
       {state ? (
@@ -422,7 +424,8 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   status: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center" },
   statusText: { fontFamily: MONO, fontSize: 13 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
+  readers: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

@@ -10,6 +10,7 @@ import {
   stepTo,
   togetherLine,
   waitingNow,
+  waitsStill,
   type AnsweredCard,
   type Asked,
   type Place,
@@ -17,7 +18,6 @@ import {
   type QueuedComment,
   type ReviewDecision,
 } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useAction } from "@cadenza/ui-web";
@@ -26,7 +26,7 @@ import { attachingOf } from "../attach/useAttached.ts";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
-import { useWhenBack } from "../useWhenBack.ts";
+import { unanswered } from "../useWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import { useCanQueue } from "./useCanQueue.ts";
 import { useInView } from "./useInView.ts";
@@ -110,10 +110,18 @@ function useSending(
     },
     [services, client, sync, answers, view, postId, agent, notify],
   );
-  const sending = useAction(useCallback(() => send(), [send]));
-  const { setError } = sending;
-  // "Can't reach the server" is over once it answers again.
-  useWhenBack(useCallback(() => setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e)), [setError]));
+  const [last, setLast] = useState<{ postId: string; was: Pressed }>();
+  const sending = useAction(async () => {
+    const was = pressed();
+    setLast(was && postId ? { postId, was } : undefined);
+    await send(undefined, was);
+  });
+  const { error, setError } = sending;
+  // A connection alone says nothing about whether the batch went through.
+  const over = unanswered(error) && !!last && !waitsStill({ store: answers, view, postId: last.postId }, last.was);
+  useEffect(() => {
+    if (over) setError(null);
+  }, [over, setError]);
   return { pressed, send, sending };
 }
 

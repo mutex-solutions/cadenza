@@ -101,6 +101,7 @@ func testDraftsKeepBothTexts(t *testing.T, s Store) {
 // its own text it replaces. A save that names an older revision is refused,
 // and so is publishing one.
 func testDraftsOfOldAndNewApps(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	canvas := ownerCanvas(t, s, "Notes").ID

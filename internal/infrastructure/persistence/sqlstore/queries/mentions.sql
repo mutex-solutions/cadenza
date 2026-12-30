@@ -16,7 +16,9 @@ SELECT sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(first_place), sqlc.ar
 WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '');
 
 -- name: MentionsWaiting :one
-SELECT COUNT(*) FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND pending;
+-- People write on other accounts' artifacts. Agents write for the owner.
+SELECT COUNT(*) FROM mention_asks WHERE pending
+  AND CASE WHEN by_kind = 'person' THEN by_id ELSE owner_id END = CAST(sqlc.arg(writer) AS TEXT);
 
 -- name: EarlierMentions :many
 -- The same word on the same artifact, saved before this one and still waiting.

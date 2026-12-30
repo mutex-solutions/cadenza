@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -45,6 +46,32 @@ func testLibraryTieOrder(t *testing.T, s Store) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("tie order: got %v, want %v", got, want)
+	}
+}
+
+// An agent's lists have rows tied on updated_at in the library's order, also
+// where the limit cuts between them.
+func testAgentListTieOrder(t *testing.T, s Store) {
+	r := s.Library()
+	mID, sID := seed(t, s)
+	a := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
+	for _, id := range []string{"t_0", "t_B", "t_a"} {
+		th := library.NewThread(a, "tie "+id, t0)
+		th.ID = id
+		must(t, r.CreateThread(ctx, th))
+	}
+	v := permissiondomain.Viewer{Owner: owner, SessionID: sID, MachineID: mID}
+	for name, list := range map[string]func(limit int) ([]library.ThreadRow, error){
+		"list":     func(limit int) ([]library.ThreadRow, error) { return r.AgentList(ctx, v, limit) },
+		"continue": func(limit int) ([]library.ThreadRow, error) { return r.Continuable(ctx, v, limit) },
+	} {
+		for limit, want := range map[int][]string{3: {"t_a", "t_B", "t_0"}, 2: {"t_a", "t_B"}} {
+			rows, err := list(limit)
+			must(t, err)
+			if got := threadIDs(rows); !slices.Equal(got, want) {
+				t.Errorf("%s, %d at most: %v, want %v", name, limit, got, want)
+			}
+		}
 	}
 }
 

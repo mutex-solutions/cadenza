@@ -17,8 +17,8 @@ UPDATE trusted_devices SET last_seen_at = sqlc.arg(last_seen_at) WHERE id = sqlc
 UPDATE trusted_devices SET removed_at = sqlc.arg(removed_at)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND removed_at IS NULL;
 
--- name: DeleteDeviceSessions :exec
-DELETE FROM web_sessions WHERE device_id = sqlc.arg(device_id);
+-- name: DeleteDeviceSessions :many
+DELETE FROM web_sessions WHERE device_id = sqlc.arg(device_id) RETURNING token_hash;
 
 -- name: CreateDeviceRequest :exec
 INSERT INTO device_requests (id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at,
@@ -75,8 +75,15 @@ DELETE FROM device_requests WHERE device_requests.expires_at < sqlc.arg(before)
     AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')));
 
 -- name: ListDeviceApprovals :many
--- Include a device that signed itself out: it may have approved another.
+-- Include a device that signed itself out: it may have approved another. An
+-- app hangs on the browser it was signed in from, or on the Local device whose
+-- web session that was.
 SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = sqlc.arg(owner_id) AND s.approved_by <> ''
+UNION ALL
+SELECT s.id, s.parent_id FROM signin_devices s WHERE s.owner_id = sqlc.arg(owner_id) AND s.parent_id <> ''
+UNION ALL
+SELECT s.id, w.device_id FROM signin_devices s JOIN web_sessions w ON w.token_hash = SUBSTR(s.parent_id, 4)
+WHERE s.owner_id = sqlc.arg(owner_id) AND s.parent_id LIKE 'ws:%' AND w.owner_id = s.owner_id
 UNION ALL
 SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
 WHERE d.owner_id = sqlc.arg(owner_id) AND r.owner_id = d.owner_id

@@ -38,11 +38,17 @@ func (r *repo) lockGlobal(ctx context.Context, key int64, what string) error {
 // (invite counts, copy limits, artifact quota). SQLite already runs one
 // writer transaction at a time.
 func (r *repo) LockOwner(ctx context.Context, owner kernel.OwnerID) error {
+	return r.LockOwners(ctx, owner)
+}
+
+// LockOwners takes the locks of several accounts, the lower id first, in one
+// statement.
+func (r *repo) LockOwners(ctx context.Context, owners ...kernel.OwnerID) error {
 	if r.dialect == sqlstore.SQLite {
 		return nil
 	}
 	if r.tx == nil {
 		return kernel.Internal(nil, "lock owner outside a transaction")
 	}
-	return sqlstore.LockAccount(ctx, r.tx, r.dialect, owner)
+	return sqlstore.LockAccounts(ctx, r.tx, r.dialect, owners...)
 }

@@ -45,6 +45,7 @@ type Store struct {
 	engine  Engine
 	dialect sqlstore.Dialect
 	fill    *sqlstore.SearchFill
+	left    *sqlstore.LeftBehind
 	shared  atomic.Pointer[sharedPage]
 	copies  copyReads
 }
@@ -54,6 +55,7 @@ func New(p *sqlstore.Pools, e Engine) *Store {
 	s := &Store{p: p, engine: e, dialect: e.Dialect}
 	s.q = s.queries(p)
 	s.fill = s.newSearchFill()
+	s.left = sqlstore.NewLeftBehind(s.dialect, s.p, s.inSQLTx)
 	return s
 }
 
@@ -69,9 +71,14 @@ func (s *Store) queries(conn db.DBTX) *db.Queries {
 func (s *Store) SearchFill() *sqlstore.SearchFill { return s.fill }
 
 func (s *Store) newSearchFill() *sqlstore.SearchFill {
-	return sqlstore.NewSearchFill(s.dialect, s.engine.FillHold, s.p, func(ctx context.Context, fn func(sqlstore.Execer) error) error {
-		return s.runTx(ctx, func(r *repo) error { return fn(r.tx) })
-	})
+	return sqlstore.NewSearchFill(s.dialect, s.engine.FillHold, s.p, s.inSQLTx)
+}
+
+// LeftBehind deletes what is stored under accounts that were deleted.
+func (s *Store) LeftBehind() *sqlstore.LeftBehind { return s.left }
+
+func (s *Store) inSQLTx(ctx context.Context, fn func(sqlstore.Execer) error) error {
+	return s.runTx(ctx, func(r *repo) error { return fn(r.tx) })
 }
 
 // Close closes the database and releases any writer lock still held by the

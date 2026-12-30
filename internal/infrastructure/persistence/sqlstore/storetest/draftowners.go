@@ -13,7 +13,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -30,6 +29,7 @@ type draftWorld struct {
 }
 
 func newDraftWorld(t *testing.T, s Store) *draftWorld {
+	haveAccount(s, owner)
 	w := &draftWorld{t: t, s: s, clock: kernel.NewFakeClock(t0), render: plainText{}}
 	w.restart()
 	return w
@@ -256,7 +256,7 @@ func testDraftDiscardUnseen(t *testing.T, s Store) {
 // one an import brings back for it, though both were saved as often.
 func testDraftImportedAgain(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "a@example.test", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(s, owner)
 	save := func(id, body string, from int64) (library.DraftOutput, error) {
 		return w.lib.SaveDraft(ctx, owner, library.DraftInput{ID: id, Title: "Plan", Body: body, Revision: &from})
 	}

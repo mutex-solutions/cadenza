@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -162,15 +163,25 @@ func TestInstallSwapsAfterTheNewBinaryRuns(t *testing.T) {
 	if err := os.WriteFile(exe+OldSuffix, []byte("left by a Windows upgrade"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Install(context.Background(), exe, []byte("cadenza 0.2.0"), "v0.2.0", fakeProbe); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.2.0" {
-		t.Fatalf("binary: %q", b)
-	}
-	entries, _ := os.ReadDir(filepath.Dir(exe))
-	if len(entries) != 1 {
-		t.Fatalf("only the new binary should remain: %v", entries)
+	before := "cadenza 0.1.8"
+	for _, version := range []string{"0.2.0", "0.3.0"} {
+		if err := Install(context.Background(), exe, []byte("cadenza "+version), "v"+version, fakeProbe); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(exe); string(b) != "cadenza "+version {
+			t.Fatalf("binary: %q", b)
+		}
+		want := []string{"cadenza"}
+		if runtime.GOOS == "windows" { // the program that upgrades still runs from it; the next upgrade removes it
+			want = append(want, "cadenza"+OldSuffix)
+			if b, _ := os.ReadFile(exe + OldSuffix); string(b) != before {
+				t.Errorf("beside %s: %q, want %q", version, b, before)
+			}
+		}
+		if names := namesIn(t, filepath.Dir(exe)); !slices.Equal(names, want) {
+			t.Fatalf("after the upgrade to %s: %v, want %v", version, names, want)
+		}
+		before = "cadenza " + version
 	}
 }
 

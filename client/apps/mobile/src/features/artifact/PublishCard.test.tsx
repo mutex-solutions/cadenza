@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { StyleSheet, type TextStyle } from "react-native";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { colorsFor } from "../../lib/palette";
 import { PublishCard, publishWhere } from "./PublishCard";
+import { textAt } from "../../test/textSize";
 import { settle } from "./useSettled";
 
 const REQ: PublishRequest = {
@@ -41,6 +43,21 @@ describe("publishWhere", () => {
 });
 
 describe("PublishCard", () => {
+  it.each([
+    [1, false],
+    [1.94, false],
+    [3.12, true],
+  ])("with text at %s the time under the heading, which has the whole line: %s", async (size, under) => {
+    textAt(size);
+    await renderInApp(<PublishCard req={{ ...REQ, created_at: Date.now() }} onDone={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    const styleOf = (el: { props: { style?: unknown } } | null) => StyleSheet.flatten(el!.props.style as TextStyle) ?? {};
+    expect(styleOf(screen.getByText("Publish request").parent).flexWrap).toBe(under ? "wrap" : undefined);
+    expect(styleOf(screen.getByText("just now")).flexBasis).toBe(under ? "100%" : undefined);
+    textAt(2);
+  });
   it("says who wants to publish where, and allows it", async () => {
     const client = fakeClient({ "publish-request-decide": () => ({}) });
     const shell = fakeShell();

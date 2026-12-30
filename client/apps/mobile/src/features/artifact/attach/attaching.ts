@@ -1,6 +1,6 @@
 // The files attached on this phone: what goes up for each sign-in, and where its files are kept until they are sent.
-import { Attaching, sharpChoice, type AttachPlace, type PickedFile, type WordsStore } from "@cadenza/app-state";
-import { uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
+import { Attaching, sharpChoice, type AttachPlace, type PickedFile, type WordsStore, uploadTo } from "@cadenza/app-state";
+import { type Client, PlainError } from "@cadenza/app-transport";
 import { unsent } from "../../../lib/unsent";
 import { readFiles } from "../../../native/files";
 import { heldFiles } from "../../../native/heldFiles";
@@ -16,7 +16,7 @@ export function attachingOf(client: Client, sourceId: string): Attaching<Pending
   const all = new Attaching<PendingFile>({
     async send(source, _, how) {
       const items = await readFiles([source], sharpChoice(client));
-      const [ref] = await uploadFiles(client, items, how);
+      const [ref] = await uploadTo(client, items, how);
       if (!ref) throw new PlainError(`${source.name} didn't upload.`);
       return ref;
     },

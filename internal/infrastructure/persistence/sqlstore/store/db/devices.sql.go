@@ -146,13 +146,31 @@ func (q *Queries) DeleteDeviceRequestsBefore(ctx context.Context, before int64) 
 	return err
 }
 
-const deleteDeviceSessions = `-- name: DeleteDeviceSessions :exec
-DELETE FROM web_sessions WHERE device_id = ?1
+const deleteDeviceSessions = `-- name: DeleteDeviceSessions :many
+DELETE FROM web_sessions WHERE device_id = ?1 RETURNING token_hash
 `
 
-func (q *Queries) DeleteDeviceSessions(ctx context.Context, deviceID string) error {
-	_, err := q.db.ExecContext(ctx, deleteDeviceSessions, deviceID)
-	return err
+func (q *Queries) DeleteDeviceSessions(ctx context.Context, deviceID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteDeviceSessions, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var token_hash string
+		if err := rows.Scan(&token_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, token_hash)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deviceRequestCodeTaken = `-- name: DeviceRequestCodeTaken :one
@@ -240,6 +258,11 @@ func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevic
 const listDeviceApprovals = `-- name: ListDeviceApprovals :many
 SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = ?1 AND s.approved_by <> ''
 UNION ALL
+SELECT s.id, s.parent_id FROM signin_devices s WHERE s.owner_id = ?1 AND s.parent_id <> ''
+UNION ALL
+SELECT s.id, w.device_id FROM signin_devices s JOIN web_sessions w ON w.token_hash = SUBSTR(s.parent_id, 4)
+WHERE s.owner_id = ?1 AND s.parent_id LIKE 'ws:%' AND w.owner_id = s.owner_id
+UNION ALL
 SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
 WHERE d.owner_id = ?1 AND r.owner_id = d.owner_id
   AND r.status = 'linked' AND r.approved_by <> ''
@@ -250,7 +273,9 @@ type ListDeviceApprovalsRow struct {
 	ApprovedBy string
 }
 
-// Include a device that signed itself out: it may have approved another.
+// Include a device that signed itself out: it may have approved another. An
+// app hangs on the browser it was signed in from, or on the Local device whose
+// web session that was.
 func (q *Queries) ListDeviceApprovals(ctx context.Context, ownerID string) ([]ListDeviceApprovalsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDeviceApprovals, ownerID)
 	if err != nil {

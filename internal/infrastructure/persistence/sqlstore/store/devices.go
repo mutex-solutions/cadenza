@@ -46,6 +46,13 @@ func (r *repo) TouchTrustedDevice(ctx context.Context, id string, at time.Time) 
 }
 
 func (r *repo) RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	if err := r.RetireTrustedDevice(ctx, owner, id, at); err != nil {
+		return err
+	}
+	return r.EndDeviceSessions(ctx, owner, id, at)
+}
+
+func (r *repo) RetireTrustedDevice(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
 	n, err := r.q.RemoveTrustedDevice(ctx, db.RemoveTrustedDeviceParams{OwnerID: string(owner), ID: id, RemovedAt: nullMS(&at)})
 	if err != nil {
 		return wrap(err, "remove device")
@@ -53,7 +60,16 @@ func (r *repo) RemoveTrustedDevice(ctx context.Context, owner kernel.OwnerID, id
 	if n == 0 {
 		return kernel.NotFound("no device %s", id)
 	}
-	return wrap(r.q.DeleteDeviceSessions(ctx, id), "sign the device out")
+	return nil
+}
+
+func (r *repo) EndDeviceSessions(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) error {
+	hashes, err := r.q.DeleteDeviceSessions(ctx, id)
+	r.returned(err, len(hashes))
+	if err := r.ended(err); err != nil {
+		return wrap(err, "sign the device out")
+	}
+	return r.webSessionsEnded(ctx, owner, at, hashes)
 }
 
 func (r *repo) openDeviceRequest(d db.DeviceRequest) (*access.DeviceRequest, error) {

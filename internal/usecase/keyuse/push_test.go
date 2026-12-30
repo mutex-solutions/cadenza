@@ -238,9 +238,9 @@ func TestAPushAndTheLogSayNothingOfTheRequest(t *testing.T) {
 			told := make(chan struct{})
 			push := keyuse.NewPhonePush(sameOwner{phones, owner, told}, logTo(&log))
 			w.svc = keyuse.NewService(keyuse.Deps{Store: w.mem, Clock: kernel.NewFakeClock(start), Push: push, Server: server})
-			_, err = w.svc.PairHelper(t.Context(), agent, w.text("pair"), w.text("pair_sig"))
+			_, err = w.svc.PairHelper(t.Context(), agent.Computer, w.text("pair"), w.text("pair_sig"))
 			must(t, err)
-			_, err = w.svc.Approve(t.Context(), keyuse.Person{Owner: "o_1", SignIn: p.SignIn()}, "m_1", keyuse.Approval{Helper: w.helper.ID(), Round: 1, Warn: "no"})
+			_, err = w.svc.Approve(t.Context(), keyuse.Person{Owner: "o_1", SignIn: p.SignIn()}, "m_1", keyuse.Approval{Helper: w.helper.ID(), Round: 1})
 			must(t, err)
 			for range 3 { // a repeated ask is the same request, and no other push
 				_, err = w.svc.Ask(t.Context(), agent, w.text("request"), w.text("request_sig"))
@@ -256,20 +256,16 @@ func TestAPushAndTheLogSayNothingOfTheRequest(t *testing.T) {
 			if len(sender.got) != 1 || !strings.Contains(sender.got[0], w.text("id")) {
 				t.Fatalf("sent %v, want one push with the request's id", sender.got)
 			}
-			var asked struct {
-				Address, Profile, Machine         string
-				Fields                            []struct{ Label string }
-				SaysAgent, SaysTask, SaysWhy, Key string
-			}
-			raw := strings.NewReplacer("says_agent", "SaysAgent", "says_task", "SaysTask", "says_why", "SaysWhy").Replace(w.text("request"))
+			var asked struct{ Program, Name, Agent, Why, Key string }
+			raw := w.text("request")
 			must(t, json.Unmarshal([]byte(raw), &asked))
 			said := sender.got[0] + log.String()
-			for _, word := range []string{asked.Address, "npmjs", asked.Fields[0].Label, asked.SaysAgent, asked.SaysTask, asked.SaysWhy, asked.Key, w.text("request_sig"), tok} {
+			for _, word := range []string{asked.Program, asked.Name, asked.Agent, asked.Why, asked.Key, w.text("request_sig"), tok} {
 				if word != "" && strings.Contains(said, word) {
 					t.Errorf("%q is in the push or the log", word)
 				}
 			}
-			if asked.SaysAgent == "" || asked.SaysWhy == "" {
+			if asked.Agent == "" || asked.Why == "" {
 				t.Error("the example has no words of an agent to look for")
 			}
 		})

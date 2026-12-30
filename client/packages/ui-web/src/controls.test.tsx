@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AuthPage } from "./AuthPage.tsx";
 import { Button } from "./Button.tsx";
+import { focusables } from "./focus.ts";
 import { Segmented } from "./Segmented.tsx";
 import { Select } from "./Select.tsx";
 import { SwitchRow } from "./SwitchRow.tsx";
@@ -124,6 +125,26 @@ function SizeDemo() {
 }
 
 describe("Segmented", () => {
+  it("steps from focus without choosing again if the next radio is already checked", () => {
+    const change = vi.fn();
+    const options = [
+      { value: "1", label: "1 day" },
+      { value: "0", label: "Never" },
+    ];
+    render(<Segmented label="Ends" value="0" onChange={change} options={options} />);
+    const day = screen.getByRole("radio", { name: "1 day" });
+    day.focus();
+    fireEvent.keyDown(day, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Never" }));
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a disabled choice for the dialog's initial focus", () => {
+    const options = [{ value: "0", label: "Never" }];
+    const { container } = render(<Segmented label="Ends" value="0" options={options} onChange={vi.fn()} disabled />);
+    expect(focusables(container)).toHaveLength(0);
+  });
+
   it("lets Tab in on the first one while none is chosen, and chooses nothing by it", () => {
     const change = vi.fn();
     const options = [

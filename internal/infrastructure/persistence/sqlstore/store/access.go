@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -51,8 +53,16 @@ func (r *repo) GetWebSession(ctx context.Context, tokenHash string) (*accessdoma
 		CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
 }
 
-func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string) error {
-	return wrap(r.q.DeleteWebSession(ctx, tokenHash), "delete web session")
+func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string, at time.Time) error {
+	owner, err := r.q.DeleteWebSession(ctx, tokenHash)
+	r.returned(err, 1)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err := r.ended(err); err != nil {
+		return wrap(err, "delete web session")
+	}
+	return r.webSessionsEnded(ctx, kernel.OwnerID(owner), at, []string{tokenHash})
 }
 
 func toMachine(m db.Machine) *accessdomain.Machine {
@@ -159,9 +169,12 @@ func (r *repo) CountListedPairingsFrom(ctx context.Context, source string, now t
 	return int(n), wrap(err, "count listed pairings")
 }
 
-func (r *repo) DeleteOldPairings(ctx context.Context, before time.Time) (int, error) {
-	n, err := r.q.DeleteOldPairings(ctx, ms(before))
-	return int(n), wrap(err, "delete old pairings")
+func (r *repo) DeleteOldPairings(ctx context.Context, before, uncollectedBefore time.Time) (int, error) {
+	n, err := r.q.DeleteOldPairings(ctx, db.DeleteOldPairingsParams{Before: ms(before), UncollectedBefore: ms(uncollectedBefore)})
+	if err != nil || n == 0 {
+		return 0, wrap(err, "delete old pairings")
+	}
+	return int(n), wrap(r.q.DeleteUncollectedMachines(ctx), "delete machines that never fetched their key")
 }
 
 func (r *repo) DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error) {
@@ -229,12 +242,12 @@ func (r *repo) BeforeNewSession(ctx context.Context, machineID, agent, externalI
 	return access.BeforeNewSession{Revoked: n.Revoked > 0, Live: int(n.Live)}, wrap(err, "count a machine's agent sessions")
 }
 
-func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error) {
-	s, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
+func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, *accessdomain.Machine, error) {
+	x, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
 	if err := notFound(err, "agent session"); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return toSession(s), nil
+	return toSession(x.AgentSession), toMachine(x.Machine), nil
 }
 
 func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {
@@ -275,7 +288,12 @@ func (r *repo) RekeyAgentSession(ctx context.Context, k access.Rekey) (bool, err
 
 func (r *repo) RevokeAgentSession(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error) {
 	n, err := r.q.RevokeAgentSession(ctx, db.RevokeAgentSessionParams{OwnerID: string(owner), ID: id, RevokedAt: nullMS(&at)})
-	return n > 0, wrap(err, "revoke agent session")
+	if err != nil || n == 0 {
+		return false, wrap(err, "revoke agent session")
+	}
+	// In the same transaction: no sealed key waits for a session that ended.
+	err = r.q.EndSessionKeyRequests(ctx, db.EndSessionKeyRequestsParams{OwnerID: string(owner), SessionID: id, ClosedAt: nullMS(&at)})
+	return err == nil, wrap(err, "end the session's requests for keys")
 }
 
 func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID, limit int) ([]access.SessionRow, error) {
@@ -315,6 +333,11 @@ func (a accessStore) CountActiveSessions(ctx context.Context, owner kernel.Owner
 	return count, wrap(err, "count active sessions")
 }
 
-func (r *repo) DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID) error {
-	return wrap(r.q.DeleteOwnerWebSessions(ctx, string(owner)), "end owner sessions")
+func (r *repo) DeleteOwnerWebSessions(ctx context.Context, owner kernel.OwnerID, at time.Time) error {
+	hashes, err := r.q.DeleteOwnerWebSessions(ctx, string(owner))
+	r.returned(err, len(hashes))
+	if err := r.ended(err); err != nil {
+		return wrap(err, "end owner sessions")
+	}
+	return r.webSessionsEnded(ctx, owner, at, hashes)
 }

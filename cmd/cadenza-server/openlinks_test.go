@@ -51,6 +51,7 @@ func TestOpenLinksCommand(t *testing.T) {
 	printed(t, "backup", archive)
 	exec(`UPDATE share_people SET state='left'`)
 	exec(`UPDATE copies SET removed_at = 2`)
+	exec(`INSERT INTO invite_stops (email, created_at) VALUES ('stopped@x.test', 2)`)
 	checkSavedOpenLinks(t, printed(t, "open-links", "save", saved))
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestOpenLinksCommand(t *testing.T) {
 		if cmd == "close" && result["people_removed"] != float64(1) {
 			t.Errorf("missing removal count: %v", result)
 		}
+		checkStopsListed(t, cmd, result)
 		links, _ := result["links"].([]any)
 		if len(links) != 1 || links[0].(map[string]any)["path"] != "/p/page" {
 			t.Fatalf("%s lists %v", cmd, links)
@@ -74,6 +76,14 @@ func TestOpenLinksCommand(t *testing.T) {
 	}
 	if links, _ := printed(t, "open-links", "check", saved)["links"].([]any); len(links) != 0 {
 		t.Fatalf("still open: %v", links)
+	}
+}
+
+func checkStopsListed(t *testing.T, cmd string, result map[string]any) {
+	t.Helper()
+	stops, note := fmt.Sprint(result["invite_stops"]), fmt.Sprint(result["note"])
+	if stops != "map[stopped_again:1]" || cmd == "close" && !strings.Contains(note, `"invite_stops"`) {
+		t.Errorf("%s says %s about who stopped invitations: %s", cmd, stops, note)
 	}
 }
 
@@ -131,10 +141,10 @@ func TestRestoreInstructionsAgree(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(data)), " ")
-		if page == "reference/server-commands.md" && !strings.Contains(text, "cadenza:v0.3.12 open-links save") {
-			t.Error("Docker save example predates access checks")
+		if page == "reference/server-commands.md" && !strings.Contains(text, "cadenza:v0.3.26 open-links save") {
+			t.Error("Docker save example predates invitation checks")
 		}
-		terms := []string{"v0.3.12 or later", "`access`"}
+		terms := []string{"v0.3.26 or later", "`access`"}
 		if page != "maintainers/deploying-hosted.md" {
 			terms = append(terms, "`access` must be empty", "no warning about an earlier list")
 		}
@@ -144,8 +154,8 @@ func TestRestoreInstructionsAgree(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(openLinksHelp, "v0.3.12 or later") || strings.Contains(openLinksHelp, "earlier passwords and removed passkeys") {
-		t.Error("help does not distinguish lists that can check sign-ins")
+	if !strings.Contains(openLinksHelp, "v0.3.26 or later") || strings.Contains(openLinksHelp, "earlier passwords and removed passkeys") {
+		t.Error("help does not distinguish lists that can check invitations")
 	}
 }
 

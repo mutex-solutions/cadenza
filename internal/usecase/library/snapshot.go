@@ -38,18 +38,21 @@ func (s *Service) postsForRead(ctx context.Context, t *Thread) ([]Post, error) {
 	}
 	s.renewNotes(ctx, t, posts)
 	last := &posts[len(posts)-1]
-	if last.Seq == t.Version() {
-		return posts, nil
-	}
-	current, err := s.store.GetThread(ctx, t.Owner, t.ID)
-	if err != nil {
-		return nil, err
-	}
-	if current.Version() == last.Seq {
+	if last.Seq != t.Version() {
+		current, err := s.store.GetThread(ctx, t.Owner, t.ID)
+		if err != nil {
+			return nil, err
+		}
+		if current.Version() != last.Seq {
+			// Another version arrived during the refresh. Use the saved title, not a later one.
+			t.Title = last.Title
+			return posts, nil
+		}
 		*t = *current
-	} else {
-		// Another version arrived during the refresh. Use the saved title, not a later one.
-		t.Title = last.Title
+	}
+	if t.isNote() {
+		// A rename changes the note, not the title saved in its history.
+		last.Title = t.Title
 	}
 	return posts, nil
 }

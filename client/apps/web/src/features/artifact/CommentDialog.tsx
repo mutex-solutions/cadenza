@@ -10,6 +10,7 @@ import {
   postPages,
   postParts,
   spotOnPart,
+  whileSendingComment,
   wordsKey,
   stillThere,
   workVersion,
@@ -100,7 +101,7 @@ export function CommentDialog({
   return (
     <WriteDialog
       keepAs={keepAs}
-      pointed={!!at}
+      pointed={at}
       title={on?.title ?? "Comment"}
       shortTitle={on?.shortTitle}
       edge={edge}
@@ -140,7 +141,9 @@ export function CommentDialog({
         const said = text ? { text } : {};
         const what = on ? commentSaid(on.place, text) : pointedAt ? { kind: "comment", text, spot: pointedAt } : { kind: "note", ...said };
         const body = once({ post_id: post.id, ...what, ...(files.length ? { files } : {}), ...more, ...to });
-        const out = stillThere(await orAskAgain(() => client.call("add-reply", { body }), notify.changed));
+        const out = stillThere(
+          await whileSendingComment(body.send_id, () => orAskAgain(() => client.call("add-reply", { body }), notify.changed)),
+        );
         onClose();
         notify.done("Comment added", () => client.call("reply-take-back", { params: { id: out.reply } }));
       }}

@@ -1,7 +1,7 @@
 // Another look for the viewer page while it is open: light or dark, colours and type change in place, so the reader keeps
 // the page, the place, Contents and what they opened. Only charts and diagrams hold their colours and are drawn again.
 
-/** Part of the host page's script (hostHtml.ts), which gives it part. */
+/** Part of the host page's script (hostHtml.ts), which gives it part and send. */
 export const LOOK_SCRIPT = `
   function themeNow() { return document.documentElement.getAttribute("data-theme"); }
   // The app's light or dark can differ from the phone's, and a diagram asks the window for it.
@@ -17,7 +17,7 @@ export const LOOK_SCRIPT = `
   function drawer(name) {
     if (!drawers[name]) {
       drawers[name] = part(name);
-      drawers[name].catch(function () { drawers[name] = null; });
+      drawers[name].catch(function () { drawers[name] = null; send({ type: "error", message: name + " not loaded" }); });
     }
     return drawers[name];
   }

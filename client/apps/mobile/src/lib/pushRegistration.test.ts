@@ -43,13 +43,13 @@ describe("ensurePushRegistration", () => {
       saved: { deviceId: "d", route: "fcm" },
       answers: {
         devices: activeDevice("d", "fcm"),
-        version: { features: ["agent-keys"] },
+        version: { features: ["agent-keys-v2"] },
         "push-config": { providers: ["fcm"] },
         "device-register": { device_id: "d" },
       },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     await ensurePushRegistration(s.d);
     expect(bodyOf(s.calls, "device-register")).toEqual({ provider: "fcm", token: "native-token", name: "Pixel 9", keys: true });
   });
@@ -61,7 +61,7 @@ describe("ensurePushRegistration", () => {
       answers: {
         ...registrationAnswers(),
         devices: activeDevice("d-old"),
-        version: () => ({ features: withdrawn ? [] : ["agent-keys"] }),
+        version: () => ({ features: withdrawn ? [] : ["agent-keys-v2"] }),
         "push-config": () => {
           withdrawn = true;
           heardFeatures(s.d.client, []);
@@ -71,7 +71,7 @@ describe("ensurePushRegistration", () => {
     });
     let withdrawn = false;
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     await ensurePushRegistration(s.d);
     expect(bodyOf(s.calls, "device-register")).toMatchObject({ provider: "relay" });
     expect(bodyOf(s.calls, "device-register")).not.toHaveProperty("keys");
@@ -79,7 +79,7 @@ describe("ensurePushRegistration", () => {
   });
 
   it("tells the server about keys once, takes it back when they go, and waits while nobody knows", async () => {
-    let features: string[] | Error = ["agent-keys"];
+    let features: string[] | Error = ["agent-keys-v2"];
     const s = setup({
       saved: { deviceId: "d", route: "fcm" },
       answers: {
@@ -101,7 +101,7 @@ describe("ensurePushRegistration", () => {
     // Never heard: not even asked.
     expect(await registered()).toEqual([]);
     expect(s.calls.map((c) => c.name)).toEqual(["devices"]);
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     expect(await registered()).toEqual([true]);
     expect(s.mem.current()?.keys).toBe(true);
     expect(await registered()).toEqual([]);
@@ -119,13 +119,13 @@ describe("ensurePushRegistration", () => {
       saved: { deviceId: "d", route: "fcm" },
       answers: {
         devices: activeDevice("d", "fcm"),
-        version: { features: ["agent-keys"] },
+        version: { features: ["agent-keys-v2"] },
         "push-config": { providers: ["fcm"] },
         "device-register": new Error("offline"),
       },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     await expect(ensurePushRegistration(s.d)).rejects.toThrow("offline");
     expect(s.mem.current()).toEqual({ deviceId: "d", route: "fcm" });
   });
@@ -141,7 +141,7 @@ describe("ensurePushRegistration", () => {
     };
     const s = setup({
       saved,
-      answers: { ...registrationAnswers(), devices: activeDevice("d-old"), version: { features: ["agent-keys"] } },
+      answers: { ...registrationAnswers(), devices: activeDevice("d-old"), version: { features: ["agent-keys-v2"] } },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
     // The app just started: it renews at once, while it asks the source what it is.
@@ -245,7 +245,7 @@ describe("ensurePushRegistration", () => {
       answers: {
         ...registrationAnswers(),
         devices: activeDevice("d-old"),
-        version: { features: ["agent-keys"] },
+        version: { features: ["agent-keys-v2"] },
         "push-config": () => {
           if (!first) return CFG;
           first = false;
@@ -254,7 +254,7 @@ describe("ensurePushRegistration", () => {
       },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     const asked = relayServerOf(s.d.client, s.d.devices);
     await vi.waitFor(() => expect(answer).toBeDefined());
     const registered = await ensurePushRegistration(s.d);
@@ -519,14 +519,14 @@ describe("enablePushNotifications", () => {
           first = false;
           started();
           await late;
-          return { features: ["agent-keys"] };
+          return { features: ["agent-keys-v2"] };
         },
         "push-config": { providers: ["fcm"] },
         "device-register": { device_id: "d" },
       },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     const enabling = enablePushNotifications(s.d);
     await asked;
     await readVersion(s.d.client);
@@ -539,7 +539,7 @@ describe("enablePushNotifications", () => {
   });
 
   it("omits keys when the source takes back its offer while the phone gets its token", async () => {
-    let features = ["agent-keys"];
+    let features = ["agent-keys-v2"];
     const s = setup({
       answers: {
         version: () => ({ features }),
@@ -564,7 +564,7 @@ describe("enablePushNotifications", () => {
   it("saves what it sent, also when the source takes keys back before it answers", async () => {
     const s = setup({
       answers: {
-        version: { features: ["agent-keys"] },
+        version: { features: ["agent-keys-v2"] },
         "push-config": { providers: ["fcm"] },
         "device-register": () => {
           heardFeatures(s.d.client, []);
@@ -573,7 +573,7 @@ describe("enablePushNotifications", () => {
       },
     });
     Object.assign(s.d.client, { baseUrl: "https://cadenza.example.com" });
-    heardFeatures(s.d.client, ["agent-keys"]);
+    heardFeatures(s.d.client, ["agent-keys-v2"]);
     await enablePushNotifications(s.d);
     expect(bodyOf(s.calls, "device-register")).toHaveProperty("keys", true);
     expect(s.mem.current()).toHaveProperty("keys", true);
@@ -609,16 +609,16 @@ describe("enablePushNotifications", () => {
       await enablePushNotifications(s.d);
       return { body: bodyOf(s.calls, "device-register"), asked: s.calls.some((c) => c.name === "version") };
     };
-    const on = { features: ["agent-keys"] };
-    expect(await register(["agent-keys"], on)).toMatchObject({ body: { keys: true } });
+    const on = { features: ["agent-keys-v2"] };
+    expect(await register(["agent-keys-v2"], on)).toMatchObject({ body: { keys: true } });
     // Not named, never asked: the same calls and the same body as ever.
     for (const heard of [undefined, ["share"]]) {
       const { body, asked } = await register(heard, on);
       expect([asked, Object.keys(body as object)]).toEqual([false, ["provider", "token", "name"]]);
     }
-    expect((await register(["agent-keys"], { features: [] })).body).not.toHaveProperty("keys");
-    expect((await register(["agent-keys"], new Error("404"))).body).not.toHaveProperty("keys");
-    expect((await register(["agent-keys"], on, "http://cadenza.example.com")).body).not.toHaveProperty("keys");
+    expect((await register(["agent-keys-v2"], { features: [] })).body).not.toHaveProperty("keys");
+    expect((await register(["agent-keys-v2"], new Error("404"))).body).not.toHaveProperty("keys");
+    expect((await register(["agent-keys-v2"], on, "http://cadenza.example.com")).body).not.toHaveProperty("keys");
   });
 
   it("stores a native-token route without an expiry", async () => {

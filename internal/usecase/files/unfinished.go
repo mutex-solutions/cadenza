@@ -67,7 +67,7 @@ func inWords(d time.Duration) string {
 }
 
 // allowUnfinished refuses new uploads when the account has too many that were
-// never finished in the last day. Their bytes may be stored, but count to the
+// never finished in the last thirty days. Their bytes may be stored, but count to the
 // storage limit only once they are finished. An upload asked for again writes
 // over the first, so it adds only what it is larger. A store that can't check
 // hashes may keep each upload under a key of its own (presignPut): there every
@@ -78,7 +78,7 @@ func (s *Service) allowUnfinished(ctx context.Context, owner kernel.OwnerID, fre
 	if limit <= 0 {
 		return nil
 	}
-	since, sameKey := s.clock.Now().Add(-UploadGrantTTL), s.blobs.VerifiesHash()
+	since, sameKey := s.clock.Now().Add(-UploadAccountingTime), s.blobs.VerifiesHash()
 	count := s.repo.GrantedBytes
 	if sameKey {
 		count = s.repo.UnfinishedBytes
@@ -95,8 +95,8 @@ func (s *Service) allowUnfinished(ctx context.Context, owner kernel.OwnerID, fre
 	if add == 0 || open+add <= limit+unfinishedRoom {
 		return nil
 	}
-	return kernel.Forbidden("too many uploads of this account were started and never finished today").
-		WithFix("finish them, or try again tomorrow")
+	return kernel.Forbidden("too many uploads of this account were started and never finished in the last 30 days").
+		WithFix("finish the uploads still open, or try again later")
 }
 
 // growth is how much larger refs are than what the owner was handed for the

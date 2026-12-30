@@ -28,7 +28,16 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts), LinksAt: a.linksAt(r.Context()),
 		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery,
-		Features: a.features()})
+		Features: a.features(), ServerID: a.serverIDFor(r)})
+}
+
+// serverIDFor is the server's id for somebody signed in. Nobody else hears it:
+// it would tell that two addresses are the same server.
+func (a *API) serverIDFor(r *http.Request) string {
+	if a.optionalOwner(r) == "" {
+		return ""
+	}
+	return a.d.ServerID
 }
 
 // setupTokenNeeded reports whether setup from this client needs the setup

@@ -167,6 +167,12 @@ const DATA = {
     { t: "p", d: "m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" },
   ],
   out: [{ t: "p", d: "M7 17 17 7M9 7h8v8" }],
+  command: [{ t: "p", d: "M5 7l5 5-5 5M13 17h6" }],
+  computer: [{ t: "p", d: "M4 5h16v11H4zM2 20h20" }],
+  eye: [
+    { t: "p", d: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" },
+    { t: "c", cx: 12, cy: 12, r: 3 },
+  ],
 } satisfies Record<string, Shape[]>;
 
 export type IconName = keyof typeof DATA;

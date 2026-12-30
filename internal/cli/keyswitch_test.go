@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +96,7 @@ func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
 		on       bool
 	}{
 		{"both on", "on", true, has, true},
+		{"only the old protocol", "on", true, []string{"agent-keys"}, false},
 		{"on only here", "on", true, spec.ServerFeatures(), false},
 		{"on only there", "", true, has, false},
 		{"off here", "off", true, has, false},
@@ -103,7 +107,8 @@ func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
 		{"plain HTTP", "on", false, has, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			for _, args := range [][]string{{"key"}, {"key", "--help"}, {"help", "key"}, {"key", "use", "npm", "--", "npm", "ci"},
+			for _, args := range [][]string{{"key"}, {"key", "--help"}, {"help", "key"}, {"key", "use", "TOKEN", "--", "tool", "test"},
+				{"key", "use", "studio", "--site", "https://studio.test", "--fill", "9222", "--field", "username:name=login", "--field", "password", "--submit", "send"},
 				{"key", "--json"}, {"--json", "key"}} {
 				got := runKey(t, c.set, c.tls, c.features, args...)
 				if c.on {
@@ -121,6 +126,28 @@ func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Where it is on here and the server can't be asked, the caller hears why, not
+// that the word is unknown.
+func TestKeySaysWhyTheServerGaveNoAnswer(t *testing.T) {
+	var calls []string
+	srv := featureServer(t, true, []string{spec.FeatureAgentKeys}, &calls)
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0) // it hears of each client that doesn't trust it
+	gone := featureServer(t, true, nil, &calls)
+	gone.Close()
+	for server, says := range map[string]string{srv.URL: "he certificate of " + srv.URL + " isn't trusted", gone.URL: "unreachable"} {
+		for set, unknown := range map[string]bool{"on": false, "": true} {
+			a, stdout, stderr, _ := newHelpApp(t)
+			a.HTTP = &http.Client{Transport: &http.Transport{}} // trusts what the system trusts
+			a.Getenv = func(k string) string { return map[string]string{"CADENZA_AGENT_KEYS": set}[k] }
+			must(t, a.saveConfig(&Config{Server: server}, "machine-key"))
+			code := a.Run([]string{"key", "--help"})
+			if code == 0 || strings.Contains(stderr.String(), "nknown command") != unknown || !unknown && !strings.Contains(stderr.String(), says) || stdout.Len() != 0 {
+				t.Errorf("%s, %q: exit %d, %q", says, set, code, stderr)
+			}
+		}
 	}
 }
 
@@ -150,6 +177,14 @@ func TestTheKeyCommandIsConnected(t *testing.T) {
 	}
 	if code := a.Run([]string{"key", "--help"}); code != 0 || stdout.String() != keyHelp || stderr.Len() != 0 {
 		t.Errorf("exit %d, %q, %q", code, stdout, stderr)
+	}
+	stdout.Reset()
+	want := "--why"
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		want = "keys for agents need linux or macos."
+	}
+	if code := a.Run([]string{"key", "use", "TOKEN", "--", "private-argument"}); code != 3 || strings.Contains(stdout.String()+stderr.String(), "private-argument") || !strings.Contains(strings.ToLower(stderr.String()), want) {
+		t.Error("missing reasons must be refused without reproducing arguments")
 	}
 }
 

@@ -1,11 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { agoText, dayKey, endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { agoText, dayKey, endsRecent, isFiltered, repoName, type GroupBy, type SessionBlock } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
-import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
+import type { DraftSummary } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { rowsShown } from "../../app/rowsShown.ts";
 import { useServices } from "../../app/services.tsx";
+import { useStill } from "../../app/still.ts";
 import { AwayLine } from "./AwayLine.tsx";
 import { Block, GroupHead } from "./LibraryGroups.tsx";
 import { ClosedNoteRows, DraftRow, LibraryEmpty, Older } from "./lazy.tsx";
@@ -13,6 +14,7 @@ import { LibraryRow } from "./LibraryRow.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useEndInView } from "./useEndInView.ts";
 import { useFolded } from "./useFolded.ts";
+import { useRowGroups } from "./useRowGroups.tsx";
 import { useListKeys } from "./useListKeys.ts";
 import { useSections } from "./useLibrary.ts";
 import { machineState, useMachineStates } from "./useMachineStates.ts";
@@ -44,7 +46,35 @@ function useLoadMore(state: LibraryState, shut: boolean) {
     io.observe(el);
     return () => io.disconnect();
   }, [more, library]);
-  return end;
+  const done = !next;
+  return useCallback(
+    (el: HTMLDivElement | null) => {
+      end.current = el;
+      if (!el) return;
+      if (done) hideMore(el);
+      else el.classList.remove("gone");
+    },
+    [done],
+  );
+}
+
+/** Keep the following band under the pointer. Hold the page height until the band is back in place: otherwise
+ * the browser clamps the scroll when the footer goes, and a click can miss even at the very end of the page. */
+function hideMore(el: HTMLElement) {
+  const main = el.closest<HTMLElement>(".lib-main");
+  const band = el.closest(".src-sec")?.nextElementSibling;
+  if (main && band?.matches(".src-sec") && scrollY + innerHeight + el.offsetHeight > document.documentElement.scrollHeight) {
+    const top = band.getBoundingClientRect().top;
+    if (top < innerHeight) {
+      const min = main.style.minHeight;
+      main.style.minHeight = `${main.getBoundingClientRect().height}px`;
+      el.classList.add("gone");
+      window.scrollBy({ top: Math.round(band.getBoundingClientRect().top - top), behavior: "instant" });
+      main.style.minHeight = min;
+      return;
+    }
+  }
+  el.classList.add("gone");
 }
 
 /**
@@ -75,8 +105,10 @@ function draftGroup(d: DraftSummary, by: GroupBy, now: number): string {
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
-export function LibraryList({ state, compact, currentId, shut: allShut = false, banded }: LibraryListProps) {
+export function LibraryList({ state: latest, compact, currentId, shut: allShut = false, banded }: LibraryListProps) {
   const { library, source } = useServices();
+  // A search flattens the groups. Keep the pressed row under its original parent through the click.
+  const state = useStill(latest);
   const now = Date.now();
   const byDate = state.groupBy === "date";
   // A search finds them too; another filter is about what an artifact is.
@@ -117,9 +149,8 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
     library.bring();
     toggleFold(key);
   };
-  const row = (it: LibraryItem, said?: string) => (
+  const { group, links } = useRowGroups(currentId, (it, said) => (
     <LibraryRow
-      key={it.id}
       item={it}
       compact={compact}
       current={it.id === currentId}
@@ -128,7 +159,7 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
       done={state.view.done.includes(it.id)}
       said={said}
     />
-  );
+  ));
   const draftList = (list: DraftSummary[]) =>
     list.length > 0 ? (
       <ul className="group">
@@ -141,14 +172,19 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
   // One flat list has no headings: its drafts sit under their own Yours.
   const draftRows = sections.some((sec) => draftKeys.includes(sec.key)) ? null : draftList(drafts);
 
-  const pins = (items: LibraryItem[], said?: string) => items.length > 0 && <ul className="group">{items.map((i) => row(i, said))}</ul>;
+  const block = (b: SessionBlock, where: string) => (
+    <Block key={b.key} block={b} where={where} currentId={currentId} now={now}>
+      {group([...b.items, ...(b.pins ?? [])], `${where}\n${(b.head?.repo && repoName(b.head.repo)) ?? ""}`)}
+    </Block>
+  );
 
-  if (allShut)
-    return always.length > 0 ? (
-      <div ref={list} className={`lib-list${compact ? " compact" : ""}`} data-keylist>
-        {pins(always)}
-      </div>
-    ) : null;
+  const show = (content: ReactNode) => (
+    <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
+      {content}
+      {links}
+    </div>
+  );
+  if (allShut) return always.length ? show(group(always)) : null;
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length && !drafts.length)
     return (
@@ -161,8 +197,8 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
     );
   if (empty) return <LibraryEmpty state={state} paired={seen.size > 0} />;
 
-  return (
-    <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
+  return show(
+    <>
       {!isFiltered(state.filters) && <ClosedNoteRows now={now} />}
       {draftRows && (
         <section className="lsec" aria-label={S.library.yours}>
@@ -190,19 +226,23 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
                 fold={folds ? { shut, toggle: () => fold(sec.key) } : undefined}
               />
             )}
-            {shut && pins(sec.pins ?? [], sec.title)}
+            {shut && group(sec.pins ?? [], sec.title)}
             {!shut && draftsIn(sec.key)}
-            {!shut && sec.blocks.map((b) => <Block key={b.key} block={b} where={sec.title} row={row} currentId={currentId} now={now} />)}
-            {!shut && sec.older && <Older older={sec.older} where={sec.title} row={row} currentId={currentId} now={now} />}
+            {!shut && sec.blocks.map((b) => block(b, sec.title))}
+            {!shut && sec.older && (
+              <Older older={sec.older} where={sec.title} currentId={currentId} pins={group(sec.older.pins, sec.title)}>
+                {sec.older.open && sec.older.blocks.map((b) => block(b, sec.title))}
+              </Older>
+            )}
           </section>
         );
       })}
       {more && (
-        <div ref={end} className={state.next ? "lib-more" : "lib-more gone"}>
+        <div ref={end} className="lib-more">
           {more}
         </div>
       )}
       {!banded && <AwayLine away={!!state.error} onRetry={() => void library.reload()} />}
-    </div>
+    </>,
   );
 }

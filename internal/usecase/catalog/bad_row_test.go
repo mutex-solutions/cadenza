@@ -1,15 +1,12 @@
 package catalog_test
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
 
@@ -37,16 +34,12 @@ func TestOneBadRowDoesNotEmptyTheLists(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			st, err := sqlite.OpenWrapped(context.Background(), ":memory:", migrated.Driver, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { st.Close() })
-			s := catalog.NewService(st.Catalog(), upper{}, kernel.NewFakeClock(time.Now()))
+			repo := testRepo(t)
+			s := catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
 			if _, err := s.Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(custom)); err != nil {
 				t.Fatal(err)
 			}
-			if err := st.Catalog().Change(ctx, "o_1", bad); err != nil {
+			if err := repo.Change(ctx, "o_1", bad); err != nil {
 				t.Fatal(err)
 			}
 			list, err := s.List(ctx, "o_1")

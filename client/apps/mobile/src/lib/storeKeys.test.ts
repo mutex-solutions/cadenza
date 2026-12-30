@@ -23,7 +23,7 @@ const PASS_THROUGH = ["/secureStore.ts", "/prefs.ts", "/session.ts", "/keptMap.t
 function fromList(arg: string, text: string): boolean {
   if (
     /^STORE_KEYS\.\w+$/.test(arg) ||
-    /^(tokenKey|accountKey|personKey|signInKey|deviceKey|notifyKey|notifySettingsKey|syncNewCopiesKey|shareDestKey|notesFeatureKey)\(/.test(
+    /^(tokenKey|accountKey|serverKey|personKey|signInKey|deviceKey|notifyKey|notifySettingsKey|syncNewCopiesKey|shareDestKey|notesFeatureKey|keysRoomKey)\(/.test(
       arg,
     )
   )
@@ -73,7 +73,7 @@ describe("secure-store keys", () => {
     const inBackups = [
       ...["sources", "legacyServer", "legacyDevice", "welcome", "appearance", "look", "syncNewCopies", "settingsSync", "groupBy"],
       ...["folded", "newPlace", "notesStart", "notesOnPhone", "notesNoticeSeen", "notesVim", "hardwareKeyboard", "answeredBefore"],
-      ...["notificationsOff", "notificationTests"],
+      ...["notificationsOff", "notificationTests", "sharedSeen"],
     ];
     const fixed = Object.entries(STORE_KEYS).filter(([, key]) => !staysHere(key));
     expect(fixed.map(([name]) => name).sort()).toEqual(inBackups.sort());

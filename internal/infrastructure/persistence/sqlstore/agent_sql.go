@@ -84,6 +84,13 @@ func (b *sqlBuilder) readableBy(v permissiondomain.Viewer) string {
       OR ` + is(permissiondomain.LevelSameMachine) + ` AND t.machine_id = ` + b.at(v.MachineID) + `)))`
 }
 
+// newestFirst orders an agent's lists as the owner's library is ordered, also
+// artifacts that changed in the same millisecond. The id is no term an index
+// can serve: SQLite would take the owner's library's, with private artifacts.
+func (b *sqlBuilder) newestFirst() string {
+	return "t.updated_at DESC, " + b.byteOrder("(t.id || '')") + " DESC"
+}
+
 // AgentListSQL lists what the session may see, newest change first. What is
 // hidden from every agent stands in no index the first part walks; the second
 // starts from what is open to this session, so there the owner is no condition
@@ -92,12 +99,12 @@ func AgentListSQL(d Dialect, v permissiondomain.Viewer, limit int) (string, []an
 	b := &sqlBuilder{d: d}
 	page := func(owner, where string) string {
 		return `SELECT id FROM (SELECT t.id FROM threads t WHERE ` + owner + ` = ` + b.at(string(v.Owner)) + ` AND ` + where + ` AND NOT t.unpublished
-  ORDER BY t.updated_at DESC, t.id LIMIT ` + b.at(limit) + `) page`
+  ORDER BY ` + b.newestFirst() + ` LIMIT ` + b.at(limit) + `) page`
 	}
 	query := `SELECT ` + agentRow + `
 FROM threads t` + agentRowJoins + `WHERE ` + b.among(page("t.owner_id", "NOT t.agents_hidden")+`
 UNION ALL `+page("t.owner_id || ''", "t.agents_hidden AND "+b.among(b.openTo(v)))) + `
-ORDER BY t.updated_at DESC, t.id LIMIT ` + b.at(limit)
+ORDER BY ` + b.newestFirst() + ` LIMIT ` + b.at(limit)
 	return b.finish(query), b.args
 }
 
@@ -111,11 +118,11 @@ func ContinuableSQL(d Dialect, v permissiondomain.Viewer, limit int) (string, []
 	query := `SELECT ` + agentRow + `
 FROM threads t` + agentRowJoins + `WHERE t.id IN (
   SELECT id FROM (SELECT t.id FROM threads t WHERE t.owner_id = ` + owner + ` AND ` + b.own(v) + open + `
-    ORDER BY t.updated_at DESC, t.id LIMIT ` + b.at(limit) + `) own
+    ORDER BY ` + b.newestFirst() + ` LIMIT ` + b.at(limit) + `) own
   UNION ALL SELECT g.artifact_id FROM grants g WHERE g.owner_id = ` + owner + ` AND g.subject_id = ` + session + `
     AND g.scope = '` + permissiondomain.ScopeSession + `' AND g.can_edit)
 AND t.owner_id || '' = ` + owner + open + `
-ORDER BY t.updated_at DESC, t.id`
+ORDER BY ` + b.newestFirst()
 	return b.finish(query), b.args
 }
 

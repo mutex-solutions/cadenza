@@ -1,3 +1,4 @@
+import { sourceWords } from "@cadenza/app-state";
 import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 import { SourceScope, useShell } from "../../app/shell";
@@ -42,7 +43,8 @@ function OnSource(props: Props & { pageKey: string }) {
   const { client, sync, sourceId, files } = useApp();
   const { sources } = useShell();
   const notes = useNotesFeature(sourceId, client);
-  const name = sources.conns[sourceId]?.source.name ?? "";
+  const current = sources.conns[sourceId]?.source;
+  const name = current ? sourceWords(sources.list, current) : "";
   const place = useMemo<NotePlace>(() => ({ id: sourceId, name, client, sync, files }), [sourceId, name, client, sync, files]);
   if (notes === undefined && !props.noteKey) return <View testID="canvas-waiting" />;
   if (!notes && !props.noteKey) return <CanvasScreen key={props.pageKey} artifactId={props.artifactId} draftId={props.draftId} />;

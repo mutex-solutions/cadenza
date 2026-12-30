@@ -46,10 +46,15 @@ describe("DoorScreen", () => {
     await renderInApp(door(), { client });
     await fireEvent.press(await screen.findByRole("button", { name: "Accept" }));
     await waitFor(() => expect(client.call).toHaveBeenCalledWith("share-link-accept", expect.anything()));
-    arrivals(client, news, () => "")({ seq: 1, kind: "shared.changed", ref: "t_9", at });
-    await waitFor(() => expect(client.call).toHaveBeenCalledWith("shared", expect.anything()));
-    await act(async () => undefined);
-    expect(news).not.toHaveBeenCalled();
+    jest.useFakeTimers();
+    try {
+      arrivals(client, news, () => "")({ seq: 1, kind: "shared.changed", ref: "t_9", at });
+      await jest.runOnlyPendingTimersAsync();
+      expect(client.call).toHaveBeenCalledWith("shared", expect.anything());
+      expect(news).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says that you can edit, and Decline only leads away", async () => {

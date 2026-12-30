@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@cadenza/app-transport";
-import { nextTryIn, retryDelay, SaveRetries } from "./retry.ts";
+import { nextTryIn } from "./nextTry.ts";
+import { retryDelay, SaveRetries } from "./retry.ts";
 
 describe("retryDelay", () => {
   it("backs off from 2 s and settles at 30 s", () => {

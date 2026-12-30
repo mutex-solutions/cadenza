@@ -16,7 +16,7 @@ import { ErrorText } from "@cadenza/ui-web";
 import { picturesStored } from "../../app/drawnPictures.ts";
 import { HostSelect } from "./HostSelect.tsx";
 import { useServices } from "../../app/services.tsx";
-import { SeenAs } from "../names/SeenAs.tsx";
+import { SenderLine } from "./SenderLine.tsx";
 import { PeopleField } from "./PeopleField.tsx";
 import { PersonCopyCard } from "./PersonCopyCard.tsx";
 import { useSendOffers } from "./useSendOffers.ts";
@@ -65,7 +65,13 @@ export function SendSection({
       ) : (
         <form className="cz-dest" onSubmit={(e) => void submit(e)}>
           {/* Before the button that makes the name live. */}
-          <SeenAs line={line} kind="send" host={hostId} here={addressOf(here.url)} />
+          <SenderLine
+            key={hostId}
+            line={line}
+            server={addressOf(hosts.find((h) => h.id === hostId)?.url ?? "")}
+            host={hostId}
+            here={addressOf(here.url)}
+          />
           <div className="cz-send-row">
             <PeopleField people={people} on={sending.on} label={S.names.recipient} input={input} offers={offers} />
             <button

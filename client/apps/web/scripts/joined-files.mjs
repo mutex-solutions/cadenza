@@ -30,8 +30,10 @@ export const JOINED = {
       "features/signin/RecoveryCodesDialog.tsx",
       "features/signin/usePasskeyAdder.ts",
       "features/signin/webauthn.ts",
+      "features/sources/sourceNames.ts",
     ],
     "packages/app-state/src": [
+      "sources/sourceWords.ts",
       "artifact/authors.ts",
       "artifact/discardDraft.ts",
       "artifact/draftTexts.ts",

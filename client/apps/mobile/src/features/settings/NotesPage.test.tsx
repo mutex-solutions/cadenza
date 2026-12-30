@@ -127,3 +127,9 @@ describe("New notes", () => {
     expect(shell.toast).toHaveBeenCalled();
   });
 });
+
+it("distinguishes matching names in access and the default destination", async () => {
+  await show([HOME, 2], [{ ...WORK, name: HOME.name }, 2]);
+  expect(access()[0]).toContain("home.test");
+  expect(screen.getByRole("radio", { name: /homelab.*work.test/ })).toBeTruthy();
+});

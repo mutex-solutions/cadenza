@@ -1,6 +1,6 @@
 import { expect, it, jest } from "@jest/globals";
 import { act, renderHook } from "@testing-library/react-native";
-import { useSheetScroller } from "./sheetScroll";
+import { useSheetScroller, type LineIn } from "./sheetScroll";
 
 /**
  * A sheet of 400 on content where the part starts at 700 and is as tall as `height`. The sheet is still moving: each look at
@@ -53,7 +53,7 @@ async function sheet(part: { height: number }) {
     room,
     scrolled,
     turn: (screen: string) => rerender(screen),
-    show: () => act(() => show({ measureLayout, measureInWindow } as never)),
+    show: (line?: LineIn) => act(() => show({ measureLayout, measureInWindow } as never, line)),
   };
 }
 
@@ -86,4 +86,17 @@ it("forgets where it was scrolled to, and the part it showed, with another scree
   expect(s.scrollTo).toHaveBeenCalledTimes(1);
   await s.show();
   expect(s.scrollTo).toHaveBeenLastCalledWith({ y: 500, animated: true });
+});
+
+it("shows the line you write in, in a field taller than the sheet, also when the keyboard makes it shorter", async () => {
+  const s = await sheet({ height: 900 });
+  const last: LineIn = (height) => ({ y: height - 80, height: 80 });
+  await s.show(last);
+  expect(s.scrollTo).toHaveBeenLastCalledWith({ y: 1200, animated: true });
+  await s.scrolled(1200);
+  await s.room(150);
+  expect(s.scrollTo).toHaveBeenLastCalledWith({ y: 1450, animated: true });
+  await s.scrolled(1450);
+  await s.show(() => ({ y: 0, height: 80 }));
+  expect(s.scrollTo).toHaveBeenLastCalledWith({ y: 700, animated: true });
 });

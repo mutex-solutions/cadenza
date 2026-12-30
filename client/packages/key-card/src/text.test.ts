@@ -3,14 +3,19 @@ import vectors from "./testdata/vectors.json";
 import { fromBase64, isBroken, isPlain, isReadable, toBase64, utf8 } from "./text.ts";
 
 describe("the text of a message", () => {
-  it("refuses the first and last letter of every shared range, and not their neighbours", () => {
+  it("refuses the first and last letter of every shared range, and checks their neighbours against the allowed categories", () => {
     const ranges = vectors.refused_text_ranges_hex as [number, number][];
     expect(ranges).toHaveLength(12);
     const isRefused = (c: number) => ranges.some(([first, last]) => c >= first && c <= last);
     for (const [first, last] of ranges) {
       for (const c of [first - 1, first, last, last + 1]) {
         if (c < 0 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) continue;
-        expect([c.toString(16), isReadable(`a${String.fromCodePoint(c)}`, 200)]).toEqual([c.toString(16), !isRefused(c)]);
+        expect([c.toString(16), isReadable(`a${String.fromCodePoint(c)}`, 200)]).toEqual([
+          c.toString(16),
+          !isRefused(c) &&
+            !vectors.agent_text.blank.includes(String.fromCodePoint(c)) &&
+            /[ \p{L}\p{Nd}\p{M}\p{P}\p{S}]/u.test(String.fromCodePoint(c)),
+        ]);
       }
     }
   });

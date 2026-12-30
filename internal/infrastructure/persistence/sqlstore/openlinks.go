@@ -50,11 +50,16 @@ type OpenAccount struct {
 // OpenThings are a database's open links and accounts. The links of a
 // disabled account are among them: they open again with the account.
 type OpenThings struct {
+	Helpers           []OpenHelper
+	RemovedHelpers    []RemovedHelper
 	PasswordClosedFor string // checksum of the list that cleared the owner password
 	Access            []OpenAccess
 	Links             []OpenLink
 	Accounts          []OpenAccount
 	Shares            []OpenShare // nil before 0070
+	Answers           []CopyAnswer
+	Stops             []InviteStop
+	StopsClosedFor    string // checksum of the list whose stops are in force
 }
 
 // ReadOpen reads what is open in db at one moment, changing nothing.
@@ -122,8 +127,17 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 	if err != nil {
 		return out, Fault(err, "read the accounts")
 	}
-	if err = readAccess(ctx, q, &out); err != nil {
+	if err = readAccess(ctx, q, d, &out); err != nil {
 		return out, Fault(err, "read sign-ins and machines")
+	}
+	if err = readHelpers(ctx, q, d, &out); err != nil {
+		return out, Fault(err, "read computers for keys")
+	}
+	if err = readAnswers(ctx, q, d, &out); err != nil {
+		return out, err
+	}
+	if err = readStops(ctx, q, &out); err != nil {
+		return out, err
 	}
 	err = openShares(ctx, q, d, down, &out)
 	if err == nil && out.Shares != nil {
@@ -178,6 +192,9 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 }
 
 func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, run func(string, ...any) error) error {
+	if err := closeHelpers(picked, now, run); err != nil {
+		return err
+	}
 	for _, a := range picked.Access {
 		if err := closeAccess(a, now, run); err != nil {
 			return err
@@ -188,6 +205,9 @@ func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, ru
 			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, picked.PasswordClosedFor); err != nil {
 			return err
 		}
+	}
+	if err := closeAnswers(picked, now, d, run); err != nil {
+		return err
 	}
 	for _, l := range picked.Links {
 		if err := run("UPDATE copies SET removed_at = "+p(1)+" WHERE removed_at IS NULL AND id = "+p(2), now, l.ID); err != nil {

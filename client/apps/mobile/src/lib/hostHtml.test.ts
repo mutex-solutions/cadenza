@@ -56,7 +56,7 @@ describe("buildHostHtml", () => {
     expect(after.match(/<script(?! nonce="n1")[^>]*>/g)).toEqual(['<script src="/viewer/viewer.js">']);
     expect(after).not.toMatch(/<script nonce="n1"[^>]* src=/);
     expect(after.match(/createElement\("script"\);\s+s\.nonce = NONCE;/g)).toHaveLength(1);
-    expect(after).toMatch(/createElement\("script"\);\s+s\.src = "\/viewer\/viewer-"/);
+    expect(after).toMatch(/createElement\("script"\);\s+s\.src = "\/viewer\/" \+ file/);
   });
 
   it("lets pictures and video load from where the server's files are too", () => {
@@ -154,6 +154,8 @@ describe("hostStyles", () => {
   it("letters each block ([A] Summary) and reads at 17/27", () => {
     const css = hostStyles(c, "dark");
     expect(css).toContain("counter(blk,upper-alpha)");
+    // The counter only stands in for the letter an older viewer doesn't write.
+    expect(css.indexOf('h3[data-post-letter]::before{content:"[" attr(data-post-letter) "]"')).toBeGreaterThan(css.indexOf("counter(blk"));
     // The letter is for the eye: a screen reader would say "[]" before each heading.
     expect(css).toContain('"]" / ""');
     expect(css).toContain("17px/27px");

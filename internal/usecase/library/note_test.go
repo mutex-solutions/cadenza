@@ -365,7 +365,16 @@ func TestANewNoteCanStartForTheOwnerOnly(t *testing.T) {
 	out, err := n.Library.SaveDraft(ctx, n.owner, library.DraftInput{Title: "Diary", Body: "today", Revision: &rev, Live: true, OnlyYou: new(true)})
 	mustOK(t, err)
 	n.draft, n.rev = out.ID, out.Revision
-	n.rest(t, library.KeepAfter)
+	// No keep arrived from the browser. Check the first eligible pass before reading the thread.
+	n.rest(t, library.KeepAfter-library.KeepEvery)
+	same(t, "still resting", n.art, "")
+	n.rest(t, library.KeepEvery)
+	d, err := n.Library.Draft(ctx, n.owner, n.draft)
+	mustOK(t, err)
+	same(t, "first version of the saved text", []any{d.BaseVersion, d.Revision, d.Body}, []any{1, n.rev, "today"})
+	access, err := n.Permission.ArtifactAccess(ctx, n.owner, n.art)
+	mustOK(t, err)
+	same(t, "still private", []any{access.Hidden, access.Readers}, []any{true, 0})
 	n.wantTexts(t, "kept", "today")
 	_, err = n.Library.ReadArtifact(ctx, n.ed, n.art, "")
 	wantKind(t, "an agent reading a note that started Only you", err, kernel.KindNotFound, "")

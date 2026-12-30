@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderAttachment, renderPost, setLazyLoaders } from "./core.ts";
+import { drawMissed, renderAttachment, renderPost, setLazyLoaders } from "./core.ts";
 import { slotAttachment } from "./test/fixtures.ts";
 import { FakeIO, flush, installIO, options } from "./test/setup.ts";
 
@@ -129,6 +129,50 @@ describe("lazy charts and diagrams", () => {
     FakeIO.fireAll();
     await flush();
     expect(diagram).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws only what missed its code once the host says so, and leaves the rest of the post as it is", async () => {
+    let refusals = 2;
+    const renderDiagram = vi.fn(async (el: HTMLElement) => void (el.innerHTML = "<svg></svg>"));
+    const diagram = vi.fn(async () => (refusals-- > 0 ? Promise.reject(new Error("503")) : { renderDiagram }));
+    const renderChart = vi.fn(async () => Promise.reject(new Error("a wrong chart")));
+    setLazyLoaders({ chart: async () => ({ renderChart }), diagram } as never);
+    const box = document.createElement("div");
+    const post = [slotAttachment("diagram", { mermaid: "graph TD; A-->B" }), slotAttachment("chart", spec)];
+    const viewer = renderPost(box, post, options());
+    const first = box.firstElementChild;
+    FakeIO.fireAll();
+    await settle();
+    const note = () => box.querySelector(".cz-diagram .cz-note")?.textContent;
+    expect(note()).toMatch(/Couldn't draw the diagram/);
+    drawMissed();
+    await settle();
+    expect(note()).toMatch(/Couldn't draw the diagram/);
+    expect(diagram).toHaveBeenCalledTimes(2);
+    drawMissed();
+    await settle();
+    expect(note()).toBeUndefined();
+    expect(box.querySelector(".cz-diagram svg")).not.toBeNull();
+    expect(box.querySelector(".cz-diagram pre.cz-source")).toBeNull();
+    expect(box.firstElementChild).toBe(first);
+    drawMissed();
+    await settle();
+    expect(renderDiagram.mock.calls.filter(([el]) => box.contains(el))).toHaveLength(1);
+    // Its code came: another try would fail the same way.
+    expect(renderChart).toHaveBeenCalledTimes(1);
+    viewer.destroy();
+  });
+
+  it("draws nothing of a post that was closed meanwhile", async () => {
+    const diagram = vi.fn(async () => Promise.reject(new Error("503")));
+    setLazyLoaders({ chart: diagram, diagram } as never);
+    const viewer = renderPost(document.createElement("div"), [slotAttachment("diagram", { mermaid: "x" })], options());
+    FakeIO.fireAll();
+    await settle();
+    viewer.destroy();
+    drawMissed();
+    await settle();
+    expect(diagram).toHaveBeenCalledTimes(1);
   });
 
   it("loads at once when there's no IntersectionObserver", async () => {

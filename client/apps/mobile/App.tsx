@@ -24,6 +24,7 @@ import { useNotifyAsk } from "./src/app/useNotifyAsk";
 import { useOwedSignOuts } from "./src/app/useOwedSignOuts";
 import { useSources } from "./src/app/useSources";
 import { useToast } from "./src/app/useToast";
+import { useUpload } from "./src/app/useUpload";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
@@ -40,7 +41,6 @@ import { DoorScreen } from "./src/features/links/DoorScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { somethingWaits } from "./src/features/sources/waitingHere";
-import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, isOf, navReducer, type NavAction, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf } from "./src/lib/pushRegistration";
@@ -205,7 +205,7 @@ function Screens(props: ScreensProps) {
   /** The sources as they are when an answer comes. */
   const latest = useRef(sources);
   latest.current = sources;
-  const [upload, setUpload] = useState<PendingUpload | null>(null);
+  const uploads = useUpload();
   const links = useLinkOpener();
   useArrivals((link) => void links.open(link));
   const list = sources.list ?? [];
@@ -219,7 +219,7 @@ function Screens(props: ScreensProps) {
         if (add) nav({ type: "push", screen: { name: "add-source", url: add } });
         else void links.open(t);
       },
-      onFiles: (files) => setUpload({ files }),
+      onFiles: (files) => uploads.setUpload({ files }),
       onShareProblem: (message) => toast(message),
       onBadge,
       onNotification: (t) => {
@@ -267,15 +267,15 @@ function Screens(props: ScreensProps) {
   // One that fails to draw leaves the others, and what links and notifications open, working.
   return (
     <ScreenBoundary at={top} reload={reload} onBack={props.stack.length > 1 ? () => nav({ type: "pop" }) : undefined}>
-      <TopScreen {...props} top={top} upload={upload} setUpload={setUpload} />
+      <TopScreen {...props} top={top} uploads={uploads} />
     </ScreenBoundary>
   );
 }
 
 /** The screen on top of the stack, or the Welcome before the first source. */
-function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | null; setUpload: (upload: PendingUpload | null) => void }) {
+function TopScreen(props: ScreensProps & { top: Screen; uploads: ReturnType<typeof useUpload> }) {
   const { sources, nav } = useShell();
-  const { top, upload, setUpload } = props;
+  const { top, uploads } = props;
   const list = sources.list ?? [];
   const canPublish = publishers(sources).map((c) => c.source.name);
   const addSource = useAddSource(top);
@@ -308,7 +308,8 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
       return swipeBack(<NotificationsScreen />);
     case "agent-keys": {
       const conn = sources.conns[top.source];
-      return swipeBack(
+      // It has pages of its own, so it goes back by itself.
+      return (
         <SourceScope sourceId={top.source}>
           <KeysScreen
             // The same request may be open twice: each closes by itself.
@@ -318,7 +319,7 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
             signedOut={!conn?.signedIn || conn.client !== top.client}
             onBack={() => nav({ type: "pop" })}
           />
-        </SourceScope>,
+        </SourceScope>
       );
     }
     case "add-source":
@@ -363,17 +364,13 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
     case "artifact":
       return (
         <AboveKeyboard>
-          <Home
-            open={{ source: top.source, id: top.id, at: top.at, version: top.version, place: placeOn(top) }}
-            upload={upload}
-            setUpload={setUpload}
-          />
+          <Home open={{ source: top.source, id: top.id, at: top.at, version: top.version, place: placeOn(top) }} {...uploads} />
         </AboveKeyboard>
       );
     case "library":
       return (
         <AboveKeyboard>
-          <Home open={null} upload={upload} setUpload={setUpload} />
+          <Home open={null} {...uploads} />
         </AboveKeyboard>
       );
   }

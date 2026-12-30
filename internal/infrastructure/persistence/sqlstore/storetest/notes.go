@@ -11,7 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -151,7 +150,7 @@ func testNoteDeletedAndBack(t *testing.T, s Store) {
 
 func testNoteExportedAndImported(t *testing.T, s Store) {
 	w := newFileWorld(s)
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "a@example.test", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(s, owner)
 	from := int64(0)
 	live, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Plan", Body: "still writing", Revision: &from, Live: true, OnlyYou: new(true)})
 	must(t, err)

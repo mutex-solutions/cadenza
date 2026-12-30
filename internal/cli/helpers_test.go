@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -98,7 +101,7 @@ func TestGitRemote(t *testing.T) {
 func TestSessionKeyPathIsSafe(t *testing.T) {
 	a := &App{JSON: true, ConfigDir: "/cfg", Getenv: func(string) string { return "" }}
 	p, err := a.sessionKeyPath("https://cadenza.test", "claude-code", "../../etc/passwd")
-	if err != nil || filepath.Dir(p) != "/cfg/sessions" {
+	if err != nil || filepath.Dir(p) != filepath.FromSlash("/cfg/sessions") || strings.ContainsAny(filepath.Base(p), `/\:`) {
 		t.Fatalf("path escaped: %s %v", p, err)
 	}
 	long, err := a.sessionKeyPath("https://cadenza.test", "x", string(make([]byte, 400)))
@@ -117,4 +120,21 @@ func TestRedactJSONKeepsJSONValid(t *testing.T) {
 	if err := json.Unmarshal(out, &m); err != nil {
 		t.Fatal("redacted data must stay valid JSON")
 	}
+}
+
+// inJSON is s as it stands between the quotes of a JSON string.
+func inJSON(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b[1 : len(b)-1])
+}
+
+// inCommand is the path of a test's file as commands shown on this system have
+// it.
+func inCommand(t *testing.T, path string) string {
+	t.Helper()
+	word, ok := prepare.QuotePath(runtime.GOOS, path)
+	if !ok {
+		t.Fatalf("no command can have the test's own folder: %s", path)
+	}
+	return word
 }

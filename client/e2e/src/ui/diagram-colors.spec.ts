@@ -52,9 +52,14 @@ const labelled = {
   ],
 };
 const parted = { ...chart, encoding: { y: n, column: k } };
+const rows = { ...chart, encoding: { y: n, row: k } };
+const wrapped = { ...chart, encoding: { y: n, facet: k } };
+const top = { data: chart.data, facet: { column: k }, spec: { mark: "bar", encoding: { y: n } } };
+const wide = { ...parted, width: 45 };
+const facets = { parted, rows, wrapped, top, wide };
 const slots = [
   ...Object.entries(DIAGRAMS).map(([name, mermaid]) => ({ name, block: "diagram", label: name, value: { mermaid } })),
-  ...Object.entries({ chart, labelled, parted }).map(([name, value]) => ({ name, block: "chart", label: name, value })),
+  ...Object.entries({ chart, labelled, ...facets }).map(([name, value]) => ({ name, block: "chart", label: name, value })),
 ];
 const attachments = [{ index: 0, data: { template: "test", slots } }];
 
@@ -64,6 +69,24 @@ interface Found {
   faint: string[];
   /** The border of the first box, in the theme's accent. */
   border: string;
+}
+
+/** A collapsed SVG can still have paths and text ranges. Each cell must show its own bar. */
+function checkFacets(names: string[]) {
+  for (const name of names) {
+    const svg = document.querySelector(`[data-slot="${name}"] svg`);
+    if (!svg) throw new Error(`${name}: not drawn`);
+    const view = svg.getBoundingClientRect();
+    const cells = [...svg.querySelectorAll(".mark-rect.role-mark")].filter((cell) => {
+      const bar = cell.querySelector("path");
+      if (!bar || !bar.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      const b = bar.getBoundingClientRect();
+      return Math.min(b.right, view.right) > Math.max(b.left, view.left) && Math.min(b.bottom, view.bottom) > Math.max(b.top, view.top);
+    });
+    if (!view.width || !view.height || cells.length !== 4) {
+      throw new Error(`${name}: ${view.width}×${view.height}, ${cells.length} visible cells`);
+    }
+  }
 }
 
 /** Runs in the page: measures every word of the drawings against the shapes behind it. */
@@ -96,16 +119,20 @@ function measure(): Omit<Found, "looks"> {
     const shapes = all.filter((el) => el instanceof SVGGeometryElement && !el.closest("defs,marker,clipPath")) as SVGGeometryElement[];
     const place = new Map(all.map((el, i) => [el, i]));
     const words = document.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
+    const sections: string[] = [];
     let count = 0;
     while (words.nextNode()) {
       const el = words.currentNode.parentElement!;
       const text = words.currentNode.nodeValue!.trim();
       if (!text || el.closest("style,title,desc,defs")) continue;
+      // Mermaid puts an unconditional foreignObject first. Firefox also gives the unpainted fallback a range.
+      if (el.closest("switch > foreignObject:first-child ~ *")) continue;
       const range = document.createRange();
       range.selectNodeContents(words.currentNode);
       const box = range.getBoundingClientRect();
       if (!box.width || getComputedStyle(el).visibility === "hidden") continue;
       count++;
+      if (slot.dataset.slot === "journey" && (text === "Morning" || text === "Night")) sections.push(text);
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       let under = over(parse(getComputedStyle(svg).backgroundColor), 1, page);
       for (const shape of shapes) {
@@ -129,6 +156,7 @@ function measure(): Omit<Found, "looks"> {
       const ratio = contrast(over(parse(html ? css.color : css.fill), 1, under), under);
       if (ratio < 4.4) faint.push(`${slot.dataset.slot}: "${text}" ${ratio.toFixed(2)}`);
     }
+    if (slot.dataset.slot === "journey" && sections.join() !== "Morning,Night") faint.push(`journey: measured ${sections.join()}`);
     if (!count) faint.push(`${slot.dataset.slot}: no words`);
     // The dates under a plan have room between them.
     const dates = [...svg.querySelectorAll(".grid .tick text")].map((t) => t.getBoundingClientRect());
@@ -161,6 +189,7 @@ async function checkAll(frame: Frame, looks: { name: string; wear: () => Promise
     await mark(frame);
     await look.wear();
     await drawnAgain(frame);
+    await frame.evaluate(checkFacets, Object.keys(facets));
     const found = await frame.evaluate(measure);
     if (process.env.CADENZA_SHOTS)
       await frame.locator("body").screenshot({ path: join(process.env.CADENZA_SHOTS, `diagrams-${look.name.replace(/\W+/g, "-")}.png`) });

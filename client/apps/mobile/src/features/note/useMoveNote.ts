@@ -1,3 +1,4 @@
+import { sourceWords } from "@cadenza/app-state";
 import { useCallback } from "react";
 import { useShell } from "../../app/shell";
 import { moveToSource, type MoveTo } from "../../lib/notes/move";
@@ -10,10 +11,13 @@ import { sourceLink } from "./sourceLink";
  * writes what is typed and not in the file yet. While it runs, the note counts as busy: its row deletes nothing.
  */
 export function useMoveNote() {
-  const { conns } = useShell().sources;
+  const { conns, list } = useShell().sources;
   return useCallback(
     async (key: string, to: MoveTo, settle: () => Promise<void> = async () => undefined): Promise<string> => {
-      const nameOf = (place: string) => conns[place]?.source.name ?? "the source";
+      const nameOf = (place: string) => {
+        const s = conns[place]?.source;
+        return s ? sourceWords(list, s) : "the source";
+      };
       // Who is signed in to each source as Move is pressed: whoever signs in while it waits is somebody else.
       const still = new Map(Object.keys(conns).map((id) => [id, notes.of(id).samePerson()]));
       const from = notes.of(PHONE);
@@ -35,6 +39,6 @@ export function useMoveNote() {
       });
       return left ?? `Moved to ${nameOf(to.place)}.`;
     },
-    [conns],
+    [conns, list],
   );
 }

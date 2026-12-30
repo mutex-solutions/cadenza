@@ -29,8 +29,8 @@ func TestSetupCheckReportsStaleAndMissingCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, _ = m.run("1.2.3", "setup", "--check")
-	if !strings.Contains(out, `"form":"skill","path":"`+m.path(claudeSkill)+`","status":"missing"`) ||
-		!strings.Contains(out, `"form":"old block","path":"`+m.path("home/.claude/CLAUDE.md")+`","status":"stale"`) ||
+	if !strings.Contains(out, `"form":"skill","path":"`+inJSON(m.path(claudeSkill))+`","status":"missing"`) ||
+		!strings.Contains(out, `"form":"old block","path":"`+inJSON(m.path("home/.claude/CLAUDE.md"))+`","status":"stale"`) ||
 		!strings.Contains(out, "cadenza setup --remove") {
 		t.Fatalf("deleted skill and old block: %s", out)
 	}
@@ -101,7 +101,7 @@ func TestProjectCopiesRefreshOnlyInsideTheProject(t *testing.T) {
 		t.Fatal("a project copy was refreshed from outside the project")
 	}
 	out, _, _ := m.run("1.3.0", "setup", "--check")
-	if !strings.Contains(out, "cd "+m.path("work")+" && cadenza setup --project --agent codex") {
+	if !strings.Contains(out, inJSON("cd "+inCommand(t, m.path("work")))+" && cadenza setup --project --agent codex") {
 		t.Fatalf("check must name the fix for the project: %s", out)
 	}
 	m.cwd = "work/src"

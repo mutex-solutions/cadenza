@@ -201,17 +201,17 @@ export class NoteSession {
     this.render();
   }
 
-  /** Leaving the page or hiding the tab: the text is kept here, sent, and the server asked to keep a version. */
-  leave(): Promise<void> {
+  /** Even a queued read can outlive the tab. Start the revision-bound keep now, but apply its answer in turn. */
+  leave(reason?: "hide"): Promise<void> {
     this.store();
-    const saved = this.flush().catch(() => undefined);
-    const kept = this.chain.then(async () => {
+    const early = reason && (this.news || this.busy) && !this.dirty && !this.sending && !this.over && !this.hold.artifactId;
+    const sent = early ? this.hold.keep(reason, this.chain) : undefined;
+    void this.flush().catch(() => undefined);
+    return this.inTurn(async () => {
       if (this.dirty || this.over) return;
-      await this.hold.keep();
+      await (sent ?? this.hold.keep(reason));
       this.render();
     });
-    this.chain = kept;
-    return saved.then(() => kept);
   }
 
   /**
@@ -282,7 +282,7 @@ export class NoteSession {
   throwAway(): () => void {
     clearTimeout(this.retryTimer);
     this.store();
-    const { scope } = this.o;
+    const scope = this.start.place;
     const was = unsentNote<KeptNote>(scope, this.editor);
     dropUnsentNote(scope, this.editor, was?.stored);
     this.dirty = false;
@@ -301,7 +301,7 @@ export class NoteSession {
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
     // Without locks the outbox of another tab can close the very text this page is about to replace.
     if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
-      const now = unsentNote<KeptNote>(this.o.scope, this.editor);
+      const now = unsentNote<KeptNote>(this.start.place, this.editor);
       if (now?.entry.kept.closed && now.stored !== this.stored) {
         this.stored = now.stored;
         this.requireSave();
@@ -324,7 +324,7 @@ export class NoteSession {
    * there. No room for both is not kept: in the place of the one before, it could go as that one is sent.
    */
   private keepApart(entry: UnsentNote<KeptNote>): string | undefined {
-    const { scope } = this.o;
+    const scope = this.start.place;
     const name = `${this.own}.${++this.writes}`;
     const stored = keepUnsentNote(name, entry, this.start.mark);
     if (stored === undefined) return undefined;
@@ -335,7 +335,7 @@ export class NoteSession {
 
   /** Signed out, or somebody else is signed in: what is typed here is not theirs to keep or to send. */
   private get over(): boolean {
-    return forgottenMark(this.o.scope) !== this.start.mark;
+    return forgottenMark(this.start.place) !== this.start.mark;
   }
 
   /** The page is gone. What is not saved stays in the browser, and is sent when the note or the app opens again. */
@@ -429,7 +429,7 @@ export class NoteSession {
     else {
       clearTimeout(this.storeTimer);
       this.storeTimer = undefined;
-      dropUnsentNote(this.o.scope, this.editor, this.stored);
+      dropUnsentNote(this.start.place, this.editor, this.stored);
     }
     this.render();
   }

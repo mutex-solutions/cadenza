@@ -129,6 +129,9 @@ func (s *Service) lookOpen(ctx context.Context, viewerID kernel.OwnerID, inv *sh
 	if err != nil {
 		return InviteLook{}, err
 	}
+	if viewerID == "" {
+		p.Name = inv.SenderName
+	}
 	p.Name = p.MailName()
 	v := viewer{server: s.server()}
 	return InviteLook{From: v.person(p), Expires: inv.ExpiresAt}, nil

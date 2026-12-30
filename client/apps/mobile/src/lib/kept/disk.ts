@@ -32,6 +32,8 @@ export interface Disk {
 }
 
 const LIBRARY = "library.json";
+// A background page can finish while the ordinary library is being written. It never writes the same file.
+const FALLBACK = "first-page.json";
 const SAVES = "saves.json";
 
 const fileOf = (key: string) => `${key.replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
@@ -74,8 +76,8 @@ export function keptLibraries(diskOf: (sourceId: string) => Disk, ids: string[])
   const opened = new Map(ids.map((id) => [id, diskOf(id)]));
   const disk = (id: string) => opened.get(id) ?? diskOf(id);
   return {
-    load: (id) => readJson<KeptLibrary>(disk(id), LIBRARY),
-    save: (id, lib) => disk(id).write(LIBRARY, JSON.stringify(lib)),
+    load: async (id) => (await readJson<KeptLibrary>(disk(id), LIBRARY)) ?? readJson<KeptLibrary>(disk(id), FALLBACK),
+    save: (id, lib) => disk(id).write(lib.fallback ? FALLBACK : LIBRARY, JSON.stringify(lib)),
   };
 }
 

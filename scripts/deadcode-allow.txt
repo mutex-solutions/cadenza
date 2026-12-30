@@ -7,7 +7,6 @@
 # software passkey), so no program reaches them.
 ^internal/infrastructure/persistence/sqlstore/storetest/
 ^internal/testkit/
-^internal/keyhelper/keytest/
 # Test seams: tests inject a fake clock and list the agent-reachable routes
 # through these; programs use the defaults.
 ^internal/usecase/eventlog/bus\.go:[0-9]+:[0-9]+: unreachable func: WithClock$
@@ -20,10 +19,6 @@
 ^internal/app/traces\.go:[0-9]+:[0-9]+: unreachable func: WithSpanExporter$
 # Cross-package MCP and wait tests measure all SQL, including work outside a single call.
 ^internal/bench/sqlcount/counter\.go:[0-9]+:[0-9]+: unreachable func: Counter\.Statements$
-# Who opened a connection on a Mac: only the Mac's build asks, and a test on
-# every system reads the answer.
-^internal/keyhelper/control/xucred\.go:[0-9]+:[0-9]+: unreachable func: userOfXucred$
-^internal/cli/keysockets\.go:[0-9]+:[0-9]+: unreachable func: (socketFinder\.(find|ask|run|look)|connectionOf)$
 # Sealing a key is the apps' work, in TypeScript. This is the same in Go, for the
-# tests of the helper and the server.
+# wire compatibility tests.
 ^internal/pkg/keywire/seal\.go:[0-9]+:[0-9]+: unreachable func: Seal$

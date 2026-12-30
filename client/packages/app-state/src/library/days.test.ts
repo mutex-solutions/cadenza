@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { fakeLibrary, libItem } from "../test/library.ts";
 import { LIBRARY_ROWS, ROWS_NOW } from "../test/libraryRows.ts";
-import { newsIn } from "./days.ts";
+import { newsIn } from "./news.ts";
 import { hasBoxes, NO_FILTERS, type GroupBy } from "./filters.ts";
 import { libraryRows, type SourceLibrary } from "./rows.ts";
 import { buildSections } from "./sections.ts";
@@ -178,6 +178,14 @@ describe("a row stays under its heading", () => {
     t.server.put("from-further-down", { updated_at: ROWS_NOW + 2 * MIN, posts: 3, unread: true });
     await t.store.reload();
     expect(t.news()).toEqual({ fresh: 0, changed: 2 });
+  });
+
+  it("counts a waiting version 2 as changed, not fresh", async () => {
+    const t = await setup();
+    t.server.put("second", { updated_at: ROWS_NOW + MIN, posts: 2, unread: true });
+    await t.store.reload();
+    expect(t.waiting()).toEqual(["second"]);
+    expect(t.news()).toEqual({ fresh: 0, changed: 1 });
   });
 
   it("by client only new artifacts wait there, as before", async () => {

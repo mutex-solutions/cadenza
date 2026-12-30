@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, type ViewStyle } from "react-native";
 import { uploadFiles, PlainError } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
 import { downloadToShare, shareFile, writeToShare } from "../../native/shareFile";
+import { textAt } from "../../test/textSize";
 import { phoneAnswer } from "../../test/phoneAnswer";
 import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import { ExportSheet } from "./ExportSheet";
@@ -245,6 +246,29 @@ it.each([
   expect(await screen.findByText(shown)).toBeTruthy();
 });
 
+it.each([
+  ["you have already", { status: "have", have: { artifact_id: "t9", title: "Plan", version: 1 } }, "open-file-add"],
+  ["from someone new", { status: "new_sender" }, "open-file-accept"],
+])("puts the two buttons for a file %s under each other with the largest text, and only then", async (_, says, button) => {
+  jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
+  jest.mocked(readFiles).mockResolvedValue([]);
+  jest.mocked(uploadFiles).mockResolvedValue([REF]);
+  const client = fakeClient({ "artifact-file-open": () => ({ title: "Plan", version: 2, files: 1, sender: SENDER, ...says }) });
+  const styleOf = (el: { props: { style?: unknown } } | null) => StyleSheet.flatten(el!.props.style as ViewStyle) ?? {};
+  for (const [size, direction, flex] of [
+    [1.94, "row", 1],
+    [3.12, "column", undefined],
+  ] as const) {
+    textAt(size);
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell: oneSource(client) });
+    await fireEvent.press(screen.getByTestId("open-file-choose"));
+    const half = (await screen.findByTestId(button)).parent;
+    expect([styleOf(half)?.flex, styleOf(half!.parent).flexDirection]).toEqual([flex, direction]);
+    await screen.unmount();
+  }
+  textAt(2);
+});
+
 describe("where a .cadenza file opens", () => {
   /** The sheet with these signed in, and what each was asked. */
   const clients = { Home: fakeClient({}), Work: fakeClient({}), New: fakeClient({}) };
@@ -274,7 +298,7 @@ describe("where a .cadenza file opens", () => {
     expect(screen.getByText(/in Work\./)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(screen.queryByRole("radio")).toBeNull();
-    await waitFor(() => expect(uploadFiles).toHaveBeenCalledWith(clients.Work, []));
+    await waitFor(() => expect(uploadFiles).toHaveBeenCalledWith(clients.Work, [], expect.anything()));
   });
 
   it("is only named with one source", async () => {

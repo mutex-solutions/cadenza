@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ApiError } from "@cadenza/app-transport";
 import { errorText, useSync } from "../context";
 
@@ -16,9 +16,12 @@ export function useWhenBack(back: () => void): void {
   }, [here, back]);
 }
 
-/** Why words didn't go, as a line. That nothing was sent goes away once the connection is back; what stays in doubt stays. */
-export function useSendError(): [line: string, set: (e: unknown) => void] {
+/** Reconnecting does not send a draft. Clear its warning when the draft changes instead. */
+export function useSendError(said: string): [line: string, set: (e: unknown) => void] {
   const [error, setError] = useState<unknown>("");
-  useWhenBack(useCallback(() => setError((e: unknown) => (e instanceof ApiError && e.neverSent ? "" : e)), []));
+  const clear = useEffectEvent(() => {
+    if (error instanceof ApiError && error.offline) setError("");
+  });
+  useEffect(() => clear(), [said]);
   return [error ? errorText(error) : "", setError];
 }

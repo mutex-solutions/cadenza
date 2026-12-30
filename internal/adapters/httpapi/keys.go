@@ -25,9 +25,16 @@ type KeyCalls struct {
 // are unknown paths like any other. They pass the same checks as every other
 // call: the client, the site it comes from, who asks, and the limits.
 func (a *API) MountKeys(calls KeyCalls) {
-	a.keys, a.keyHelper = true, calls.Guard
+	a.keys = true
+	if calls.Guard != nil {
+		a.keyHelper = func(r *http.Request, e spec.Endpoint) (*accessdomain.Principal, error) {
+			r.Body = http.MaxBytesReader(nil, r.Body, maxKeyBody)
+			return calls.Guard(r, e)
+		}
+	}
 	for _, e := range spec.KeyEndpoints {
 		a.mux.Handle(e.Method+" "+e.Path, a.wrap(e, func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			r.Body = http.MaxBytesReader(w, r.Body, maxKeyBody)
 			if calls.Handle == nil {
 				return noKeysYet()
 			}
@@ -36,7 +43,7 @@ func (a *API) MountKeys(calls KeyCalls) {
 	}
 }
 
-func noKeysYet() error { return kernel.Unavailable("this server can't ask for keys yet") }
+func noKeysYet() error { return kernel.Unavailable("not built yet") }
 
 // admit finds out who makes the call and whether they may. The helper of a
 // request for a key has no sign-in: its own check decides, and without one

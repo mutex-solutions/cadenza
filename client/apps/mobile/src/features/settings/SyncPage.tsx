@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PlainError } from "@cadenza/app-transport";
-import { whenShort, type JoinMode, type SyncCategory } from "@cadenza/app-state";
+import { sourceHint, sourceWords, sourceId, whenShort, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -52,7 +52,7 @@ export function SyncPage() {
   // Never another source in place of the one picked: a signed-out pick pauses sync.
   const paused = syncPausedFor(choice, sources) !== undefined;
   const picked = (sources.list ?? []).find((s) => s.url === choice.through);
-  const name = picked?.name ?? choice.through;
+  const name = picked ? sourceWords(sources.list, picked) : sourceId(choice.through);
   const run = async (f: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -128,7 +128,8 @@ export function SyncPage() {
           <CellGroup>
             <SettingRow
               title={W.server}
-              value={name}
+              value={picked?.name ?? name}
+              valueHint={picked && sourceHint(sources.list ?? [], picked)}
               chevron={choices}
               disabled={busy}
               onPress={choices ? () => setPicking(true) : undefined}
@@ -161,7 +162,7 @@ export function SyncPage() {
       <PickSheet
         visible={picking}
         title={W.server}
-        options={signedIn.map((c) => ({ value: c.source.url, label: c.source.name }))}
+        options={signedIn.map((c) => ({ value: c.source.url, label: c.source.name, sub: sourceHint(sources.list ?? [], c.source) }))}
         value={choice.on ? choice.through : undefined}
         onPick={pick}
         onClose={() => setPicking(false)}
@@ -189,7 +190,7 @@ export function SyncPage() {
       <AskSheet
         visible={deleting}
         title={W.deleteCopyAsk}
-        line={W.deleteCopyLine(picked ? `${name} (${choice.through.replace(/^https?:\/\//, "")})` : name)}
+        line={W.deleteCopyLine(picked ? `${picked.name} (${sourceId(picked.url)})` : name)}
         yes={W.stopAndDelete}
         no={W.keepSyncing}
         busy={busy}

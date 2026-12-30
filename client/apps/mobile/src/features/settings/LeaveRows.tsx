@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { leavingWords, type Source } from "@cadenza/app-state";
+import { sourceWords, leavingWords, type Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -18,6 +18,7 @@ type Leaving = "Signing out" | "Removing it";
 /** The ways to leave a source: signing out (or in again), and removing it from this phone. Each asks first. */
 export function LeaveRows({ source: s }: { source: Source }) {
   const { sources, nav, toast } = useShell();
+  const name = sourceWords(sources.list, s);
   const signedIn = !!sources.conns[s.id]?.signedIn;
   const [asking, setAsking] = useState<Leaving>();
   /** What was written here and not sent, when the question was asked. */
@@ -54,7 +55,7 @@ export function LeaveRows({ source: s }: { source: Source }) {
       setBusy(false);
     }
   };
-  const goes = out && s.removedElsewhere ? S.sources.signOutGoes(s.name) : "";
+  const goes = out && s.removedElsewhere ? S.sources.signOutGoes(name) : "";
   const deletes = !!lost && (out || !!s.removedElsewhere);
 
   return (
@@ -83,8 +84,8 @@ export function LeaveRows({ source: s }: { source: Source }) {
       </View>
       <AskSheet
         visible={!!asking}
-        title={out ? S.sources.signOutQuestion(s.name) : S.sources.removeQuestion(s.name)}
-        line={[lost, out ? goes : W.nothingChanges(s.name)].filter(Boolean).join(" ")}
+        title={out ? S.sources.signOutQuestion(name) : S.sources.removeQuestion(name)}
+        line={[lost, out ? goes : W.nothingChanges(name)].filter(Boolean).join(" ")}
         yes={deletes ? (out ? leavingWords.confirm : S.sources.deleteAndRemove) : out ? W.signOut : W.remove}
         no={out || deletes ? W.stay : W.keepIt}
         busy={busy}

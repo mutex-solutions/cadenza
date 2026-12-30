@@ -49,6 +49,10 @@ type Settings struct {
 // ConsoleKey is the local server console's key, or empty outside Local mode.
 type ConsoleKey string
 
+// ServerID is the server's own id, which a server set up anew doesn't have. It
+// is no secret, and only who is signed in hears it from the API.
+type ServerID string
+
 // Push are the push providers and what the apps need to register: the Web
 // Push public key, and the push relay's address and this server's id there.
 type Push struct {

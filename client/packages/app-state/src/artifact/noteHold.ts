@@ -15,10 +15,10 @@ import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } f
 import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
 import { checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
-import { isOwn, metDraft, metNote } from "./noteMeet.ts";
+import { metDraft, metNote } from "./noteMeet.ts";
 import { mergeNote } from "./noteMerge.ts";
-import { keepLiveDraft, saveLiveDraft, trying } from "./noteSave.ts";
-import { findDraft, isUnkept, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
+import { atLimit, keepLiveDraft, saveLiveDraft, storedTries, trying, wasTried, withoutMarks, type Tries } from "./noteSave.ts";
+import { findChange, findDraft, isUnkept, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
@@ -39,8 +39,7 @@ export class NoteHold {
   startsOnlyYou: boolean | undefined; // Or by the access level. Not known for text an older app kept: the server then goes by the setting.
   private readonly member: NoteOwner | undefined;
   private waiting: WaitingDraft | undefined;
-  private unanswered: DraftText | undefined;
-  private unansweredFirst: DraftText | undefined;
+  private tries: Tries = {};
   /** While the base is a text this editor saved and not one it read: the latest version then. */
   private savedOn: number | undefined;
   private ahead: Ahead | undefined;
@@ -65,8 +64,8 @@ export class NoteHold {
     hold.revision = state.revision;
     hold.baseVersion = state.baseVersion;
     hold.base = state.base;
-    hold.unanswered = state.unanswered;
-    hold.unansweredFirst = state.unansweredFirst;
+    const { unanswered, unansweredFirst, tried } = state;
+    hold.tries = { unanswered, unansweredFirst, tried };
     hold.ahead = state.ahead;
     return hold;
   }
@@ -76,8 +75,6 @@ export class NoteHold {
    * there, and then it is this editor's own.
    */
   snapshot(next?: DraftText): NoteHoldState {
-    const { unansweredFirst } = this;
-    const unanswered = this.unanswered ?? (next && this.full(next).text);
     return {
       artifactId: this.canvas,
       draftId: this.id,
@@ -85,8 +82,7 @@ export class NoteHold {
       revision: this.revision,
       baseVersion: this.baseVersion,
       base: this.base,
-      ...(unanswered && { unanswered }),
-      ...(unansweredFirst && { unansweredFirst }),
+      ...storedTries(this.tries, next && this.full(next).text),
       ...(this.ahead && { ahead: this.ahead }),
       ...(this.startsOnlyYou !== undefined && { onlyYou: this.startsOnlyYou }),
       ...(this.member && { member: this.member }),
@@ -165,20 +161,27 @@ export class NoteHold {
     if (this.waiting) throw new NoteWaits();
     let full = this.full(mine);
     // Nothing to write: the server has it all, only the editor doesn't. There may be news since.
-    if (this.ahead && this.id && !this.unanswered && sameText(full.text, this.base)) return this.refresh(mine);
+    if (this.ahead && this.id && !this.tries.unanswered && sameText(full.text, this.base)) return this.refresh(mine);
     for (let tries = 0; ; tries++) {
       this.owe(mine, full);
       if (this.waiting) throw new NoteWaits(full.text);
+      let met: Met | undefined;
       try {
-        full = { ...full, text: await this.send(full.text) };
-        return this.owe(mine, full);
+        if (atLimit(this.tries)) {
+          met = await this.meet(full.text);
+          // The draft and version are unchanged, or no draft was made. The first save may still be on its way.
+          if (!met) this.tries = withoutMarks(this.tries);
+        }
+        if (!met) {
+          full = { ...full, text: await this.send(full.text) };
+          return this.owe(mine, full);
+        }
       } catch (e) {
         if (tries >= TRIES) throw e;
-        let met: Met | undefined;
         let gone = isGone(e);
         if (hasKind(e, "conflict")) {
           try {
-            met = await this.meet(full.text, e);
+            met = await this.meet(full.text, (e as { artifactId?: string }).artifactId);
           } catch (why) {
             // Deleted since, or the canvas this draft became was.
             gone = isGone(why);
@@ -193,10 +196,9 @@ export class NoteHold {
           continue;
         }
         if (!met) throw e;
-        full = both(full, met);
-        if (!met.same || this.waiting) continue;
-        return this.owe(mine, full);
       }
+      full = both(full, met);
+      if (met.same && !this.waiting) return this.owe(mine, full);
     }
   }
 
@@ -207,7 +209,7 @@ export class NoteHold {
   async refresh(mine: DraftText): Promise<NoteSaved> {
     if (this.waiting) return { text: mine };
     let full = this.full(mine);
-    if (this.ahead && (this.unanswered || !sameText(full.text, this.base))) return this.save(mine);
+    if (this.ahead && (this.tries.unanswered || !sameText(full.text, this.base))) return this.save(mine);
     const d = !this.canvas && this.id ? await this.client.call("draft", { params: { id: this.id } }) : undefined;
     if (d?.artifact_id) this.canvas = d.artifact_id;
     let met: Met;
@@ -268,19 +270,22 @@ export class NoteHold {
   }
 
   /** Asks the server to keep the text as a version now: on leaving. It never throws; the server keeps it later anyway. */
-  async keep(): Promise<void> {
-    if (!this.id || this.waiting) return;
-    const out = await keepLiveDraft(this.client, this.id, this.revision);
+  async keep(reason?: "hide", after?: Promise<void>): Promise<void> {
+    const { id, revision } = this;
+    if (!id || this.waiting) return;
+    // On tab exit only finish a first version for a draft this editor created and a revision it saved, not one it read.
+    const first = reason === "hide" && !this.canvas;
+    if (first && (this.id !== this.newId || this.savedOn !== 0)) return;
+    const out = await keepLiveDraft(this.client, id, revision, first);
+    if (after) await after;
+    if (first && (this.canvas || this.id !== id || this.revision !== revision)) return;
     if (out?.artifact_id) this.canvas = out.artifact_id;
     if (out?.version) this.own = this.baseVersion = out.version;
   }
 
-  /**
-   * A new note starts Hidden and Only you, or not. False when it is too late: the server reads this on the first save,
-   * and that one is on its way or arrived.
-   */
+  /** A new note starts Hidden and Only you, or not. Too late once its first save is on the way. */
   startOnlyYou(on: boolean): boolean {
-    if (this.id || this.canvas || this.unanswered) return false;
+    if (this.id || this.canvas || this.tries.unanswered) return false;
     this.startsOnlyYou = on;
     return true;
   }
@@ -300,7 +305,7 @@ export class NoteHold {
   async takeBack(): Promise<Left> {
     if (this.canvas) return (await canvasLeft(this.readNow())).left;
     const there = await this.findUnanswered();
-    if (there && (there.artifact_id || !isOwn(there, this.snapshot()))) return "something";
+    if (there && (there.artifact_id || !wasTried(this.tries, there))) return "something";
     if (!this.id) return "unknown";
     const { left, canvas } = await discardDraft(this.client, this.id, this.revision);
     this.canvas = canvas;
@@ -308,7 +313,7 @@ export class NoteHold {
   }
 
   /** What to store before text is sent, for a later hold to know it as its own, beside those of earlier tries. */
-  sending = (text: DraftText): NoteHoldState => ({ ...this.snapshot(), ...trying(this.snapshot(), this.full(text).text) });
+  sending = (text: DraftText): NoteHoldState => ({ ...this.snapshot(), ...trying(this.tries, this.full(text).text) });
 
   /**
    * "Use this text": the earlier draft goes on as the note's text, with what was typed here since. When the note or the
@@ -317,10 +322,16 @@ export class NoteHold {
   async useOld(mine: DraftText = this.base): Promise<DraftText> {
     const old = this.waiting;
     if (!old) return this.full(mine).text;
+    if (atLimit(this.tries)) {
+      const now = await this.readNow();
+      if (now.old?.id !== old.id || now.old.revision !== old.revision || now.version !== this.baseVersion)
+        return this.changedChoice(now, mine, old);
+      this.tries = withoutMarks(this.tries);
+    }
     // No version holds the earlier draft's text either.
     const { text } = mergeNote(this.base, this.full(mine).text, old.text, true);
-    const { unanswered, unansweredFirst } = this;
-    Object.assign(this, trying(this.snapshot(), text));
+    const { tries } = this;
+    this.tries = trying(tries, text);
     try {
       const out = await this.client.call("draft-save", {
         body: { id: old.id, ...text, revision: old.revision, base_version: this.baseVersion, live: true },
@@ -330,7 +341,7 @@ export class NoteHold {
       this.owe(mine, { text, unkept: true });
       return text;
     } catch (e) {
-      if (!mayHaveArrived(e)) Object.assign(this, { unanswered, unansweredFirst });
+      if (!mayHaveArrived(e)) this.tries = tries;
       return this.chooseAgain(e, mine, old);
     }
   }
@@ -353,7 +364,10 @@ export class NoteHold {
   /** A choice was refused because something changed since it was offered: the note is read again, and mine kept. Saves nothing. */
   private async chooseAgain(e: unknown, mine: DraftText, old: OldDraft): Promise<DraftText> {
     if (!hasKind(e, "conflict") && !isGone(e)) throw e;
-    const now = await this.readNow();
+    return this.changedChoice(await this.readNow(), mine, old);
+  }
+
+  private changedChoice(now: NoteNow, mine: DraftText, old: OldDraft): DraftText {
     const full = this.full(mine);
     // The same choice arrived before, without its answer.
     const arrived = !now.old && sameText(now.theirs, mergeNote(this.base, full.text, old.text, true).text);
@@ -367,7 +381,7 @@ export class NoteHold {
 
   /** A first save without an answer may have made the note: then this is its draft, or its canvas. Gives what it reads. */
   private async findUnanswered(): Promise<Draft | undefined> {
-    if (this.id || !this.unanswered) return undefined;
+    if (this.id || !this.tries.unanswered) return undefined;
     const d = await findDraft(this.client, this.newId);
     if (!d) return undefined;
     this.id = d.id;
@@ -379,10 +393,10 @@ export class NoteHold {
   /** Sends text and gives it back as the server has it: under its new name when the note was renamed elsewhere. */
   private async send(text: DraftText): Promise<DraftText> {
     // Set before the answer: whoever stores the state meanwhile knows that this text may be on the server.
-    const { unanswered, unansweredFirst } = this;
-    Object.assign(this, trying(this.snapshot(), text));
+    const { tries } = this;
+    this.tries = trying(tries, text);
     const notArrived = (e: unknown) => {
-      if (!mayHaveArrived(e)) Object.assign(this, { unanswered, unansweredFirst });
+      if (!mayHaveArrived(e)) this.tries = tries;
       throw e;
     };
     if (this.member) {
@@ -412,6 +426,7 @@ export class NoteHold {
   /** The next save starts a new draft: of the note, or of a new note when the note is gone too. */
   private startAnew(noteGone: boolean): void {
     if (noteGone) {
+      this.tries = {};
       this.canvas = undefined;
       this.baseVersion = 0;
     }
@@ -420,25 +435,15 @@ export class NoteHold {
     this.newId = madeUpId(this.random);
   }
 
-  /** After a refusal: the text now, merged with mine. Nothing when the refusal was about something else. */
-  private async meet(mine: DraftText, e: unknown): Promise<Met | undefined> {
-    const named = (e as { artifactId?: string }).artifactId;
+  /** The server's text merged with mine, or nothing if the server hasn't changed. */
+  private async meet(mine: DraftText, named?: string): Promise<Met | undefined> {
     if (named) this.canvas = named;
-    if (this.canvas) {
-      const now = await this.readNow();
-      if (this.isHere(now)) return undefined;
-      return this.merge(mine, now);
-    }
-    // A new note: an earlier try of this save arrived, or the same draft is open elsewhere.
-    const d = await findDraft(this.client, this.id ?? this.newId);
-    if (!d || (this.id && d.revision === this.revision)) return undefined;
-    if (d.artifact_id) {
-      // It is a note with versions by now, and is read as one: an older app's private text may be in the draft. Under an
-      // id only this editor has, somebody went on from a try of its own, and nobody knows which: all of theirs stays.
-      this.canvas = d.artifact_id;
-      return this.merge(mine, await this.readNow(), !this.id);
-    }
-    return this.mergeDraft(mine, d);
+    const change = await findChange(this.client, this.snapshot());
+    if (!change) return undefined;
+    if (change.draftOnly) return this.mergeDraft(mine, change.draftOnly);
+    this.canvas = change.canvas;
+    const now = await this.readNow();
+    return this.isHere(now) ? undefined : this.merge(mine, now, change.first);
   }
 
   /** Mine with the text now of a note without a version: nothing else holds that text. */
@@ -471,8 +476,7 @@ export class NoteHold {
   private goOnFrom(theirs: DraftText): void {
     this.base = theirs;
     this.savedOn = undefined;
-    this.unanswered = undefined;
-    this.unansweredFirst = undefined;
+    this.tries = {};
   }
 
   /** Goes on from the server's text. A draft that is not live waits beside it. */

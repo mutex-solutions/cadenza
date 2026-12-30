@@ -98,7 +98,7 @@ describe("useNotificationRenewal", () => {
     await render(<Probe conns={{ a }} store={kept} />);
     await act(async () => {
       heardFeatures(a.client, []);
-      heardFeatures(a.client, ["agent-keys"]);
+      heardFeatures(a.client, ["agent-keys-v2"]);
       heardFeatures(a.client, []);
       heardFeatures(a.client, []);
     });
@@ -137,7 +137,7 @@ describe("useNotificationRenewal", () => {
     const saved = new Promise<void>((done) => (read = done));
     const kept = { ...store, getDevice: async () => saved.then(() => ({ deviceId: "d_a" })) };
     await render(<Probe conns={{ a }} store={kept} />);
-    await act(async () => heardFeatures(a.client, ["agent-keys"]));
+    await act(async () => heardFeatures(a.client, ["agent-keys-v2"]));
     await act(async () => void (await readVersion(a.client).catch(() => undefined)));
     await act(async () => read());
     expect(ensureNotifications).toHaveBeenCalledTimes(1);
@@ -171,7 +171,7 @@ describe("useNotificationRenewal", () => {
     jest.mocked(ensureNotifications).mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
     const { rerender } = await render(<Probe conns={{ a }} store={kept} />);
     await act(async () => rerender(<Probe conns={{ a: next }} store={kept} />));
-    await act(async () => heardFeatures(next.client, ["agent-keys"]));
+    await act(async () => heardFeatures(next.client, ["agent-keys-v2"]));
     expect(ensureNotifications).toHaveBeenCalledTimes(1);
     await act(async () => finish());
     expect(ensureNotifications).toHaveBeenCalledTimes(2);
@@ -222,12 +222,12 @@ describe("useNotificationRenewal", () => {
       return jest.mocked(ensureNotifications).mock.calls.map(([client]) => client);
     };
     expect(await renewed("a", ["share"])).toEqual([]);
-    expect(await renewed("a", ["agent-keys"])).toEqual([conns.a.client]);
-    expect(await renewed("b", ["agent-keys"])).toEqual([]);
+    expect(await renewed("a", ["agent-keys-v2"])).toEqual([conns.a.client]);
+    expect(await renewed("b", ["agent-keys-v2"])).toEqual([]);
     expect(await renewed("b", [])).toEqual([conns.b.client]);
     // This phone gets no notifications from it.
-    expect(await renewed("c", ["agent-keys"])).toEqual([]);
+    expect(await renewed("c", ["agent-keys-v2"])).toEqual([]);
     await unmount();
-    expect(await renewed("a", ["agent-keys"])).toEqual([]);
+    expect(await renewed("a", ["agent-keys-v2"])).toEqual([]);
   });
 });

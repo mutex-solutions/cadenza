@@ -57,15 +57,18 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if err != nil {
 			return err
 		}
-		now := s.d.Clock.Now()
-		ended, err := r.EndSigninDevice(ctx, p.Owner, id, now)
-		if err != nil || !ended {
-			return err
+		if d.EndedAt != nil {
+			return nil
 		}
+		now := s.d.Clock.Now()
 		kind := LogDeviceEnded
 		if id == p.DeviceID {
 			kind = LogSignout
-		} else if err := endApprovedDevices(ctx, r, p, id, now); err != nil {
+			_, err = r.EndSigninDevice(ctx, p.Owner, id, now)
+		} else {
+			err = endDeviceTree(ctx, r, p, id, now)
+		}
+		if err != nil {
 			return err
 		}
 		if err := s.log(ctx, r, p.Owner, kind, d, ""); err != nil {
@@ -82,26 +85,35 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 // Local mode go too, whatever mode the server is in now: they stay signed in
 // when it changes. So does an approval no device has collected yet.
 func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
-	// Otherwise someone handed a device by mistake could sign the account's
-	// owner out of every device they could notice it from.
-	byCode, err := s.byCode(ctx, p)
-	if err != nil {
-		return err
-	}
-	if byCode {
-		return kernel.Forbidden("a device approved by code can't sign out your other devices").
-			WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
-	}
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if err := r.LockOwner(ctx, p.Owner); err != nil {
 			return err
+		}
+		now := s.d.Clock.Now()
+		callers := &readOnce{parentReader: r}
+		// Otherwise someone handed a device by mistake could sign the account's
+		// owner out of every device they could notice it from.
+		byCode, err := approvedByCode(ctx, callers, p.DeviceID)
+		if err != nil {
+			return err
+		}
+		if byCode {
+			return kernel.Forbidden("a device approved by code can't sign out your other devices").
+				WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
+		}
+		// The caller may have been signed out since the call came in: then it stays so, and ends nobody else.
+		holds, err := signInHolds(ctx, callers, p.SignIn(), now)
+		if err != nil {
+			return err
+		}
+		if !holds {
+			return kernel.Unauthorized("signed out").WithFix("sign in again")
 		}
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
 				return err
 			}
 		}
-		now := s.d.Clock.Now()
 		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, now)
 		if err != nil {
 			return err
@@ -159,7 +171,19 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 	d, err := s.d.Store.GetSigninDeviceByToken(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		// A Local-mode device's web session: logging out ends it here too.
-		return s.d.Store.DeleteWebSession(ctx, kernel.HashSecret(token))
+		return s.d.Store.InTx(ctx, func(r Repo) error {
+			ws, err := r.GetWebSession(ctx, kernel.HashSecret(token))
+			if kernel.Is(err, kernel.KindNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if err := r.LockOwner(ctx, ws.Owner); err != nil {
+				return err
+			}
+			return r.DeleteWebSession(ctx, ws.TokenHash, s.d.Clock.Now())
+		})
 	}
 	if err != nil {
 		return err
@@ -255,16 +279,31 @@ func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, ch
 }
 
 // checkStillAdmin reads the account again: the request may have come in while
-// it was still an admin.
+// it was still an admin. The owner always is one; another admin's account is
+// locked and read once more, so that it stays one until the change is stored.
 func checkStillAdmin(ctx context.Context, r Repo, id kernel.OwnerID) error {
-	a, err := r.Account(ctx, id)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	role, err := adminRole(ctx, r, id)
+	if err != nil || role == AccountOwner {
 		return err
 	}
-	if err != nil || a.Suspended || a.Role != AccountOwner && a.Role != AccountAdmin {
-		return errNotSigninAdmin()
+	if err := r.LockOwner(ctx, id); err != nil {
+		return err
 	}
-	return nil
+	_, err = adminRole(ctx, r, id)
+	return err
+}
+
+// adminRole is the role of an account that is an admin or the owner now; it
+// refuses every other.
+func adminRole(ctx context.Context, r Repo, id kernel.OwnerID) (AccountRole, error) {
+	a, err := r.Account(ctx, id)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return "", err
+	}
+	if err != nil || a.Suspended || a.Role != AccountOwner && a.Role != AccountAdmin {
+		return "", errNotSigninAdmin()
+	}
+	return a.Role, nil
 }
 
 func errNotSigninAdmin() error {

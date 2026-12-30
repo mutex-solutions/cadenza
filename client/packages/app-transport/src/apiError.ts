@@ -19,15 +19,6 @@ function withoutIds(message: string): string {
  */
 export class PlainError extends Error {}
 
-/** Does work of the phone or the browser; when that fails, the error says so in these words and keeps theirs as its cause. */
-export async function orSay<T>(words: string, work: () => T | Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (e) {
-    throw e instanceof PlainError ? e : new PlainError(words, { cause: e });
-  }
-}
-
 /** An error from the server ({error: {kind, message, fix}}) or from the network. */
 export class ApiError extends PlainError {
   readonly kind: string;
@@ -98,14 +89,8 @@ export const unanswered = () =>
 /** The error of a call that got no answer: the connection failed, or took too long. */
 export const unreachable = () => new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);
 
-const KEPT = "Your words are kept here.";
+export const KEPT = "Your words are kept here.";
 
 /** The error of a change that never left the device. words: it carries something you wrote, which stays in its form. */
 export const notSent = (words: boolean) =>
   new ApiError("offline", "No connection to the server. Nothing was sent.", 0, words ? KEPT : undefined, undefined, { neverSent: true });
-
-/** Why words didn't go when their files couldn't: whatever became of the files, the words never left. */
-export function heldBack(e: unknown): unknown {
-  if (!(e instanceof ApiError) || !e.offline) return e;
-  return new ApiError(e.kind, e.message, 0, e.neverSent ? KEPT : `Nothing was sent. ${KEPT}`, undefined, { neverSent: true });
-}

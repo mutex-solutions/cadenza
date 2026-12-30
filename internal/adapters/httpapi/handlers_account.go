@@ -75,6 +75,7 @@ func (a *API) accountHandlers() map[string]handler {
 			out, err := a.d.Signin.RequestMe(r.Context(), p)
 			out.Mode = a.d.Accounts.Mode()
 			me := specmap.MeToSpec(out)
+			me.ServerID = a.d.ServerID
 			if session := a.cookieValue(r, CookieName); session != "" && bearer(r) == "" {
 				me.CSRF = csrfToken(session)
 			}
