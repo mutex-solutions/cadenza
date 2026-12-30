@@ -5,7 +5,7 @@
 import { showsMore, showsNow, type Shows } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
-import { accountOf, read, write } from "./kept.ts";
+import { accountOf, read, SIGNED_IN, write } from "./kept.ts";
 
 const KEPT = "cadenza.notify-shows";
 /** A cache by this name tells the service worker that a choice to show less waits. The same name is in public/sw.js. */
@@ -41,15 +41,12 @@ function parse(text: string | null): Kept | undefined {
 /** The settings as they are, when the server refused a choice as too late. */
 const refusal = (e: unknown) => (e instanceof ApiError ? e.notifications : undefined);
 
-/** Leaving can cut off the first answer. Don't undo the same choice we just handed to the browser. */
-const shouldUndo = (e: unknown, handedOff: boolean) =>
-  e instanceof ApiError && !e.neverSent && ((!handedOff && e.status === 0) || e.status >= 500);
-
 export class ShowsSending {
   private state: State = {};
   private readonly heard = new Set<() => void>();
   /** Goes up with each choice: only the last one says how it went. */
   private turn = 0;
+  private stopWaiting?: () => void;
   /** Only a confirmed choice can give the next click a new number. Refusals return none. */
   private flight?: Promise<NotificationSettings | void>;
   private marking: Promise<unknown> = Promise.resolve();
@@ -76,22 +73,31 @@ export class ShowsSending {
     return said && (said.shows_rev ?? 0) > (server.shows_rev ?? 0) ? said : server;
   }
 
+  private sameSignIn() {
+    const account = accountOf(this.client);
+    const signedIn = read(SIGNED_IN);
+    return () => account === accountOf(this.client) && signedIn === read(SIGNED_IN);
+  }
+
   /** Sends a choice made on what the server said last. True once the server has it and nothing else was chosen since. */
   async choose(server: NotificationSettings, shows: Shows): Promise<boolean> {
     const turn = ++this.turn;
+    const same = this.sameSignIn();
+    const current = () => turn === this.turn && same();
+    this.stopWaiting?.();
     const more = showsMore(shows, this.state.trying ?? this.kept()?.shows ?? showsNow(server));
     this.set({ trying: undefined, unsaved: undefined });
     if (!more) await this.less(shows, server.shows_rev);
     else {
       // Only step past our own choice, never one made elsewhere while the page was behind.
       let confirmed = this.flight && (await this.flight);
-      if (turn === this.turn && this.kept()) confirmed = await this.resend();
+      if (current() && this.kept()) confirmed = await this.resend();
       const base = confirmed && confirmed.shows_rev === (server.shows_rev ?? 0) + 1 ? confirmed : server;
-      if (turn !== this.turn) return false;
+      if (!current()) return false;
       if (this.kept()) this.set({ unsaved: "more" });
-      else await this.fly(this.more(base, shows, turn));
+      else await this.fly(this.more(base, shows, current));
     }
-    return turn === this.turn && !this.state.unsaved;
+    return current() && !this.state.unsaved;
   }
 
   /** Sends again what is kept, unless something is on its way. */
@@ -106,6 +112,8 @@ export class ShowsSending {
   /** Somebody else uses this browser now. */
   forget(): void {
     this.turn++;
+    this.stopWaiting?.();
+    this.flight = undefined;
     this.state = {};
     this.keep(undefined);
   }
@@ -130,53 +138,83 @@ export class ShowsSending {
     return this.client.call("notification-settings-change", { body: { shows, shows_rev: rev }, keepalive: true, noWait });
   }
 
-  private async more(server: NotificationSettings, shows: Shows, turn: number) {
-    const account = accountOf(this.client);
-    // Navigation can interrupt even a keepalive request. Hand off the same request once, only while leaving.
+  /** A navigation can cut off the answer shortly before pagehide. */
+  private waitForExit(deadline: number) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return;
+    return new Promise<void>((resolve) => {
+      const stop = () => {
+        clearTimeout(timer);
+        this.stopWaiting = undefined;
+        resolve();
+      };
+      const timer = setTimeout(stop, Math.min(1000, remaining));
+      this.stopWaiting = stop;
+    });
+  }
+
+  private async more(server: NotificationSettings, shows: Shows, current: () => boolean) {
+    const send = () => this.send(shows, server.shows_rev, true);
+    const before = showsNow(server);
+    let undo = false;
     let handedOff = false;
+    let confirmed: NotificationSettings | undefined;
+    const saved = (said: NotificationSettings) => {
+      confirmed = said; // The next click may already be waiting for this number.
+      if (current()) this.set({ said, unsaved: undefined });
+    };
     const leaving = () => {
-      if (turn !== this.turn || account !== accountOf(this.client) || this.kept()) return;
+      if (!current() || this.kept()) return;
       handedOff = true;
-      void this.send(shows, server.shows_rev, true).then(
-        (said) => this.set({ said }),
-        (e: unknown) => this.set({ said: refusal(e) }),
-      );
+      this.stopWaiting?.();
+      void send().then(saved, (e: unknown) => {
+        if (current()) this.set({ said: refusal(e) });
+      });
     };
     window.addEventListener("pagehide", leaving, { once: true });
     this.set({ trying: shows });
-    let confirmed: NotificationSettings | undefined;
+    // Leave room for pagehide only within the transport’s change limit.
+    const deadline = performance.now() + 60_000;
     try {
-      confirmed = await this.send(shows, server.shows_rev, true);
-      this.set({ said: confirmed });
+      saved(await send());
     } catch (e) {
-      if (turn !== this.turn) return;
-      this.set({ unsaved: "more", said: refusal(e), trying: undefined });
-      // A newer answer already makes this request too late. Otherwise undo only an increase.
-      const before = showsNow(server);
-      if (shouldUndo(e, handedOff) && this.newest(server) === server && showsMore(shows, before)) await this.less(before, server.shows_rev);
+      if (!current()) return;
+      if (!handedOff && e instanceof ApiError && !e.neverSent && (e.status === 0 || e.status >= 500)) {
+        undo = this.newest(server) === server && showsMore(shows, before);
+        if (undo && e.status === 0) await this.waitForExit(deadline);
+      }
+      if (!current()) return;
+      this.set({ unsaved: confirmed ? undefined : "more", said: refusal(e), trying: undefined });
     } finally {
       window.removeEventListener("pagehide", leaving);
+      if (current()) this.set({ trying: undefined });
     }
-    if (turn === this.turn) this.set({ trying: undefined });
+    // After handoff even a late server failure says nothing about the other send.
+    if (undo && !handedOff && current() && this.newest(server) === server) await this.less(before, server.shows_rev);
     return confirmed;
   }
 
   private less(shows: Shows, rev = 0) {
     const k = { account: accountOf(this.client), shows, rev };
     this.keep(k);
+    // A waiting increase advances the turn but still needs this answer. Forgetting clears the flight.
+    const same = this.sameSignIn();
+    const current = (): boolean => this.flight === flight && same();
     const settled = (said: NotificationSettings) => {
+      if (!current()) return;
       if (JSON.stringify(this.kept()) === JSON.stringify(k)) this.keep(undefined);
       this.set({ said, unsaved: this.state.unsaved === "less" ? undefined : this.state.unsaved });
       return said;
     };
-    return this.fly(
+    const flight = this.fly(
       this.send(shows, rev, false).then(settled, (e: unknown) => {
         // Refused: somebody chose since, and that shows even less.
         const now = refusal(e);
         if (now) settled(now);
-        else this.set({ unsaved: this.state.unsaved ?? "less" });
+        else if (current()) this.set({ unsaved: this.state.unsaved ?? "less" });
       }),
     );
+    return flight;
   }
 
   private keep(k: Kept | undefined) {
