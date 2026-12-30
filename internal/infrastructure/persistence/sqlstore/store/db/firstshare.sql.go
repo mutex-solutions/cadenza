@@ -29,8 +29,8 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 
 const postsBefore = `-- name: PostsBefore :many
 
-SELECT p.id, p.seq, p.title, p.summary, p.question,
-  CAST(COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
+SELECT p.id, p.seq, p.title, p.summary, p.summary_html, p.question,
+  CAST(length(p.summary_html) + COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
 FROM posts p WHERE p.owner_id = ?1 AND p.thread_id = ?2 AND p.seq < ?3
 ORDER BY p.seq DESC LIMIT CAST(?4 AS BIGINT)
 `
@@ -43,12 +43,13 @@ type PostsBeforeParams struct {
 }
 
 type PostsBeforeRow struct {
-	ID         string
-	Seq        int64
-	Title      string
-	Summary    string
-	Question   bool
-	Characters int64
+	ID          string
+	Seq         int64
+	Title       string
+	Summary     string
+	SummaryHtml string
+	Question    bool
+	Characters  int64
 }
 
 // What is counted and looked through before an artifact's first share.
@@ -71,6 +72,7 @@ func (q *Queries) PostsBefore(ctx context.Context, arg PostsBeforeParams) ([]Pos
 			&i.Seq,
 			&i.Title,
 			&i.Summary,
+			&i.SummaryHtml,
 			&i.Question,
 			&i.Characters,
 		); err != nil {

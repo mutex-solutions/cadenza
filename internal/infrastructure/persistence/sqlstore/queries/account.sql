@@ -155,12 +155,16 @@ UPDATE account_reports SET reason = sqlc.arg(reason), seen_version = sqlc.arg(se
 WHERE id = sqlc.arg(id) AND status = 'open';
 
 -- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE id = sqlc.arg(id) AND status = 'open'
-AND handled_by IN ('', account_id);
+UPDATE account_reports SET handled_by = sqlc.arg(handled_by) WHERE account_reports.id = sqlc.arg(id) AND account_reports.status = 'open'
+AND (handled_by = account_id OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_reports.handled_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL));
+
+-- name: ReleaseAccountReports :exec
+UPDATE account_reports SET handled_by = '' WHERE handled_by = sqlc.arg(admin) AND status = 'open';
 
 -- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = sqlc.arg(status), note = sqlc.arg(note), closed_at = sqlc.arg(closed_at)
-WHERE id = sqlc.arg(id) AND status = 'open';
+WHERE id = sqlc.arg(id) AND status = 'open' AND handled_by = sqlc.arg(handled_by);
 
 -- name: AddAdminAction :exec
 INSERT INTO admin_log (id, at, actor, action, target, detail)

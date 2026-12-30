@@ -169,3 +169,20 @@ func TestAStoppedInvitationCanBeCancelledAndItsAddressStopped(t *testing.T) {
 		t.Errorf("stopped %v %v", stopped, err)
 	}
 }
+
+// The email's "Stop all invites to this address" works after the sender's
+// account is gone, also when the invitation was used or ran out.
+func TestInvitesStopAfterTheirSendersAccountIsGone(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	mai := invitesOf(t, e, "mai")
+	must(t, e.Accounts.DeleteMember(ctx, owner, mai.id, "mai@acme.dev"))
+	_, err := e.Accounts.CheckInvite(ctx, mai.email)
+	wantEnded(t, err, "this invite link is not valid any more", "looking at the invite")
+	if list, err := e.Accounts.Invites(ctx); err != nil || len(list.Invites) != 0 {
+		t.Errorf("open invites %+v, %v", list.Invites, err)
+	}
+	must(t, e.Accounts.StopInvites(ctx, mai.email))
+	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: mai.to})
+	wantKind(t, err, kernel.KindForbidden, "inviting the stopped address")
+}

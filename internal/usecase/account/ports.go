@@ -98,11 +98,14 @@ type Repo interface {
 	// AddToAccountReport replaces an open report's reason and the older
 	// version its reporter had open; false if it is closed.
 	AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error)
-	// ClaimAccountReport makes admin the open report's handler unless it has one
-	// other than the account the report is about.
+	// ClaimAccountReport makes admin the open report's handler unless another
+	// active admin is, other than the account the report is about.
 	ClaimAccountReport(ctx context.Context, id string, admin kernel.OwnerID) error
-	// CloseAccountReport closes an open report; false if it was closed already.
-	CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error)
+	// ReleaseAccountReports leaves the open reports admin handles to the others.
+	ReleaseAccountReports(ctx context.Context, admin kernel.OwnerID) error
+	// CloseAccountReport returns false if the report is no longer open
+	// or its handler has changed.
+	CloseAccountReport(ctx context.Context, id string, handler kernel.OwnerID, status, note string, at time.Time) (bool, error)
 
 	// RemoveCopy removes a copy sent from this server, unless it is gone
 	// already.
