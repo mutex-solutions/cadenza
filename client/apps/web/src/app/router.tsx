@@ -23,6 +23,8 @@ let visits = 0;
 /** Goes up with each move through the browser's history; arrived is that number while such a move was the last one. */
 let steps = 0;
 let arrived = 0;
+/** Goes up when somebody leaves a screen, not when its address is only written another way. */
+let moves = 0;
 /** The path and depth this tab was at last: a move through the history is heard of only once the address has changed. */
 let last = { path: "", search: "", depth: 0 };
 const here = () => ({ path: location.pathname, search: location.search, depth: depth() });
@@ -77,6 +79,7 @@ const stepped = () => {
   if (!passing && heldStep()) return;
   passing = false;
   arrived = ++steps;
+  moves++;
   notify();
 };
 
@@ -138,7 +141,10 @@ function move(to: string, opts: { replace?: boolean } = {}): void {
   leaving?.();
   arrived = 0;
   if (opts.replace) history.replaceState(history.state, "", to);
-  else history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
+  else {
+    moves++;
+    history.pushState({ depth: depth() + 1, from: location.pathname }, "", to);
+  }
   window.scrollTo?.(0, 0);
   notify();
 }
@@ -149,6 +155,9 @@ export function renameHere(to: string): void {
   history.replaceState(history.state, "", to);
   last = here();
 }
+
+/** Another number once somebody has gone to another screen. */
+export const movesMade = (): number => moves;
 
 /** The current path; re-renders on navigation. */
 export function usePath(): string {

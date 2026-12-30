@@ -267,3 +267,58 @@ describe("keys that need single-key shortcuts", () => {
     ).toBe("true");
   });
 });
+
+describe("a key pressed before the server says whose the artifact is", () => {
+  const long = { id: "", handle: "long", name: "Long", server: "" };
+  /** Opens it; the function it returns lets that answer through. */
+  async function open(view = threadView("t1"), role = "owner") {
+    const held = Promise.withResolvers<void>();
+    const asked = vi.fn();
+    const { f } = openArtifact(view, {
+      "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
+      "GET /api/v1/artifacts/t1/sharing": async () => {
+        asked();
+        await held.promise;
+        return { body: { role, owner: long, people: [], links: [], copies: [] } };
+      },
+    });
+    await title();
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    return { f, answered: () => act(async () => held.resolve()) };
+  }
+
+  it("c opens Comment once it does, and the key after it doesn't act on the page under it", async () => {
+    const { answered } = await open();
+    key("c");
+    key("S");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await answered();
+    expect(await screen.findByRole("dialog", { name: "Comment" })).toBeTruthy();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.keyDown(active(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a digit picks that answer", async () => {
+    const { answered } = await open({ ...threadView("t1"), questions: [ask()] });
+    key("2");
+    await answered();
+    expect((await screen.findByRole("radio", { name: /Give up/ })).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("c does nothing on somebody else's that you can only view", async () => {
+    const { answered } = await open(threadView("t1"), "view");
+    key("c");
+    await answered();
+    expect(await screen.findByRole("button", { name: /^Long's · you can/ })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a approves nothing: its card may have come after the key", async () => {
+    const { f, answered } = await open({ ...threadView("t1"), questions: [review()] });
+    key("a");
+    await answered();
+    expect(await screen.findByRole("button", { name: /Approve/ })).toBeTruthy();
+    expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
+  });
+});
