@@ -1,6 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { saidIn } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { useSync } from "../../app/services.tsx";
+import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
 
 /** Whether the server answers now. */
 export const useServerHere = (): boolean => useSync((s) => s.connection === "live" || s.connection === "polling");
@@ -17,7 +19,15 @@ export function useWhenBack(back: () => void): void {
   }, [back]);
 }
 
-/** Takes away the line that nothing was sent, once the connection is back. One that stays in doubt stays. */
-export function useNotSentGone(setError: (next: (e: unknown) => unknown) => void): void {
-  useWhenBack(useCallback(() => setError((e: unknown) => (e instanceof ApiError && e.neverSent ? null : e)), [setError]));
+/** Whether an error says that nothing was sent, or that it may have gone through. */
+export const unanswered = (e: unknown): boolean => e instanceof ApiError && e.offline;
+
+/** Reconnecting does not send a draft. Clear its warnings when the draft changes or the server confirms it. */
+export function useUnsentLine(key: string, ...actions: { error: unknown; setError: (error: null) => void }[]): void {
+  const answers = useAnswers();
+  const said = useSyncExternalStore(subscribeAnswers, () => saidIn(answers.read(key)));
+  const clear = useEffectEvent(() => {
+    for (const action of actions) if (unanswered(action.error)) action.setError(null);
+  });
+  useEffect(() => clear(), [said]);
 }

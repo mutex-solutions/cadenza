@@ -19,6 +19,7 @@ import {
   placeName,
   questionWords,
   queuedOf,
+  saidIn,
   spotDraft,
   spotOnce,
   spotOnPart,
@@ -105,11 +106,11 @@ export function CommentSheet(props: {
   const [text, setText] = useSpotDraft(draft);
   const store = useWordsStore();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useSendError();
   const spots = useMemo(() => onSpots(store), [store]);
   const at = draft && wordsKey.spot(draft.postId, draft.spot);
   const artifacts = useSyncExternalStore(unsent.subscribe, () => (at ? spots.read(at).artifacts : undefined));
   const filesAt = useMemo(() => draft && wordsPlace(onSpots(store), wordsKey.spot(draft.postId, draft.spot)), [store, draft]);
+  const [error, setError] = useSendError(saidIn({ text, files: filesAt?.read(), artifacts }));
   const attached = useAttached(filesAt ?? undefined, () => setError(""));
   useEffect(() => {
     setError("");

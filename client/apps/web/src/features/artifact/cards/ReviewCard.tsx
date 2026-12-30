@@ -20,7 +20,7 @@ import { Html } from "../post/Html.tsx";
 import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { ReviewComments } from "../questions/ReviewComments.tsx";
 import type { Questions } from "../questions/useQuestions.ts";
-import { useNotSentGone } from "../useWhenBack.ts";
+import { useUnsentLine } from "../useWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import { useAnswers } from "./answers.ts";
 import type { Notify } from "../notify.ts";
@@ -94,7 +94,7 @@ export function Verdict({
     const words = answers.read(kept);
     return sendWords(answers.whileSending(kept, words), words, () => submit("approve"));
   });
-  useNotSentGone(answer.setError);
+  useUnsentLine(kept, answer);
   return (
     <>
       {collects && <ReviewComments questions={questions} post={post} />}

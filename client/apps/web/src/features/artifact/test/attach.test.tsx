@@ -195,7 +195,7 @@ describe("files attached to an answer", () => {
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]!.body).toMatchObject({ files: [{ name: "plan.pdf" }] });
   });
 
-  it("go up by themselves once the connection is back, while the answer waits for Send, and the lines go away", async () => {
+  it("go up by themselves once the connection is back, while the answer waits for Send, and only their line goes", async () => {
     let gone = true;
     const { f } = openArtifact(asked(), { [UPLOAD]: () => (gone ? away() : { body: { uploads: [] } }), ...answered });
     await attachIn(await form(), pdf("a.pdf"), pdf("b.pdf"));
@@ -208,7 +208,7 @@ describe("files attached to an answer", () => {
     gone = false;
     act(() => void window.dispatchEvent(new Event("online")));
     await waitFor(() => expect(screen.getAllByText("4 B · ready")).toHaveLength(2));
-    expect(within(await card()).queryByRole("alert")).toBeNull();
+    expect(within(await card()).getByRole("alert").textContent).toContain("Nothing was sent");
     expect(screen.queryByText(/waiting for a connection/)).toBeNull();
     expect(f.of("POST", "/api/v1/uploads")).toHaveLength(before + 2);
     expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(0);

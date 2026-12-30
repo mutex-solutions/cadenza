@@ -1,7 +1,17 @@
 /** Shared state for a reply form: text, busy, error, files and sending. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Client } from "@cadenza/app-transport";
-import { answerWords, artifactsBody, holdsWords, onDevice, sameWords, sendWords, TakenBackError, type Words } from "@cadenza/app-state";
+import {
+  answerWords,
+  artifactsBody,
+  holdsWords,
+  onDevice,
+  saidIn,
+  sameWords,
+  sendWords,
+  TakenBackError,
+  type Words,
+} from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useSendError } from "../../../app/useWhenBack";
 import { useApp } from "../../../context";
@@ -19,7 +29,7 @@ export function useReply(onSent: () => void, key: string, field: "note" | "text"
   const [words, keep, whileSending] = useWords(key);
   const text = words[field] ?? "";
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useSendError();
+  const [error, setError] = useSendError(saidIn(words));
   const attached = useAttached(
     useMemo(() => wordsPlace(store, key), [store, key]),
     () => setError(""),
