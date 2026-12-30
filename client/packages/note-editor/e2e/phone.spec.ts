@@ -215,3 +215,141 @@ test("the look, the pictures and the switches come from the app", async ({ page 
   await page.evaluate(() => window.CadenzaNoteEditor!.receive({ type: "eval", code: "document.body.remove()" }));
   await expect(page.locator(".cm-editor")).toBeVisible();
 });
+
+test("Find leaves room for the text beside a keyboard with large text, and every control can be reached inside its panel", async ({
+  page,
+}) => {
+  const { send, copy } = await app(page);
+  // What is left of an iPhone's screen above its keyboard. The app keeps the page itself from scrolling.
+  await page.setViewportSize({ width: 390, height: 312 });
+  await send({ type: "look", look: { mode: "light", scale: 2 } });
+  const lines = Array.from({ length: 40 }, (_, i) => `Line ${i} has a ${i % 13 === 12 ? "whale" : "boat"}`);
+  await send({ type: "open", text: lines.join("\n"), titleLine: true });
+  await send({ type: "do", action: "find" });
+  const panel = page.locator(".cm-search");
+  const field = page.getByRole("textbox", { name: "Find" });
+  await expect(field).toBeFocused();
+  const text = (await page.locator(".cm-scroller").boundingBox())!;
+  expect(text.height).toBeGreaterThanOrEqual(140);
+  expect(text.y + text.height).toBeLessThanOrEqual(312);
+
+  /** Moves only the panel, as a finger does, and presses where the control then stands. */
+  const press = async (name: string) => {
+    const at = await panel.evaluate((el, wanted) => {
+      const control = el.querySelector(`[name=${wanted}]`)!;
+      const [box, room] = [control.getBoundingClientRect(), el.getBoundingClientRect()];
+      if (wanted !== "close") el.scrollTop += box.top + box.height / 2 - (room.top + room.height / 2);
+      const now = control.getBoundingClientRect();
+      const [x, y] = [now.left + now.width / 2, now.top + now.height / 2];
+      return { x, y, hit: document.elementFromPoint(x, y) === control };
+    }, name);
+    expect(at.hit, `${name} is not under its own place`).toBe(true);
+    await page.mouse.click(at.x, at.y);
+  };
+  const match = page.locator(".cm-searchMatch-selected");
+  const inSight = async () => {
+    const [box, room] = [(await match.boundingBox())!, (await page.locator(".cm-scroller").boundingBox())!];
+    return box.y >= room.y && box.y + box.height <= Math.min(room.y + room.height, 312);
+  };
+  await field.pressSequentially("whale");
+  for (const name of ["next", "next", "prev"]) {
+    await press(name);
+    await expect.poll(inSight).toBe(true);
+  }
+  await press("case");
+  await press("replace");
+  await page.locator(".cm-search [name=replace].cm-textfield").fill("seal");
+  await press("replaceAll");
+  await expect.poll(() => copy.text.match(/seal/g)?.length).toBe(3);
+  expect(copy.text).not.toContain("whale");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await press("close");
+  await expect(panel).toHaveCount(0);
+});
+
+test("with the usual text size Find shows all its controls at once beside a keyboard", async ({ page }) => {
+  const { send } = await app(page);
+  await page.setViewportSize({ width: 390, height: 312 });
+  await send({ type: "open", text: "One boat", titleLine: true });
+  await send({ type: "do", action: "find" });
+  const sizes = await page.locator(".cm-search").evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  expect(sizes[0]).toBe(sizes[1]);
+});
+
+test("on a phone on its side Find shows a whole row and leaves half of the low page to the text", async ({ page }) => {
+  const { send } = await app(page);
+  await page.setViewportSize({ width: 750, height: 70 });
+  await send({ type: "look", look: { mode: "light", scale: 2 } });
+  await send({ type: "open", text: "One boat", titleLine: true });
+  await send({ type: "do", action: "find" });
+  const panel = (await page.locator(".cm-panels-top").boundingBox())!;
+  expect(panel.height).toBeLessThanOrEqual(35);
+  for (const name of ["search", "next", "prev", "close"]) {
+    const box = (await page.locator(`.cm-search [name=${name}]`).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(panel.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height);
+  }
+});
+
+test("the match stays in sight when the keyboard leaves and the page grows, or comes back", async ({ page }) => {
+  const { send } = await app(page);
+  await page.setViewportSize({ width: 750, height: 70 });
+  await send({ type: "look", look: { mode: "light", scale: 2 } });
+  const lines = Array.from({ length: 40 }, (_, i) => (i % 13 === 12 ? "a whale" : "a boat"));
+  await send({ type: "open", text: lines.join("\n"), titleLine: true });
+  await send({ type: "do", action: "find" });
+  await page.getByRole("textbox", { name: "Find" }).pressSequentially("whale");
+  await page.keyboard.press("Enter");
+  const match = page.locator(".cm-searchMatch-selected");
+  await expect(match).toHaveCount(1);
+  for (const [width, height] of [
+    [750, 210],
+    [390, 312],
+    [750, 210],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(async () => {
+        const [box, room] = [(await match.boundingBox())!, (await page.locator(".cm-scroller").boundingBox())!];
+        return box.y >= room.y && box.y + box.height <= room.y + room.height;
+      })
+      .toBe(true);
+  }
+});
+
+test("the first Next after the phone was turned brings its match into sight, though the lines there had other heights", async ({
+  page,
+}) => {
+  const { send } = await app(page);
+  await page.setViewportSize({ width: 402, height: 481 });
+  await send({ type: "look", look: { mode: "light", scale: 1 } });
+  await send({ type: "open", text: "", titleLine: true });
+  await page.locator(".cm-content").click();
+  const lines = Array.from({ length: 16 }, (_, i) => ([3, 9, 14].includes(i) ? "a whale swims" : "blue boats"));
+  await page.keyboard.type(["Bay", ...lines].join("\n"));
+  /** The page has drawn itself at its new size and measured its lines, as it has long before a finger is there. */
+  const drawn = () =>
+    page.evaluate(async () => {
+      for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+    });
+  // The largest text: upright each of these lines takes two rows, on its side one.
+  await send({ type: "look", look: { mode: "light", scale: 3.57 } });
+  await drawn();
+  await send({ type: "do", action: "find" });
+  await expect(page.getByRole("textbox", { name: "Find" })).toBeFocused();
+  await page.setViewportSize({ width: 402, height: 248 });
+  await drawn();
+  await page.setViewportSize({ width: 750, height: 33 });
+  await drawn();
+  await page.keyboard.type("whale");
+  await page.setViewportSize({ width: 750, height: 173 });
+  await drawn();
+  await page.locator(".cm-search [name=next]").evaluate((el: HTMLButtonElement) => el.click());
+  const match = page.locator(".cm-searchMatch-selected");
+  await expect
+    .poll(async () => {
+      const [box, room] = [await match.boundingBox(), (await page.locator(".cm-scroller").boundingBox())!];
+      return !!box && box.y >= room.y - 1 && box.y + box.height <= room.y + room.height + 1;
+    })
+    .toBe(true);
+});
