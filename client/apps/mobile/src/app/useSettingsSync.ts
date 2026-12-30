@@ -82,28 +82,16 @@ interface Kept {
 const save = (k: Kept) => secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps, JSON.stringify(k)).catch(() => undefined);
 
 export function useSettingsSync(d: Deps): SettingsSync {
-  const [choice, setChoiceState] = useState<SyncChoice>(SYNC_OFF);
   const [last, setLast] = useState(0);
   const deps = useRef(d);
   deps.current = d;
   const { kept, key, bySync } = useKeptStamps(d);
-
-  useEffect(() => {
-    void secureStore.getItemAsync(STORE_KEYS.settingsSync).then(
-      (v) => setChoiceState(parseSyncChoice(v)),
-      () => undefined,
-    );
-  }, []);
+  const { choice, setChoice, active } = useSyncChoice(kept);
 
   const conn = useCallback(
     (through: string) => Object.values(deps.current.sources.conns).find((c) => c.source.url === through && c.signedIn),
     [],
   );
-
-  const setChoice = useCallback((c: SyncChoice) => {
-    setChoiceState(c);
-    void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
-  }, []);
 
   useThroughMoves(choice, setChoice, d.sources.list);
 
@@ -111,6 +99,8 @@ export function useSettingsSync(d: Deps): SettingsSync {
     const c = conn(choice.through);
     if (!deps.current.ready || !choice.on || !choice.joined || !c) return;
     const account = (await c.client.call("me")).owner_id;
+    const current = () => active.current === choice && conn(choice.through) === c;
+    if (!current()) return;
     if (kept.current.account && kept.current.account !== account) {
       // Someone else signed in to the source: what the last person chose must not reach their account.
       kept.current = {};
@@ -120,14 +110,14 @@ export function useSettingsSync(d: Deps): SettingsSync {
     const start = { ...kept.current, account };
     // A second sync can start while this one waits for the source.
     kept.current = { ...start };
-    delete kept.current.appearanceJoin;
-    const out = await syncRound(c, choice.categories, deps.current, start, bySync);
+    const out = await syncRound(c, choice.categories, deps.current, start, bySync, () => (current() ? kept.current : undefined));
+    if (!out || !current()) return;
     // What the person chose meanwhile is newer than what this round brought.
     const stamps = (of: "appearance" | "sources") => newerStamps(start[of] ?? {}, kept.current[of] ?? {}, out[of] ?? {});
     kept.current = { ...out, appearance: stamps("appearance"), sources: stamps("sources") };
     await save(kept.current);
     setLast(Date.now());
-  }, [choice, conn, kept, bySync, setChoice]);
+  }, [choice, conn, kept, bySync, setChoice, active]);
 
   // Sync when turned on, after a change here (a moment later), and when the app comes back.
   useEffect(() => {
@@ -143,6 +133,38 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const { turnOn, join } = useFirstTime({ choice, setChoice, conn, kept, deps });
 
   return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
+}
+
+function useSyncChoice(kept: { current: Kept }) {
+  const [choice, setChoiceState] = useState<SyncChoice>(SYNC_OFF);
+  const active = useRef<SyncChoice | null>(SYNC_OFF);
+  useEffect(() => {
+    active.current = SYNC_OFF;
+    void secureStore.getItemAsync(STORE_KEYS.settingsSync).then(
+      (v) => {
+        if (active.current !== SYNC_OFF) return;
+        active.current = parseSyncChoice(v);
+        setChoiceState(active.current);
+      },
+      () => undefined,
+    );
+    return () => {
+      active.current = null;
+    };
+  }, []);
+  const setChoice = useCallback(
+    (c: SyncChoice) => {
+      if (kept.current.appearanceJoin && (!c.on || c.through !== active.current?.through || !c.categories.includes("appearance"))) {
+        delete kept.current.appearanceJoin;
+        void save(kept.current);
+      }
+      active.current = c;
+      setChoiceState(c);
+      void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
+    },
+    [kept],
+  );
+  return { choice, setChoice, active };
 }
 
 /** The source settings sync through may move to another address: the choice names the source by it, and goes along. */
@@ -314,7 +336,14 @@ async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k
 }
 
 /** syncRound syncs each chosen category through the chosen source, applies what's newer there, and returns what to keep. */
-async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept, bySync: BySync): Promise<Kept> {
+async function syncRound(
+  c: SourceConn,
+  categories: SyncCategory[],
+  d: Deps,
+  k: Kept,
+  bySync: BySync,
+  current: () => Kept | undefined,
+): Promise<Kept | undefined> {
   const { appearanceJoin, ...out } = k;
   if (categories.includes("appearance")) {
     const r = await syncCategory(
@@ -325,6 +354,16 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: 
       "phone",
       appearanceJoin,
     );
+    const latest = current();
+    if (!latest || latest.appearanceJoin !== appearanceJoin) return;
+    // A slow reply can still supply the font even if the person just changed the colours.
+    for (const key of Object.keys(r.apply)) {
+      if ((latest.appearance?.[key] ?? 0) > (k.appearance?.[key] ?? 0)) delete r.apply[key];
+    }
+    if (appearanceJoin) {
+      delete latest.appearanceJoin;
+      void save(latest);
+    }
     bySync.appearance = { ...r.apply };
     const { appearance } = r.apply;
     const look = knownPrefs(r.apply);
