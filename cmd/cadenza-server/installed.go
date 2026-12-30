@@ -94,6 +94,8 @@ func serviceSettings(goos, home string) string {
 	path, _, ok := strings.Cut(rest, to)
 	if goos == "darwin" {
 		path = strings.TrimPrefix(strings.TrimSpace(path), "<string>")
+		// install-server.sh writes these three as XML (plist_text).
+		path = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">").Replace(path)
 	} else {
 		path = strings.ReplaceAll(strings.TrimSpace(path), "%%", "%")
 	}
