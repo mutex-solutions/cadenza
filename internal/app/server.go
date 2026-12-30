@@ -284,8 +284,7 @@ func (s *Server) Run(ctx context.Context) error {
 	defer stop()
 	requests := &requestDrain{handler: s.handler}
 	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
-	srv := &http.Server{Addr: s.cfg.Addr, Handler: requests, ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return requestCtx }}
+	srv := httpServer(requestCtx, s.cfg.Addr, requests)
 	// Only open event streams are ended for shutdown; ordinary requests keep
 	// draining in the shutdown window.
 	srv.RegisterOnShutdown(s.stopStreams)
@@ -381,6 +380,13 @@ func (s *Server) checkForUpdates(ctx context.Context, listening <-chan struct{})
 	case <-listening:
 		s.accounts.RunUpdateCheck(ctx, s.log)
 	}
+}
+
+func httpServer(requestCtx context.Context, addr string, requests http.Handler) *http.Server {
+	// The request line counts too. For HTTP/1, net/http allows another 4 KiB for buffering.
+	return &http.Server{Addr: addr, Handler: requests, MaxHeaderBytes: 64 << 10,
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return requestCtx }}
 }
 
 // listenAndServe calls listening once the address is taken.
