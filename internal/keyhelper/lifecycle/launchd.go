@@ -102,6 +102,9 @@ var (
 // file, beside its mode.
 func setSocketOwner(plist string, uid uint32) (string, error) {
 	plist = comment.ReplaceAllString(plist, "") // one may name the same keys
+	if strings.Contains(plist, "<!--") {
+		return "", errors.New("it has a malformed comment")
+	}
 	mode := socketMode.FindAllString(plist, 2)
 	if len(mode) != 1 || strings.Count(plist, "SockPathMode") != 1 {
 		return "", errors.New("it has to describe one socket, for its owner only")
