@@ -136,7 +136,7 @@ func TestLoginGivesTheConsoleKeyAsOneWord(t *testing.T) {
 		if code := a.Run([]string{"login", f.srv.URL, "--console-key", keyFile, "--no-wait"}); code == 0 {
 			t.Fatal("--no-wait must fail while setup is needed")
 		}
-		if !strings.Contains(errOut.String(), want) {
+		if !strings.Contains(errOut.String(), inJSON(want)) {
 			t.Errorf("%s: got %s\nwant %s", goos, errOut.String(), want)
 		}
 	}

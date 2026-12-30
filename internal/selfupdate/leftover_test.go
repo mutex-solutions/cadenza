@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func TestALeftoverOfAKilledUpgradeGoes(t *testing.T) {
 
 // Files of upgrades before v0.3.24 don't name their process: they go once
 // nothing touches them any more. Everything else beside the program stays: the
-// file of a process that runs, also another user's (1), and every name whose
+// file of a process that runs, also the system's own, and every name whose
 // numbers are not written as an upgrade writes them.
 func TestRemoveLeftoversTakesOnlyWhatAnUpgradeWrote(t *testing.T) {
 	exe := installed(t, "cadenza 0.1.8")
@@ -103,11 +104,15 @@ func TestRemoveLeftoversTakesOnlyWhatAnUpgradeWrote(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	system := 1
+	if runtime.GOOS == "windows" {
+		system = 4 // there is no process 1
+	}
 	running := fmt.Sprintf(".cadenza-new-%d-1", os.Getpid())
 	stay := []string{".cadenza-new-", ".cadenza-new--5", ".cadenza-new-1-2-3", ".cadenza-new-12.bak", ".cadenza-new-notes", ".cadenza-new-x-12",
 		".cadenza-new-0012", ".cadenza-new-202612300101", ".cadenza-new-4294967296", ".cadenza-new-00", ".cadenza-new-+5",
 		".cadenza-new-2147483647-0012", ".cadenza-new-2147483647-4294967296", ".cadenza-new-02147483647-1", ".cadenza-new-0-1",
-		".cadenza-new-2147483648-1", ".cadenza-new-4294967297-1", ".cadenza-new-1-1", running,
+		".cadenza-new-2147483648-1", ".cadenza-new-4294967297-1", fmt.Sprintf(".cadenza-new-%d-1", system), running,
 		".cadenza-server-new-12", ".my.cadenza-new-12", "cadenza-new-12"}
 	for _, name := range stay {
 		put(name, old)

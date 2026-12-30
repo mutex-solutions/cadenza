@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,8 +67,9 @@ func TestMP4NeedsConversion(t *testing.T) {
 		}
 		_, err := File(context.Background(), path, Options{})
 		e := wantInvalid(t, err)
-		want := `ffmpeg -protocol_whitelist file -format_whitelist ` + videoFormats + ` -i ` + path + ` -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac ` +
-			filepath.Join(dir, "clip-h264.mp4")
+		in, _ := QuotePath(runtime.GOOS, path) // Windows's own folder for these has a ~
+		out, _ := QuotePath(runtime.GOOS, filepath.Join(dir, "clip-h264.mp4"))
+		want := `ffmpeg -protocol_whitelist file -format_whitelist ` + videoFormats + ` -i ` + in + ` -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac ` + out
 		if e.Fix != want {
 			t.Errorf("%s: fix\n got %s\nwant %s", name, e.Fix, want)
 		}
@@ -90,7 +92,11 @@ func TestOtherVideoGivesFFmpegFix(t *testing.T) {
 	}
 	_, err := File(context.Background(), path, Options{})
 	e := wantInvalid(t, err)
-	if !strings.Contains(e.Fix, " -i '"+path+"' ") || !strings.HasSuffix(e.Fix, " '"+filepath.Join(dir, "screen rec.mp4")+"'") {
+	quote := "'"
+	if runtime.GOOS == "windows" {
+		quote = `"` // the only one that cmd knows too
+	}
+	if !strings.Contains(e.Fix, " -i "+quote+path+quote+" ") || !strings.HasSuffix(e.Fix, " "+quote+filepath.Join(dir, "screen rec.mp4")+quote) {
 		t.Fatalf("fix = %s", e.Fix)
 	}
 }
