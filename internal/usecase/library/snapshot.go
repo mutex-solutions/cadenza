@@ -2,7 +2,6 @@ package library
 
 import (
 	"context"
-	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -145,23 +144,9 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	return snap, nil
 }
 
-// workVersion is a post's number as the apps' tabs count: posts that are only
-// a question have none (0).
-func workVersion(ctx context.Context, r Repo, post *Post) (int, error) {
-	all, err := r.ListPosts(ctx, post.Owner, post.ThreadID)
-	if err != nil {
-		return 0, err
-	}
-	qs, err := r.ListQuestions(ctx, post.Owner, post.ThreadID)
-	if err != nil {
-		return 0, err
-	}
-	return 1 + slices.IndexFunc(withoutQuestions(all, qs), func(p Post) bool { return p.ID == post.ID }), nil
-}
-
 // reviewText asks for the owner's OK on post, by its title and number.
 func reviewText(ctx context.Context, r Repo, title string, post *Post) (string, error) {
-	n, err := workVersion(ctx, r, post)
+	n, err := r.CountVersions(ctx, post.Owner, post.ThreadID, post.Seq)
 	return ReviewQuestionFor(title, n), err
 }
 

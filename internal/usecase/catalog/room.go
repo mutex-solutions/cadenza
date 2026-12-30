@@ -7,28 +7,20 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-const (
-	maxVersions = 50  // that an agent may bring a name to, and that the owner may have chosen
-	maxNames    = 200 // of each kind
-	// maxNamesEver counts removed names too: pages made with them still need
-	// their versions, so they stay stored.
-	maxNamesEver = 1000
-)
-
 // full says whether a name takes no more versions. An agent's proposals that
 // were never in use don't count for the owner, who could not add any after
 // an agent proposed too many.
 func full(rows []catalogdomain.Stored, next int, agent bool) bool {
 	if agent {
-		return next > maxVersions
+		return next > catalogdomain.MaxVersions
 	}
 	n := 0
 	for _, v := range rows {
-		if chosen(v) {
+		if v.Chosen() {
 			n++
 		}
 	}
-	return n >= maxVersions
+	return n >= catalogdomain.MaxVersions
 }
 
 func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kernel.OwnerID, e Entry, created int64) (catalogdomain.Head, error) {
@@ -55,17 +47,17 @@ func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kerne
 			h = v
 		}
 	}
-	if h.Use == 0 && n >= maxNames {
+	if h.Use == 0 && n >= catalogdomain.MaxNames {
 		return catalogdomain.Head{}, noRoom()
 	}
-	if h.Use == 0 && ever >= maxNamesEver {
-		return catalogdomain.Head{}, kernel.Invalid("an account can have %d names of each kind, with the ones removed", maxNamesEver).WithFix("add a version to a name you have")
+	if h.Use == 0 && ever >= catalogdomain.MaxNamesEver {
+		return catalogdomain.Head{}, kernel.Invalid("an account can have %d names of each kind, with the ones removed", catalogdomain.MaxNamesEver).WithFix("add a version to a name you have")
 	}
 	return h, nil
 }
 
 func noRoom() error {
-	return kernel.Invalid("keep at most %d names of each kind", maxNames).WithFix("remove one in Templates first")
+	return kernel.Invalid("keep at most %d names of each kind", catalogdomain.MaxNames).WithFix("remove one in Templates first")
 }
 
 // roomToReturn refuses to put a removed name in use again when that would be
@@ -84,7 +76,7 @@ func roomToReturn(ctx context.Context, w catalogdomain.CatalogReader, owner kern
 			n++
 		}
 	}
-	if n >= maxNames {
+	if n >= catalogdomain.MaxNames {
 		return noRoom()
 	}
 	return nil

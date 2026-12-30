@@ -270,7 +270,7 @@ func (s *Service) CheckBlockFile(ctx context.Context, r catalogdomain.BlockReade
 	}
 	// The first version and owner pastes go straight into use. A later
 	// agent proposal must have been selected, not merely superseded.
-	if h.Use != b.Version && !chosen(*row) {
+	if h.Use != b.Version && !row.Chosen() {
 		return library.Checked{}, kernel.NotFound("choose a saved block version")
 	}
 	block, err := template.StoredBlock(b.Name, row.Definition)
