@@ -284,7 +284,8 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 			last = unstored(err, sent.n.Load())
 			continue
 		}
-		msg, readErr := io.ReadAll(io.LimitReader(res.Body, 2048))
+		// Read one extra byte to tell a complete answer from a prefix.
+		msg, readErr := io.ReadAll(io.LimitReader(res.Body, storageAnswerLimit+1))
 		res.Body.Close()
 		switch {
 		case stored(res.StatusCode, msg, readErr):
