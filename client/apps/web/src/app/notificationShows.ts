@@ -30,6 +30,8 @@ interface State {
   unsaved?: "more" | "less";
 }
 
+const idle: State = { busy: false };
+
 function parse(text: string | null): Kept | undefined {
   try {
     return (JSON.parse(text ?? "null") as Kept | null) ?? undefined;
@@ -42,7 +44,8 @@ function parse(text: string | null): Kept | undefined {
 const refusal = (e: unknown) => (e instanceof ApiError ? e.notifications : undefined);
 
 export class ShowsSending {
-  private state: State = {};
+  private state: State = idle;
+  private ownsState?: () => boolean;
   private readonly heard = new Set<() => void>();
   /** Goes up with each choice: only the last one says how it went. */
   private turn = 0;
@@ -55,7 +58,8 @@ export class ShowsSending {
 
   constructor(private readonly client: Client) {}
 
-  readonly getState = () => this.state;
+  // The same account can sign back in while its old request is still on the way. Only kept reductions carry over.
+  readonly getState = () => (this.ownsState?.() ? this.state : idle);
   readonly subscribe = (f: () => void) => {
     this.heard.add(f);
     return () => void this.heard.delete(f);
@@ -69,7 +73,7 @@ export class ShowsSending {
 
   /** The newer of what the page read and what a choice was answered. */
   newest(server: NotificationSettings): NotificationSettings {
-    const { said } = this.state;
+    const { said } = this.getState();
     return said && (said.shows_rev ?? 0) > (server.shows_rev ?? 0) ? said : server;
   }
 
@@ -85,7 +89,7 @@ export class ShowsSending {
     const same = this.sameSignIn();
     const current = () => turn === this.turn && same();
     this.stopWaiting?.();
-    const more = showsMore(shows, this.state.trying ?? this.kept()?.shows ?? showsNow(server));
+    const more = showsMore(shows, this.getState().trying ?? this.kept()?.shows ?? showsNow(server));
     this.set({ trying: undefined, unsaved: undefined });
     if (!more) await this.less(shows, server.shows_rev);
     else {
@@ -97,7 +101,7 @@ export class ShowsSending {
       if (this.kept()) this.set({ unsaved: "more" });
       else await this.fly(this.more(base, shows, current));
     }
-    return current() && !this.state.unsaved;
+    return current() && !this.getState().unsaved;
   }
 
   /** Sends again what is kept, unless something is on its way. */
@@ -114,12 +118,14 @@ export class ShowsSending {
     this.turn++;
     this.stopWaiting?.();
     this.flight = undefined;
-    this.state = {};
+    this.state = idle;
     this.keep(undefined);
   }
 
   private set(change: State) {
-    this.state = { ...this.state, ...change, said: change.said ? this.newest(change.said) : this.state.said };
+    const state = this.getState();
+    this.state = { ...state, ...change, said: change.said ? this.newest(change.said) : state.said };
+    this.ownsState = this.sameSignIn();
     this.heard.forEach((f) => f());
   }
 
@@ -203,7 +209,8 @@ export class ShowsSending {
     const settled = (said: NotificationSettings) => {
       if (!current()) return;
       if (JSON.stringify(this.kept()) === JSON.stringify(k)) this.keep(undefined);
-      this.set({ said, unsaved: this.state.unsaved === "less" ? undefined : this.state.unsaved });
+      const { unsaved } = this.getState();
+      this.set({ said, unsaved: unsaved === "less" ? undefined : unsaved });
       return said;
     };
     const flight = this.fly(
@@ -211,7 +218,7 @@ export class ShowsSending {
         // Refused: somebody chose since, and that shows even less.
         const now = refusal(e);
         if (now) settled(now);
-        else if (current()) this.set({ unsaved: this.state.unsaved ?? "less" });
+        else if (current()) this.set({ unsaved: this.getState().unsaved ?? "less" });
       }),
     );
     return flight;

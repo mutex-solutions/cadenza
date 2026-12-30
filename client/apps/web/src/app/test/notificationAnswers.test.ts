@@ -96,6 +96,57 @@ it.each([ACCOUNT_KEY, SIGNED_IN])("discards a reduction's answer after another t
   expect(sender.getState().said).toBeUndefined();
 });
 
+async function signBackIn() {
+  localStorage.setItem(SIGNED_IN, "first");
+  const pending = start();
+  await tick();
+  expect(pending.sender.getState().trying).toBe("everything");
+  localStorage.removeItem(SIGNED_IN);
+  localStorage.setItem(SIGNED_IN, "second");
+  return pending;
+}
+
+const rejected = () => Response.json({ error: { kind: "invalid", message: "refused" } }, { status: 400 });
+
+it("shows Who again after the same account signs back in and the old Everything is refused", async () => {
+  const { sender, requests, choice } = await signBackIn();
+  requests[0]!.resolve(rejected());
+  await tick(65_000);
+  expect(await choice).toBe(false);
+  expect(requests).toHaveLength(1);
+  const { trying, busy, unsaved, said } = sender.getState();
+  expect(trying ?? sender.kept()?.shows ?? sender.newest(base).shows).toBe("who");
+  expect(busy).toBe(false);
+  expect(unsaved).toBeUndefined();
+  expect(said).toBeUndefined();
+});
+
+it("treats Everything picked again before the old answer as a new increase, not a kept reduction", async () => {
+  const { sender, requests, choice } = await signBackIn();
+  expect(sender.getState().trying).toBeUndefined();
+  const newer = sender.choose(base, "everything");
+  requests[0]!.resolve(rejected());
+  await tick();
+  expect(await choice).toBe(false);
+  expect(sender.kept()).toBeUndefined();
+  expect(sender.getState().trying).toBe("everything");
+  requests[1]!.resolve(Response.json({ ...base, shows: "everything", shows_rev: 6 }));
+  expect(await newer).toBe(true);
+});
+
+it("keeps a reduction picked after signing back in until its own answer", async () => {
+  const { sender, requests, choice } = await signBackIn();
+  const newer = sender.choose(base, "nothing");
+  requests[0]!.resolve(rejected());
+  await tick();
+  expect(await choice).toBe(false);
+  expect(sender.kept()?.shows).toBe("nothing");
+  expect(sender.getState().busy).toBe(true);
+  requests[1]!.resolve(Response.json({ ...base, shows: "nothing", shows_rev: 6 }));
+  expect(await newer).toBe(true);
+  expect(sender.kept()).toBeUndefined();
+});
+
 it("does not carry a waiting increase across a new sign-in", async () => {
   const reply = Promise.withResolvers<Response>();
   const fetch = vi.fn(() => reply.promise);
