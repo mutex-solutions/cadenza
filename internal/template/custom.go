@@ -63,6 +63,9 @@ func BlockSample(raw json.RawMessage, limit int) (CustomBlock, []byte, error) {
 	if len(raw) > MaxDataBytes || !utf8.Valid(raw) || !json.Valid(raw) {
 		return b, nil, kernel.Invalid("pass one block of at most 256 KB")
 	}
+	if CheckFields(raw) != nil {
+		return CustomBlock{}, nil, tooManyParts()
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&b); err != nil {

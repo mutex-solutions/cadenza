@@ -30,7 +30,7 @@ const maxArtifactID = 300
 
 // maxViewParts is how many parts a filled template's view can have: as many as
 // all pages together hold.
-const maxViewParts = template.MaxPages * template.MaxSlots
+const maxViewParts = template.MaxViewParts
 
 // Open opens a .cadenza file the owner uploaded. The signature is
 // checked before anything else; a file from someone not accepted before
@@ -279,12 +279,7 @@ func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
 // checkViewParts counts a view's parts and pages before it is decoded, so it
 // never takes more memory than its text.
 func checkViewParts(view json.RawMessage) error {
-	parts := jsonlist.Bounded{Max: maxViewParts}
-	v := struct {
-		Slots jsonlist.Bounded `json:"slots"`
-		Pages jsonlist.Bounded `json:"pages"`
-	}{parts, parts}
-	if err := json.Unmarshal(view, &v); errors.Is(err, jsonlist.ErrTooLong) {
+	if err := template.CheckParts(view); errors.Is(err, jsonlist.ErrTooLong) {
 		return kernel.Invalid("not a valid Cadenza file: a filled template has more than %d parts", maxViewParts)
 	} else if err != nil {
 		return kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")

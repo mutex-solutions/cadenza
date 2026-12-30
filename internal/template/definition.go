@@ -121,6 +121,9 @@ func parseDefinition(raw json.RawMessage, blocks BlockLookup, stored bool) (Defi
 		c.add(fmt.Sprintf("definition is larger than %d KB", MaxDataBytes>>10), "shorten the guide and the example")
 		return Definition{}, c.err("template definition")
 	}
+	if !stored && tooManyViewParts(raw) {
+		return Definition{}, tooManyParts()
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&d); err != nil {

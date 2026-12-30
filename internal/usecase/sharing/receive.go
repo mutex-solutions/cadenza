@@ -50,8 +50,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	in.Content = withStoredNames(in.Content)
-	if err := s.confirmIncoming(ctx, k.Owner, in.Content); err != nil {
+	if err := s.confirmIncoming(ctx, k.Owner, &in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	var to target
@@ -311,8 +310,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 			return IncomingCopyOutput{}, err
 		}
 	}
-	in.Content = withStoredNames(in.Content)
-	if err := s.confirmIncoming(ctx, k.Owner, in.Content); err != nil {
+	if err := s.confirmIncoming(ctx, k.Owner, &in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {

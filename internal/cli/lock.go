@@ -64,9 +64,13 @@ func (a *App) sessionLockPath(server, agent, id string) (string, error) {
 // waitForLock locks the file at path, waiting up to limit while somebody
 // else holds it and stop, if any, is open.
 func waitForLock(stop <-chan struct{}, path string, limit time.Duration) (unlock func(), err error) {
+	return waitForFileLock(stop, limit, func() (*os.File, error) { return filelock.Try(path) })
+}
+
+func waitForFileLock(stop <-chan struct{}, limit time.Duration, try func() (*os.File, error)) (func(), error) {
 	deadline := time.Now().Add(limit)
 	for {
-		f, err := filelock.Try(path)
+		f, err := try()
 		if err == nil {
 			return func() { f.Close() }, nil
 		}
@@ -79,4 +83,18 @@ func waitForLock(stop <-chan struct{}, path string, limit time.Duration) (unlock
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+}
+
+// Where a directory cannot be locked, processes sharing a user cache
+// take turns publishing downloads, even across different destinations.
+func tryDownloadCacheLock() (*os.File, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	dir = filepath.Join(dir, "cadenza")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	return filelock.Try(filepath.Join(dir, "downloads.lock"))
 }

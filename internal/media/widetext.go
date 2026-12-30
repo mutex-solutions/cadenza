@@ -3,9 +3,11 @@ package media
 import (
 	"bytes"
 	"encoding/binary"
+	"iter"
 	"strings"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // wideSample is how many bytes WideText looks at when a text has no byte order
@@ -49,7 +51,7 @@ func WideText(head []byte) Wide {
 	var w Wide
 	most := 0
 	for _, f := range wideForms {
-		ascii, ok := asciiInText(f.read(head))
+		ascii, ok := f.asciiInText(head)
 		if order != nil && f == (wideForm{2, order}) {
 			w.sure, most = &f, len(head)
 		} else if ok && ascii > most {
@@ -85,6 +87,14 @@ func (w Wide) Possible() bool { return w.sure != nil || len(w.others) > 0 }
 func (w Wide) Texts(part []byte) (texts [][]byte) {
 	if w.sure != nil {
 		texts = append(texts, w.sure.read(part))
+		// The UTF-32LE mark is also a UTF-16LE mark followed by a NUL.
+		// Keep checking both readings in every window of a marked file.
+		if len(w.others) == 0 && *w.sure == (wideForm{4, binary.LittleEndian}) {
+			le := wideForm{2, binary.LittleEndian}
+			if le.hasRun(part) {
+				texts = append(texts, le.read(part))
+			}
+		}
 	}
 	if len(w.others) == 0 || bytes.IndexByte(part, 0) < 0 {
 		return texts // every ASCII character has a zero byte in these forms
@@ -93,19 +103,64 @@ func (w Wide) Texts(part []byte) (texts [][]byte) {
 		if w.sure != nil && f == *w.sure || !f.hasRun(part) {
 			continue
 		}
-		text := f.read(part)
-		if _, ok := asciiInText(text); ok {
-			texts = append(texts, text)
+		if _, ok := f.asciiInText(part); ok {
+			texts = append(texts, f.read(part))
 		}
 	}
 	return texts
 }
 
 func (f wideForm) read(b []byte) []byte {
-	if f.size == 4 {
-		return fromUTF32(b, f.order)
+	// A pair of bytes needs at most three in UTF-8; four need at most four.
+	capacity := len(b)
+	if f.size == 2 {
+		capacity = len(b) / 2 * 3
 	}
-	return FromUTF16(b, f.order)
+	out := make([]byte, 0, capacity)
+	for r := range f.runes(b) {
+		out = utf8.AppendRune(out, r)
+	}
+	return out
+}
+
+// runes reads without making a copy, so comparing encodings costs no
+// more space for a long text than for a short one.
+func (f wideForm) runes(b []byte) iter.Seq[rune] {
+	return func(yield func(rune) bool) {
+		for i := 0; i+f.size <= len(b); {
+			r, size := f.next(b[i:])
+			first := i == 0
+			i += size
+			if first && r == '\ufeff' {
+				continue
+			}
+			if !yield(r) {
+				return
+			}
+		}
+	}
+}
+
+// next reads one character, replacing an unpaired surrogate or an invalid
+// code point without consuming the following character.
+func (f wideForm) next(b []byte) (rune, int) {
+	if f.size == 4 {
+		u := f.order.Uint32(b)
+		if u > unicode.MaxRune || utf16.IsSurrogate(rune(u)) {
+			return unicode.ReplacementChar, 4
+		}
+		return rune(u), 4
+	}
+	r := rune(f.order.Uint16(b))
+	if !utf16.IsSurrogate(r) {
+		return r, 2
+	}
+	if len(b) >= 4 {
+		if pair := utf16.DecodeRune(r, rune(f.order.Uint16(b[2:]))); pair != unicode.ReplacementChar {
+			return pair, 4
+		}
+	}
+	return unicode.ReplacementChar, 2
 }
 
 // hasRun reports whether b, read in this form, has wideRun ASCII characters in
@@ -132,9 +187,9 @@ func (f wideForm) hasRun(b []byte) bool {
 
 // asciiInText is how many ASCII characters a text has, and false for what is
 // not text: it has a control character, or more than a few that nobody can see.
-func asciiInText(b []byte) (ascii int, ok bool) {
+func (f wideForm) asciiInText(b []byte) (ascii int, ok bool) {
 	all, odd := 0, 0
-	for _, r := range string(b) {
+	for r := range f.runes(b) {
 		all++
 		switch {
 		case r < ' ' && !strings.ContainsRune("\t\n\v\f\r\b\x1b", r), r == 0x7f:
@@ -146,18 +201,4 @@ func asciiInText(b []byte) (ascii int, ok bool) {
 		}
 	}
 	return ascii, all > 0 && odd*20 <= all
-}
-
-// fromUTF32 is UTF-32 text in the given order as UTF-8, without its byte order
-// mark.
-func fromUTF32(b []byte, order binary.ByteOrder) []byte {
-	out := make([]byte, 0, len(b)/2)
-	for i := 0; i+3 < len(b); i += 4 {
-		r := unicode.ReplacementChar
-		if u := order.Uint32(b[i:]); u <= unicode.MaxRune && !utf16.IsSurrogate(rune(u)) {
-			r = rune(u)
-		}
-		out = append(out, string(r)...)
-	}
-	return bytes.TrimPrefix(out, []byte("\ufeff"))
 }

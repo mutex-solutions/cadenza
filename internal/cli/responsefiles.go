@@ -72,14 +72,12 @@ func (c *client) saveResponseFiles(ctx context.Context, r *spec.Response) error 
 // downloadFile is download for the file ref names. A proxy may answer with its
 // own page and 200: that is not the file, so it isn't kept.
 func (c *client) downloadFile(ctx context.Context, ref media.FileRef, link, dir, name string) (string, error) {
-	p, err := c.download(ctx, link, dir, name)
-	if err != nil || !isPageInstead(c.a.abs(p), ref) {
-		return p, err
-	}
-	if err := os.Remove(c.a.abs(p)); err != nil {
-		return "", err
-	}
-	return "", badAnswer(c.server)
+	return c.download(ctx, link, dir, name, func(tmp string) error {
+		if isPageInstead(tmp, ref) {
+			return badAnswer(c.server)
+		}
+		return nil
+	})
 }
 
 // isPageInstead reports whether the file saved at path is a web page and not
