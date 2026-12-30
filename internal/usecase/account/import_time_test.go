@@ -30,7 +30,7 @@ func TestImportAllowsTimeForBytesAndFiles(t *testing.T) {
 		if got := time.Until(clock.deadline); got != 5*time.Minute+time.Second+20*time.Millisecond {
 			t.Errorf("allowed %v", got)
 		}
-		if importWrites != 16 {
+		if importWrites != 8 {
 			t.Errorf("writers %d", importWrites)
 		}
 	})

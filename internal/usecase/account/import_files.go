@@ -101,7 +101,7 @@ func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables 
 
 // importWrites is how many files an import stores at a time: each waits
 // mostly for storage, so one after the other takes minutes for many.
-const importWrites = 16
+const importWrites = 8
 
 // putFiles stores each file's bytes, checked against its hash whatever the
 // backend checks. It returns the hashes it newly wrote, so a failed import
