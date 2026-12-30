@@ -17,7 +17,8 @@ test("a link to a failed sign-in shows our words, not its own, and the lines sta
 
 const codes = [
   ...["sso_refused", "sso_failed", "sso_away", "sso_off", "sso_other_answer", "sso_may_not_join", "sso_no_email", "sso_account_exists"],
-  ...["sso_elsewhere", "sso_sign_in_again", "sso_only", "signin_used", "signin_expired", "signin_elsewhere", "suspended", "another"],
+  ...["sso_not_company", "sso_elsewhere", "sso_sign_in_again", "sso_only"],
+  ...["signin_used", "signin_expired", "signin_elsewhere", "suspended", "another"],
 ];
 
 peopleTest("why a sign-in failed stands clear of the form below", async ({ page }) => {
@@ -41,6 +42,20 @@ test("why a sign-in failed takes one line on a computer", async ({ page }) => {
   }
   expect(long).toEqual([]);
 });
+
+for (const width of [390, 1280]) {
+  peopleTest(`a refused Google account's company domain is plain text that stays inside the page at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.context().clearCookies();
+    for (const domain of ["acme.org", "a".repeat(96) + ".org"]) {
+      await page.goto(`/signin?error=sso_not_company&company=${domain}`);
+      const error = page.getByRole("alert");
+      await expect(error).toHaveText(`Your Google account belongs to ${domain}. An admin can add that domain.`);
+      await expect(error.locator("*")).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+}
 
 /** Company sign-in is on, and connecting it asks for a newer sign-in. */
 async function asksForNewSignIn(page: Page) {

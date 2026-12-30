@@ -19,6 +19,7 @@ import (
 type fakeProvider struct {
 	t   *testing.T
 	srv *httptest.Server
+	as  string // the issuer it says it is; empty means its own address
 
 	mu       sync.Mutex
 	keys     map[string]*rsa.PrivateKey // served in the key set
@@ -40,7 +41,12 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 	return f
 }
 
-func (f *fakeProvider) issuer() string { return f.srv.URL }
+func (f *fakeProvider) issuer() string {
+	if f.as != "" {
+		return f.as
+	}
+	return f.srv.URL
+}
 
 func (f *fakeProvider) addKey(kid string) {
 	k, err := rsa.GenerateKey(rand.Reader, 2048)
