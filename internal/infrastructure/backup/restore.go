@@ -78,10 +78,17 @@ func restore(ctx context.Context, t Target, file string, force bool, reached fun
 	return out, err
 }
 
+func restoreKeyError(m Manifest, t Target) error {
+	if m.SecretsWrapped && m.KeyFingerprint != "" && t.KeyFingerprint != "" {
+		return fmt.Errorf("restore stopped: the server key you supplied does not match this backup; set CADENZA_SECRET_KEY or CADENZA_SECRET_KEY_FILE to use the original key (fingerprint %s)", m.KeyFingerprint)
+	}
+	return fmt.Errorf("restore stopped: supply CADENZA_SECRET_KEY or CADENZA_SECRET_KEY_FILE (fingerprint %s); without it the server cannot start, sign files, show saved addresses, use company sign-in, publish to other servers or send notifications", m.KeyFingerprint)
+}
+
 // fits checks that the backup can go into t before anything is written.
 func fits(m Manifest, t Target, force bool) error {
 	if m.SecretsWrapped != (m.KeyFingerprint != "") || m.SecretsWrapped && m.KeyFingerprint != t.KeyFingerprint {
-		return fmt.Errorf("restore stopped: supply CADENZA_SECRET_KEY or CADENZA_SECRET_KEY_FILE (fingerprint %s); without it the server cannot start, sign files, show saved addresses, use company sign-in, publish to other servers or send notifications", m.KeyFingerprint)
+		return restoreKeyError(m, t)
 	}
 	engine, _ := t.engine()
 	if m.Engine != engine {
