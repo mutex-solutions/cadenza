@@ -63,6 +63,10 @@ export class Phone {
   full = false;
   height = 0;
   theme: "light" | "dark" = "dark";
+  /** The reader's Text size and the phone's together, as on an iPhone. */
+  textScale = 1;
+  /** Whether a comment button stands at each part. */
+  comments = false;
   /** Whether the app has the viewer's parts; else the page asks the server for them. */
   keepsParts = true;
   /** The viewer's files the server refuses, and how many more times. */
@@ -174,12 +178,19 @@ export class Phone {
       if (pathname === "/viewer/viewer.js") return route.fulfill({ contentType: "text/javascript", body: viewerJs });
       return route.fulfill({
         contentType: "text/html",
-        body: buildHostHtml({ serverUrl: ORIGIN, theme: this.theme, key: KEY, nonce: NONCE }),
+        body: buildHostHtml({
+          serverUrl: ORIGIN,
+          theme: this.theme,
+          key: KEY,
+          nonce: NONCE,
+          type: { scale: this.textScale, sans: "", mono: "" },
+        }),
       });
     });
     await page.goto(`${ORIGIN}/app`);
     await loaded;
     await this.call("screen", this.window.height);
+    if (this.comments) await this.call("comments", { postId: "p1", write: true, counts: {} });
     this.draw = () => this.call("render", [{ id: "p1", title: "Report", attachments, summary_html, staticBlocks }] as HostPost[]);
     await this.draw();
   }

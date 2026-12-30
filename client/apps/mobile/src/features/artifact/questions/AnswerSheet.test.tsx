@@ -19,6 +19,6 @@ it("brings the field you write in into sight: with large text the question fills
   for (const [i, field] of ["answer-text", "answer-why"].entries()) {
     await fireEvent(screen.getByTestId(field), "focus");
     expect(mockShow).toHaveBeenCalledTimes(i + 1);
-    expect(mockShow).toHaveBeenLastCalledWith(expect.anything());
+    expect(mockShow).toHaveBeenLastCalledWith(expect.anything(), expect.any(Function));
   }
 });

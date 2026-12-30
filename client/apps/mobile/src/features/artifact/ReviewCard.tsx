@@ -36,6 +36,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { RichText } from "../../ui/RichText";
 import { LiveText } from "../../ui/spoken";
 import { useFieldFocus } from "../../ui/useFieldFocus";
+import { useVeryLargeText } from "../../ui/useLargeText";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { ArtifactsRow } from "./attach/ArtifactsRow";
 import { AttachRow } from "./attach/AttachRow";
@@ -93,6 +94,7 @@ export function ReviewCard(props: {
   const opening = useOpeningTap(changes);
   const [asked, setAsked] = useState(false);
   const changesField = useFieldFocus(asked);
+  const large = useVeryLargeText();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useSendError(saidIn(words));
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
@@ -193,10 +195,10 @@ export function ReviewCard(props: {
   const enough = !!text || (attached.files.length ? !part : along);
   return (
     <View {...opening} testID="ask-card" style={[cardStyles.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
-      <View style={cardStyles.head}>
+      <View style={[cardStyles.head, large && cardStyles.headLarge]}>
         <FermataIcon size={15} color={colors.accentInk} />
         <Text style={[cardStyles.who, { color: colors.accentInk }]}>{agent} wants your OK</Text>
-        <Text style={[styles.when, { color: colors.mutedOnFill }]}>{agoText(q.created_at)}</Text>
+        <Text style={[styles.when, { color: colors.mutedOnFill }, large && cardStyles.whenLarge]}>{agoText(q.created_at)}</Text>
       </View>
       <RichText style={[cardStyles.question, { color: colors.text }]} html={askedText(q)} />
       {stale ? <Text style={[cardStyles.small, { color: colors.danger }]}>{S.artifact.staleReview}</Text> : null}
