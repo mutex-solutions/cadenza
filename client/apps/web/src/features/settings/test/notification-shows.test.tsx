@@ -162,6 +162,127 @@ describe("Settings → Notifications: a choice of what shows, on a server that n
     expect(server.now.shows).toBe("everything");
   });
 
+  it("hands off once when the first request fails a task before pagehide", async () => {
+    const server = aServer("who");
+    server.next = [noAnswer];
+    const sending = showsSending(services(server).client);
+    vi.useFakeTimers();
+    try {
+      const choice = sending.choose(server.now, "everything");
+      await vi.advanceTimersByTimeAsync(20);
+      const change = { shows: "everything", shows_rev: 5 };
+      expect.soft(server.sent).toEqual([change]);
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.runAllTimersAsync();
+      await choice;
+      await showsSending(services(server).client).resend();
+      expect(server.sent).toEqual([change, change]);
+      expect(localStorage.getItem(KEPT)).toBeNull();
+      expect(localStorage.getItem("cadenza.notify-more")).toBeNull();
+      expect(sending.getState().unsaved).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([500, 503])("a late %i after handoff cannot undo another tab's confirmation", async (status) => {
+    const server = aServer("who");
+    const first = Promise.withResolvers<object>();
+    const duplicate = held();
+    server.next = [() => first.promise, duplicate.late];
+    const a = showsSending(services(server).client);
+    const choice = a.choose(server.now, "everything");
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    const b = showsSending(services(server).client);
+    expect(await b.choose(server.now, "everything")).toBe(true);
+    window.dispatchEvent(new Event("pageshow"));
+    first.resolve({ status, body: { error: { kind: "internal", message: "failed" } } });
+    await choice;
+    duplicate.release();
+    await act(async () => {});
+    expect(server.now.shows).toBe("everything");
+    expect(server.sent).toHaveLength(3);
+  });
+
+  it("ignores a handoff conflict from a forgotten account", async () => {
+    const server = aServer("who");
+    const duplicate = held();
+    server.next = [noAnswer, duplicate.late];
+    const sending = showsSending(services(server).client);
+    const choice = sending.choose(server.now, "everything");
+    window.dispatchEvent(new Event("pagehide"));
+    await choice;
+    sending.forget();
+    localStorage.setItem("cadenza.account", "o_2");
+    server.take({ shows: "nothing" });
+    duplicate.release();
+    await act(async () => {});
+    expect(server.sent).toHaveLength(2);
+    expect(sending.newest(aServer("who").now).shows).toBe("who");
+  });
+
+  it.each(["first", "last"])("a successful handoff answering %s leaves no error", async (order) => {
+    const server = aServer("who");
+    const first = Promise.withResolvers<object>();
+    const duplicate = held();
+    server.next = [() => first.promise, duplicate.late];
+    const sending = showsSending(services(server).client);
+    const choice = sending.choose(server.now, "everything");
+    window.dispatchEvent(new Event("pagehide"));
+    if (order === "first") await act(async () => duplicate.release());
+    first.reject(new TypeError("Failed to fetch"));
+    await choice;
+    if (order === "last") await act(async () => duplicate.release());
+    expect(sending.getState().said?.shows).toBe("everything");
+    expect(sending.getState().unsaved).toBeUndefined();
+  });
+
+  it.each(["choice", "account", "timeout"] as const)("stops waiting for pagehide on a new %s", async (end) => {
+    const server = aServer("who");
+    server.next = [noAnswer];
+    const sending = showsSending(services(server).client);
+    vi.useFakeTimers();
+    try {
+      const choice = sending.choose(server.now, "everything");
+      await vi.advanceTimersByTimeAsync(999);
+      expect.soft(server.sent).toHaveLength(1);
+      if (end === "choice") await sending.choose(server.now, "nothing");
+      if (end === "account") sending.forget();
+      if (end === "timeout") await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sending.getState().busy).toBeFalsy();
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.runAllTimersAsync();
+      expect(await choice).toBe(false);
+      const expected = { choice: ["nothing"], account: [], timeout: ["who"] };
+      expect(server.sent.map((c) => c.shows)).toEqual(["everything", ...expected[end]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("steps past its own first increase when the next click is already waiting", async () => {
+    const server = aServer("nothing");
+    const sending = showsSending(services(server).client);
+    const first = sending.choose(server.now, "who");
+    const next = sending.choose(server.now, "everything");
+    expect(await first).toBe(false);
+    expect(await next).toBe(true);
+    expect(server.sent.map((c) => c.shows_rev)).toEqual([5, 6]);
+  });
+
+  it("still takes back a server failure while the page stays open", async () => {
+    const server = aServer("who");
+    server.next = [() => ({ status: 500, body: {} })];
+    const sending = showsSending(services(server).client);
+    expect(await sending.choose(server.now, "everything")).toBe(false);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(server.sent.map((c) => c.shows)).toEqual(["everything", "who"]);
+    expect(sending.getState().unsaved).toBe("more");
+  });
+
   it("never stores an unanswered Everything or sends it on restart", async () => {
     const server = aServer("who");
     const first = held();
