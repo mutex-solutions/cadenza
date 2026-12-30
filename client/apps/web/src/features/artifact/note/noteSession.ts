@@ -43,7 +43,7 @@ export class NoteSession {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAfter = RETRY_FIRST_MS;
   private readonly retries = new SaveRetries();
-  private readonly slow = new SlowSend(() => this.rest());
+  private readonly slow = new SlowSend(() => this.closed || this.rest());
   /** This browser had every word when the send became slow, and nobody typed since. */
   private resting = false;
   private closed = false;
@@ -149,7 +149,7 @@ export class NoteSession {
   flush(automatic = false): Promise<void> {
     clearTimeout(this.saveTimer);
     this.slow.begin();
-    if (this.slow.on) this.rest();
+    if (this.slow.on && !this.closed) this.rest();
     return this.inTurn(() =>
       this.slow.during(async () => {
         // A save ahead of this one may have been refused while this one waited.
@@ -160,7 +160,7 @@ export class NoteSession {
     );
   }
 
-  /** A send takes long: the page says that the words are in this browser, once they are. */
+  /** A send takes long: an open page says that the words are in this browser. A closed one kept them; the next may write there now. */
   private rest(): void {
     this.store();
     this.resting = this.kept && !this.over;

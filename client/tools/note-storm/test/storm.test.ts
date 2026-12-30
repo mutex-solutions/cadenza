@@ -22,6 +22,10 @@ it("leaving an already closed tab cannot undo a rename that reached it after clo
   expect((await storm(424806858)).bad).toEqual([]);
 });
 
+it.each([2962761723, 2963254812, 2962002786])("a page that is gone writes nothing over the next one's words (%i)", async (seed) => {
+  expect((await storm(seed)).bad).toEqual([]);
+});
+
 for (let part = 0; part < PARTS; part++)
   it(`the web, the phone and an agent on one note lose no word, whatever goes wrong (part ${part + 1})`, { timeout: 600_000 }, async () => {
     const bad: string[] = [];
