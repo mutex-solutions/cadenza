@@ -221,6 +221,11 @@ describe("createClient", () => {
     expect(e.offline).toBe(false);
   });
 
+  it("keeps the proxy's wait when an artifact cannot be reached", async () => {
+    const client = createClient({ fetch: async () => new Response("down", { status: 503, headers: { "Retry-After": "8" } }) });
+    await expect(client.call("thread-view", { params: { id: "t1" } })).rejects.toMatchObject({ offline: true, retryAfter: 8 });
+  });
+
   it.each([200, 404, 502, 503, 504, 522])("counts a proxy's page with status %i as a server that is away", async (status) => {
     const page = "<!doctype html><h1>Restarting</h1>";
     const c = createClient({ fetch: (async () => new Response(page, { status })) as typeof fetch });

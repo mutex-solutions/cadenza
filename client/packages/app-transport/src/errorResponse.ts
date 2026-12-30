@@ -29,7 +29,9 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     const v = /^\d/.test(version) ? ` (v${version})` : "";
     return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
   }
-  return new ApiError(res.status === 401 ? "unauthorized" : "http", `Server error (${res.status})`, res.status);
+  return new ApiError(res.status === 401 ? "unauthorized" : "http", `Server error (${res.status})`, res.status, undefined, undefined, {
+    retryAfter: wait,
+  });
 }
 
 /** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */

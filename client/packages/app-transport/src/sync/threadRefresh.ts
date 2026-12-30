@@ -57,6 +57,7 @@ export class ThreadRefresh {
   /** When each thread was last opened, as a rising number: background answers must not change which ones are kept. */
   private openedAt = new Map<string, number>();
   private opens = 0;
+  private retries = new Map<string, { missed?: () => void }>();
 
   constructor(private readonly h: ThreadRefreshHost) {}
 
@@ -86,16 +87,33 @@ export class ThreadRefresh {
 
   /** Forgets the reads still running and what was opened, on sign-out: they are not the next account's. */
   forget(): void {
+    this.retries.clear();
     this.running = new Map();
     this.openedAt = new Map();
   }
 
-  async fetch(id: string): Promise<ThreadLoad> {
+  /** A reconnect can owe a newer copy than the page's retry. Wait for it rather than racing it. If it
+   * fails, the page still owns the backoff; a later read will already include the missed changes. */
+  afterRetry(id: string, missed: () => void): boolean {
+    const retry = this.retries.get(id);
+    if (!retry) return false;
+    retry.missed = missed;
+    return true;
+  }
+
+  async fetch(id: string, retry?: AbortSignal): Promise<ThreadLoad> {
+    const opening = retry ? {} : undefined;
+    if (opening) this.retries.set(id, opening);
     const running = this.running;
     running.set(id, (running.get(id) ?? 0) + 1);
     try {
-      return await this.read(id);
+      return await this.read(id, retry);
     } finally {
+      const pending = this.retries.get(id);
+      if (pending && pending === opening) {
+        this.retries.delete(id);
+        if (this.h.getState().threads[id]) pending.missed?.();
+      }
       const left = (running.get(id) ?? 1) - 1;
       if (left) running.set(id, left);
       else if (running === this.running) {
@@ -107,10 +125,10 @@ export class ThreadRefresh {
     }
   }
 
-  private async read(id: string): Promise<ThreadLoad> {
+  private async read(id: string, signal?: AbortSignal): Promise<ThreadLoad> {
     const request = this.h.beginRequest(id);
     try {
-      const view = await this.h.client.call("thread-view", { params: { id } });
+      const view = await this.h.client.call("thread-view", { params: { id }, signal });
       if (!this.h.isCurrent(id, request)) {
         const state = this.h.getState();
         // A restart (the app coming back to the front) or a change made this answer stale, but nothing shows the

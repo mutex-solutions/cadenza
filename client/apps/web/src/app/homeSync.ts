@@ -22,7 +22,7 @@ function stateListeners() {
 /** What a thread's screen asks of the connection, once that is here. */
 function threadReads(read: <T>(run: (engine: SyncEngine) => Promise<T>) => Promise<T>) {
   return {
-    openThread: (id: string) => read((engine) => engine.openThread(id)),
+    openThread: (id: string, retry?: AbortSignal) => read((engine) => engine.openThread(id, retry)),
     refreshThread: (id: string) => read((engine) => engine.refreshThread(id)),
     markRead: (id: string) => read((engine) => engine.markRead(id)),
   };
