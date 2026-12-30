@@ -56,8 +56,9 @@ const skip = [
 ];
 const htmlBlocks = [
   /(?:^|\n) {0,3}<(?:\/ *)?/.source + `(?:${blockTags})(?=[ \\r\\n>]|\\/>|$)` + toBlankLine,
-  // Any other tag begins one when it is alone in its line and in no paragraph.
-  /(?:^|\n[ \t]*\n) {0,3}<(?!\/ *(?:pre|script|style)\b)(?:\/ *)?[a-zA-Z][^<>\t\n]*> *\r?\n/.source + toBlankLine,
+  // A tag on a line of its own starts a block. With the slash against the name, it takes no attributes.
+  /(?:^|\n[ \t]*\n) {0,3}<(?!\/ *(?:pre|script|style)\b)(?:\/[a-zA-Z][a-zA-Z0-9-]* *\/?|(?:\/ +)?[a-zA-Z][^<>\t\n]*)> *\r?\n/.source +
+    toBlankLine,
 ];
 export const mentionPattern = [...htmlBlocks, ...skip.map((part) => part.source), name].join("|");
 

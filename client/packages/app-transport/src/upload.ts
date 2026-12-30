@@ -2,6 +2,7 @@ import { PlainError } from "./apiError.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
+import { isStored } from "./storedFiles.ts";
 import { withTimeLimit } from "./timeLimit.ts";
 import { asUtf8 } from "./utf16.ts";
 import { xhrPut, type PutAnswer } from "./xhrPut.ts";
@@ -22,6 +23,22 @@ const cutOff = () => new ApiError("offline", "The connection was too slow or was
 async function wasCut(answer: PutAnswer): Promise<boolean> {
   if (answer.status !== 400) return answer.status === 408;
   return /too slow or was lost|reading upload failed|<Code>RequestTimeout</.test(await answer.text().catch(() => ""));
+}
+
+/** Why the store didn't take a file. */
+async function notStored(answer: PutAnswer): Promise<ApiError> {
+  const { status } = answer;
+  if (await wasCut(answer)) return cutOff();
+  if (status === 507) {
+    return new ApiError(
+      "unavailable",
+      "Upload failed: the server's disk is full.",
+      status,
+      "Ask whoever runs the server to make room on it.",
+    );
+  }
+  const fix = "Try again. If it keeps failing, ask the server's admin to check its storage settings.";
+  return new ApiError("unavailable", `Upload failed (storage error ${status}).`, status, fix);
 }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -162,15 +179,9 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
         if (up.get(u.sha256)) throw cutOff();
         throw new ApiError("offline", "Upload failed: can't reach the server's storage. Try again.", 0);
       }
-      if (!answer.ok) {
-        if (await wasCut(answer)) throw cutOff();
-        throw new ApiError(
-          "unavailable",
-          `Upload failed (storage error ${answer.status}).`,
-          answer.status,
-          "Try again. If it keeps failing, ask the server's admin to check its storage settings.",
-        );
-      }
+      if (!answer.ok) throw await notStored(answer);
+      // As no answer at all: something in between spoke.
+      if (!(await isStored(answer))) throw new ApiError("offline", "Upload failed: the server's storage didn't answer. Try again.", 0);
       waiting.delete(u.sha256);
       if (!doFetch) moves();
       follow(u.sha256, data.size);

@@ -6,6 +6,7 @@ import (
 	"html"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -13,8 +14,8 @@ import (
 )
 
 // What the look before the first share reads beside the versions: the title,
-// the replies and the questions, as somebody who is let in gets them
-// (memberView). What that view leaves out is not looked at.
+// an agent's closing words, the replies and the questions, as somebody who is
+// let in gets them (memberView). What that view leaves out is not looked at.
 
 // saidPart is one reply or question, and the rule its words break.
 type saidPart struct {
@@ -23,8 +24,13 @@ type saidPart struct {
 	kind  func() string
 }
 
-// inSaid looks at the words of the replies and questions, the newest first.
-func (l *secretLook) inSaid(ctx context.Context, replies []Reply, questions []Question) error {
+// inSaid looks at the words an agent finished with, then at those of the
+// replies and questions, the newest first. A copy is without any of them.
+func (l *secretLook) inSaid(ctx context.Context, closing string, replies []Reply, questions []Question) error {
+	if kind := media.FirstSecret(closing); kind != "" {
+		l.said = SecretCheck{State: CheckFound, Kind: kind, Where: SecretInReply}
+		return nil
+	}
 	all := make([]saidPart, 0, len(replies)+len(questions))
 	for i := range replies {
 		all = append(all, saidPart{replies[i].CreatedAt, whereSaid(&replies[i]), func() string { return secretInReply(&replies[i]) }})
@@ -86,7 +92,7 @@ func secretInReply(r *Reply) string {
 func secretInQuestion(q *Question) string {
 	d := &q.Detail
 	words := slices.Concat(shownWords(q.TextHTML), shownWords(d.AskHTML), shownWords(d.ProposalHTML), q.Choices)
-	return firstSecretOf(append(words, d.Group, d.Reason, d.Recommend))
+	return firstSecretOf(append(words, d.Group, d.Reason, d.Recommend, d.Key))
 }
 
 func firstSecretOf(words []string) string {
@@ -98,19 +104,39 @@ func firstSecretOf(words []string) string {
 	return ""
 }
 
-var (
-	htmlTag  = regexp.MustCompile(`<[^>]*>`)
-	htmlAttr = regexp.MustCompile(`="([^"]*)"`)
-)
-
-// shownWords is what rendered Markdown shows: its text, and where its links
-// go. Markdown that rendering left out is in neither.
-func shownWords(rendered string) []string {
-	out := []string{html.UnescapeString(htmlTag.ReplaceAllString(rendered, ""))}
-	for _, tag := range htmlTag.FindAllString(rendered, -1) {
-		for _, attr := range htmlAttr.FindAllStringSubmatch(tag, -1) {
-			out = append(out, html.UnescapeString(attr[1]))
+// secretShown is the rule the first of these pieces of rendered Markdown
+// breaks as it is shown.
+func secretShown(rendered ...string) string {
+	for _, r := range rendered {
+		if kind := firstSecretOf(shownWords(r)); kind != "" {
+			return kind
 		}
 	}
-	return out
+	return ""
+}
+
+var htmlAttr = regexp.MustCompile(`="([^"]*)"`)
+
+// shownWords is what rendered Markdown shows: its text, and where its links
+// go. Markdown that rendering left out is in neither. A long history is read
+// with it, so tags are found without an expression.
+func shownWords(rendered string) []string {
+	var text strings.Builder
+	var links []string
+	for {
+		before, rest, _ := strings.Cut(rendered, "<")
+		tag, after, closed := strings.Cut(rest, ">")
+		if !closed {
+			text.WriteString(rendered)
+			break
+		}
+		text.WriteString(before)
+		if strings.Contains(tag, `="`) {
+			for _, attr := range htmlAttr.FindAllStringSubmatch(tag, -1) {
+				links = append(links, html.UnescapeString(attr[1]))
+			}
+		}
+		rendered = after
+	}
+	return append([]string{html.UnescapeString(text.String())}, links...)
 }

@@ -21,8 +21,13 @@ appId: solutions.mutex.cadenza
 - assertVisible: "Saved on this phone · goes to .*"
 - takeScreenshot: note-offline-2-after-restart
 - setAirplaneMode: disabled
-- tapOn: "Written offline"
+# The library sends the note itself. Open the source's row, not the phone's pending copy.
 - extendedWaitUntil:
-    visible: "Saved"
+    visible: "Written offline, from you, .*Note, .*"
     timeout: 90000
+- tapOn: "Written offline, from you, .*Note, .*"
+# The reader shows the note's age, not the editor's Saved. Check the body below it, not the title.
+- assertVisible:
+    text: "Written offline"
+    below: "Note · .*"
 - takeScreenshot: note-offline-3-sent

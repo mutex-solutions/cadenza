@@ -350,18 +350,21 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 			return answered(rep, in.Action)
 		}
 		if rep.HandledBy != admin {
-			return kernel.Forbidden("open the report first; only the admin handling it can close it")
+			return errNotHandling()
 		}
 		if in.Action != ReportDismissed && in.Action != ReportRemoved && in.Action != ReportSuspended {
 			return kernel.Invalid("the action is dismissed, removed or suspended, not %q", in.Action)
 		}
-		won, err := r.CloseAccountReport(ctx, id, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
+		won, err := r.CloseAccountReport(ctx, id, admin, in.Action, kernel.ClipChars(strings.TrimSpace(in.Note), maxReason), s.d.Clock.Now())
 		if err != nil {
 			return err
 		}
 		if !won {
 			if rep, err = r.GetAccountReport(ctx, id); err != nil {
 				return err
+			}
+			if rep.Status == ReportOpen { // released, or another admin's, since it was read
+				return errNotHandling()
 			}
 			done = rep
 			return answered(rep, in.Action)
@@ -376,6 +379,10 @@ func (s *Service) ResolveReport(ctx context.Context, admin kernel.OwnerID, id st
 		return err
 	}
 	return s.actStored(ctx, done, in.Action, first)
+}
+
+func errNotHandling() error {
+	return kernel.Forbidden("open the report first; only the admin handling it can close it")
 }
 
 // actStored does the part of an answer that follows once it is stored. The

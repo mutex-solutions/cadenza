@@ -7,7 +7,7 @@ import { sent } from "../fixtures.ts";
 import { ShareDialog } from "../ShareDialog.tsx";
 import { CLEAN, fakeSharing, link, person } from "./test/fakeSharing.ts";
 
-const clipboard = vi.fn(async (_: string) => undefined);
+const clipboard = vi.fn(async (_: string): Promise<void> => undefined);
 const LINKS = "/api/v1/artifacts/t_1/links";
 
 function open(start: Partial<ArtifactSharing> = {}, { first = CLEAN as FirstShare, routes = {} as Routes, kind = "canvas" } = {}) {
@@ -36,7 +36,7 @@ const toLinks = async () => {
 };
 
 beforeEach(() => {
-  clipboard.mockClear();
+  clipboard.mockReset();
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: clipboard } });
 });
 afterEach(() => shareTabPref.set(""));
@@ -232,7 +232,7 @@ describe("Who can see it", () => {
   });
 
   it("removes who took a link for one person and frees the link in the same step", async () => {
-    const { f } = open(start());
+    const { f, services } = open(start());
     await toWho();
     await press(/^Khoa/);
     await press(/^Remove/);
@@ -243,15 +243,33 @@ describe("Who can see it", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/o_khoa")[0]?.body).toEqual({ removed: true, renew_link: true }));
     await screen.findByRole("dialog", { name: "Who can see it" });
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Khoa/ })).toBeNull());
+    // The new address is copied, and it says so.
+    expect(clipboard.mock.calls).toEqual([["https://c.test/l/sl_b-new"]]);
+    expect(services.toaster.getState()?.text).toBe("Removed Khoa. New link copied");
+  });
+
+  it("shows the new address of a link when the browser doesn't copy it", async () => {
+    clipboard.mockRejectedValue(new Error("blocked"));
+    const { services } = open(start());
+    await toWho();
+    await press(/^Khoa/);
+    await press(/^Remove/);
+    fireEvent.click(inDialog("Remove Khoa?").getByRole("button", { name: "Remove" }));
+    const address = async () => ((await screen.findByRole("textbox", { name: "Link" })) as HTMLInputElement).value;
+    await waitFor(async () => expect(await address()).toBe("https://c.test/l/sl_b-new"));
+    expect(inDialog("Binh")).toBeTruthy();
+    expect(services.toaster.getState()?.text).toBe("Removed Khoa");
   });
 
   it("leaves a link for several people as it is unless it is chosen", async () => {
-    const { f } = open(start());
+    const { f, services } = open(start());
     await toWho();
     await press(/^Hoa/);
     await press(/^Remove/);
     fireEvent.click(inDialog("Remove Hoa?").getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/o_hoa")[0]?.body).toEqual({ removed: true }));
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("Removed Hoa"));
+    expect(clipboard).not.toHaveBeenCalled();
   });
 
   it("takes an invitation by email back", async () => {

@@ -93,7 +93,7 @@ export function SharingPage({ pollMs = 2000 }: { pollMs?: number }) {
       {info?.visible.publicCopies === false ? null : (
         <>
           <CellGroup>
-            <SettingSwitch title={W.autoUpdate} value={sync} onChange={setSync} testID="sync-new-copies" />
+            <SettingSwitch title={W.autoUpdate} sub={W.phoneOnly} value={sync} onChange={setSync} testID="sync-new-copies" />
           </CellGroup>
           <SettingLabel>{W.publicLinks}</SettingLabel>
           <CellGroup testID="share-hosts">

@@ -22,9 +22,7 @@ func TestConfirmForHoldsTheOwnersRoom(t *testing.T) {
 	}
 	other := make(chan error, 1)
 	err := s.ConfirmFor(t.Context(), "o_mai", "o_1", []media.FileRef{ref(shaA, 20)}, func(record RecordFiles) error {
-		room := &s.quotaLocks.stripes[s.quotaLocks.stripe("o_1")]
-		if room.TryLock() {
-			room.Unlock()
+		if !s.quotaLocks.held("o_1") {
 			t.Error("another send may take the room that was just checked")
 		}
 		go func() {

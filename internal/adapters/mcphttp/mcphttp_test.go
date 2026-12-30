@@ -195,9 +195,7 @@ func TestCloudAgentRedactsText(t *testing.T) {
 	}
 }
 
-// An identical MCP ask dedupes while open and creates a new question after
-// the earlier one was answered.
-func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
+func TestCloudAgentAskRetryUntilPickup(t *testing.T) {
 	e, srv, sk := setup(t)
 	cs := connect(t, srv.URL, sk)
 	qid := regexp.MustCompile(`q_[a-z2-7]+`)
@@ -216,9 +214,17 @@ func TestCloudAgentAskRetryOnlyWhileOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ = call(t, cs, "ask", args)
+	if qid.FindString(out) != first {
+		t.Fatalf("retry before pickup: %s", out)
+	}
+	out, _ = call(t, cs, "wait", map[string]any{"question_id": first})
+	if !strings.Contains(out, "yes") {
+		t.Fatalf("pickup: %s", out)
+	}
+	out, _ = call(t, cs, "ask", args)
 	second := qid.FindString(out)
 	if second == "" || second == first {
-		t.Fatalf("re-asking after an answer must create a new question: %s", out)
+		t.Fatalf("re-asking after pickup must create a new question: %s", out)
 	}
 	out, _ = call(t, cs, "ask", args)
 	if qid.FindString(out) != second {

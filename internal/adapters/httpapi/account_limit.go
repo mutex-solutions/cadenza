@@ -106,14 +106,11 @@ var uncounted = map[string]bool{
 	"copy-set":               true,
 	"copy-sync":              true,
 	"copy-update":            true,
-	"host-key-add":           true,
 	"host-key-remove":        true,
 	"host-key-set":           true,
 	"person-take-back":       true,
 	"publish-request-decide": true,
 	"publish-tell":           true,
-	"share-host-add":         true,
-	"share-host-here":        true,
 	"share-host-remove":      true,
 	"share-host-set":         true,
 	// Reports are decided by an admin.
@@ -136,6 +133,11 @@ var uncounted = map[string]bool{
 // app-code and passkey-add-start store a sign-in step for a while. Templates
 // and blocks are up to 256 KB, and checking or previewing one fills its blocks.
 var accountPerMinute = map[string]int{
+	"incoming-copy":          120,
+	"incoming-copy-update":   120,
+	"share-host-add":         20,
+	"share-host-here":        20,
+	"host-key-add":           20,
 	"add-template":           templateSavesPerMinute,
 	"block-fill":             checksPerMinute,
 	"catalog-check":          checksPerMinute,

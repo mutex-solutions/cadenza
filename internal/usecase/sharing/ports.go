@@ -67,7 +67,7 @@ type Artifacts interface {
 type Files interface {
 	CopyDownloads(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, needSize []int) ([]files.FileURL, error)
 	ConfirmCopy(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.CopyReader, error)
-	PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.UploadResponse, error)
+	PrepareCopyUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (files.UploadResponse, error)
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
 	// DropUnused deletes the bytes of the files nothing uses any more. It
 	// searches everything stored once per call, so call it for many files.

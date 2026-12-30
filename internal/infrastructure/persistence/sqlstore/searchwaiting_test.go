@@ -36,7 +36,7 @@ func newWaitingWorld(t *testing.T) *waitingWorld {
 	w.artifact("t_old")
 	w.run(`INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at) VALUES ('p_old', 'o', 't_old', 1, 't', 'harbour', '', 's', 'r', 1)`)
 	w.run(`DELETE FROM search_read`)
-	w.fill = NewSearchFill(SQLite, 0, d, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	w.fill = NewSearchFill(SQLite, 0, d, func(ctx context.Context, fn func(Execer) error) error {
 		tx, err := d.BeginTx(ctx, nil)
 		if err != nil {
 			return err

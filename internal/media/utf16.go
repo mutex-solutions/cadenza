@@ -3,7 +3,6 @@ package media
 import (
 	"bytes"
 	"encoding/binary"
-	"unicode/utf16"
 )
 
 // utf16Sample is how many bytes UTF16Order looks at when a text has no byte
@@ -47,9 +46,5 @@ func mostlyASCII(b []byte, order binary.ByteOrder) bool {
 // FromUTF16 is UTF-16 text in the given order as UTF-8, without its byte
 // order mark.
 func FromUTF16(b []byte, order binary.ByteOrder) []byte {
-	units := make([]uint16, 0, len(b)/2)
-	for i := 0; i+1 < len(b); i += 2 {
-		units = append(units, order.Uint16(b[i:]))
-	}
-	return bytes.TrimPrefix([]byte(string(utf16.Decode(units))), []byte("\ufeff"))
+	return wideForm{2, order}.read(b)
 }

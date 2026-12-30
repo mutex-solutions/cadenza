@@ -91,17 +91,19 @@ type refEnv struct {
 }
 
 type refServerVar struct {
-	Name        string `json:"name"`
-	Default     string `json:"default"`
-	Shown       string `json:"shown_default,omitempty"`
-	Mode        string `json:"mode"`
-	Group       string `json:"group"`
-	Description string `json:"description"`
+	Words       []string `json:"words,omitempty"`
+	Name        string   `json:"name"`
+	Default     string   `json:"default"`
+	Shown       string   `json:"shown_default,omitempty"`
+	Mode        string   `json:"mode"`
+	Group       string   `json:"group"`
+	Description string   `json:"description"`
 }
 
 type refCLIVar struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Words       []string `json:"words,omitempty"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
 }
 
 type refKind struct {
@@ -140,11 +142,15 @@ func ReferenceJSON() string {
 			Output: goTypeName(e.Output)})
 	}
 	for _, v := range shownServerVars() {
-		r.Env.Server = append(r.Env.Server, refServerVar{Name: v.Name, Default: v.Default, Shown: v.Shown, Mode: v.Mode,
+		r.Env.Server = append(r.Env.Server, refServerVar{Words: v.Words(), Name: v.Name, Default: v.Default, Shown: v.Shown, Mode: v.Mode,
 			Group: v.Group, Description: v.About})
 	}
 	for _, v := range shownCLIVars() {
-		r.Env.CLI = append(r.Env.CLI, refCLIVar{Name: v.Name, Description: v.About})
+		setting := refCLIVar{Name: v.Name, Description: v.About}
+		if v.Name == "CADENZA_NO_GUIDE_REFRESH" {
+			setting.Words = []string{"1"}
+		}
+		r.Env.CLI = append(r.Env.CLI, setting)
 	}
 	for _, k := range kernel.Kinds {
 		r.ErrorKinds = append(r.ErrorKinds, refKind{Kind: string(k), HTTPStatus: httpapi.StatusOf(k), ExitCode: spec.ExitOf(k),

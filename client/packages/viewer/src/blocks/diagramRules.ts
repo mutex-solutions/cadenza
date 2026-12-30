@@ -41,6 +41,12 @@ function thinDates(svg: SVGSVGElement): void {
 
 /** Makes a finished diagram fit its place, before it is shown in `canvas`: its size, its dates, what is behind it. */
 export function fitDiagram(drawn: ParentNode, canvas: HTMLElement, source: string): void {
+  // Mermaid puts its stylesheet first. Labels are text, not forms.
+  for (const el of drawn.querySelectorAll("form,input,button,select,textarea,fieldset,label,legend,datalist,optgroup,option,output"))
+    el.remove();
+  drawn.querySelectorAll("style").forEach((style, i) => {
+    if (i) style.remove();
+  });
   const svg = drawn.querySelector("svg");
   if (!svg) return;
   const width = Number(svg.getAttribute("viewBox")?.split(/[\s,]+/)[2]);

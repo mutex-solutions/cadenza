@@ -27,29 +27,40 @@ func (w *world) runFrom(cwd string, args ...string) (string, int) {
 	return out.String(), code
 }
 
-// The same question asked again after it was answered is a new question, and
+// The same question asked again after pickup is a new question, and
 // waiting on it does not show the old answer at once.
-func TestAskSameQuestionAfterAnswerIsNew(t *testing.T) {
+func TestAskSameQuestionAfterPickupIsNew(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	first := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?")
+	args := []string{"ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"}
+	first := w.mustRun(args...)
 	q1 := first["question"].(string)
-	if again := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"); again["question"] != q1 {
+	if again := w.mustRun(args...); again["question"] != q1 {
 		t.Fatalf("a retry while open must return the same question: %v", again)
 	}
 	if _, err := w.Library.Answer(context.Background(), w.owner, q1, library.AnswerInput{Text: "yes"}); err != nil {
 		t.Fatal(err)
 	}
-	second := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?")
+	again := w.mustRun(args...)
+	if again["question"] != q1 || again["thread"] != first["thread"] {
+		t.Fatalf("retry before pickup: %v, want %v", again, first)
+	}
+	if out, code := w.run("wait", q1, "--timeout", "0"); code != 0 || !strings.Contains(out, `"yes"`) {
+		t.Fatalf("pickup: %d %s", code, out)
+	}
+	if items := w.mustRun("inbox")["items"].([]any); len(items) != 0 {
+		t.Fatalf("waited answer returned as news: %v", items)
+	}
+	second := w.mustRun(args...)
 	q2 := second["question"].(string)
 	if q2 == q1 {
-		t.Fatal("re-asking after an answer must create a new question")
+		t.Fatal("re-asking after pickup must create a new question")
 	}
 	if out, code := w.run("wait", q2, "--timeout", "0"); code != spec.ExitStillOpen ||
 		!strings.Contains(out, `"status":"open"`) || strings.Contains(out, "yes") {
 		t.Fatalf("the new question must still be open: exit %d %s", code, out)
 	}
-	if retry := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"); retry["question"] != q2 {
+	if retry := w.mustRun(args...); retry["question"] != q2 {
 		t.Fatalf("a retry of the re-ask must return the same question: %v", retry)
 	}
 }
@@ -108,7 +119,7 @@ func TestWaitLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	failed := strings.Repeat("a", 64)
-	ok := strings.Repeat("b", 64)
+	ok := shaOf("saved")
 	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
@@ -136,7 +147,7 @@ func TestInboxLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	sha := strings.Repeat("c", 64)
+	sha := shaOf("saved")
 	item := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Text: "hi there",
 		Files: []spec.ResponseFile{responseFile(sha, "note.txt", f.srv.URL+"/blob/note")}}
 	f.answer("GET /api/v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{item}, Cursor: 1})
@@ -215,7 +226,7 @@ func TestDownloadBodyFailureIsUnavailable(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cwd := t.TempDir()
 	a := &App{JSON: true, HTTP: http.DefaultClient, Cwd: cwd}
-	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(cwd, "d"), "f.txt")
+	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(cwd, "d"), "f.txt", "")
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("truncated body must be unavailable: %v", err)
 	}
@@ -290,14 +301,14 @@ func TestDownloadIsCapped(t *testing.T) {
 	dir := filepath.Join(cwd, "d")
 	a := &App{JSON: true, HTTP: http.DefaultClient, Cwd: cwd}
 	for _, p := range []string{"/declared", "/streamed"} {
-		if _, err := a.downloadCapped(context.Background(), srv.URL+p, dir, "f.bin", 32); !kernel.Is(err, kernel.KindInvalid) {
+		if _, err := a.downloadCapped(context.Background(), srv.URL+p, dir, "f.bin", "", 32); !kernel.Is(err, kernel.KindInvalid) {
 			t.Fatalf("%s: %v", p, err)
 		}
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("kept %v", entries)
 	}
-	if _, err := a.downloadCapped(context.Background(), srv.URL+"/declared", dir, "f.bin", 64); err != nil {
+	if _, err := a.downloadCapped(context.Background(), srv.URL+"/declared", dir, "f.bin", "", 64); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
 }

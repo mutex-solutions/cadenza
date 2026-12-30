@@ -5,7 +5,7 @@
  * keeps; other devices still on send their settings again when they next sync.
  */
 import { useEffect, useRef, useState } from "react";
-import { Button, Confirm, Dialog, Select, SwitchRow, useAction } from "@cadenza/ui-web";
+import { Button, Confirm, Dialog, ErrorText, Select, SwitchRow, useAction } from "@cadenza/ui-web";
 import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 import { join, setSyncChoice, syncClient, syncThrough, turnOn, useSyncChoice } from "../../app/settingsSync.ts";
@@ -98,6 +98,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
               label={w.label}
               hint={w.hint}
               on={choice.categories.includes(w.category)}
+              disabled={turn.busy}
               onToggle={() => toggle(w.category)}
             />
           ))}
@@ -107,6 +108,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
           <Select label="Sync through" options={options} value={choice.through} onChange={choose} disabled={turn.busy} />
         </div>
       )}
+      <ErrorText error={turn.error} />
       {error && (
         <p className="set-note" role="alert">
           {error}
@@ -136,11 +138,13 @@ export function SettingsSyncSection({ say }: { say: Say }) {
         <Dialog
           title="Which settings?"
           onClose={() => {
+            answer.setError(null);
             setAsking(false);
             setSyncChoice({ ...choice, on: false, joined: false });
           }}
         >
           <p className="dlg-hint">{where} has settings from another device.</p>
+          <ErrorText error={answer.error} />
           <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
               Use this browser's

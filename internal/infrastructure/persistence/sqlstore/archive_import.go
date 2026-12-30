@@ -2,7 +2,6 @@ package sqlstore
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -24,7 +23,7 @@ const importChunk = 200
 // whole import. A setting the export doesn't carry (the source never changed
 // it from its default) resets the account's to the default too, so an import
 // always leaves the account with the export's settings.
-func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, tables []account.Table, now int64) error {
+func ImportRows(ctx context.Context, tx Transaction, d Dialect, owner kernel.OwnerID, tables []account.Table, now int64) error {
 	byName := map[string][]account.Row{}
 	for _, t := range tables {
 		if !archived(t.Name) {
@@ -55,10 +54,10 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 
 // clearSetting removes owner's row of a setting table: the setting is then
 // its default until a row is written.
-func clearSetting(ctx context.Context, tx *sql.Tx, d Dialect, table string, owner kernel.OwnerID) error {
-	del := "DELETE FROM " + table + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // table comes from the fixed archive table list
+func clearSetting(ctx context.Context, tx Execer, d Dialect, table string, owner kernel.OwnerID) error {
+	del := "DELETE FROM " + table + " WHERE owner_id = " + placeholder(d, 1) // table comes from the fixed archive table list
 	if _, err := tx.ExecContext(ctx, del, string(owner)); err != nil {
-		return kernel.Internal(err, "import %s", table)
+		return Fault(err, "import %s", table)
 	}
 	return nil
 }
@@ -73,7 +72,7 @@ func archived(name string) bool {
 }
 
 type importTarget struct {
-	tx    *sql.Tx
+	tx    Transaction
 	d     Dialect
 	owner kernel.OwnerID
 	now   int64
@@ -176,7 +175,7 @@ func insertRow(ctx context.Context, in importTarget, t ArchiveTable, cols map[st
 		}
 		args[i] = v
 	}
-	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT " + onConflict(t) //nolint:gosec // table and column names come from the fixed archive table list; values are bound
+	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT " + onConflict(t) // table and column names come from the fixed archive table list; values are bound
 	res, err := in.tx.ExecContext(ctx, q, args...)
 	if err != nil {
 		return kernel.Invalid("the export doesn't fit this server: %s: %v", t.Name, err)
@@ -198,7 +197,7 @@ func checkNotOthers(ctx context.Context, in importTarget, table string, cols map
 	var others int64
 	q := "SELECT COUNT(*) FROM " + table + " WHERE id = " + placeholder(in.d, 1) + " AND owner_id <> " + placeholder(in.d, 2)
 	if err := in.tx.QueryRowContext(ctx, q, id, string(in.owner)).Scan(&others); err != nil {
-		return kernel.Internal(err, "import %s", table)
+		return Fault(err, "import %s", table)
 	}
 	if others != 0 {
 		return errIDsTaken()
@@ -254,13 +253,13 @@ func boolValue(d Dialect, b bool) any {
 // primary keys, so an id another account holds can't be taken either. Every
 // case gets the same answer with no count or table, so an import can't be
 // used to learn how much another account holds.
-func checkIDsFree(ctx context.Context, tx *sql.Tx, d Dialect, table string, rows []account.Row) error {
+func checkIDsFree(ctx context.Context, tx rowQuerier, d Dialect, table string, rows []account.Row) error {
 	return checkIDs(ctx, tx, d, table, "id", rows)
 }
 
 // checkIDs refuses rows whose id is in table's column. A deleted artifact
 // keeps its id until it is removed for good: it can be brought back.
-func checkIDs(ctx context.Context, tx *sql.Tx, d Dialect, table, column string, rows []account.Row) error {
+func checkIDs(ctx context.Context, tx rowQuerier, d Dialect, table, column string, rows []account.Row) error {
 	for start := 0; start < len(rows); start += importChunk {
 		end := min(start+importChunk, len(rows))
 		marks := make([]string, 0, end-start)
@@ -273,7 +272,7 @@ func checkIDs(ctx context.Context, tx *sql.Tx, d Dialect, table, column string, 
 		var taken int64
 		q := "SELECT CASE WHEN EXISTS (SELECT 1 FROM " + table + " WHERE " + column + " IN (" + strings.Join(marks, ", ") + ")) THEN 1 ELSE 0 END"
 		if err := tx.QueryRowContext(ctx, q, args...).Scan(&taken); err != nil {
-			return kernel.Internal(err, "import %s", table)
+			return Fault(err, "import %s", table)
 		}
 		if taken != 0 {
 			return errIDsTaken()

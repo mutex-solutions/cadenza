@@ -26,13 +26,14 @@ func (r *countedReaders) Readers(ctx context.Context, c sharing.Conn, id, after 
 
 // countedPages counts the looks at pages.
 type countedPages struct {
+	err   error
 	state sharing.LinkState
 	asked atomic.Int32
 }
 
 func (p *countedPages) CheckLink(context.Context, string, string) (sharing.LinkState, error) {
 	p.asked.Add(1)
-	return p.state, nil
+	return p.state, p.err
 }
 
 // Who accepted a copy is asked of another server as often as anything else is;
@@ -43,6 +44,7 @@ func TestWhoAcceptedSharesTheMinuteOfQuestions(t *testing.T) {
 	home := testService(f, f.Store.Sharing(), source)
 	away := published{fixture: f, svc: home, host: h.ID, w: w}
 	c := away.link(t, sharing.CopyLinkInput{})
+	f.Clock.Advance(time.Minute) // making it asked too
 	for range sharing.HostAsksPerMinute {
 		away.readers(t, c.ID)
 	}
@@ -66,17 +68,28 @@ func TestWhoAcceptedSharesTheMinuteOfQuestions(t *testing.T) {
 // Share asks about copies that are down within the same minute, and lists them
 // as last known once it is spent.
 func TestShareListsWhatIsKnownOnceTheMinuteIsSpent(t *testing.T) {
-	const copies = 7
-	f := setup(t)
+	for _, away := range []bool{true, false} {
+		t.Run(fmt.Sprintf("away=%t", away), func(t *testing.T) { checkListingMinute(t, away) })
+	}
+}
+
+func checkListingMinute(t *testing.T, away bool) {
+	const copies = 30
+	f, _, w, h := twoServers(t)
 	for i := range copies {
 		sent := sharingdomain.NewSent(sharingdomain.Original{Owner: f.ana, ArtifactID: f.artifact, Title: "Plan", Version: 1},
 			sharingdomain.AudiencePublic, false, f.Clock.Now())
-		sent.HostID, sent.RemoteID, sent.Link = "h_there", fmt.Sprint("c_", i), fmt.Sprint("https://elsewhere.test/p/", i)
+		sent.HostID, sent.RemoteID, sent.Link = fmt.Sprint("h_", i), fmt.Sprint("c_", i), fmt.Sprint("https://elsewhere.test/p/", i)
 		must(t, f.Store.Sharing().CreateSent(ctx, sent))
 		must(t, f.Store.Sharing().SetSentTakenDown(ctx, f.ana, sent.ID, true))
 	}
 	pages := &countedPages{state: sharing.LinkTakenDown}
-	home := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, LinkChecker: pages,
+	want := int32(copies)
+	if away {
+		pages.err = kernel.Unavailable("away")
+		want = 1
+	}
+	home := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, LinkChecker: pages, Remote: w,
 		Renderer: testkit.Markdown{}, Accounts: f.Accounts, Clock: f.Clock, Publisher: f.Bus, BaseURL: f.BaseURL})
 	down := func() (n int) {
 		t.Helper()
@@ -92,9 +105,14 @@ func TestShareListsWhatIsKnownOnceTheMinuteIsSpent(t *testing.T) {
 			t.Fatalf("%d copies are listed as down, want %d", n, copies)
 		}
 	}
-	if n := pages.asked.Load(); n != sharing.HostAsksPerMinute {
-		t.Errorf("the source was asked %d times, want %d", n, sharing.HostAsksPerMinute)
+	if n := pages.asked.Load(); n != want {
+		t.Errorf("asked the address %d times, want %d", n, want)
 	}
+	for range sharing.HostAsksPerMinute {
+		_, err := home.HostCan(ctx, f.ana, h.ID)
+		must(t, err)
+	}
+	pages.err = nil
 	pages.state = sharing.LinkUp
 	if n := down(); n != copies {
 		t.Errorf("with the minute spent %d copies are listed as down, want %d", n, copies)

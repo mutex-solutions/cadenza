@@ -4,6 +4,7 @@ export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pasted
 export { typedAddress } from "./links/typedAddress.ts";
 export { drawableCells } from "./templates/drawableCells.ts";
 export { newId } from "./artifact/newId.ts";
+export { findDraft } from "./artifact/noteRead.ts";
 export { forgetAgentPublishing } from "./sharing/agentPublishing.ts";
 export { drawingPlaced, NoteFiles } from "./artifact/noteFiles.ts";
 export { needsYouNews } from "./library/needsYouNews.ts";

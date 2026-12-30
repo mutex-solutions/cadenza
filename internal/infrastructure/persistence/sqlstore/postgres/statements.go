@@ -267,6 +267,14 @@ UPDATE device_requests SET status = 'cancelled' WHERE owner_id = $1 AND status =
 UPDATE device_requests SET status = 'cancelled'
 WHERE install_hash = $1 AND status IN ('pending', 'approved')
 `
+	case "CancelRequestsApprovedBy":
+		return `-- name: CancelRequestsApprovedBy :exec
+UPDATE device_requests SET status = 'cancelled'
+WHERE device_requests.owner_id = $1 AND device_requests.status = 'approved'
+  AND (device_requests.approved_by = $2 OR device_requests.device_id IN (
+    SELECT l.device_id FROM device_requests l WHERE l.owner_id = $1
+      AND l.status = 'linked' AND l.approved_by = $2))
+`
 	case "CancelShareInvites":
 		return `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = $1 WHERE email = $2 AND claimed_at IS NULL AND expires_at > $1
@@ -286,8 +294,9 @@ WHERE u.owner_id = $1 AND u.name = $2 ORDER BY u.used_at DESC, u.thread_id LIMIT
 `
 	case "ClaimAccountReport":
 		return `-- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND status = 'open'
-AND handled_by IN ('', account_id)
+UPDATE account_reports SET handled_by = $1 WHERE account_reports.id = $2 AND account_reports.status = 'open'
+AND (handled_by = account_id OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_reports.handled_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL))
 `
 	case "ClaimHeldNotifications":
 		return `-- name: ClaimHeldNotifications :execrows
@@ -348,7 +357,7 @@ WHERE owner_id = $1 AND artifact_id = $2 AND client_id = $3
 	case "CloseAccountReport":
 		return `-- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = $1, note = $2, closed_at = $3
-WHERE id = $4 AND status = 'open'
+WHERE id = $4 AND status = 'open' AND handled_by = $5
 `
 	case "CloseAgentQuestionsAbout":
 		return `-- name: CloseAgentQuestionsAbout :exec
@@ -518,6 +527,10 @@ WHERE handle_key = $1 AND handle_key <> '' AND owner_id <> $2
 		return `-- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = $1 AND status = 'held'
 `
+	case "CountHostKeys":
+		return `-- name: CountHostKeys :one
+SELECT count(*) FROM (SELECT 1 FROM host_keys WHERE owner_id = $1 LIMIT 100) AS entries
+`
 	case "CountInvitePlaces":
 		return `-- name: CountInvitePlaces :one
 SELECT CAST(COALESCE(SUM(people), 0) AS BIGINT) FROM invite_links
@@ -536,6 +549,11 @@ WHERE source = $1 AND status = 'pending' AND expires_at > $2 AND private_origin 
 		return `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines
 WHERE owner_id = $1 AND id = $2 AND removed_at IS NULL
+`
+	case "CountLivePairings":
+		return `-- name: CountLivePairings :one
+SELECT COUNT(*) FROM pairings WHERE code = $1 AND expires_at > $2
+  AND status IN ('pending', 'approved')
 `
 	case "CountLiveSessions":
 		return `-- name: CountLiveSessions :one
@@ -617,6 +635,10 @@ SELECT
     WHERE g.owner_id = $1 AND g.came_by = 'handle' AND g.created_at >= $2) +
     (SELECT COUNT(*) FROM share_links l
     WHERE l.owner_id = $1 AND l.sent_to_sealed <> '' AND l.created_at >= $2) AS BIGINT) AS given
+`
+	case "CountShareHosts":
+		return `-- name: CountShareHosts :one
+SELECT count(*) FROM (SELECT 1 FROM share_hosts WHERE owner_id = $1 LIMIT 100) AS entries
 `
 	case "CountShareInvitesSince":
 		return `-- name: CountShareInvitesSince :one
@@ -913,7 +935,10 @@ DELETE FROM key_requests WHERE state = 'closed' AND closed_at < $1
 `
 	case "DeleteDeviceRequestsBefore":
 		return `-- name: DeleteDeviceRequestsBefore :exec
-DELETE FROM device_requests WHERE expires_at < $1
+DELETE FROM device_requests WHERE device_requests.expires_at < $1
+  AND (device_requests.status <> 'linked' OR (
+    NOT EXISTS (SELECT 1 FROM trusted_devices d WHERE d.id = device_requests.device_id AND d.removed_at IS NULL)
+    AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')))
 `
 	case "DeleteDeviceSessions":
 		return `-- name: DeleteDeviceSessions :exec
@@ -1369,7 +1394,7 @@ SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at,
 `
 	case "GetDeviceRequest":
 		return `-- name: GetDeviceRequest :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = $1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = $1 AND status <> 'linked'
 `
 	case "GetDraft":
 		return `-- name: GetDraft :one
@@ -1466,7 +1491,7 @@ SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, exp
 `
 	case "GetPendingPairingByCode":
 		return `-- name: GetPendingPairingByCode :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY expires_at DESC LIMIT 1
 `
 	case "GetPost":
 		return `-- name: GetPost :one
@@ -1821,6 +1846,14 @@ WHERE r.copy_id = $1 AND r.accepted_at > 0 AND r.state <> 'taken_out'
   AND (r.accepted_at > $2 OR (r.accepted_at = $2 AND r.person_id > $3))
 ORDER BY r.accepted_at, r.person_id LIMIT CAST($4 AS BIGINT)
 `
+	case "ListDeviceApprovals":
+		return `-- name: ListDeviceApprovals :many
+SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = $1 AND s.approved_by <> ''
+UNION ALL
+SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
+WHERE d.owner_id = $1 AND r.owner_id = d.owner_id
+  AND r.status = 'linked' AND r.approved_by <> ''
+`
 	case "ListDrafts":
 		return `-- name: ListDrafts :many
 SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision,
@@ -1863,6 +1896,7 @@ SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizin
 	case "ListHostKeys":
 		return `-- name: ListHostKeys :many
 SELECT id, owner_id, label, key_hash, created_at, last_used_at FROM host_keys WHERE owner_id = $1 ORDER BY created_at, id
+LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
 	case "ListInviteLinks":
 		return `-- name: ListInviteLinks :many
@@ -2076,6 +2110,7 @@ ORDER BY created_at DESC, id DESC
 	case "ListShareHosts":
 		return `-- name: ListShareHosts :many
 SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at, publish_notice FROM share_hosts WHERE owner_id = $1 ORDER BY created_at, id
+LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
 	case "ListShareLinks":
 		return `-- name: ListShareLinks :many
@@ -2532,8 +2567,8 @@ SELECT owner_id, thread_id FROM posts WHERE id = $1
 	case "PostsBefore":
 		return `-- name: PostsBefore :many
 
-SELECT p.id, p.seq, p.title, p.summary, p.question,
-  CAST(COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
+SELECT p.id, p.seq, p.title, p.summary, p.summary_html, p.question,
+  CAST(length(p.summary_html) + COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
 FROM posts p WHERE p.owner_id = $1 AND p.thread_id = $2 AND p.seq < $3
 ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 `
@@ -2710,6 +2745,10 @@ UPDATE agent_sessions SET key_hash = $1, last_used_at = $2,
   cwd = CASE WHEN CAST($3 AS TEXT) = '' THEN cwd ELSE CAST($3 AS TEXT) END,
   repo = CASE WHEN CAST($4 AS TEXT) = '' THEN repo ELSE CAST($4 AS TEXT) END
 WHERE id = $5 AND revoked_at IS NULL
+`
+	case "ReleaseAccountReports":
+		return `-- name: ReleaseAccountReports :exec
+UPDATE account_reports SET handled_by = '' WHERE handled_by = $1 AND status = 'open'
 `
 	case "ReleasePublishRequest":
 		return `-- name: ReleasePublishRequest :execrows

@@ -26,7 +26,7 @@ SELECT id, session_id FROM questions WHERE owner_id = ` + b.arg(string(owner)) +
 		return nil
 	})
 	if err != nil {
-		return nil, kernel.Internal(err, "read question sessions")
+		return nil, Fault(err, "read question sessions")
 	}
 	return out, nil
 }

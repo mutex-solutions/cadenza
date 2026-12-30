@@ -2,7 +2,7 @@
   "expo": {
     "name": "Cadenza",
     "slug": "cadenza",
-    "version": "0.3.24",
+    "version": "0.3.25",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,

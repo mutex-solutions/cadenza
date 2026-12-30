@@ -43,11 +43,7 @@ export function SyncPage() {
   // Sync chosen while adding a source, when that source already holds settings: ask here whose to keep.
   useEffect(() => {
     if (!waitingOn || resumed.current || !sync) return;
-    resumed.current = true;
-    void sync.turnOn(sync.choice.through, sync.choice.categories).then(
-      (ask) => ask && setAsking(true),
-      () => undefined,
-    );
+    void start(sync.choice.through);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the source picked is signed in
   }, [waitingOn]);
   if (!sync) return null;
@@ -134,6 +130,7 @@ export function SyncPage() {
               title={W.server}
               value={name}
               chevron={choices}
+              disabled={busy}
               onPress={choices ? () => setPicking(true) : undefined}
               testID="sync-through"
             />
@@ -160,7 +157,7 @@ export function SyncPage() {
           </CellGroup>
         </>
       ) : null}
-      {error && !deleting ? <Note tone="error">{error}</Note> : null}
+      {error && !deleting && !asking ? <Note tone="error">{error}</Note> : null}
       <PickSheet
         visible={picking}
         title={W.server}
@@ -186,7 +183,8 @@ export function SyncPage() {
           </>
         }
       >
-        <Note>{W.whoseLine(name)}</Note>
+        {error ? <Note tone="error">{error}</Note> : null}
+        <Note>{W.whoseLine(name, choice.categories.includes("sources"))}</Note>
       </SettingSheet>
       <AskSheet
         visible={deleting}

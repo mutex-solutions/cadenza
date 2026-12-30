@@ -72,8 +72,7 @@ type DeviceRequest struct {
 	Where       string         // the address that asked
 	Owner       kernel.OwnerID // set on approval
 	DeviceID    string         // set on approval
-	// ApprovedBy is the signed-in device that approved it in Public mode;
-	// "" for an approval in Local mode.
+	// ApprovedBy is set on the request only in Public mode.
 	ApprovedBy string
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
@@ -112,6 +111,11 @@ type DeviceRepo interface {
 	// CancelApprovedDeviceRequests cancels the requests owner approved that
 	// no device has collected yet.
 	CancelApprovedDeviceRequests(ctx context.Context, owner kernel.OwnerID) error
+	// RecordLocalApproval keeps the link after the request itself expires.
+	RecordLocalApproval(ctx context.Context, d *DeviceRequest, by string) error
+	// ListDeviceApprovals maps each approving device to the devices it approved.
+	ListDeviceApprovals(ctx context.Context, owner kernel.OwnerID) (map[string][]string, error)
+	CancelRequestsApprovedBy(ctx context.Context, owner kernel.OwnerID, id string) error
 	DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error
 }
 

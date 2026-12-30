@@ -30,6 +30,8 @@ type sending struct {
 // Send sends a frozen copy to a person by @handle or email: here, or
 // through a share host where they have an account.
 func (s *Service) Send(ctx context.Context, owner kernel.OwnerID, artifactID string, in SendInput) (SentCopy, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	snap, err := s.d.Artifacts.Snapshot(ctx, owner, artifactID, in.Version)
 	if err != nil {
 		return SentCopy{}, err
@@ -464,6 +466,8 @@ func (s *Service) seen(ctx context.Context, sent *sharingdomain.Sent) (sharingdo
 // TakeBackFrom takes back everything you sent one person here by handle:
 // what their page lists.
 func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person string) error {
+	ctx, endAction := s.closingAction(ctx, owner)
+	defer endAction()
 	sent, err := s.sentByHandle(ctx, owner, kernel.OwnerID(person))
 	if err != nil {
 		return err

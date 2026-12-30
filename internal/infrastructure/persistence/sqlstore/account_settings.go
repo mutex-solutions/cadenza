@@ -9,8 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"strings"
-
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // settingAccount is the account a settings key belongs to; "" for the
@@ -41,7 +39,7 @@ func deleteAccountSettings(ctx context.Context, tx *sql.Tx, d Dialect, id string
 	}
 	for _, key := range keys {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key = "+placeholder(d, 1), key); err != nil { //nolint:gosec // only a placeholder is concatenated
-			return kernel.Internal(err, "delete the account's settings")
+			return Fault(err, "delete the account's settings")
 		}
 	}
 	return nil
@@ -53,14 +51,14 @@ func deleteAccountSettings(ctx context.Context, tx *sql.Tx, d Dialect, id string
 func accountSettings(ctx context.Context, tx *sql.Tx, d Dialect, id string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, "SELECT key FROM settings WHERE key LIKE "+placeholder(d, 1), "%:"+id+"%") //nolint:gosec // only a placeholder is concatenated
 	if err != nil {
-		return nil, kernel.Internal(err, "list the account's settings")
+		return nil, Fault(err, "list the account's settings")
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var key string
 		if err := rows.Scan(&key); err != nil {
-			return nil, kernel.Internal(err, "list the account's settings")
+			return nil, Fault(err, "list the account's settings")
 		}
 		if settingAccount(key) == id {
 			out = append(out, key)

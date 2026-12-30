@@ -18,7 +18,7 @@ type Dropper struct {
 	blobs BlobStore
 	locks shaLocks
 	// rooms has a lock per owner, see LockRoom.
-	rooms shaLocks
+	rooms ownerLocks
 	// Each pin count is guarded by the corresponding stripe.
 	pins [shaStripeCount]int
 	// imports counts the imports that held LockFiles and ended.

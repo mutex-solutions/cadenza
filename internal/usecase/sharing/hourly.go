@@ -18,8 +18,8 @@ type accountWindow struct {
 }
 
 type tries struct {
-	start time.Time
-	n     int
+	start     time.Time
+	n, agents int
 }
 
 func newHourly(clock kernel.Clock, limit int) *accountWindow {
@@ -35,6 +35,11 @@ func newAccountWindow(clock kernel.Clock, limit int, period time.Duration) *acco
 func (h *accountWindow) take(owner kernel.OwnerID) *kernel.Error { return h.takeUpTo(owner, h.limit) }
 
 func (h *accountWindow) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error {
+	return h.takeFor(owner, limit, false)
+}
+
+func (h *accountWindow) takeFor(owner kernel.OwnerID, limit int, agent bool) *kernel.Error {
+	const agentAsksPerMinute = 40
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock.Now()
@@ -43,8 +48,11 @@ func (h *accountWindow) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error 
 		h.forget(now)
 		w = tries{start: now}
 	}
-	if w.n >= limit {
+	if w.n >= limit || agent && w.agents >= agentAsksPerMinute {
 		return kernel.RateLimited(w.start.Add(h.period).Sub(now))
+	}
+	if agent {
+		w.agents++
 	}
 	w.n++
 	h.seen[owner] = w

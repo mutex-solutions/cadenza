@@ -92,8 +92,9 @@ func (q *Queries) AddToAccountReport(ctx context.Context, arg AddToAccountReport
 }
 
 const claimAccountReport = `-- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = ?1 WHERE id = ?2 AND status = 'open'
-AND handled_by IN ('', account_id)
+UPDATE account_reports SET handled_by = ?1 WHERE account_reports.id = ?2 AND account_reports.status = 'open'
+AND (handled_by = account_id OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_reports.handled_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL))
 `
 
 type ClaimAccountReportParams struct {
@@ -111,14 +112,15 @@ func (q *Queries) ClaimAccountReport(ctx context.Context, arg ClaimAccountReport
 
 const closeAccountReport = `-- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = ?1, note = ?2, closed_at = ?3
-WHERE id = ?4 AND status = 'open'
+WHERE id = ?4 AND status = 'open' AND handled_by = ?5
 `
 
 type CloseAccountReportParams struct {
-	Status   string
-	Note     string
-	ClosedAt sql.NullInt64
-	ID       string
+	Status    string
+	Note      string
+	ClosedAt  sql.NullInt64
+	ID        string
+	HandledBy string
 }
 
 func (q *Queries) CloseAccountReport(ctx context.Context, arg CloseAccountReportParams) (int64, error) {
@@ -127,6 +129,7 @@ func (q *Queries) CloseAccountReport(ctx context.Context, arg CloseAccountReport
 		arg.Note,
 		arg.ClosedAt,
 		arg.ID,
+		arg.HandledBy,
 	)
 	if err != nil {
 		return 0, err
@@ -907,6 +910,15 @@ func (q *Queries) QuotaFor(ctx context.Context, ownerID string) (QuotaForRow, er
 	var i QuotaForRow
 	err := row.Scan(&i.MaxArtifacts, &i.MaxBytes)
 	return i, err
+}
+
+const releaseAccountReports = `-- name: ReleaseAccountReports :exec
+UPDATE account_reports SET handled_by = '' WHERE handled_by = ?1 AND status = 'open'
+`
+
+func (q *Queries) ReleaseAccountReports(ctx context.Context, admin string) error {
+	_, err := q.db.ExecContext(ctx, releaseAccountReports, admin)
+	return err
 }
 
 const removeInviteStop = `-- name: RemoveInviteStop :exec

@@ -8,11 +8,28 @@ const MAX_TITLE = 200;
 /** What servers call one with no word to take a title from. They keep the older word, which older apps look for. */
 const UNTITLED = "Untitled canvas";
 
+/** The words of a line, as a title. */
+const wordsOf = (line: string): string => [...line.trim().replace(/^#+/, "").trim().normalize()].slice(0, MAX_TITLE).join("");
+
 /** The first line of a text with words, as a title; "" when it has none. */
 function firstWords(body: string): string {
   for (const line of body.split("\n")) {
-    const words = line.trim().replace(/^#+/, "").trim();
-    if (words) return [...words.normalize()].slice(0, MAX_TITLE).join("");
+    const words = wordsOf(line);
+    if (words) return words;
+  }
+  return "";
+}
+
+/**
+ * What a note is called while it is written: its title, which is the first line, and without one what the server takes
+ * from the text. Reads no more lines than it needs. "" when nothing names it yet.
+ */
+export function noteName(lines: Iterable<string>): string {
+  let title = true;
+  for (const line of lines) {
+    const name = title && line.trim() ? line : wordsOf(line);
+    if (name) return name;
+    title = false;
   }
   return "";
 }

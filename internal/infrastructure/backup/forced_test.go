@@ -217,18 +217,25 @@ func TestRestoreKeepsServersOutUntilTheFilesAreInPlace(t *testing.T) {
 				}
 				return st.Close()
 			}
-			looked := false
-			_, err := backup.RestoreStoppingBeforeFiles(ctx, dst, out, false, func() {
-				looked = true
-				if _, err := os.Stat(filepath.Join(dst.BlobDir, "sha256")); !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("the files are there already: %v", err)
+			var before, after bool
+			_, err := backup.RestoreReaching(ctx, dst, out, false, func(step string) {
+				switch step {
+				case "database up to date":
+					before = true
+					if _, err := os.Stat(filepath.Join(dst.BlobDir, "sha256")); !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("the files are there already: %v", err)
+					}
+				case "files in place":
+					after = true
+				default:
+					return
 				}
 				if err := start(); !errors.Is(err, sqlstore.ErrOtherWriter) {
-					t.Errorf("a server started before the files were in place: %v", err)
+					t.Errorf("writer claim released at %q before the mark was removed: %v", step, err)
 				}
 			})
-			if err != nil || !looked {
-				t.Fatalf("looked %v: %v", looked, err)
+			if err != nil || !before || !after {
+				t.Fatalf("before %v, after %v: %v", before, after, err)
 			}
 			if err := start(); err != nil {
 				t.Fatalf("after the restore: %v", err)

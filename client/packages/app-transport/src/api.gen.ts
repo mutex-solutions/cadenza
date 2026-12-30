@@ -1325,6 +1325,7 @@ export interface LinkResolution {
 export interface LoginInput {
   password: string;
   device_name?: string;
+  retry_id?: string;
 }
 
 export interface LoginOutput {

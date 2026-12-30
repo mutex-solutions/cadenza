@@ -71,7 +71,7 @@ func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
 		answering  func(context.Context) (string, error)
 		want, lack []string
 	}{
-		"systemd": {"linux", "0.2.11", refused, []string{"connection refused", "journalctl --user -u cadenza-server",
+		"systemd": {"linux", "0.2.11", refused, []string{"connection refused", "cannot tell which version", "journalctl --user -u cadenza-server",
 			"cadenza-server upgrade --version 0.2.11", "systemctl --user stop cadenza-server",
 			" restore ", " --force", "systemctl --user start cadenza-server", goBackDoc}, nil},
 		"launchd": {"darwin", "0.2.11", refused, []string{"Library/Logs/cadenza-server.log", "cadenza-server upgrade --version 0.2.11",
@@ -83,6 +83,9 @@ func TestServerUpgradeSaysWhenTheNewVersionDoesNotRun(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := restarted(t, c.goos, c.old, c.answering)
+			if !strings.Contains(out, "Waiting up to 30 seconds for cadenza-server v0.3.0 to answer") {
+				t.Errorf("no progress: %q", out)
+			}
 			if err == nil || strings.Contains(out, "is running") {
 				t.Fatalf("it says that it runs: %v %q", err, out)
 			}

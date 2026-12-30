@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -32,6 +33,23 @@ func flag(b bool) int64 {
 	return 0
 }
 
+// hostRows reads one bounded page for accounts within the limit. Older
+// accounts may have more entries; keep all of them available for removal.
+func hostRows[T any](page func(skip, size int64) ([]T, error)) ([]T, error) {
+	const size = 101
+	var all []T
+	for {
+		rows, err := page(int64(len(all)), size)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+		if len(rows) < size {
+			return all, nil
+		}
+	}
+}
+
 func (r *repo) openHost(h db.ShareHost) (*sharingdomain.Host, error) {
 	var err error
 	h.HostKey, err = r.vault.Open("share_hosts:"+h.ID, h.HostKey)
@@ -43,6 +61,13 @@ func (r *repo) openHost(h db.ShareHost) (*sharingdomain.Host, error) {
 }
 
 func (r *repo) CreateShareHost(ctx context.Context, h *sharingdomain.Host) error {
+	n, err := r.q.CountShareHosts(ctx, string(h.Owner))
+	if err != nil {
+		return wrap(err, "count share hosts")
+	}
+	if n >= 100 {
+		return kernel.Conflict("an account can have at most 100 share hosts").WithFix("remove a share host before adding another")
+	}
 	return wrap(r.q.CreateShareHost(ctx, db.CreateShareHostParams{ID: h.ID, OwnerID: string(h.Owner), Name: h.Name, Url: h.URL,
 		HostKey: r.vault.Seal("share_hosts:"+h.ID, h.Key), AgentsMayPublish: flag(h.AgentsMayPublish), Publishes: flag(h.Publishes), CreatedAt: ms(h.CreatedAt)}), "add share host")
 }
@@ -65,7 +90,9 @@ func (r *repo) DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id str
 }
 
 func (r *repo) ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error) {
-	rows, err := r.q.ListShareHosts(ctx, string(owner))
+	rows, err := hostRows(func(skip, size int64) ([]db.ShareHost, error) {
+		return r.q.ListShareHosts(ctx, db.ListShareHostsParams{OwnerID: string(owner), Skip: skip, PageSize: size})
+	})
 	if err != nil {
 		return nil, wrap(err, "list share hosts")
 	}
@@ -81,6 +108,13 @@ func toHostKey(k db.HostKey) sharingdomain.HostKey {
 }
 
 func (r *repo) CreateHostKey(ctx context.Context, k *sharingdomain.HostKey) error {
+	n, err := r.q.CountHostKeys(ctx, string(k.Owner))
+	if err != nil {
+		return wrap(err, "count host keys")
+	}
+	if n >= 100 {
+		return kernel.Conflict("an account can have at most 100 host keys").WithFix("remove a host key before adding another")
+	}
 	return wrap(r.q.CreateHostKey(ctx, db.CreateHostKeyParams{ID: k.ID, OwnerID: string(k.Owner), Label: k.Label, KeyHash: k.KeyHash,
 		CreatedAt: ms(k.CreatedAt)}), "add host key")
 }
@@ -95,7 +129,9 @@ func (r *repo) HostKeyByHash(ctx context.Context, hash string) (*sharingdomain.H
 }
 
 func (r *repo) ListHostKeys(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.HostKey, error) {
-	rows, err := r.q.ListHostKeys(ctx, string(owner))
+	rows, err := hostRows(func(skip, size int64) ([]db.HostKey, error) {
+		return r.q.ListHostKeys(ctx, db.ListHostKeysParams{OwnerID: string(owner), Skip: skip, PageSize: size})
+	})
 	if err != nil {
 		return nil, wrap(err, "list host keys")
 	}
@@ -301,10 +337,10 @@ func fromCopy(x db.Copy) (sharing.Copy, error) {
 		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt), Page: toPage(x.EndsAt, x.OffAt), Door: toDoor(x)}
 	var err error
 	if c.Content, err = fromJSON[sharing.CopyContent](x.Content); err != nil {
-		return c, kernel.Internal(err, "read copy %s", x.ID)
+		return c, sqlstore.Fault(err, "read copy %s", x.ID)
 	}
 	if c.Origin, err = fromJSON[sharing.CopyOrigin](x.Origin); err != nil {
-		return c, kernel.Internal(err, "read copy %s", x.ID)
+		return c, sqlstore.Fault(err, "read copy %s", x.ID)
 	}
 	return c, nil
 }
@@ -437,7 +473,7 @@ func (r *repo) ReceivedCopies(ctx context.Context, person, sender kernel.OwnerID
 	for _, x := range rows {
 		o, err := fromJSON[sharing.CopyOrigin](x.Origin)
 		if err != nil {
-			return nil, kernel.Internal(err, "read copy %s", x.CopyID)
+			return nil, sqlstore.Fault(err, "read copy %s", x.CopyID)
 		}
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
 			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})

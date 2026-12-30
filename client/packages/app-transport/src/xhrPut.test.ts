@@ -233,6 +233,14 @@ describe("an upload on a slow connection", () => {
     expect(FakeRequest.made).toHaveLength(0);
   });
 
+  it("says when the server's disk is full", async () => {
+    const { seen, of } = await start(1000);
+    of(1000).end(507, "The server's disk is full.");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen.error).toMatchObject({ kind: "unavailable", status: 507, message: "Upload failed: the server's disk is full." });
+    expect(seen.error?.fix).not.toContain("settings");
+  });
+
   it("names no setting of the storage that an answer rules out", async () => {
     const { seen, of } = await start(1000);
     of(1000).end(400, "upload SHA-256 does not match");

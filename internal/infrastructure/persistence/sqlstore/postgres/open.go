@@ -54,6 +54,11 @@ func OpenWrapped(ctx context.Context, url string, wrap sqlstore.DriverWrapper) (
 		return nil, errors.Join(err, pools.Close())
 	}
 	s.writerFence.hold(conn)
+	var unfinished bool
+	err = sdb.QueryRowContext(ctx, unfinishedQuery).Scan(&unfinished)
+	if err := refuseUnfinished(unfinished, err); err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
 	if err := sqlstore.Migrate(ctx, sdb, "postgres"); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

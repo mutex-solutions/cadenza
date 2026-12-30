@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { newId } from "@cadenza/app-state/web";
 import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
@@ -9,8 +10,10 @@ export function PasswordForm({ folded, onDone, onSecondFactor }: { folded?: bool
   const [password, setPassword] = useState("");
   const [empty, setEmpty] = useState(false);
   const [needPasskey, setNeedPasskey] = useState(false);
+  // The browser may send the request again by itself: with its number it stays one sign-in.
+  const [retryId] = useState(newId);
   const login = useAction(async () => {
-    const out = await client.call("login", { body: { password } });
+    const out = await client.call("login", { body: { password, retry_id: retryId } });
     if (out.second_factor) {
       setNeedPasskey(true);
       onSecondFactor();

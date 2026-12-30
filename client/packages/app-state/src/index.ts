@@ -158,7 +158,7 @@ export * from "./questions/index.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, commentState, notPickedUp, readersLine } from "./artifact/wording.ts";
 export * from "./templates/index.ts";
-export { namedByItsText } from "./artifact/noteTitle.ts";
+export { namedByItsText, noteName } from "./artifact/noteTitle.ts";
 export { artifactCrumbs, artifactMeta, isOwnArtifact, isYours, olderPlace } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";

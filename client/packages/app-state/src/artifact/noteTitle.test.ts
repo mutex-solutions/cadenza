@@ -2,7 +2,7 @@ import { createClient } from "@cadenza/app-transport";
 import { describe, expect, it } from "vitest";
 import { CODEX, noteServer } from "../test/noteServer.ts";
 import { NoteHold } from "./noteHold.ts";
-import { namedByItsText } from "./noteTitle.ts";
+import { namedByItsText, noteName } from "./noteTitle.ts";
 
 const note = (body: string, title: string) => ({ title, body, files: [] });
 
@@ -109,5 +109,26 @@ describe("a name taken from the text", () => {
     expect(namedByItsText(canvas("Plan", true), { summary: "Plan\nmore" })).toBe(false);
     expect(namedByItsText(canvas("Plan", undefined, "page"), { summary: "Plan" })).toBe(false);
     expect(namedByItsText(canvas("Plan"), undefined)).toBe(false);
+  });
+});
+
+describe("what a note is called while it is written", () => {
+  it.each([
+    ["Plan\nfirst words", "Plan"],
+    ["# Plan\nfirst words", "# Plan"],
+    ["\nPlan\nfirst words", "Plan"],
+    ["  \n\n## Plan\nfirst words", "Plan"],
+    ["\n", ""],
+  ])("%j is %j", (text, name) => expect(noteName(text.split("\n"))).toBe(name));
+
+  it("reads no further than the line that names it", () => {
+    let read = 0;
+    function* lines() {
+      for (const line of ["", "Plan", "more"]) {
+        read++;
+        yield line;
+      }
+    }
+    expect([noteName(lines()), read]).toEqual(["Plan", 2]);
   });
 });

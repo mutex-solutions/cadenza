@@ -2,7 +2,8 @@ package harness
 
 // One request per endpoint on the shared fixture, including validation and
 // denial paths. Pin status too: an earlier rejection isn't a cheaper success.
-// PostgreSQL may also take row locks and check advisory locks.
+// PostgreSQL may also take row locks and check advisory locks: what ends or
+// approves a device, or makes a pairing code, holds one while it looks.
 type routeLimit struct {
 	status           int
 	sqlite, postgres int64
@@ -120,7 +121,7 @@ var routeLimits = map[string]routeLimit{
 	"grant-edit":                   {404, 3, 3},
 	"grant-remove":                 {404, 3, 3},
 	"grants":                       {200, 3, 3},
-	"host-key-add":                 {200, 4, 6},
+	"host-key-add":                 {200, 5, 7}, // counts the keys there are: an account has at most 100
 	"host-key-remove":              {200, 3, 3},
 	"host-key-set":                 {404, 3, 3},
 	"host-keys":                    {200, 4, 4},
@@ -167,9 +168,9 @@ var routeLimits = map[string]routeLimit{
 	"notification-settings-set":    {400, 2, 2},
 	"notification-test":            {503, 3, 3},
 	"notifications":                {200, 3, 3},
-	"pair-approve":                 {200, 7, 9},
+	"pair-approve":                 {200, 8, 11},
 	"pair-poll":                    {200, 1, 2},
-	"pair-start":                   {201, 2, 3},
+	"pair-start":                   {201, 3, 5},
 	"passkey-add-finish":           {401, 4, 4},
 	"passkey-add-start":            {200, 6, 6},
 	"passkey-login-finish":         {401, 1, 1},
@@ -250,9 +251,9 @@ var routeLimits = map[string]routeLimit{
 	"shared-title":                 {200, 4, 4},
 	"shared-undo":                  {404, 4, 4},
 	"sharing":                      {200, 22, 22},
-	"signin-device-end":            {404, 3, 3},
+	"signin-device-end":            {404, 3, 4},
 	"signin-devices":               {200, 3, 3},
-	"signin-devices-end-others":    {200, 7, 8}, // also ends devices approved in Local mode and approvals nobody collected
+	"signin-devices-end-others":    {200, 7, 9}, // also ends devices approved in Local mode and approvals nobody collected
 	"signin-methods":               {200, 2, 2},
 	"signin-settings":              {200, 4, 4},
 	"signin-settings-change":       {200, 7, 8},
@@ -281,12 +282,12 @@ var routeLimits = map[string]routeLimit{
 	"thread-view":                  {200, 11, 11},
 	"threads":                      {200, 3, 3},
 	"trace":                        {200, 8, 8},
-	"trusted-device-approve":       {404, 3, 3},
+	"trusted-device-approve":       {404, 3, 4},
 	"trusted-device-cancel":        {404, 1, 1},
-	"trusted-device-deny":          {404, 3, 3},
+	"trusted-device-deny":          {404, 3, 4},
 	"trusted-device-lookup":        {404, 3, 3},
 	"trusted-device-poll":          {404, 1, 1},
-	"trusted-device-remove":        {404, 3, 3},
+	"trusted-device-remove":        {404, 3, 4},
 	"trusted-device-request":       {201, 4, 5},
 	"trusted-device-requests":      {200, 2, 2},
 	"trusted-devices":              {200, 3, 3},

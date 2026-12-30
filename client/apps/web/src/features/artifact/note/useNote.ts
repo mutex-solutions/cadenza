@@ -2,7 +2,7 @@
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { S } from "@cadenza/strings";
-import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
+import { drawingPicture, isDrawingFile, noteName, retryDelay, type NoteOwner } from "@cadenza/app-state";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
@@ -10,6 +10,7 @@ import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
 import { loadEditor } from "./loadEditor.ts";
 import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
+import { newNoteHere } from "./newNoteHere.ts";
 import { NoteSession } from "./noteSession.ts";
 import type { NotePaper, NoteView } from "./noteView.ts";
 import { startNote, type NoteStart } from "./noteStart.ts";
@@ -29,7 +30,7 @@ export interface Note {
   phase: "loading" | "load-error" | "ready";
   error: unknown;
   view: NoteView | undefined;
-  /** Its title, as of the last change it told of: the first line of your own. */
+  /** What it is called, as of the last change it told of: your own by its first line with words. */
   title: string;
   /** Whose note it is, when it is somebody else's. */
   owner?: NoteOwner;
@@ -156,7 +157,7 @@ function paperOf(editor: NoteEditor, mod: PageParts["mod"], kept?: string): Note
   const text = () => last ?? split(editor.text());
   return {
     text,
-    title: () => last?.title ?? title ?? editor.firstLine(),
+    title: () => title ?? noteName(last ? [last.title, ...last.body.split("\n")] : editor.lines()),
     apply: async (next, from) => {
       // The very text of the editor: a title without a line after it is not the same as one with an empty line.
       const raw = last ? "" : editor.text();
@@ -399,7 +400,8 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     const news = listen(onChange);
     const begin = async () => {
       const onlyYou = artifactId ? undefined : notesStartPref.get() === "owner";
-      const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou }), loadEditor()]);
+      const newId = artifactId || draftId ? undefined : newNoteHere();
+      const [start, mod] = await Promise.all([startNote(client, scope, { artifactId, draftId, onlyYou, newId }), loadEditor()]);
       if (!on || !host.current) return start.release();
       const page = makePage({
         scope,
@@ -415,7 +417,6 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       news.to(page.session);
       tell.onVimMode(page.editor.vimMode());
       setLive(page);
-      setShown((s) => ({ ...s, title: start.text.title }));
       setPhase("ready");
     };
     begin().catch((e: unknown) => {

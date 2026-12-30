@@ -149,6 +149,11 @@ func (r *repo) CreatePairing(ctx context.Context, p *accessdomain.Pairing) error
 		PrivateOrigin: p.PrivateOrigin, Source: p.Source, CreatedAt: ms(p.CreatedAt), ExpiresAt: ms(p.ExpiresAt)}), "create pairing")
 }
 
+func (r *repo) CountLivePairings(ctx context.Context, code string, now time.Time) (int, error) {
+	n, err := r.q.CountLivePairings(ctx, db.CountLivePairingsParams{Code: r.vault.CodeTag("pairings", code), Now: ms(now)})
+	return int(n), wrap(err, "count live pairings")
+}
+
 func (r *repo) CountListedPairingsFrom(ctx context.Context, source string, now time.Time) (int, error) {
 	n, err := r.q.CountListedPairingsFrom(ctx, db.CountListedPairingsFromParams{Source: source, Now: ms(now)})
 	return int(n), wrap(err, "count listed pairings")

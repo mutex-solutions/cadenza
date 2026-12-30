@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // What the owner is told before the first share of an artifact: how much the
@@ -45,7 +46,7 @@ const (
 	SecretInFile     = "file"
 	SecretInDraft    = "draft"    // what the owner wrote in a note since its newest version
 	SecretInTitle    = "title"    // the artifact's title now, when no version it saw holds it too
-	SecretInReply    = "reply"    // a comment, a verdict or the agent's reply to it, or a file with one
+	SecretInReply    = "reply"    // a comment, a verdict or the agent's reply to it, a file with one, or its closing words
 	SecretInQuestion = "question" // a question or an answer to it
 )
 
@@ -116,7 +117,7 @@ func (s *Service) FirstShare(ctx context.Context, c Caller, id string) (FirstSha
 	look := newSecretLook(title, func(ctx context.Context, sha256 string) (io.ReadCloser, error) {
 		return s.files.Open(ctx, x.owner, sha256)
 	})
-	err = look.inSaid(inTime, replies, questions)
+	err = look.inSaid(inTime, x.readThread.Summary, replies, questions)
 	if err == nil {
 		err = s.lookThrough(inTime, x, look, &out)
 	}
@@ -152,7 +153,7 @@ func (s *Service) lookThrough(ctx context.Context, x Reach, look *secretLook, ou
 		return err
 	}
 	if err == nil && d.Dirty() {
-		if err := look.draft(ctx, d); err != nil {
+		if err := look.draft(ctx, d, NoteHTML(s.render, d.Body, d.Files)); err != nil {
 			return err
 		}
 	}
@@ -238,8 +239,8 @@ func (l *secretLook) found(kind, where string) bool {
 	return kind != ""
 }
 
-func (l *secretLook) draft(ctx context.Context, d *Draft) error {
-	if l.found(cmp.Or(media.FirstSecret(d.Title), media.FirstSecret(d.Body)), SecretInDraft) {
+func (l *secretLook) draft(ctx context.Context, d *Draft, rendered string) error {
+	if l.found(cmp.Or(media.FirstSecret(d.Title), media.FirstSecret(d.Body), secretShown(rendered)), SecretInDraft) {
 		return nil
 	}
 	return l.inFiles(ctx, d.Files, SecretInDraft)
@@ -268,14 +269,14 @@ func (l *secretLook) inPost(ctx context.Context, p *Post, refs []media.FileRef) 
 	if p.Question {
 		inText = SecretInQuestion
 	}
-	if l.found(cmp.Or(media.FirstSecret(p.Title), media.FirstSecret(p.Summary)), inText) {
+	if l.found(cmp.Or(media.FirstSecret(p.Title), media.FirstSecret(p.Summary), secretShown(p.SummaryHTML)), inText) {
 		return nil
 	}
 	for _, a := range p.Attachments {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if a.File == nil && l.found(media.FirstSecretInJSON(a.Data), inText) {
+		if a.File == nil && l.found(cmp.Or(media.FirstSecretInJSON(a.Data), secretShown(template.RenderedFields(a.View)...)), inText) {
 			return nil
 		}
 	}

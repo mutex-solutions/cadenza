@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   changeNotificationSettings,
   KIND_SWITCHES,
+  newestOnly,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -22,14 +23,24 @@ export function NotificationPrefs({ say }: { say: Say }) {
   const [times, setTimes] = useState<TypedTimes | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [ask] = useState(newestOnly);
   const load = useCallback(() => {
+    const newest = ask();
     setLoadError(null);
-    client.call("notification-settings").then(setPrefs, setLoadError);
-  }, [client]);
-  useEffect(load, [load]);
+    client.call("notification-settings").then(
+      (data) => newest() && setPrefs(data),
+      (e: unknown) => newest() && setLoadError(e),
+    );
+  }, [client, ask]);
+  useEffect(() => {
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
 
   const save = useAction(async (change: (now: NotificationSettings) => NotificationSettings) => {
     const { before, after } = await changeNotificationSettings(client, change);
+    ask(); // An older read must not undo this save.
     say(settingsToast(before, after));
     setTimes(timesLeft(times, after));
     setPrefs(after);

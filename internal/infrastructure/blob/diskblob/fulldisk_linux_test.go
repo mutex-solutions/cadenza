@@ -48,8 +48,8 @@ func (f *fullDisk) Read(p []byte) (int, error) {
 	return f.data.Read(p)
 }
 
-// A file that couldn't be written is the server's failure: the answer doesn't
-// blame the client's connection for it.
+// A file that couldn't be written is the server's failure: the answer says that
+// its disk is full and doesn't blame the client's connection.
 func TestAFullDiskIsNotTakenForASlowConnection(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -62,7 +62,7 @@ func TestAFullDiskIsNotTakenForASlowConnection(t *testing.T) {
 	data := []byte("a file for a disk without room")
 	body := &fullDisk{t: t, tmp: filepath.Join(dir, "tmp"), data: bytes.NewReader(data)}
 	status, answer := s.store(body, shaHex(data), int64(len(data)), "u_1")
-	if status != http.StatusInternalServerError || answer != "writing file failed" {
+	if status != http.StatusInsufficientStorage || answer != "The server's disk is full." {
 		t.Fatalf("stored with %d %q", status, answer)
 	}
 }

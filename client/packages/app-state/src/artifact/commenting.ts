@@ -58,9 +58,12 @@ export function headingLabels(texts: readonly string[], taken: readonly string[]
   const labels = texts.map(headingLabel);
   const own = new Set(labels);
   const used = new Set(taken);
+  const next = new Map<string, number>();
   return labels.map((label) => {
     let name = label;
-    for (let n = 2; used.has(name) || (name !== label && own.has(name)); n++) name = `${label} (${n})`;
+    let n = next.get(label) ?? 2;
+    while (used.has(name) || (name !== label && own.has(name))) name = `${label} (${n++})`;
+    next.set(label, n);
     used.add(name);
     return name;
   });

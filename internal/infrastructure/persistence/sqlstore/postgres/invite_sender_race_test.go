@@ -59,10 +59,16 @@ func openInviting(t *testing.T, at time.Time) *Store {
 // done has its answer, false.
 func waitsOrEnds(ctx context.Context, t *testing.T, s *Store, done chan error) bool {
 	t.Helper()
+	return alsoWaitsOrEnds(ctx, t, s, 0, done)
+}
+
+// alsoWaitsOrEnds is waitsOrEnds beside others that wait already.
+func alsoWaitsOrEnds(ctx context.Context, t *testing.T, s *Store, others int, done chan error) bool {
+	t.Helper()
 	for range 2000 {
 		var n int
 		must(t, s.p.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n))
-		if n > 0 {
+		if n > others {
 			return true
 		}
 		select {

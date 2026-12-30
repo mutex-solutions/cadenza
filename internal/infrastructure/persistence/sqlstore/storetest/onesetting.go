@@ -92,11 +92,19 @@ func testWrappedSecrets(t *testing.T, s Store) {
 	testHeldAfterDeletion(t, s)
 	next := make([]byte, 32)
 	next[0] = 1
+	last := s.LastWrite()
 	must(t, keys.ConfigureSecrets(ctx, key, next, nil))
+	if !s.LastWrite().After(last) {
+		t.Error("rewrapping secrets did not count as a write")
+	}
+	last = s.LastWrite()
 	if err := keys.ConfigureSecrets(ctx, key, key, nil); err == nil {
 		t.Fatal("previous key still accepted")
 	}
 	must(t, keys.ConfigureSecrets(ctx, next, next, nil))
+	if !s.LastWrite().Equal(last) {
+		t.Error("checking secrets counted as a write")
+	}
 	const name = "handle_hash_key"
 	before, err := s.Settings().GetSetting(ctx, name)
 	must(t, err)

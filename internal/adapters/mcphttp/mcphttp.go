@@ -73,6 +73,11 @@ func New(d Deps) http.Handler {
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		token = strings.TrimSpace(token)
 		p, err := d.Access.Authenticate(r.Context(), token)
+		if kernel.Is(err, kernel.KindUnavailable) {
+			// The key wasn't looked at: a 401 would have the agent drop a good one.
+			http.Error(w, unavailable(err), http.StatusServiceUnavailable)
+			return
+		}
 		if err != nil || p.Role != accessdomain.RoleSession {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="cadenza"`)
 			http.Error(w, sessionAdvice(token, err), http.StatusUnauthorized)
@@ -109,6 +114,15 @@ func New(d Deps) http.Handler {
 		b := counted{&backend{d: d, p: p, key: token, client: ctx, size: size, decoding: decoding}}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(ctx, callerKey{}, b)))
 	})
+}
+
+// unavailable is err without its cause, which may name where the database is.
+func unavailable(err error) string {
+	var e *kernel.Error
+	if !errors.As(err, &e) || e.Fix == "" {
+		return "the server can't check the key right now; try again shortly"
+	}
+	return e.Msg + "; " + e.Fix
 }
 
 func sessionAdvice(token string, err error) string {

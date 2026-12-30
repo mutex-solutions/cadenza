@@ -94,7 +94,7 @@ func TestRequestsToConnectCountByNetwork(t *testing.T) {
 		return a.publicLimit(spec.Endpoint{Name: endpoint, Auth: spec.AuthNone}, r)
 	}
 	for i := range 10 {
-		for _, endpoint := range []string{"connection-request", "pair-start"} {
+		for _, endpoint := range []string{"connection-request", "login"} {
 			if err := try(endpoint, fmt.Sprintf("[2001:db8:1:%x::1]:4000", i)); err != nil {
 				t.Fatalf("%s %d: %v", endpoint, i+1, err)
 			}
@@ -109,7 +109,31 @@ func TestRequestsToConnectCountByNetwork(t *testing.T) {
 			t.Errorf("another request from %s: %v", from, err)
 		}
 	}
-	if err := try("pair-start", "[2001:db8:1:ffff::1]:4000"); err != nil {
+	if err := try("login", "[2001:db8:1:ffff::1]:4000"); err != nil {
 		t.Errorf("another call from the network: %v", err)
+	}
+}
+
+func TestPairingAndWaitingDeviceNetworks(t *testing.T) {
+	for _, endpoint := range []string{"pair-start", "trusted-device-request"} {
+		key := func(ip string) string { return limitKey(endpoint, ip) }
+		if key("2001:db8:1:1::1") != key("2001:db8:1:ffff::2") || key("2001:db8:1::1") == key("2001:db8:2::1") {
+			t.Errorf("%s: expected one key per IPv6 /48", endpoint)
+		}
+		if key("192.0.2.1") == key("192.0.2.2") {
+			t.Errorf("%s: distinct IPv4 addresses share a key", endpoint)
+		}
+	}
+}
+
+func TestPollsAndCancellationKeepAddressLimits(t *testing.T) {
+	for _, endpoint := range []string{"pair-poll", "trusted-device-poll", "trusted-device-cancel"} {
+		key := func(ip string) string { return limitKey(endpoint, ip) }
+		if key("2001:db8:1:1::1") != key("2001:db8:1:1::2") || key("2001:db8:1:1::1") == key("2001:db8:1:2::1") {
+			t.Errorf("%s: expected one key per IPv6 /64", endpoint)
+		}
+		if key("192.0.2.1") == key("192.0.2.2") {
+			t.Errorf("%s: distinct IPv4 addresses share a key", endpoint)
+		}
 	}
 }

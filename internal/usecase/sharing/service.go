@@ -36,8 +36,8 @@ type Service struct {
 	down func(link string) bool
 	// refused are the sources that disconnected this server.
 	refused *refusals
-	// asking bounds the questions to sources an account asks each minute and has open at once.
-	asking asking
+	// Closing and automatic checks each have their own minute and places.
+	asking, checks, closing asking
 	// looks orders what sources say of the copies they hold.
 	looks *looks
 	// turns shares the automatic updates out between accounts and hosts.
@@ -119,10 +119,14 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
-		asking:   newAsking(d.Clock),
+	s := &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
+		closing:  newAsking(d.Clock, 120, asksAtOnce),
+		asking:   newAsking(d.Clock, HostAsksPerMinute, asksAtOnce),
+		checks:   newAsking(d.Clock, 30, 2),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
 		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), agentNobody: newHourly(d.Clock, sharingdomain.AgentNobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
+	s.wrapSources()
+	return s
 }
 
 // server is this server's host name, shown with every handle.

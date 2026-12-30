@@ -24,7 +24,9 @@ func storageAt(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = io.WriteString(w, "bytes")
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, "bytes")
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &calls
@@ -58,7 +60,7 @@ var transfers = map[string]func(f *fakeAPI, link string) *fakeRun{
 		return f.run("", "files", "r_1")
 	},
 	"open": func(f *fakeAPI, link string) *fakeRun {
-		sha := strings.Repeat("ab", 32)
+		sha := shaOf("bytes")
 		f.handle("GET "+openPath, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = io.WriteString(w, `{"artifact":{"id":"`+openID+`","title":"Plan"},"version":1,"posts":[{"id":"p_1","seq":1,"title":"Plan",`+
 				`"attachments":[{"file":{"sha256":"`+sha+`","name":"a.txt","type":"text/plain","size":5}}],"created_at":1}]}`)
@@ -106,8 +108,8 @@ func TestFilesAtThePairedServerAndOfOlderServers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeAPI(t)
 			f.filesAt("https://files.example")
-			f.answer("PUT /file", "ok")
-			f.answer("GET /file", "bytes")
+			f.handle("PUT /file", func(http.ResponseWriter, *http.Request) {}) // storage says nothing more
+			f.handle("GET /file", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "bytes") })
 			if res := transfer(f, f.srv.URL+"/file"); res.code != 0 || f.called("PUT /file")+f.called("GET /file") != 1 {
 				t.Errorf("the paired server: exit %d: %s", res.code, &res.errOut)
 			}

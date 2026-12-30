@@ -14,7 +14,8 @@ func ConfigurationReference() string {
 	var b strings.Builder
 	b.WriteString("Every environment variable the server and the `cadenza` CLI read. The server reads its settings once " +
 		"at start-up; restart it after a change. A blank value counts as unset. " +
-		"A setting that is `on` or `off` also takes true, yes, 1 and false, no, 0. One that says `1` is switched on by 1 alone.\n\n")
+		"A setting that is `on` or `off` also takes " + strings.Join(app.SwitchWords(true)[1:], ", ") + " and " +
+		strings.Join(app.SwitchWords(false)[1:], ", ") + ". One that says `1` is switched on by 1 alone.\n\n")
 	b.WriteString("**Mode** says where a setting matters: in either mode, or only in Public mode " +
 		"([Modes](" + siteURL + "concepts/modes/)).\n")
 	var groups []string

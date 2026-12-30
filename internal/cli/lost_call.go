@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptrace"
@@ -14,7 +15,7 @@ import (
 
 // once says what a call that changes something does when it is made twice.
 var once = map[string]string{
-	"post": "it is posted once", "ask": "it is asked once",
+	"post":  "it is posted once",
 	"reply": "it is stored once", "done": "it is stored once", "archive": "it is stored once", "withdraw": "it is stored once",
 	"share": "it is stored once", "artifact-request": "it is asked once", "add-template": "it is stored once", "shared-note-save": "it is stored once",
 }
@@ -27,6 +28,8 @@ func lostFix(name string, params map[string]string) string {
 		return stored + "run the same command again, " + what
 	}
 	switch name {
+	case "ask":
+		return stored + "older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"
 	case "shared-comment":
 		return stored + "look with `cadenza trace` before you run it again"
 	case "draw":
@@ -44,6 +47,21 @@ func lost(err *kernel.Error, name string, params map[string]string) *kernel.Erro
 		return err.WithFix("%s", fix)
 	}
 	return err
+}
+
+// maybeStored adds to err, that something else answered in the server's place,
+// what lost says: a proxy may have passed the call on before.
+func maybeStored(err error, name string, params map[string]string) error {
+	fix := lostFix(name, params)
+	ke, ok := errors.AsType[*kernel.Error](err)
+	if fix == "" || !ok {
+		return err
+	}
+	ke = ke.WithFix("%s; if it stays so, %s", fix, ke.Fix)
+	if page, ok := errors.AsType[*foreignAnswer](err); ok {
+		return &foreignAnswer{page.server, ke}
+	}
+	return ke
 }
 
 // noAnswer is the error of a call that got none; sent says whether it may have

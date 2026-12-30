@@ -357,6 +357,9 @@ func hostError(res *http.Response) error {
 	}
 	msg := fmt.Sprintf("the source says: %s", e.Error.Message)
 	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, Free: e.Error.Free, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
+	if kernel.DatabaseAway(ke) {
+		ke.Reason = "" // it is about a server's own database, and that isn't this one's
+	}
 	switch ke.Kind {
 	case kernel.KindUnauthorized:
 		// The host refused this server's key, not the person's sign-in here:

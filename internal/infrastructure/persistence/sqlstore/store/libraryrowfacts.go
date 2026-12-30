@@ -215,7 +215,7 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // open public pages, oldest first
 		ends, err := strconv.ParseInt(c[0], 10, 64)
 		if err != nil {
-			return kernel.Internal(err, "read page end")
+			return sqlstore.Fault(err, "read page end")
 		}
 		// One page without an end keeps it public for good, else the last to end.
 		if until := tm(ends); ends == 0 {
@@ -227,7 +227,7 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		if c[1] != "" {
 			at, err := strconv.ParseInt(c[2], 10, 64)
 			if err != nil {
-				return kernel.Internal(err, "read copy time")
+				return sqlstore.Fault(err, "read copy time")
 			}
 			f.PublishedBy, f.PublishedAt = c[1], tm(at)
 		}
@@ -256,7 +256,7 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // the agent that archived it
 		at, err := strconv.ParseInt(c[1], 10, 64)
 		if err != nil {
-			return kernel.Internal(err, "read archive time")
+			return sqlstore.Fault(err, "read archive time")
 		}
 		f.ArchivedBy, f.ArchivedAt = c[0], tm(at)
 		return nil
@@ -264,7 +264,7 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // the people it is opened to
 		n, err := strconv.Atoi(c[0])
 		if err != nil {
-			return kernel.Internal(err, "read how many people can open it")
+			return sqlstore.Fault(err, "read how many people can open it")
 		}
 		f.SharedWith = n
 		return nil
@@ -272,11 +272,11 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // who is invited, by name and by address, and the open links
 		invited, err := strconv.Atoi(c[0])
 		if err != nil {
-			return kernel.Internal(err, "read how many people are invited")
+			return sqlstore.Fault(err, "read how many people are invited")
 		}
 		links, err := strconv.Atoi(c[1])
 		if err != nil {
-			return kernel.Internal(err, "read how many links are open")
+			return sqlstore.Fault(err, "read how many links are open")
 		}
 		f.Invited += invited
 		f.Links += links
@@ -285,7 +285,7 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // the copies sent to people
 		n, err := strconv.Atoi(c[0])
 		if err != nil {
-			return kernel.Internal(err, "read how many copies were sent")
+			return sqlstore.Fault(err, "read how many copies were sent")
 		}
 		f.Sent = n
 		return nil

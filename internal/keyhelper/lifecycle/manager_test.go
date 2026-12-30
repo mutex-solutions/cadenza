@@ -299,6 +299,7 @@ func TestSetSocketOwnerRefuses(t *testing.T) {
 		"two owners":                mode + owner + owner,
 		"an owner that's no number": mode + "<key>SockPathOwner</key><string>dana</string>",
 		"only in a comment":         "<!-- " + mode + " -->",
+		"unfinished comment":        mode + owner + "<!--",
 	} {
 		if out, err := setSocketOwner(plist, 501); err == nil {
 			t.Errorf("%s: %s", name, out)
@@ -308,7 +309,9 @@ func TestSetSocketOwnerRefuses(t *testing.T) {
 
 func FuzzSetSocketOwner(f *testing.F) {
 	f.Add(socketPlist)
-	f.Add("<key>SockPathMode</key> <integer>384</integer><key>SockPathOwner</key><integer>7</integer>")
+	const keys = "<key>SockPathMode</key> <integer>384</integer><key>SockPathOwner</key><integer>7</integer>"
+	f.Add(keys)
+	f.Add("<!-<!-- x -->- y -->" + keys)
 	f.Fuzz(func(t *testing.T, plist string) {
 		out, err := setSocketOwner(plist, 501)
 		if err != nil {

@@ -23,7 +23,7 @@ var commandFlagHelp = map[string]map[string]string{
 		"title":        "the title of the artifact the question starts (default: the question's first line)",
 		"replaces":     "your older open question (q_…) that this one replaces; a wait on the old one then exits 4",
 		"notify-title": "a short title for the notification (default: the artifact's title)",
-		"retry-id":     "the same ask again returns the open question; a new id here asks once more (not cli-… or auto-…)",
+		"retry-id":     "by default, the same ask keeps its id until you pick up the answer; older servers reuse only open questions, so check `cadenza inbox --no-ack` before retrying. Set an id to keep it after pickup (not cli-… or auto-…)",
 		"waiting":      "say that you are blocked: you can't go on without this answer",
 		"new":          "start a new artifact for the question (what happens anyway without --artifact or --about)",
 		"review":       "ask for an OK: your human approves or asks for changes; takes no --choice",

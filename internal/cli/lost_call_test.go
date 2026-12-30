@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -33,7 +35,7 @@ func TestALostAnswerSaysWhatToDoNext(t *testing.T) {
 		want  string
 	}{
 		{"POST /api/v1/posts", []string{"post", "--title", "T", "--template", "note", "--data", goodNote}, again + "it is posted once"},
-		{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, again + "it is asked once"},
+		{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, "it may have been stored: older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"},
 		{"POST /api/v1/replies/r_1/agent-reply", []string{"reply", "r_1", "ok"}, again + "it is stored once"},
 		{"POST /api/v1/threads/t_1/archive", []string{"archive", "t_1"}, again + "it is stored once"},
 		// A comment sent again is a second comment, and a drawing has moved on.
@@ -59,6 +61,23 @@ func TestAProxysErrorSaysThePostMayBeStored(t *testing.T) {
 	r := f.run("", "post", "--title", "T", "--template", "note", "--data", goodNote)
 	if !strings.Contains(r.errOut.String(), "it may have been stored: run the same command again, it is posted once") {
 		t.Fatal(r.errOut.String())
+	}
+}
+
+// A server whose database went away while it stored a post doesn't know
+// whether it is there; one that refused it before knows that it isn't.
+func TestAServerWithoutItsDatabaseSaysWhatBecameOfThePost(t *testing.T) {
+	f := newFakeAPI(t)
+	for reason, may := range map[string]bool{kernel.ReasonDatabaseAwayUnsure: true, kernel.ReasonDatabaseAway: false} {
+		f.handle("POST /api/v1/posts", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"kind":"unavailable","message":"the database is away","fix":"try again shortly","reason":"` + reason + `"}}`))
+		})
+		r := f.run("", "post", "--title", "T", "--template", "note", "--data", goodNote)
+		if s := r.errOut.String(); r.code != spec.ExitUnreachable || !strings.Contains(s, "the database is away") ||
+			strings.Contains(s, "run the same command again, it is posted once") != may || strings.Contains(s, "try again shortly") == may {
+			t.Errorf("%s: exit %d %s", reason, r.code, s)
+		}
 	}
 }
 
@@ -98,4 +117,37 @@ func toolError(t *testing.T, err error) string {
 		t.Fatal("no text")
 	}
 	return text.Text
+}
+
+// A proxy that answers in the server's place may have passed the call on: the
+// agent hears so, and what to look at when it stays that way.
+func TestAnAnswerThatIsNotTheServersSaysTheCallMayBeStored(t *testing.T) {
+	pages := map[string]http.HandlerFunc{"nothing": func(http.ResponseWriter, *http.Request) {},
+		"a line of text": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "Service Unavailable") }}
+	maps.Copy(pages, foreignPages)
+	const again = "it may have been stored: run the same command again, "
+	for name, page := range pages {
+		for _, c := range []struct {
+			route string
+			args  []string
+			want  string
+		}{
+			{"POST /api/v1/posts", []string{"post", "--title", "T", "--template", "note", "--data", goodNote}, again + "it is posted once"},
+			{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, "it may have been stored: older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"},
+			{"POST /api/v1/replies/r_1/agent-reply", []string{"reply", "r_1", "ok"}, again + "it is stored once"},
+			{"GET /api/v1/threads", []string{"artifacts"}, ""},
+		} {
+			h, f := newCLIHarness(t), newFakeAPI(t)
+			h.pair(f.srv.URL)
+			f.answer("GET /api/v1/version", spec.Version{Server: "0.3.23", Features: []string{spec.FeatureQuestions}})
+			f.handle(c.route, page)
+			errOut, code := h.runLikeInstalled(c.args...)
+			if f.called(c.route) != 1 || code != spec.ExitUnreachable && code != spec.ExitError {
+				t.Errorf("%s, %s: exit %d after %d calls: %s", name, c.args[0], code, f.called(c.route), errOut)
+			}
+			if !strings.Contains(errOut, c.want) || c.want == "" && strings.Contains(errOut, "stored") || !strings.Contains(errOut, "check that "+f.srv.URL+" is a Cadenza server") {
+				t.Errorf("%s, %s: %s", name, c.args[0], errOut)
+			}
+		}
+	}
 }

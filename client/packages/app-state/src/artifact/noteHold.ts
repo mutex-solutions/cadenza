@@ -93,6 +93,11 @@ export class NoteHold {
     };
   }
 
+  /** The id a first save gives the note, before the server has it. */
+  get ownId(): string {
+    return this.newId;
+  }
+
   /** What is being written, once the server has it. */
   get draftId(): string | undefined {
     return this.id;

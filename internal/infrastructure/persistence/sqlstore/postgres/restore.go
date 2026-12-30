@@ -28,6 +28,8 @@ type RestoreInput struct {
 	// under the writer claim, so no server starts on a database whose files
 	// are not there yet.
 	Files func() error
+	// Reached, unless nil, hears each step that is done, for tests.
+	Reached func(step string)
 }
 
 // Restore loads a Snapshot into the database at url: it builds the schema
@@ -37,7 +39,8 @@ type RestoreInput struct {
 // OtherWriterError while one runs. A database that already has tables is
 // emptied only with Force; kept is the schema its tables are kept in then. A
 // snapshot whose tables are not the schema's is refused before anything
-// changes.
+// changes. From the first change until Files is done a table marks the database
+// as unfinished, and Open and Snapshot refuse it.
 func Restore(ctx context.Context, url string, in RestoreInput) (kept string, err error) {
 	schema, err := sqlstore.TablesAt("postgres", in.SchemaVersion)
 	if err != nil {
@@ -65,16 +68,32 @@ func Restore(ctx context.Context, url string, in RestoreInput) (kept string, err
 	if kept, err = emptyDatabase(ctx, conn, in.Force); err != nil {
 		return kept, err
 	}
+	in.done("old database aside")
 	if err := sqlstore.MigrateTo(ctx, st.p.Write, "postgres", in.SchemaVersion); err != nil {
 		return kept, err
 	}
+	in.done("tables made")
 	if err := load(ctx, conn, in); err != nil {
 		return kept, err
 	}
-	if err := sqlstore.Migrate(ctx, st.p.Write, "postgres"); err != nil || in.Files == nil {
+	in.done("rows loaded")
+	if err := sqlstore.Migrate(ctx, st.p.Write, "postgres"); err != nil {
 		return kept, err
 	}
-	return kept, in.Files()
+	in.done("database up to date")
+	if in.Files != nil {
+		if err := in.Files(); err != nil {
+			return kept, err
+		}
+	}
+	in.done("files in place")
+	return kept, unmark(ctx, conn)
+}
+
+func (in RestoreInput) done(step string) {
+	if in.Reached != nil {
+		in.Reached(step)
+	}
 }
 
 // connect opens the database without migrating it: the schema is rebuilt
@@ -158,40 +177,64 @@ func beforeRestoreSchema(ctx context.Context, conn *pgx.Conn) (string, error) {
 
 // emptyDatabase refuses a database with tables or, when forced, moves them
 // into a fresh before-restore schema, which it returns, so a mistaken --force
-// can still be undone.
+// can still be undone. They move together or not at all, and with them comes
+// the mark that the restore is not finished.
 func emptyDatabase(ctx context.Context, conn *pgx.Conn, force bool) (string, error) {
-	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
+	rows, err := conn.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> $1`, unfinishedTable)
 	if err != nil {
 		return "", err
 	}
 	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(tables) == 0 {
-		return "", err
-	}
-	if !force {
-		return "", kernel.Conflict("the database already has %d tables", len(tables)).
-			WithFix("restore into an empty database, or pass --force to move its tables aside first")
-	}
-	keepName, err := beforeRestoreSchema(ctx, conn)
 	if err != nil {
 		return "", err
 	}
-	keep := pgx.Identifier{keepName}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+keep); err != nil {
-		return "", fmt.Errorf("make the schema %s: %w", keepName, err)
+	if len(tables) > 0 && !force {
+		return "", kernel.Conflict("the database already has %d tables", len(tables)).
+			WithFix("restore into an empty database, or pass --force to move its tables aside first")
 	}
-	for _, t := range tables {
-		if _, err := conn.Exec(ctx, "ALTER TABLE "+pgx.Identifier{t}.Sanitize()+" SET SCHEMA "+keep); err != nil {
-			return keepName, fmt.Errorf("move table %s aside: %w", t, err)
+	keepName := ""
+	if len(tables) > 0 {
+		if keepName, err = beforeRestoreSchema(ctx, conn); err != nil {
+			return "", err
 		}
 	}
-	return keepName, moveFunctions(ctx, conn, keep)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // after Commit it does nothing
+	if keepName != "" {
+		if err := moveAside(ctx, tx, keepName, tables); err != nil {
+			return "", err
+		}
+	}
+	if err := markUnfinished(ctx, tx); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("move the tables aside: %w", err)
+	}
+	return keepName, nil
+}
+
+// moveAside makes the schema keepName and moves tables and the functions there.
+func moveAside(ctx context.Context, tx pgx.Tx, keepName string, tables []string) error {
+	keep := pgx.Identifier{keepName}.Sanitize()
+	if _, err := tx.Exec(ctx, "CREATE SCHEMA "+keep); err != nil {
+		return fmt.Errorf("make the schema %s: %w", keepName, err)
+	}
+	for _, t := range tables {
+		if _, err := tx.Exec(ctx, "ALTER TABLE "+pgx.Identifier{t}.Sanitize()+" SET SCHEMA "+keep); err != nil {
+			return fmt.Errorf("move table %s aside: %w", t, err)
+		}
+	}
+	return moveFunctions(ctx, tx, keep)
 }
 
 // moveFunctions moves the schema's functions (the count triggers') aside
 // with the tables, so the migrations can create them again.
-func moveFunctions(ctx context.Context, conn *pgx.Conn, keep string) error {
-	rows, err := conn.Query(ctx, `SELECT p.oid::regprocedure::text FROM pg_proc p
+func moveFunctions(ctx context.Context, tx pgx.Tx, keep string) error {
+	rows, err := tx.Query(ctx, `SELECT p.oid::regprocedure::text FROM pg_proc p
 		JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = current_schema()`)
 	if err != nil {
 		return err
@@ -201,7 +244,7 @@ func moveFunctions(ctx context.Context, conn *pgx.Conn, keep string) error {
 		return err
 	}
 	for _, f := range funcs {
-		if _, err := conn.Exec(ctx, "ALTER FUNCTION "+f+" SET SCHEMA "+keep); err != nil {
+		if _, err := tx.Exec(ctx, "ALTER FUNCTION "+f+" SET SCHEMA "+keep); err != nil {
 			return fmt.Errorf("move function %s aside: %w", f, err)
 		}
 	}

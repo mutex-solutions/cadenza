@@ -39,6 +39,11 @@ func (s *Service) storeSuspended(ctx context.Context, r Repo, actor, id kernel.O
 	if ok, err := r.SetSuspended(ctx, id, atp); err != nil || !ok {
 		return orOwner(err, ok)
 	}
+	if in.Suspended { // what it handled goes back to the other admins
+		if err := r.ReleaseAccountReports(ctx, id); err != nil {
+			return err
+		}
+	}
 	return s.log(ctx, r, actor, action, string(id), clip(in.Reason, maxReason))
 }
 

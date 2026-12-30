@@ -84,7 +84,7 @@ func TestConnectingEndsWhenTheAnswerWithTheKeyWasLost(t *testing.T) {
 	}
 	hosts, err := home.Hosts(ctx, f.ana)
 	must(t, err)
-	if len(hosts.Hosts) != 0 {
+	if len(elsewhere(hosts)) != 0 {
 		t.Fatalf("a source was added without its key: %+v", hosts.Hosts)
 	}
 }
@@ -123,8 +123,8 @@ func TestTwoChecksAtOnceConnectOnce(t *testing.T) {
 	must(t, err)
 	hosts, err := home.Hosts(ctx, f.ana)
 	must(t, err)
-	if after.Status != sharing.ConnConnected || len(hosts.Hosts) != 1 {
-		t.Fatalf("afterwards %q with %d sources", after.Status, len(hosts.Hosts))
+	if after.Status != sharing.ConnConnected || len(elsewhere(hosts)) != 1 {
+		t.Fatalf("afterwards %q with %+v", after.Status, hosts.Hosts)
 	}
 }
 

@@ -56,6 +56,29 @@ function server(held: Docs = {}, merged: Docs = {}, features: string[] = ["notes
 const turnOn = () => fireEvent.click(screen.getByRole("switch", { name: "Sync this browser's settings" }));
 
 describe("SettingsSyncSection", () => {
+  it("turns back off and explains when the server is away", async () => {
+    const { services } = server();
+    vi.spyOn(services.client, "call").mockRejectedValue(new Error("away"));
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    await act(async () => {
+      turnOn();
+    });
+    expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("alert").textContent).toBeTruthy();
+  });
+
+  it("turns back off even if Appearance was clicked while starting", async () => {
+    const { services } = server();
+    const start = Promise.withResolvers<never>();
+    vi.spyOn(services.client, "call").mockReturnValue(start.promise);
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    fireEvent.click(screen.getByRole("switch", { name: "Appearance" }));
+    await act(async () => start.reject(new Error("away")));
+    expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("alert").textContent).toBeTruthy();
+  });
+
   it("is off until turned on, then sends this browser's appearance and notification choices", async () => {
     const { services, f } = server();
     renderWith(<SettingsSyncSection say={() => {}} />, services);

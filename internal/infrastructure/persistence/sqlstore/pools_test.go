@@ -250,6 +250,19 @@ func TestBackgroundFailsPingAndStopsOnClose(t *testing.T) {
 	}
 }
 
+// A server too busy to hand out a connection still hears of failed upkeep.
+func TestPingTellsOfFailedUpkeepWithoutAConnection(t *testing.T) {
+	d := memDB(t)
+	p := SerialWriter(d, d, 1)
+	bg := &fakeBackground{err: errors.New("disk I/O error")}
+	p.Run(bg)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := p.Ping(ctx); !errors.Is(err, bg.err) {
+		t.Fatalf("ping: got %v, want the background error", err)
+	}
+}
+
 // closesAfter records whether the pool was already closed when it closed.
 type closesAfter struct {
 	pool      *sql.DB

@@ -257,7 +257,8 @@ func TestInlineTextInUTF16KeepsItsWords(t *testing.T) {
 // A private key is refused in UTF-16 as it is in UTF-8.
 func TestAPrivateKeyInUTF16IsRefused(t *testing.T) {
 	le, be := inUTF16("-----BEGIN RSA PRIVATE KEY" + "-----\nMIIE\n")
-	for _, content := range [][]byte{le, be} {
+	withZero, _ := inUTF16("\x00-----BEGIN RSA PRIVATE KEY" + "-----\nMIIE\n")
+	for _, content := range [][]byte{le, be, withZero} {
 		_, err := File(context.Background(), writeFile(t, "deploy.log", content), Options{})
 		requireInvalid(t, err)
 	}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,15 +45,24 @@ func (c Config) discoveryStatus(hasLAN bool, port string) *spec.Discovery {
 	}
 }
 
+// SwitchWords lists the spellings read by parseOnOff, starting with the usual one.
+func SwitchWords(on bool) []string {
+	if on {
+		return []string{"on", "true", "yes", "1"}
+	}
+	return []string{"off", "false", "no", "0"}
+}
+
 // parseOnOff reads an on/off setting in the words people use for it; set is
 // false when it is empty. Any other word is an error that names them.
 func parseOnOff(name, v string) (set, on bool, err error) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "":
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch {
+	case v == "":
 		return false, false, nil
-	case "on", "true", "yes", "1":
+	case slices.Contains(SwitchWords(true), v):
 		return true, true, nil
-	case "off", "false", "no", "0":
+	case slices.Contains(SwitchWords(false), v):
 		return true, false, nil
 	default:
 		return false, false, fmt.Errorf("%s must be on or off (true, yes, 1 and false, no, 0 are read too)", name)

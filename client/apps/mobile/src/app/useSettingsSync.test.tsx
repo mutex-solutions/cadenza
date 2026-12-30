@@ -83,6 +83,17 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
 }
 
 describe("useSettingsSync", () => {
+  it("turns back off if the source is away when starting", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    server.call.mockRejectedValueOnce(new Error("away"));
+    await act(async () => {
+      await expect(ref.current!.turnOn(home.url, ["appearance"])).rejects.toThrow("away");
+    });
+    expect(ref.current!.choice.on).toBe(false);
+  });
+
   it("goes on through a source whose server moved, wherever it moves", async () => {
     const server = fakeServer();
     const { ref, sources, Probe } = setup(server, [home]);

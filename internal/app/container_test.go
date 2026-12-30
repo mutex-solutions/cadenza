@@ -215,6 +215,7 @@ func TestContainerLogNamesNoAddressOfItsOwn(t *testing.T) {
 		}
 		t.Cleanup(func() { s.Close() })
 		log.Info("cadenza server listening", s.listening()...)
+		s.saveSetupToken()
 		return b.String()
 	}
 	text := logOf(containerConfig(t, nil))

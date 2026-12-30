@@ -147,10 +147,11 @@ func (l listening) Remove(ctx context.Context, c Conn, id string) error {
 	return err
 }
 
-// hosts lists the owner's sources, the disconnected ones last. Two at one
-// address stay two: they may be two accounts there.
+// hosts lists the owner's sources, a Public server itself among them, the
+// disconnected ones last. Two at one address stay two: they may be two
+// accounts there.
 func (s *Service) hosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error) {
-	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	hosts, err := s.withHere(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +186,7 @@ func (s *Service) askTwins(ctx context.Context, hosts []sharingdomain.Host) {
 		// Offering no files changes nothing there: the source checks the key
 		// before it answers the empty list.
 		conn := Conn{URL: h.URL, Key: h.Key}
-		if _, err := s.remote(conn).Upload(ctx, conn, nil); err != nil {
+		if _, err := s.remote(conn).Upload(s.automatic(ctx, h.Owner), conn, nil); err != nil {
 			s.log.DebugContext(ctx, "asking a source whether it is still connected", "host", h.ID, "error", err)
 		}
 	}

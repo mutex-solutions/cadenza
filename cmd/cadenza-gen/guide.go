@@ -105,7 +105,7 @@ const guideAsking = `
 
 ` + "`cadenza ask`" + ` returns an id at once: keep working, and run ` + "`cadenza wait <id>`" + `
 **in the background**. Exit codes: %s.
-` + "`--review`" + ` on ` + "`post`" + ` or ` + "`ask`" + ` asks for your human's OK: they approve or ask for changes (the answer's verdict).
+` + "`--review`" + ` on ` + "`post`" + ` or ` + "`ask`" + ` requests a verdict: approval or changes.
 Only a ` + "`plan`" + ` asks without it; a new version without it closes the open review. ` + "`--replaces <id>`" + ` replaces an older open question.
 Several questions? Not a web page: ` + "`post --ask`" + ` (` + "`cadenza post --help`" + `), then ` + "`cadenza wait <post-id>`" + `. Ask at the page or block it's about.
 `
@@ -130,12 +130,14 @@ no, don't ask again. Never publish work shared by another person. To edit others
 const guideThreads = `
 ## Artifacts, versions and questions
 
-Each ` + "`post`" + ` makes a new artifact (` + "`thread`" + ` in the output); ` + "`--artifact <id>`" + ` adds a version.
-The same ` + "`post`" + ` again returns the first; ` + "`--retry-id <new id>`" + ` makes another.
-A revision, or the fix after "request changes"? A version. Anything else: new.
+` + "`post`" + ` makes an artifact (` + "`thread`" + `); ` + "`--artifact <id>`" + ` adds a version.
+The same ` + "`post`" + ` returns the first; ` + "`--retry-id <new id>`" + ` makes another.
+Revisions and fixes go in new versions.
+By default the same ` + "`ask`" + ` keeps its id until you pick up the answer.
+Older servers reuse only open questions: check ` + "`inbox --no-ack`" + ` before retrying.
 
-Ask about work you post now (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or else
-` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + ` (or ` + "`--choice`" + `s): it becomes its own version, read with no other context.
+Ask about new work (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or
+` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + ` (or ` + "`--choice`" + `s): a standalone version. Give context.
 An answer covers only its version.
 `
 

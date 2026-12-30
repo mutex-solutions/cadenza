@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,8 @@ func TestHostsAddSetListRemove(t *testing.T) {
 	must(t, err)
 	agents, err := f.Sharing.AgentHosts(ctx, f.ana)
 	must(t, err)
-	if len(list.Hosts) != 1 || len(agents.Hosts) != 1 || agents.Hosts[0].Name != "Team" || agents.Hosts[0].AgentsMayPublish {
+	team := sharing.AgentHost{Name: "Team", URL: h.URL}
+	if len(elsewhere(list)) != 1 || len(agents.Hosts) != 2 || !slices.Contains(agents.Hosts, team) {
 		t.Fatalf("lists %+v %+v", list, agents)
 	}
 	must(t, f.Sharing.RemoveHost(ctx, f.ana, h.ID))

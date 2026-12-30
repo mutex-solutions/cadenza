@@ -40,14 +40,15 @@ type Store interface {
 	Legal() legal.Repo
 	Sharing() sharing.Store
 	SearchFill() *sqlstore.SearchFill
+	LastWrite() time.Time
 }
 
 // Run runs every test against stores made by open. Each call to open must
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
-		storeTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
-		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests,
+		storeTests, deviceApprovalTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
+		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, importIDTests, importRoomTests, importAgainTests, sharingTests, clientTests,
 		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,
@@ -162,21 +163,25 @@ func libraryTests() map[string]func(*testing.T, Store) {
 
 func accountTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"Accounts":      testAccounts,
-		"InviteLinks":   testInviteLinks,
-		"InviteSender":  testInviteSender,
-		"Invites":       testInvites,
-		"InviteStop":    testInviteStopLifted,
-		"StopAddresses": testInviteStopAddresses,
-		"ReportsAndLog": testReportsAndLog,
-		"ReportReason":  testReportReason,
-		"OwnersWithout": testOwnersWithoutAccount,
+		"Accounts":       testAccounts,
+		"SigninAgain":    testSigninAgain,
+		"InviteLinks":    testInviteLinks,
+		"InviteSender":   testInviteSender,
+		"InviteStopLink": testInviteStopLink,
+		"Invites":        testInvites,
+		"InviteStop":     testInviteStopLifted,
+		"StopAddresses":  testInviteStopAddresses,
+		"ReportsAndLog":  testReportsAndLog,
+		"ReportReason":   testReportReason,
+		"ReportHandler":  testReportHandler,
+		"OwnersWithout":  testOwnersWithoutAccount,
 	}
 }
 
 func sharingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ShareHosts":           testShareHosts,
+		"SharingLimits":        testSharingLimits,
 		"ChangedShares":        testChangedShares,
 		"AgentLinks":           testAgentLinks,
 		"Copies":               testCopies,

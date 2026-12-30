@@ -76,6 +76,10 @@ func TestPrivateNotesAreNotRead(t *testing.T) {
 		}
 		for _, n := range []int{500, 5000} {
 			m.private(n, false)
+			// Compare settled tables. A vacuum between the two posts per note
+			// changes how many pages the threads occupy. ANALYZE alone leaves
+			// the cost of an index-only scan dependent on that timing.
+			m.exec("VACUUM (ANALYZE) threads")
 			for name, q := range queries {
 				got := m.rowsRead(q())
 				t.Logf("%-11s %5d private: %.0f rows read, %.0f with none", name, n, got, before[name])

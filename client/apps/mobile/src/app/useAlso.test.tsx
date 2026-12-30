@@ -63,6 +63,15 @@ describe("useAlso", () => {
     expect(t.homeCall).toHaveBeenCalledTimes(2);
   });
 
+  it("reports a failed sync start instead of opening a choice that isn't there", async () => {
+    const t = setup();
+    t.turnOn.mockRejectedValueOnce(new Error("away"));
+    await render(t.tree(t.after));
+    await act(async () => t.ref.current?.(ACME, { sync: true, publish: false }));
+    expect(t.toast).toHaveBeenCalledWith(expect.any(String));
+    expect(t.nav).not.toHaveBeenCalled();
+  });
+
   it("opens Settings sync when the source already holds other settings, so the person says whose to keep", async () => {
     const t = setup({ asks: true });
     await render(t.tree(t.after));

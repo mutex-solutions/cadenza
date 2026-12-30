@@ -114,6 +114,24 @@ describe("UploadSheet", () => {
     expect(upload).toHaveBeenCalledTimes(2);
   });
 
+  it("brings a file up again when the source says it isn't there, and the next Done does too", async () => {
+    const { shell } = shellWith(ONE);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockResolvedValue(REFS);
+    const missing = new ApiError("invalid", 'file "spec.pdf" (ca978112ca1b) is not uploaded', 400);
+    publish.mockRejectedValueOnce(missing).mockRejectedValueOnce(missing);
+    publish.mockResolvedValue({ artifact_id: "new0", rule: "owner", hidden: true });
+    const p = props();
+    await renderInApp(<UploadSheet pending={{ files: [PENDING.files[0]!] }} {...p} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(await screen.findByText(/didn't reach the server's storage/)).toBeTruthy();
+    expect(screen.queryByLabelText("spec.pdf uploaded")).toBeNull();
+    expect(upload).toHaveBeenCalledTimes(2);
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new0"));
+    expect(upload).toHaveBeenCalledTimes(3);
+  });
+
   it("closing the sheet before Done uploads nothing", async () => {
     const { shell, client } = shellWith([
       { id: "a", name: "Home", signedIn: true },

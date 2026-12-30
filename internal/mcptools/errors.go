@@ -143,7 +143,13 @@ func ToolWarnings(warnings []string) []string {
 func errorText(err error) string {
 	text := err.Error()
 	var e *kernel.Error
-	if errors.As(err, &e) && e.Fix != "" {
+	if errors.As(err, &e) && kernel.DatabaseAway(e) {
+		// Its cause names the database's address, which is for the server's log.
+		shown := *e
+		shown.Err = nil
+		text = shown.Error()
+	}
+	if e != nil && e.Fix != "" {
 		fix := toolFix(e.Fix)
 		switch {
 		case e.Kind == kernel.KindOutdated:

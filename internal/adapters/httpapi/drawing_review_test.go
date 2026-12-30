@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -487,7 +488,15 @@ func (f readsSlowly) ReadConfirmed(ctx context.Context, ref media.FileRef, limit
 // crafted picture, see the drawing package). While it does, somebody else on
 // the server, in an account and artifact of their own, must be able to write.
 func TestReviewDrawingSaveDoesNotHoldUpOtherWrites(t *testing.T) {
-	w := newTogether(t)
+	// Both accounts fell on stripe 1 of the old 64-way FNV-1a quota lock.
+	w := &together{harness: newHarness(t), ana: "a_000000000000000000000008", mai: "a_000000000000000000000044"}
+	w.Public(t)
+	testkit.AddAccounts(t, w.Store, w.ana, w.mai)
+	var err error
+	w.anaToken, err = w.SignIn(w.ana)
+	w.must(t, err)
+	w.maiToken, err = w.SignIn(w.mai)
+	w.must(t, err)
 	id, _ := w.reviewDrawing(t)
 	in := w.reviewScene(t, w.anaToken, "second")
 	slow := readsSlowly{Files: w.Files, hash: in.SVGDark.SHA256, reading: make(chan struct{}), release: make(chan struct{})}
@@ -501,18 +510,26 @@ func TestReviewDrawingSaveDoesNotHoldUpOtherWrites(t *testing.T) {
 		_, err := w.overWithFiles(w.Store.Library(), slow).SaveDrawing(context.Background(), x, d)
 		saved <- err
 	}()
-	<-slow.reading
+	select {
+	case <-slow.reading:
+	case err := <-saved:
+		t.Fatalf("save ended before reading the picture: %v", err)
+	}
 	go func() {
 		_, err := w.Library.Upload(context.Background(), w.mai, library.UploadArtifactInput{Title: "Mai's own", Files: []media.FileRef{other}})
 		uploaded <- err
 	}()
 	select {
 	case err = <-uploaded:
-		w.must(t, err)
+		close(slow.release)
 	case <-time.After(30 * time.Second): // held up, it waits for good: a busy machine only takes long
 		t.Error("while a drawing's pictures are read and checked, another person's upload to their own account waits")
+		close(slow.release)
+		err = <-uploaded
 	}
-	close(slow.release)
+	if err != nil {
+		t.Errorf("the upload: %v", err)
+	}
 	if err = <-saved; err != nil {
 		t.Errorf("the save: %v", err)
 	}

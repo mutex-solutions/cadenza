@@ -3,6 +3,51 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.25
+
+### What you notice
+
+- **Notes on a full phone.** Phone: when the storage is full, the app tries to keep what you write in a note in a little space it set aside, and tells you to free up some.
+- **New notes survive a reload.** Web: reload the page before the server has a new note, and your words are still there, as long as the browser could keep them.
+- **Your notification choice stays.** Web: choose that notifications show more and leave the page at once, and the page no longer takes the choice back.
+- **Agents ask first.** On a Public server, an agent can ask to publish there before you have made a page yourself. Until you allow it in general, it asks each time.
+
+- **Sign out another device, and what it approved goes too.** Devices it let in are signed out with it. The device you do it from stays signed in, with what it approved itself. Signing out your own device leaves the others signed in.
+
+### Repairs
+
+- Phone: cards and notices in the library no longer touch the row below them, also when you filter.
+- Web: the links below the sign-in form have room again.
+- Web: a note's page you left no longer writes to this browser later.
+- Web, Phone, Server: an @name counts exactly when the page shows it, also beside angle brackets.
+- Web, Phone: a diagram can't change the page around it. Notes with very many equal headings or a very long first line open quickly.
+- Two computers that connect at the same time never get the same code.
+- Web, Phone: when the server's database is away or full, the app says so. If a save may have arrived anyway, it tells you.
+- Web, Phone: a file counts as uploaded only when the storage confirms it. If something in between answers instead, such as a sign-in page of your network, the app tries again or tells you.
+- Web, Phone: when you start sync and the server already has settings, the ones you choose to keep are kept.
+- Web: when the browser sends the same sign-in with a password again within two minutes, it stays one device.
+- Web: rows in the library no longer jump while the title font loads.
+- Closing a public page and taking a copy back work even when you've just made many requests.
+- Reports an admin was handling go back to the other admins when that admin leaves.
+
+### For agents
+
+- Taking an answer back no longer removes an earlier file with the same content.
+- When the server names a file's checksum, the CLI saves the file only if it matches. `wait` tries again when something else answered.
+- The same `ask` stays one question until its answer is picked up, also after a lost connection. On an older server, check `cadenza inbox --no-ack` first.
+- Templates and blocks with far too many parts are refused early.
+- A post to a version that is out of date is refused before its drawings are read.
+- The CLI doesn't follow a file link to a link-local address.
+
+### If you run your own server
+
+- **Limits between servers.** An account can have at most 100 other servers and 100 server keys. If it has more already, they stay. A copy carries one drawing, and copies and new servers have a limit a minute.
+- Request headers can be 64 KiB at most.
+- **A restore that is cut off is safe.** After a power cut or an error halfway, the server doesn't start on half the data and makes no backup of it. Run the restore again with `--force`.
+- When a start, an upgrade or a restore fails, the message says why, and in most cases what to do.
+- While Postgres is away, calls that need the database answer `503` with the reason `database_away`, or `database_away_unsure` for a change that may have been stored, and the server goes on by itself once it's back.
+- `/healthz` tells a busy database (`"slow":"database"`, still `200`) from one that no longer answers (`503`).
+
 ## v0.3.24
 
 ### What you notice

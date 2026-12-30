@@ -53,6 +53,25 @@ describe("ExportSheet", () => {
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
   });
 
+  it("asks for the name the file shows, and leaves it to the last one when it is empty", async () => {
+    const client = exported();
+    const asked = () => client.call.mock.calls.filter(([name]) => name === "artifact-export").map(([, x]) => (x as { body: unknown }).body);
+    await renderInApp(<ExportSheet id="t1" title="Plan" version={2} onClose={jest.fn()} />, { client, shell: fakeShell() });
+    const save = async (times: number) => {
+      await fireEvent.press(screen.getByTestId("export-save"));
+      await waitFor(() => expect(shareFile).toHaveBeenCalledTimes(times));
+    };
+    const field = screen.getByLabelText("Your name (kept from last time if empty)");
+    await save(1);
+    await fireEvent.changeText(field, " Mai Tra\u0302\u0300n ");
+    await save(2);
+    // The same file again, not another.
+    await save(3);
+    await fireEvent.changeText(field, "Mai");
+    await save(4);
+    expect(asked()).toEqual([{ version: 2 }, { sender_name: "Mai Tr\u1ea7n", version: 2 }, { sender_name: "Mai", version: 2 }]);
+  });
+
   it.each([
     ["ios", /AirDrop, email, chat\. Whoever/],
     ["android", /like: email, chat\. Whoever/],

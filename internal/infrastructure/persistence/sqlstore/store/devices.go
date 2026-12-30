@@ -133,6 +133,30 @@ func (r *repo) CancelApprovedDeviceRequests(ctx context.Context, owner kernel.Ow
 	return wrap(r.q.CancelApprovedDeviceRequests(ctx, string(owner)), "cancel approved device requests")
 }
 
+func (r *repo) CancelRequestsApprovedBy(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return wrap(r.q.CancelRequestsApprovedBy(ctx, db.CancelRequestsApprovedByParams{OwnerID: string(owner), ApprovedBy: id}), "cancel approvals by device")
+}
+
 func (r *repo) DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error {
 	return wrap(r.q.DeleteDeviceRequestsBefore(ctx, ms(before)), "delete old device requests")
+}
+
+func (r *repo) ListDeviceApprovals(ctx context.Context, owner kernel.OwnerID) (map[string][]string, error) {
+	rows, err := r.q.ListDeviceApprovals(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list device approvals")
+	}
+	children := make(map[string][]string)
+	for _, row := range rows {
+		children[row.ApprovedBy] = append(children[row.ApprovedBy], row.ID)
+	}
+	return children, nil
+}
+
+// Keep the Local link apart from the request. Older servers take any
+// approver on the request to mean a Public sign-in. A link has the new
+// device ID, not a request ID, and no code or proof to retain.
+func (r *repo) RecordLocalApproval(ctx context.Context, d *access.DeviceRequest, by string) error {
+	return r.CreateDeviceRequest(ctx, &access.DeviceRequest{ID: d.DeviceID, DeviceID: d.DeviceID, Owner: d.Owner,
+		ApprovedBy: by, Status: "linked", CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt})
 }

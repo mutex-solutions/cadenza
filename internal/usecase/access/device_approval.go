@@ -175,11 +175,19 @@ func (s *Service) decideDevice(ctx context.Context, p *accessdomain.Principal, c
 	}
 	code = accessdomain.NormalizeCode(code)
 	return guessed(s.requestTx(ctx, code, func(r Repo) error {
+		if err := r.LockOwner(ctx, p.Owner); err != nil {
+			return err
+		}
 		d, err := s.pendingByCode(ctx, r, code)
 		if err != nil {
 			return err
 		}
 		decide(d)
+		if d.Status == DeviceRequestApproved && d.ApprovedBy == "" {
+			if err := recordLocalApproval(ctx, r, p, d); err != nil {
+				return err
+			}
+		}
 		return r.UpdateDeviceRequest(ctx, d, DeviceRequestPending)
 	}))
 }
@@ -254,6 +262,9 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, b *eventlog.Batch, d 
 		return pollStatus(DevicePending), nil
 	}
 	local := s.isLocal()
+	if err := r.LockOwner(ctx, d.Owner); err != nil {
+		return DevicePoll{}, err
+	}
 	if local == (d.ApprovedBy != "") {
 		// Approved in the other mode, before the server switched.
 		return refuseClaim(ctx, r, d)
@@ -427,11 +438,6 @@ func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (TrustedDev
 			LastSeenAt: kernel.Millis(d.LastSeenAt)})
 	}
 	return out, nil
-}
-
-// RemoveDevice signs an approved device out for good; it has to ask again.
-func (s *Service) RemoveDevice(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.deviceTx(ctx, id, func(r Repo) error { return r.RemoveTrustedDevice(ctx, owner, id, s.clock.Now()) })
 }
 
 // requestTx runs fn on device requests. In Local mode the owner's devices are

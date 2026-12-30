@@ -493,7 +493,7 @@ func readOnlyOne(t *testing.T, db *sql.DB, d sqlstore.Dialect) {
 		}
 	}
 	stopped, n := errors.New("the server stopped"), 0
-	fill := sqlstore.NewSearchFill(d, 0, db, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	fill := sqlstore.NewSearchFill(d, 0, db, func(ctx context.Context, fn func(sqlstore.Execer) error) error {
 		if n++; n > 1 {
 			return stopped
 		}

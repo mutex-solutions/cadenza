@@ -35,6 +35,9 @@ func TestForcedRestoreKeepsNumberedSchemas(t *testing.T) {
 	if _, err := emptyDatabase(ctx, conn, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := unmark(ctx, conn); err != nil { // the first restore finished
+		t.Fatal(err)
+	}
 	// Restore the schema to simulate a second forced restore later.
 	st, err = Open(ctx, url)
 	if err != nil {

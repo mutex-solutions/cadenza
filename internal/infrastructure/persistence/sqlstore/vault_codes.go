@@ -42,7 +42,7 @@ func (v *Vault) OpenCode(table, id, tag, value string) (string, string, error) {
 	return code, hash, nil
 }
 
-func rewrapCodes(ctx context.Context, tx *sql.Tx, table string, old, next *Vault) error {
+func rewrapCodes(ctx context.Context, tx Execer, table string, old, next *Vault) error {
 	type row struct{ id, tag, value string }
 	var changed []row
 	query := `SELECT id,code,secret_hash FROM ` + table
@@ -74,7 +74,7 @@ func rewrapCodes(ctx context.Context, tx *sql.Tx, table string, old, next *Vault
 	if err != nil {
 		return err
 	}
-	update := "UPDATE " + table + " SET code=$1,secret_hash=$2 WHERE id=$3" //nolint:gosec // only the two request tables
+	update := "UPDATE " + table + " SET code=$1,secret_hash=$2 WHERE id=$3" // only the two request tables
 	for _, r := range changed {
 		if _, err := tx.ExecContext(ctx, update, r.tag, r.value, r.id); err != nil {
 			return err

@@ -224,6 +224,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 		}
 		if err == nil {
 			out = lastSeen(&seen, out)
+			c.dropTakenBack(ctx, out, saved)
 			if !last && out.Status != spec.AnswersClosed && (forever || time.Now().Before(deadline)) {
 				retry.ok()
 				continue
@@ -250,6 +251,17 @@ func lastSeen(seen *spec.PostAnswers, out spec.PostAnswers) spec.PostAnswers {
 		*seen = out
 	}
 	return *seen
+}
+
+// dropTakenBack removes what was saved of answers that are no longer in out
+// because they were taken back.
+func (c *client) dropTakenBack(ctx context.Context, out spec.PostAnswers, saved map[string]*pickedUp) {
+	for id, p := range saved {
+		in := slices.ContainsFunc(out.Items, func(it spec.PostAnswer) bool { return it.Answer != nil && it.Answer.ID == id })
+		if !in && c.removeTakenBack(ctx, id, p.created) {
+			delete(saved, id)
+		}
+	}
 }
 
 // pickUp saves the files of out's answers and acknowledges all of them, or

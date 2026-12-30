@@ -57,10 +57,11 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 		return t, err
 	}
 	row, err := r.q.LockAndGetThread(ctx, db.LockAndGetThreadParams{OwnerID: string(owner), ID: id})
+	r.returned(err, 1)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, kernel.NotFound("artifact %s not found", id)
 	}
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "lock thread")
 	}
 	return toThread(row), nil

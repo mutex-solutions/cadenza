@@ -138,10 +138,18 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 		return nil, err
 	}
 	jitOff := setsJITOff(cfg.RuntimeParams)
+	kept := &readOnlySessions{}
+	kept.watch(cfg)
 	connector := stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
 		registerParameters(conn.TypeMap())
 		if err := setUpSession(ctx, conn, query, jitOff); err != nil {
 			return errors.Join(err, conn.Close(ctx)) // the driver leaves it open
+		}
+		kept.opened(conn.PgConn())
+		return nil
+	}), stdlib.OptionResetSession(func(_ context.Context, conn *pgx.Conn) error {
+		if kept.outdated(conn.PgConn()) {
+			return driver.ErrBadConn // the pool closes it and takes another
 		}
 		return nil
 	}))
@@ -149,9 +157,9 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 		connector = quietConnector{connector}
 	}
 	if wrap == nil {
-		return sql.OpenDB(connector), nil
+		return sql.OpenDB(awayConnector{connector}), nil
 	}
-	return sql.OpenDB(wrappedConnector{Connector: connector, wrap: wrap}), nil
+	return sql.OpenDB(awayConnector{wrappedConnector{Connector: connector, wrap: wrap}}), nil
 }
 
 // With nopgxregisterdefaulttypes, exec and simple protocol still need the
@@ -163,6 +171,15 @@ func registerParameters(m *pgtype.Map) {
 	m.RegisterDefaultPgType(int32(0), "int4")
 	m.RegisterDefaultPgType(int64(0), "int8")
 	m.RegisterDefaultPgType(time.Time{}, "timestamptz")
+}
+
+// awayConnector says of a connection that can't be made that the database is
+// away.
+type awayConnector struct{ driver.Connector }
+
+func (c awayConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	return conn, sqlstore.AwayConnect(err)
 }
 
 // Adapt Open for one connection at a time. The pool supplies a different
