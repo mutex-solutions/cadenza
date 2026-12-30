@@ -11,7 +11,6 @@ package sqlstore
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
@@ -67,7 +66,7 @@ func (f *SearchFill) writeWaiting(ctx context.Context) (bool, error) {
 	for _, id := range list {
 		f.lastMark = waitingMark + id // also when it fails: the others are next
 		start := time.Now()
-		if err := f.inTx(ctx, func(tx *sql.Tx) error { return writeDoc(ctx, tx, id) }); err != nil {
+		if err := f.inTx(ctx, func(tx Execer) error { return writeDoc(ctx, tx, id) }); err != nil {
 			return false, err
 		}
 		// A write that met this one gets its turn, and is noticed, in the

@@ -21,7 +21,7 @@ func IsLate(err error) bool {
 	}
 	var pg interface{ SQLState() string }
 	if errors.As(err, &pg) {
-		return pg.SQLState() == pgQueryCanceled
+		return pg.SQLState() == pgQueryCanceled || pg.SQLState() == pgLockNotAvailable
 	}
 	var lite interface{ Code() int }
 	if errors.As(err, &lite) {

@@ -2,7 +2,6 @@ package sqlstore
 
 import (
 	"context"
-	"database/sql"
 	"hash/fnv"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -16,7 +15,7 @@ const ownerLockClass int64 = 0x63616401 // "cad" + 1
 // transactions that change something of the same account the second sees what
 // the first did: a count before an insert, or who may open an artifact.
 // PostgreSQL releases it on commit or rollback. SQLite has one writer at a time.
-func LockAccount(ctx context.Context, tx *sql.Tx, d Dialect, id kernel.OwnerID) error {
+func LockAccount(ctx context.Context, tx Execer, d Dialect, id kernel.OwnerID) error {
 	if d != Postgres {
 		return nil
 	}

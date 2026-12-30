@@ -14,6 +14,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
+// Transaction runs statements and reads rows without exposing commit or rollback.
+type Transaction interface {
+	Execer
+	rowQuerier
+}
+
 // Pools routes statements to two connection pools: transactions and writes
 // go to Write, plain reads to Read. On SQLite, which allows one writer at a
 // time, Write is a single connection and writers queue for it here, in Go
@@ -164,14 +170,23 @@ func (p *Pools) ExecContext(ctx context.Context, query string, args ...any) (sql
 	}
 	defer unlock()
 	res, err := p.Write.ExecContext(ctx, query, args...)
-	if err == nil {
+	if err == nil && ChangedRows(query, res) {
 		p.Wrote()
 	}
 	return res, LostWrite(err)
 }
 
-// Wrote notes that a write succeeded just now. ExecContext does so itself;
-// whoever commits a transaction from Begin calls it.
+// ChangedRows checks the result of an executed write. A SELECT used to
+// take a lock can also report affected rows.
+func ChangedRows(query string, res sql.Result) bool {
+	if isRead(query) {
+		return false
+	}
+	n, err := res.RowsAffected()
+	return err == nil && n > 0
+}
+
+// Wrote records a successful change after its statement or transaction ends.
 func (p *Pools) Wrote() {
 	now := time.Now()
 	p.wrote.Store(&now)

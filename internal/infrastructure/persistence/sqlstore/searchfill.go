@@ -5,7 +5,6 @@ package sqlstore
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"reflect"
@@ -41,7 +40,7 @@ type SearchFill struct {
 	d    Dialect
 	hold time.Duration
 	read Querier
-	inTx func(context.Context, func(*sql.Tx) error) error
+	inTx func(context.Context, func(Execer) error) error
 	wake chan struct{}
 	// soon says that artifacts wait for their row (searchwaiting.go).
 	soon chan tracework.Cause
@@ -66,7 +65,7 @@ type madeThread struct {
 
 // NewSearchFill reads through read and writes in the transactions inTx makes.
 // One takes artifacts for as long as hold: at least one.
-func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(*sql.Tx) error) error) *SearchFill {
+func NewSearchFill(d Dialect, hold time.Duration, read Querier, inTx func(context.Context, func(Execer) error) error) *SearchFill {
 	f := &SearchFill{d: d, hold: hold, read: read, inTx: inTx, wake: make(chan struct{}, 1), soon: make(chan tracework.Cause, 1), failed: map[string]int{},
 		words: threadText.parts}
 	f.wakes.Store(1)
@@ -273,7 +272,7 @@ func (f *SearchFill) some(ctx context.Context, list []unreadThread) (int, error)
 		return 1, err
 	}
 	n := 0
-	err = f.inTx(ctx, func(tx *sql.Tx) error {
+	err = f.inTx(ctx, func(tx Execer) error {
 		if f.d == Postgres {
 			// A crash may lose the last few, marks and words together, and
 			// they are read again: no need to wait for the disk.
@@ -324,7 +323,7 @@ func (f *SearchFill) make(ctx context.Context, list []unreadThread) (int, error)
 
 // one writes an artifact, unless it was deleted or read since it was listed.
 // Its words are made again when its text changed since.
-func (f *SearchFill) one(ctx context.Context, tx *sql.Tx, t unreadThread) error {
+func (f *SearchFill) one(ctx context.Context, tx Execer, t unreadThread) error {
 	there, err := lockThread(ctx, tx, f.d, t.owner, t.id)
 	if err != nil || !there {
 		return err

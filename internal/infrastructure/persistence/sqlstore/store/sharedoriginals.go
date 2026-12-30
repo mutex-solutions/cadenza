@@ -68,12 +68,14 @@ func (r *repo) AddMemberUse(ctx context.Context, x library.Reach, at time.Time, 
 		// so ForgetMemberUsage retires it alongside the version count.
 		row, err := r.q.AddMemberUsage(ctx, db.AddMemberUsageParams{OwnerID: string(x.Owner()), PersonID: string(x.Caller()),
 			Day: now + ":comments", Versions: add.Comments})
+		r.returned(err, 1)
 		minute.Comments = row.Versions
 		return day, minute, wrap(r.ended(err), "count comments")
 	}
 	for in, sum := range map[string]*library.MemberUse{today: &day, now: &minute} {
 		row, err := r.q.AddMemberUsage(ctx, db.AddMemberUsageParams{OwnerID: string(x.Owner()), PersonID: string(x.Caller()), Day: in,
 			Bytes: add.Bytes, Versions: add.Versions})
+		r.returned(err, 1)
 		if err := r.ended(err); err != nil {
 			return day, minute, wrap(err, "count what a person added")
 		}
@@ -178,6 +180,7 @@ func (r *repo) TakeDownArtifact(ctx context.Context, owner kernel.OwnerID, id st
 
 func (r *repo) CloseHeldPages(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) ([]string, error) {
 	ids, err := r.q.CloseHeldPages(ctx, db.CloseHeldPagesParams{RemovedAt: ms(at), OwnerID: string(owner), ArtifactID: id})
+	r.returned(err, len(ids))
 	return ids, wrap(r.ended(err), "close the pages of an artifact")
 }
 
@@ -288,6 +291,7 @@ func (r *repo) LockRequestArtifact(ctx context.Context, person kernel.OwnerID, i
 
 func (r *repo) ExpireMemberRequests(ctx context.Context, owner kernel.OwnerID, id string, person kernel.OwnerID) ([]library.MemberRequest, error) {
 	rows, err := r.q.ExpireMemberRequests(ctx, db.ExpireMemberRequestsParams{OriginalOwner: string(owner), ArtifactID: id, PersonID: string(person)})
+	r.returned(err, len(rows))
 	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "close member access requests")
 	}

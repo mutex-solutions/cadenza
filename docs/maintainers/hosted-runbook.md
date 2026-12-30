@@ -80,11 +80,12 @@ after a deploy, roll back (see [Rollback](#rollback)).
 `/healthz` answers `503`: the database or file storage is failing. The answer names which; the log has the cause
 (`health check failed`, with the request id).
 
-`200` with `"slow":"database"` beside the parts is no failure: the check's own write didn't get its turn within 3
-seconds (`health check slow` in the log). Don't restart the server for it; look at its CPU and disk if it stays. The
-database becomes `failing` when it says itself that something is broken, or when for 15 seconds no check and nobody's
-write got through. The server checks only when it is asked, so probe it every 15 seconds or more often to hear of a
-database that hangs within about 30 seconds.
+`200` with `"slow":"database"` means the database check timed out or had to wait for a lock (`health check slow`
+in the log). One late check doesn't tell you whether saves are going through. Don't restart the server for it;
+look at its CPU and disk if it stays. The database becomes `failing` on a database error, or after repeated late
+checks and 15 seconds without a successful check or write. A successful check or a write after the last failure
+clears it. The server checks only when asked. With probes every 10 to 15 seconds, a hang can take about 30 seconds
+to detect. Less frequent probes can take longer.
 
 - **database:** is managed Postgres up, reachable, not out of disk or connections? The server reconnects on its
   own once it is.

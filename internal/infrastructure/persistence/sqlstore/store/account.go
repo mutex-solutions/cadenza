@@ -257,6 +257,9 @@ func (a archive) DeleteAccountOnce(ctx context.Context, del account.Deletion) ([
 		return nil, err
 	}
 	err = a.s.commit(ctx, tx, "commit account deletion")
+	if err == nil {
+		a.s.p.Wrote()
+	}
 	if !sqlstore.IsRetryable(err) {
 		batch.Commit()
 	}
