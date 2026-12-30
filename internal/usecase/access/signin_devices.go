@@ -82,23 +82,24 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 // Local mode go too, whatever mode the server is in now: they stay signed in
 // when it changes. So does an approval no device has collected yet.
 func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
-	// Otherwise someone handed a device by mistake could sign the account's
-	// owner out of every device they could notice it from.
-	byCode, err := s.byCode(ctx, p)
-	if err != nil {
-		return err
-	}
-	if byCode {
-		return kernel.Forbidden("a device approved by code can't sign out your other devices").
-			WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
-	}
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if err := r.LockOwner(ctx, p.Owner); err != nil {
 			return err
 		}
 		now := s.d.Clock.Now()
+		callers := &readOnce{parentReader: r}
+		// Otherwise someone handed a device by mistake could sign the account's
+		// owner out of every device they could notice it from.
+		byCode, err := approvedByCode(ctx, callers, p.DeviceID)
+		if err != nil {
+			return err
+		}
+		if byCode {
+			return kernel.Forbidden("a device approved by code can't sign out your other devices").
+				WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
+		}
 		// The caller may have been signed out since the call came in: then it stays so, and ends nobody else.
-		holds, err := signInHolds(ctx, r, p.SignIn(), now)
+		holds, err := signInHolds(ctx, callers, p.SignIn(), now)
 		if err != nil {
 			return err
 		}
