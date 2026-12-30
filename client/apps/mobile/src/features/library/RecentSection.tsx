@@ -140,6 +140,7 @@ export function RecentSection(props: {
 const styles = StyleSheet.create({
   head: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     paddingTop: 18,
