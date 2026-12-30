@@ -298,7 +298,7 @@ describe("where a .cadenza file opens", () => {
     expect(screen.getByText(/in Work\./)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(screen.queryByRole("radio")).toBeNull();
-    await waitFor(() => expect(uploadFiles).toHaveBeenCalledWith(clients.Work, []));
+    await waitFor(() => expect(uploadFiles).toHaveBeenCalledWith(clients.Work, [], expect.anything()));
   });
 
   it("is only named with one source", async () => {

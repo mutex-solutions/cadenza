@@ -98,8 +98,14 @@ UPDATE pairings SET status = sqlc.arg(status), owner_id = sqlc.arg(owner_id), ma
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
 -- name: DeleteOldPairings :execrows
--- An approved pairing stays until its machine fetches the key.
-DELETE FROM pairings WHERE expires_at < sqlc.arg(before) AND status <> 'approved';
+-- An approved pairing waits longer for its machine to fetch the key.
+DELETE FROM pairings WHERE (status <> 'approved' AND expires_at < sqlc.arg(before))
+  OR (status = 'approved' AND expires_at < sqlc.arg(uncollected_before));
+
+-- name: DeleteUncollectedMachines :exec
+-- A machine whose pairing went before it fetched its key can never sign in.
+DELETE FROM machines WHERE key_hash LIKE 'unclaimed:%'
+  AND NOT EXISTS (SELECT 1 FROM pairings p WHERE p.machine_id = machines.id);
 
 -- name: DeleteMachinesWithoutAccount :execrows
 DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id);

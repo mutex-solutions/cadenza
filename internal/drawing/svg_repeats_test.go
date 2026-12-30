@@ -63,6 +63,8 @@ func TestAPictureMayRepeatItsPartsOnlySoOften(t *testing.T) {
 		"three hundred of 300":        hundred + strings.Repeat(`<use href="#g"/>`, 300),
 		"names in capitals first":     `<defs>` + named("ID") + groups + `</defs><use href="#g6"/>`,
 		"names of another kind":       `<defs xmlns:x="urn:x">` + named("x:id") + groups + `</defs><use href="#g6"/>`,
+		"a bracket in a quoted name":  `<pattern id="a)">` + paths + `</pattern>` + strings.Repeat(`<rect fill='url("#a)")'/>`, 300),
+		"a name with other quotes":    `<rect fill="url('#a&quot;)')"/>`,
 		"names the old way":           `<defs>` + named("xml:id") + groups + `</defs><use href="#g6"/>`,
 	} {
 		if CheckSVG([]byte(`<svg>`+body+`</svg>`)) == nil {

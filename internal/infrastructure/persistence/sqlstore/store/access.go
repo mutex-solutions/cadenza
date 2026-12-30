@@ -169,9 +169,12 @@ func (r *repo) CountListedPairingsFrom(ctx context.Context, source string, now t
 	return int(n), wrap(err, "count listed pairings")
 }
 
-func (r *repo) DeleteOldPairings(ctx context.Context, before time.Time) (int, error) {
-	n, err := r.q.DeleteOldPairings(ctx, ms(before))
-	return int(n), wrap(err, "delete old pairings")
+func (r *repo) DeleteOldPairings(ctx context.Context, before, uncollectedBefore time.Time) (int, error) {
+	n, err := r.q.DeleteOldPairings(ctx, db.DeleteOldPairingsParams{Before: ms(before), UncollectedBefore: ms(uncollectedBefore)})
+	if err != nil || n == 0 {
+		return 0, wrap(err, "delete old pairings")
+	}
+	return int(n), wrap(r.q.DeleteUncollectedMachines(ctx), "delete machines that never fetched their key")
 }
 
 func (r *repo) DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error) {

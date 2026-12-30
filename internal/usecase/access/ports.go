@@ -76,8 +76,9 @@ type Repo interface {
 	// Conflict error if it moved on meanwhile.
 	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
 	// DeleteOldPairings deletes the pairings whose code expired before a time,
-	// except approved ones whose machine has not fetched its key.
-	DeleteOldPairings(ctx context.Context, before time.Time) (int, error)
+	// and the approved ones whose machine has not fetched its key by a later
+	// time, with that machine. It counts the pairings.
+	DeleteOldPairings(ctx context.Context, before, uncollectedBefore time.Time) (int, error)
 	// DeleteKeysWithoutAccount deletes the machines, with their keys, and the
 	// keys of other servers whose account doesn't exist, and counts both.
 	DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error)

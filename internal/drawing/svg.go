@@ -30,11 +30,28 @@ func safeCSS(s string) bool {
 			continue
 		}
 		end := strings.IndexAny(rest, "()")
-		if end < 0 || rest[end] != ')' || !local(strings.Trim(strings.TrimSpace(rest[:end]), `'"`)) {
+		if end < 0 || rest[end] != ')' {
+			return false
+		}
+		address, whole := unquoted(strings.TrimSpace(rest[:end]))
+		if !whole || !local(address) {
 			return false
 		}
 		lower = rest[end+1:]
 	}
+}
+
+// unquoted is an address without its quotes. It isn't whole when they don't
+// match: a bracket inside them, as in url("#a)"), would end the address too early.
+func unquoted(s string) (address string, whole bool) {
+	if s == "" || !strings.ContainsAny(s[:1], `'"`) {
+		return s, !strings.ContainsAny(s, `'"`)
+	}
+	if len(s) < 2 || s[len(s)-1] != s[0] {
+		return "", false
+	}
+	address = s[1 : len(s)-1]
+	return address, !strings.ContainsAny(address, `'"`)
 }
 
 // CheckSVG accepts only the static subset exported by the editor.

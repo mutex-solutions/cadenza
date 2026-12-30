@@ -11,6 +11,7 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/util"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -22,7 +23,7 @@ var _ library.Renderer = (*Renderer)(nil)
 // Renderer turns markdown into sanitized HTML. It is safe for concurrent use.
 type Renderer struct {
 	// md is by whether tables and marks (bold, italic, struck) are drawn;
-	// text over maxTableCells or maxMarks goes without. lines is for notes
+	// text over maxTableCells or mention.MaxMarks goes without. lines is for notes
 	// (RenderNote).
 	md map[drawn]goldmark.Markdown
 }
@@ -101,7 +102,7 @@ func (r *Renderer) Render(markdown string) string {
 
 func (r *Renderer) convert(markdown string, lines bool, ctx parser.Context) string {
 	src := []byte(truncate(markdown, MaxInput))
-	md := r.md[drawn{tables: tableCells(src) <= maxTableCells, marks: marks(src) <= maxMarks, lines: lines}]
+	md := r.md[drawn{tables: tableCells(src) <= maxTableCells, marks: !mention.TooManyMarks(string(src)), lines: lines}]
 	var buf bytes.Buffer
 	if err := md.Convert(src, &buf, parser.WithContext(ctx)); err != nil {
 		return ""
@@ -129,32 +130,6 @@ func tableCells(src []byte) int {
 		}
 	}
 	return total + lines*widest
-}
-
-// maxMarks is the most runs of *, _ and ~ in one block rendered as bold,
-// italic and struck text; past it they stay as typed. Each one that closes
-// nothing is compared with all before it: 50,000 took 8 s.
-const maxMarks = 10_000
-
-// marks is an upper bound on the runs in one paragraph of src: the most
-// between two blank lines.
-func marks(src []byte) int {
-	most, runs := 0, 0
-	for line := range bytes.Lines(src) {
-		if len(bytes.TrimSpace(line)) == 0 {
-			runs = 0
-			continue
-		}
-		var last byte
-		for _, c := range line {
-			if c != last && (c == '*' || c == '_' || c == '~') {
-				runs++
-			}
-			last = c
-		}
-		most = max(most, runs)
-	}
-	return most
 }
 
 // filesKey carries the post's files (what an image may be written as, to

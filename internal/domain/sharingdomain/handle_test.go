@@ -47,6 +47,21 @@ func TestLooksLikeReadsNamesAsTheyAreSeen(t *testing.T) {
 	}
 }
 
+func TestLooksLikeReadsLettersDrawnAsLatinOnes(t *testing.T) {
+	mai := []Profile{{Owner: "mai", Handle: "mai.tran", Name: "Mai Tran"}}
+	for _, name := range []string{"\u039cai Tran", "\u041c\u0430\u0456 \u0422ran"} {
+		if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: name}, mai); got != "mai.tran" {
+			t.Errorf("%q beside a contact's Mai Tran: %q", name, got)
+		}
+	}
+	if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: "Маша"}, mai); got != "" {
+		t.Errorf("another name is flagged: %q", got)
+	}
+	if Skeleton("\u03bc") != "\u03bc" {
+		t.Error("the stored form changed")
+	}
+}
+
 // A sign a language may need between its letters, or a blank that is no
 // plain space, is not seen either: the names still look the same.
 func TestLooksLikeReadsNamesOfEveryScriptAsTheyAreSeen(t *testing.T) {

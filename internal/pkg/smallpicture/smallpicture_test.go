@@ -240,3 +240,40 @@ func TestProgressiveFrameAfterPadding(t *testing.T) {
 		}
 	}
 }
+
+// header is a JPEG that ends before its first pixel, of side by side pixels in
+// the colours ids name.
+func header(frame byte, side uint16, ids string) []byte {
+	var colours byte
+	for range ids {
+		colours++
+	}
+	raw := []byte{0xff, 0xd8, 0xff, frame, 0, 8 + 3*colours, 8}
+	raw = binary.BigEndian.AppendUint16(raw, side)
+	raw = binary.BigEndian.AppendUint16(raw, side)
+	raw = append(raw, colours)
+	for _, id := range []byte(ids) {
+		raw = append(raw, id, 0x11, 0)
+	}
+	return append(raw, 0xff, 0xda, 0, 2)
+}
+
+// A JPEG in CMYK or RGB is held twice while it is read, so it may have fewer
+// pixels than others.
+func TestAConvertedJPEGMayHaveFewerPixels(t *testing.T) {
+	for name, c := range map[string]struct {
+		raw  []byte
+		want error
+	}{
+		"plain":                      {header(0xc0, 2900, "\x01\x02\x03"), ErrNotPicture},
+		"CMYK":                       {header(0xc0, 2900, "\x01\x02\x03\x04"), ErrTooLarge},
+		"RGB":                        {header(0xc0, 2900, "RGB"), ErrTooLarge},
+		"progressive":                {header(0xc2, 2000, "\x01\x02\x03"), ErrNotPicture},
+		"progressive CMYK":           {header(0xc2, 2000, "\x01\x02\x03\x04"), ErrTooLarge},
+		"a smaller progressive CMYK": {header(0xc2, Side, "\x01\x02\x03\x04"), ErrNotPicture},
+	} {
+		if _, _, err := Make(c.raw); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+}

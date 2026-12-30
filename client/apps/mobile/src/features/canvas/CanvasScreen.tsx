@@ -18,8 +18,9 @@ import {
   type ReadersWatch,
   notAdded,
   readersLine,
+  uploadTo,
 } from "@cadenza/app-state";
-import { uploadFiles, type Client, type UploadItem } from "@cadenza/app-transport";
+import type { Client, UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
@@ -357,7 +358,7 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
       if (!ok.length) return;
       setAttaching((n) => n + ok.length);
       try {
-        const refs = await uploadFiles(client, ok);
+        const refs = await uploadTo(client, ok);
         d.change({ files: attachFiles(d.content.files, refs) });
       } catch (e) {
         throw notAdded(e, ok);

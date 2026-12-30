@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { sourceWords, cadenzaFileName, fileFrom, whileSignedIn } from "@cadenza/app-state";
-import { downloadCopy, uploadFiles, PlainError } from "@cadenza/app-transport";
+import { sourceWords, cadenzaFileName, fileFrom, whileSignedIn, uploadTo } from "@cadenza/app-state";
+import { downloadCopy, PlainError } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { MONO, useTheme } from "../../theme";
@@ -56,7 +56,7 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
         async (at) => !!(await fileFrom(src, at, { from: sources.conns[f.source]?.source.url, own: conn.source?.url })),
       );
       goOn();
-      const [ref] = await uploadFiles(dest, [{ data, name: cadenzaFileName(f.title), type: "application/octet-stream" }], {
+      const [ref] = await uploadTo(dest, [{ data, name: cadenzaFileName(f.title), type: "application/octet-stream" }], {
         before: goOn,
       });
       goOn();

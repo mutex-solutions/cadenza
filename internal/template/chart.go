@@ -195,7 +195,43 @@ func (s *chartScan) fieldsOf(set string, list []any) *rowFields {
 	return read
 }
 
-// madeRows finds a sequence or a density that makes more rows than are drawn.
+// gridPoints is about how many points the grid of a map has, counted as the
+// viewer does (chart-rows.ts).
+func gridPoints(grid map[string]any) float64 {
+	half, step := 180.0, 10.0
+	for _, name := range []string{"extent", "extentMinor", "extentMajor"} {
+		for _, n := range numbersIn(grid[name]) {
+			half = max(half, math.Abs(n))
+		}
+	}
+	for _, name := range []string{"step", "stepMinor", "stepMajor"} {
+		for _, n := range numbersIn(grid[name]) {
+			step = min(step, math.Abs(n))
+		}
+	}
+	precision, ok := grid["precision"].(float64)
+	if !ok {
+		precision = 2.5
+	}
+	return 2 * half / step * (half/math.Abs(precision) + 5)
+}
+
+// numbersIn are the numbers of a list and of the lists in it.
+func numbersIn(v any) []float64 {
+	switch v := v.(type) {
+	case float64:
+		return []float64{v}
+	case []any:
+		var out []float64
+		for _, one := range v {
+			out = append(out, numbersIn(one)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// madeRows finds a sequence, a grid or a density that makes more rows than are drawn.
 func madeRows(spec map[string]any) []mistake {
 	var out []mistake
 	most := func(what string, rows float64) {
@@ -212,6 +248,9 @@ func madeRows(spec map[string]any) []mistake {
 			step = 1
 		}
 		most(`"data"`, math.Ceil((stop-start)/step))
+	}
+	if grid, ok := data["graticule"].(map[string]any); ok && data["values"] == nil {
+		most(`the "graticule"`, gridPoints(grid))
 	}
 	transforms, _ := spec["transform"].([]any)
 	for _, one := range transforms {

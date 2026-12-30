@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { singleKeysPref } from "../../../app/prefs.ts";
+import { settle } from "../../sharing/useSettled.ts";
 import { key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 afterEach(() => {
@@ -151,6 +152,39 @@ describe("when an agent asks", () => {
     expect(calls()).toHaveLength(0);
     key("n");
     await waitFor(() => expect(calls()).toHaveLength(1));
+  });
+
+  it("a second press right after an answer never answers the next request, by key or by click", async () => {
+    const ms = settle.ms;
+    onTestFinished(() => void (settle.ms = ms));
+    settle.ms = 60_000;
+    let left = [request("ar_1"), request("ar_2")];
+    const decide = (id: string) => () => {
+      left = left.filter((r) => r.id !== id);
+      return ok();
+    };
+    const { f } = openArtifact(
+      undefined,
+      {
+        "GET /api/v1/access-requests": () => ({ body: { requests: left } }),
+        "POST /api/v1/access-requests/ar_1/decide": decide("ar_1"),
+        "POST /api/v1/access-requests/ar_2/decide": decide("ar_2"),
+      },
+      { requests: left },
+    );
+    const cards = () => screen.queryAllByRole("region", { name: /wants to read this/ });
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    const calls = () => f.calls.filter((c) => c.url.endsWith("/decide"));
+    key("n");
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    key("n");
+    key("a");
+    fireEvent.click(within(cards()[0]!).getByRole("button", { name: /^Allow/ }));
+    await act(async () => undefined);
+    expect(calls()).toHaveLength(1);
+    settle.ms = 0;
+    key("n");
+    await waitFor(() => expect(calls()).toHaveLength(2));
   });
 
   it("a goes to the answers when there is nothing to approve", async () => {

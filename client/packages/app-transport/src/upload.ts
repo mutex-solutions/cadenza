@@ -1,4 +1,5 @@
 import { PlainError } from "./apiError.ts";
+import type { FileAt } from "./download.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
@@ -105,6 +106,8 @@ export interface UploadItem {
 export interface UploadOptions {
   /** fetch for the signed PUTs. Without it they follow every byte, and end only when none moves. */
   fetch?: typeof fetch;
+  /** Whether files may go to an address the server gave; without it they go to any. */
+  ok?: FileAt;
   /** Called before each file goes up; when it throws, the file stays here. */
   before?: () => void;
   /** Called after each file is stored, with how many are done out of the total. */
@@ -144,6 +147,8 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
     all.push({ ref, data });
   }
   const res = await client.call("upload", { body: { files: all.map((a) => a.ref) }, ...(opts.signal ? { signal: opts.signal } : {}) });
+  for (const u of res.uploads)
+    if (opts.ok && !(await opts.ok(u.url))) throw new PlainError("Upload failed: the server gave a link that isn't its own.");
   const bySha = new Map(all.map((a) => [a.ref.sha256, a.data]));
   const total = res.uploads.length;
   let done = 0;

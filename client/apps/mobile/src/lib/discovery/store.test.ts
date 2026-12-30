@@ -32,15 +32,17 @@ describe("ServerStore", () => {
     expect(store.list().map((s) => s.url)).toEqual([server("home").url, "http://192.168.1.66:7380"]);
   });
 
-  it("holds at most MAX_SERVERS rows until some expire", () => {
+  it("holds at most MAX_SERVERS rows; a later server takes the place of the one unheard longest", () => {
     const store = new ServerStore();
-    for (let i = 0; i < MAX_SERVERS + 5; i++) store.record(server(`s${i}`, { url: `http://192.168.1.${i + 1}:7380` }), 0);
-    expect(store.list()).toHaveLength(MAX_SERVERS);
-    expect(store.record(server("late", { url: "http://192.168.2.1:7380" }), 1)).toBe(false);
+    for (let i = 0; i < MAX_SERVERS; i++) store.record(server(`s${i}`), i);
+    store.record(server("s0"), MAX_SERVERS);
+    expect(store.record(server("late"), MAX_SERVERS + 1)).toBe(true);
 
-    store.prune(ANNOUNCE_TTL_MS);
-    expect(store.record(server("late", { url: "http://192.168.2.1:7380" }), ANNOUNCE_TTL_MS)).toBe(true);
-    expect(store.list().map((s) => s.serverId)).toEqual(["late"]);
+    const ids = store.list().map((s) => s.serverId);
+    expect(ids).toHaveLength(MAX_SERVERS);
+    expect(ids).toContain("s0");
+    expect(ids).toContain("late");
+    expect(ids).not.toContain("s1");
   });
 
   it("expires servers not seen for 30 seconds", () => {

@@ -1,7 +1,7 @@
 import type { Client } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readVersion } from "../serverFeatures.ts";
-import { confirmPage, fileFrom, ownFileAddress, ownFileLink } from "./linkPlaces.ts";
+import { confirmPage, fileFrom, ownFileAddress, ownFileLink, uploadTo } from "./linkPlaces.ts";
 import { pageFrom } from "./pageFrom.ts";
 
 const AT = "https://api.example";
@@ -26,6 +26,23 @@ function server(links_at?: unknown, baseUrl = AT) {
   });
   return { said, call, client: { baseUrl, call } as unknown as Client };
 }
+
+it("sends a file only to the server or where it keeps its files", async () => {
+  const sent: string[] = [];
+  const to = (url: string) => {
+    const { client } = server(NAMED);
+    const call = vi.fn(async (name: string, how?: { body: { files: { sha256: string }[] } }) =>
+      name === "upload" ? { uploads: [{ sha256: how?.body.files[0]?.sha256, url, headers: {} }], existing: [] } : { links_at: NAMED },
+    );
+    const item = { data: new Blob(["x"]), name: "x", type: "application/octet-stream" };
+    const fetch = async (at: unknown) => (sent.push(String(at)), new Response(""));
+    return uploadTo({ ...client, call } as unknown as Client, [item], { fetch: fetch as typeof globalThis.fetch });
+  };
+  await expect(to("http://192.168.1.1/x")).rejects.toThrow("isn't its own");
+  await to("https://files.example/x");
+  await to(`${AT}/x`);
+  expect(sent).toEqual(["https://files.example/x", `${AT}/x`]);
+});
 
 describe("a file of a server that says where its files are", () => {
   it("is there or on the server, and nowhere else", async () => {

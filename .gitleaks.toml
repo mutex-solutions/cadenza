@@ -33,3 +33,13 @@ id = "cadenza-key"
 description = "Cadenza key, token or invitation"
 regex = '''\bcz_[a-z]+_[A-Za-z0-9_-]{32,}'''
 keywords = ["cz_"]
+
+[[rules]]
+id = "cadenza-recovery-code"
+description = "Cadenza recovery code"
+regex = '''(?:^|[^A-Za-z0-9-])([a-z2-7]{5}(?:-[a-z2-7]{5}){3}-[a-z2-7]{6})\b'''
+secretGroup = 1
+keywords = ["-"]
+  [[rules.allowlists]]
+  description = "Words with dashes between them: a code nearly always has a digit"
+  regexes = ['''^[a-z-]+$''']

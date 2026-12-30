@@ -128,11 +128,20 @@ function labelsNamed(text: string): string[] {
   return ends.map((end) => line.slice(HEAD[0].length, end)).filter(Boolean);
 }
 
+/** How many labels are counted for notes that could name several. Few notes do, and a phone hands the counts to its page. */
+const LABELS_MAX = 1000;
+
 /** How many comments each heading has, by its label, the same that commentsOn lists; under "" those on the whole text. */
 export function headingCounts(replies: readonly ReplyView[], postId: string): Record<string, number> {
   const counts = new Map<string, number>();
-  for (const r of replies)
-    if (isNote(r, postId)) for (const label of ["", ...labelsNamed(r.text ?? "")]) counts.set(label, (counts.get(label) ?? 0) + 1);
+  for (const r of replies) {
+    if (!isNote(r, postId)) continue;
+    const named = labelsNamed(r.text ?? "");
+    for (const label of ["", ...named]) {
+      if (named.length > 1 && counts.size >= LABELS_MAX && !counts.has(label)) continue;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
   return Object.fromEntries(counts);
 }
 

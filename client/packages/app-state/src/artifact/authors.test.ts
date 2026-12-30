@@ -199,6 +199,24 @@ describe("names that look like another", () => {
     ]);
   });
 
+  it("puts the real handle beside an agent's name that claims to be somebody else, and beside letters of two alphabets in a word", () => {
+    expect(says("Long (@long), agent of @p0", "You, agent of @p1", "Youг helper", "The serveг", "Someoпe", "Αnna")).toEqual([
+      "Long (@long), agent of @p0 (@p0)",
+      "You, agent of @p1 (@p1)",
+      "Youг helper (@p2)",
+      "The serveг (@p3)",
+      "Someoпe (@p4)",
+      "Αnna (@p5)",
+    ]);
+    expect(says("Ольга Петрова", "Γιώργος", "Anna Оля", "Nguyễn Đình Long", "李明 Li")).toEqual([
+      "Ольга Петрова",
+      "Γιώργος",
+      "Anna Оля",
+      "Nguyễn Đình Long",
+      "李明 Li",
+    ]);
+  });
+
   it("leaves other names, and an agent the server says whose it is, as they are", () => {
     expect(says("Lòng", "Agent Smith", "mai@acme.dev", "Helper, agent of @p3", "@p4", "Ольга")).toEqual([
       "Lòng",

@@ -1039,7 +1039,8 @@ DELETE FROM email_codes WHERE expires_at <= $1 OR used_at IS NOT NULL
 `
 	case "DeleteOldPairings":
 		return `-- name: DeleteOldPairings :execrows
-DELETE FROM pairings WHERE expires_at < $1 AND status <> 'approved'
+DELETE FROM pairings WHERE (status <> 'approved' AND expires_at < $1)
+  OR (status = 'approved' AND expires_at < $2)
 `
 	case "DeleteOwnerWebSessions":
 		return `-- name: DeleteOwnerWebSessions :many
@@ -1088,6 +1089,11 @@ DELETE FROM signin_steps WHERE kind = $1
 	case "DeleteThread":
 		return `-- name: DeleteThread :execrows
 DELETE FROM threads WHERE owner_id = $1 AND id = $2
+`
+	case "DeleteUncollectedMachines":
+		return `-- name: DeleteUncollectedMachines :exec
+DELETE FROM machines WHERE key_hash LIKE 'unclaimed:%'
+  AND NOT EXISTS (SELECT 1 FROM pairings p WHERE p.machine_id = machines.id)
 `
 	case "DeleteUndeliveredReply":
 		return `-- name: DeleteUndeliveredReply :execrows

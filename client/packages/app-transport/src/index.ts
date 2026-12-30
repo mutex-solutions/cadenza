@@ -18,7 +18,7 @@ export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./d
 export type { FileAt } from "./download.ts";
 export { withStored } from "./storedFiles.ts";
 export { base64Bytes, sha256Hex, uploadFiles } from "./upload.ts";
-export type { UploadItem } from "./upload.ts";
+export type { UploadItem, UploadOptions } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
 export { deviceChange, readArtifact } from "./sync/deviceChange.ts";

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { sourceWords, onlyYouAudience, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
-import { ApiError, uploadFiles, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
+import { sourceWords, onlyYouAudience, sharpChoice, uploadProblem, uploadTitle, uploadTo } from "@cadenza/app-state";
+import { ApiError, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -135,7 +135,7 @@ export function UploadSheet(props: {
       put(r.key, { state: "uploading" });
       try {
         const items = r.photo ? [r.photo] : await readFiles([r.file], sharp);
-        put(r.key, { state: "done", sent: { to: id, refs: await uploadFiles(c, items) } });
+        put(r.key, { state: "done", sent: { to: id, refs: await uploadTo(c, items) } });
       } catch (err) {
         // The source refused this file itself (its name, type or size): say so on its row and go on with the rest.
         const refused = err instanceof ApiError && err.kind === "invalid";
