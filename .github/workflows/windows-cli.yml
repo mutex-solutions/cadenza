@@ -1,7 +1,10 @@
 name: Windows CLI
 
 # The command line's own tests on a real Windows, and the published program:
-# installed, used and upgraded in place from the release before.
+# installed, used and upgraded in place from an earlier release to the latest.
+# It doesn't run on pull requests or pushes to main (CONTRIBUTING.md "CI").
+# Start it before a release, and for a change that behaves differently on
+# Windows: Actions → Windows CLI → Run workflow, on any branch.
 on:
   push:
     branches: [test/windows-cli]
@@ -9,6 +12,9 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: windows-cli-${{ github.ref }}-${{ github.sha }}
 
 jobs:
   tests:
@@ -24,7 +30,7 @@ jobs:
       - uses: ./.github/actions/setup-go
       - name: CLI, upgrade and shared rules
         shell: bash
-        run: go test -tags nodynamic -count=1 -timeout 15m -skip 'TestStoppedAdapterHoldsNothing' ./cmd/cadenza/... ./internal/cli/... ./internal/selfupdate/... ./internal/pkg/... ./internal/kernel/... ./internal/media/... ./internal/template/... ./internal/cadenzafile/...
+        run: go test -tags nodynamic -count=1 -timeout 15m ./cmd/cadenza/... ./internal/cli/... ./internal/selfupdate/... ./internal/pkg/... ./internal/kernel/... ./internal/media/... ./internal/template/... ./internal/cadenzafile/...
       - name: The CLI with a real server
         if: ${{ always() }}
         shell: bash
@@ -57,8 +63,9 @@ jobs:
           & $c version; if ($LASTEXITCODE) { throw "version" }
           & $c --help | Select-Object -First 15
           Remove-Item Env:CADENZA_VERSION
+          $latest = (& $c upgrade --check --json | Out-String | ConvertFrom-Json).latest
+          if ($LASTEXITCODE -or -not $latest) { throw "no latest release" }
           & $c upgrade; if ($LASTEXITCODE) { throw "upgrade ended with $LASTEXITCODE" }
-          $now = & $c version | Out-String; $now
-          if ($now -notmatch "0\.3\.25") { throw "still the old version" }
-          & $c version | Out-Null
+          $now = (& $c version --json | Out-String | ConvertFrom-Json).cadenza
+          if ($now -ne $latest) { throw "it is $now after the upgrade to $latest" }
           Get-ChildItem $dir | Format-Table Name, Length
