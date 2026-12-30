@@ -180,6 +180,14 @@ describe("a row stays under its heading", () => {
     expect(t.news()).toEqual({ fresh: 0, changed: 2 });
   });
 
+  it("counts a waiting version 2 as changed, not fresh", async () => {
+    const t = await setup();
+    t.server.put("second", { updated_at: ROWS_NOW + MIN, posts: 2, unread: true });
+    await t.store.reload();
+    expect(t.waiting()).toEqual(["second"]);
+    expect(t.news()).toEqual({ fresh: 0, changed: 1 });
+  });
+
   it("by client only new artifacts wait there, as before", async () => {
     const t = await setup(LIBRARY_ROWS, "client");
     t.server.put("a7", { updated_at: ROWS_NOW + MIN, unread: true });
