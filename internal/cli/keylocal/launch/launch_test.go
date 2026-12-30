@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +61,10 @@ func TestHelperCommand(t *testing.T) {
 		var out bytes.Buffer
 		events := make(chan os.Signal, 1)
 		cancel := make(chan struct{})
-		dir := t.TempDir()
+		dir, err := filepath.EvalSymlinks(t.TempDir()) // a Mac's has two names, and the shell says the real one
+		if err != nil {
+			t.Fatal(err)
+		}
 		plan := keywire.Request{Method: keywire.Env, Fields: []keywire.Field{{Name: "TOKEN"}}, Vars: []string{"MARK=here"}, Program: "/bin/sh", Folder: dir, Argv: []string{"sh", "-c", `test "$PWD" = "$1" && test "$MARK" = here || exit 9; read line; printf '%s:%s' "$line" "$TOKEN"; exit 17`, "sh", dir}}
 		a := Action{Plan: plan, Env: []string{"MARK=other", "TOKEN=old"}, Values: [][]byte{[]byte("testsecret")}, In: in, Out: &out, Err: io.Discard, Ready: func() bool { return true }, Signals: events, Stop: cancel, Running: func() {
 			if stop {
