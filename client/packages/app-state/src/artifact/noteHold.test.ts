@@ -421,6 +421,25 @@ describe("a note without a version, open in two places", () => {
 });
 
 describe("keeping a version on leaving", () => {
+  it("only the first version on tab exit asks to outlive the page, and no keep waits for an offline probe", async () => {
+    const server = noteServer();
+    const keeps: (boolean | undefined)[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      if (String(input).includes("/publish?")) keeps.push(init?.keepalive);
+      return server.fetch(input, init);
+    };
+    const h = new NoteHold(createClient({ fetch, offline: () => true }));
+    await h.save(note("first"));
+    await h.keep("hide");
+    await h.save(note("second"));
+    await h.keep("hide");
+    await h.save(note("third"));
+    await h.keep();
+    expect(keeps).toEqual([true, undefined, undefined]);
+    expect(server.versions("t_1")).toEqual(["first", "second", "third"]);
+    expect(server.calls.some((c) => c.path === "/api/v1/version")).toBe(false);
+  });
+
   it("asks with keep=true and the draft's revision, and the draft stays", async () => {
     const { server, hold } = world();
     const h = hold();

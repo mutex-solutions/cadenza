@@ -270,17 +270,20 @@ export class NoteHold {
   }
 
   /** Asks the server to keep the text as a version now: on leaving. It never throws; the server keeps it later anyway. */
-  async keep(): Promise<void> {
-    if (!this.id || this.waiting) return;
-    const out = await keepLiveDraft(this.client, this.id, this.revision);
+  async keep(reason?: "hide", after?: Promise<void>): Promise<void> {
+    const { id, revision } = this;
+    if (!id || this.waiting) return;
+    // On tab exit only finish a first version for a draft this editor created and a revision it saved, not one it read.
+    const first = reason === "hide" && !this.canvas;
+    if (first && (this.id !== this.newId || this.savedOn !== 0)) return;
+    const out = await keepLiveDraft(this.client, id, revision, first);
+    if (after) await after;
+    if (first && (this.canvas || this.id !== id || this.revision !== revision)) return;
     if (out?.artifact_id) this.canvas = out.artifact_id;
     if (out?.version) this.own = this.baseVersion = out.version;
   }
 
-  /**
-   * A new note starts Hidden and Only you, or not. False when it is too late: the server reads this on the first save,
-   * and that one is on its way or arrived.
-   */
+  /** A new note starts Hidden and Only you, or not. Too late once its first save is on the way. */
   startOnlyYou(on: boolean): boolean {
     if (this.id || this.canvas || this.tries.unanswered) return false;
     this.startsOnlyYou = on;

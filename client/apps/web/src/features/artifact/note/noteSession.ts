@@ -201,17 +201,17 @@ export class NoteSession {
     this.render();
   }
 
-  /** Leaving the page or hiding the tab: the text is kept here, sent, and the server asked to keep a version. */
-  leave(): Promise<void> {
+  /** On hide a read after Saved can outlive the tab. Start the revision-bound keep now, but apply its answer in turn. */
+  leave(reason?: "hide"): Promise<void> {
     this.store();
-    const saved = this.flush().catch(() => undefined);
-    const kept = this.chain.then(async () => {
+    const early = reason && this.busy && !this.dirty && !this.sending && !this.over && !this.hold.artifactId;
+    const sent = early ? this.hold.keep(reason, this.chain) : undefined;
+    void this.flush().catch(() => undefined);
+    return this.inTurn(async () => {
       if (this.dirty || this.over) return;
-      await this.hold.keep();
+      await (sent ?? this.hold.keep(reason));
       this.render();
     });
-    this.chain = kept;
-    return saved.then(() => kept);
   }
 
   /**

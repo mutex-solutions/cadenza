@@ -251,7 +251,7 @@ function useWaysOut(session: NoteSession | undefined): void {
   useEffect(() => {
     if (!session) return undefined;
     const back = () => void session.flush(true).catch(() => undefined);
-    const going = () => void session.leave();
+    const going = () => void session.leave("hide");
     const hidden = () => (document.visibilityState === "hidden" ? going() : back());
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", going);
