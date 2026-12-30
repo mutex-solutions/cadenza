@@ -41,7 +41,7 @@ function inDoneCard(): boolean {
 
 /**
  * Presses the button a card shows this key on (a Approve or Allow, n Don't allow or Reject, c Request changes, q Add to queue): in the card
- * focus is in, else in the first that has one. Focus stays where it was. Returns false when no card takes the key.
+ * focus is in, else in the first that has one. Only a choice takes focus, so Enter sends. Returns false when no card takes the key.
  */
 export function pressRequest(key: string, root: ParentNode = document): boolean {
   if (inDoneCard()) return false;
@@ -51,6 +51,7 @@ export function pressRequest(key: string, root: ParentNode = document): boolean 
     // One that is off never lets the key press another card's button instead.
     if (button.disabled) return false;
     button.click();
+    if (button.matches("[role=radio]")) button.focus();
     return true;
   }
   return false;
