@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { S } from "@cadenza/strings";
 import { App } from "./App.tsx";
+import { afterFirstScreen } from "./firstScreen.ts";
 import { groupByPref } from "./prefs.ts";
 import start from "../../public/start.js?raw";
 import { fakeFetch, libItem, libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
@@ -371,6 +372,9 @@ it("follows the grouping another tab chose after the library opened", async () =
   localStorage.setItem(groupByPref.key, "author");
   act(() => void window.dispatchEvent(new StorageEvent("storage", { key: groupByPref.key, storageArea: localStorage })));
   expect(services.library.getState().groupBy).toBe("author");
+  // The rows can show before React finishes the first paint and the grouping menu replaces its placeholder.
+  await act(() => new Promise<void>((resolve) => afterFirstScreen(resolve)));
+  expect(await screen.findByRole("button", { name: "Group by: Author" })).toBeTruthy();
 });
 
 it("asks for drawing rows even when the library is read before the app starts", async () => {
