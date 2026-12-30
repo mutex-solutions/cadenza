@@ -161,3 +161,15 @@ func TestACommandToldToStopEndsItsContext(t *testing.T) {
 		t.Fatal("still running after the interrupt")
 	}
 }
+
+func TestRestoreNamesAnUnfinishedBackup(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "last.tar.gz")
+	if err := os.WriteFile(file, []byte{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := runRestore(app.Config{DataDir: dir}, []string{file})
+	if err == nil || !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "complete copy") {
+		t.Errorf("no advice: %v", err)
+	}
+}

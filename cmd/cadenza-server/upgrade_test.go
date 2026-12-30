@@ -6,6 +6,8 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -497,5 +499,18 @@ func TestBinaryVersionRunsTheProgram(t *testing.T) {
 	}
 	if u, err := defaultUpgrader(); err != nil || u.exe == "" || u.releases.BaseURL != selfupdate.DefaultReleases {
 		t.Fatalf("%+v %v", u, err)
+	}
+}
+
+type badCertificate struct{}
+
+func (badCertificate) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{Cert: &x509.Certificate{}}}
+}
+func TestUpgradeExplainsCertificateErrors(t *testing.T) {
+	u := upgrader{exe: filepath.Join(t.TempDir(), "cadenza-server"), releases: selfupdate.Source{HTTP: &http.Client{Transport: badCertificate{}}, BaseURL: "https://example.invalid"}}
+	err := runUpgrade(t.Context(), u, []string{"--check"})
+	if err == nil || !strings.Contains(err.Error(), "clock") {
+		t.Errorf("no advice: %v", err)
 	}
 }

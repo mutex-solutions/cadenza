@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	sdk "go.opentelemetry.io/otel/sdk/trace"
@@ -314,13 +315,17 @@ func (s *Server) Run(ctx context.Context) error {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	workers.Go(func() { errc <- s.serve(srv, func() { close(listening) }) })
-	s.log.Info("cadenza server listening", s.listening()...)
+	workers.Go(func() {
+		errc <- s.serve(srv, func() {
+			s.log.Info("cadenza server listening", s.listening()...)
+			s.saveSetupToken()
+			if s.banner != nil {
+				PrintAddresses(s.banner, s.cfg, s.setupToken, true)
+			}
+			close(listening)
+		})
+	})
 	start(func(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) })
-	s.saveSetupToken()
-	if s.banner != nil {
-		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
-	}
 	s.warnAboutSettings()
 	defer func() {
 		cancelRequests()
@@ -382,7 +387,11 @@ func (s *Server) checkForUpdates(ctx context.Context, listening <-chan struct{})
 func listenAndServe(srv *http.Server, listening func()) error {
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cmp.Or(srv.Addr, ":http"))
 	if err != nil {
-		return err
+		if errors.Is(err, syscall.EADDRINUSE) {
+			_, port, _ := net.SplitHostPort(srv.Addr)
+			return fmt.Errorf("port %s is already in use; stop the program using it or choose another port in CADENZA_ADDR (%w)", port, err)
+		}
+		return fmt.Errorf("cannot listen on %q; check CADENZA_ADDR (for example, 127.0.0.1:24411): %w", srv.Addr, err)
 	}
 	listening()
 	return connlimit.Serve(srv, ln)
