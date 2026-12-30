@@ -1,6 +1,7 @@
 import { isFiltered } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
+import { useStill } from "../../app/still.ts";
 import { useAllCounts, useStillReading } from "./allCounts.ts";
 import { ResultWords } from "./lazy.tsx";
 
@@ -11,10 +12,11 @@ import { ResultWords } from "./lazy.tsx";
 export function ResultLine({ state }: { state: LibraryState }) {
   const counts = useAllCounts(state);
   const reading = useStillReading(state);
-  return (
+  // A longer count can wrap and push the pressed row out from under the pointer.
+  return useStill(
     <p className="lt-sub" role="status">
       {isFiltered(state.filters) && counts && <ResultWords state={state} counts={counts} />}
       {reading && <span className="reading">{S.library.stillReading}</span>}
-    </p>
+    </p>,
   );
 }
