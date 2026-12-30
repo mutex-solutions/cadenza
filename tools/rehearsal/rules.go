@@ -77,6 +77,7 @@ var rowRules = append([]rule{
 		why: "search finds emoji, and Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 	{by: "v0.3.10", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == addressKey }, why: madeAddressKey},
+	{by: "v0.3.26", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == "discovery_server_id" }, why: "every server has an id now, not only one that announces itself at home"},
 	{where: regexp.MustCompile(`^settings\.value$`), kind: changed, when: func(d difference) bool { return d.row["key"] == "update_check_wait" && d.is == "{}" },
 		why: "a build that is no release asks for no updates, which ends the schedule of the daily question"},
 }, volatileRows...)
