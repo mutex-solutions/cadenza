@@ -16,7 +16,13 @@ const matchStays = ViewPlugin.define((view) => {
     const { scrollHeight, clientHeight } = view.scrollDOM;
     const { main } = view.state.selection;
     if (main.empty || scrollHeight <= clientHeight || view.composing || !searchPanelOpen(view.state)) return;
-    view.dispatch({ effects: EditorView.scrollIntoView(main) });
+    // Keep CodeMirror's five pixels against rounding, but never at the cost of part
+    // of the match. If even the match alone won't fit, show its start, not its end.
+    const start = view.coordsAtPos(main.from, 1);
+    const end = view.coordsAtPos(main.to, -1);
+    const spare = start && end ? view.scrollDOM.getBoundingClientRect().height - (end.bottom - start.top) : 0;
+    const yMargin = Math.min(5, Math.max(0, spare / 2));
+    view.dispatch({ effects: EditorView.scrollIntoView(main, { y: spare < 0 ? "start" : "nearest", yMargin }) });
   };
   window.addEventListener("resize", again);
   return {
