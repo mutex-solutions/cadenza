@@ -11,7 +11,7 @@ Back up your server before you upgrade: this version changes the database, and a
 
 - **Use synced settings** takes over everything: the look, notes and notifications. It also holds when the other server is away, or when you sign out before it is done. A newer choice always wins, and **No names** in notifications is never replaced by an older, more open choice.
 - **Your other servers stay in the list** when a new server answers at your address. They are shown signed out, with name and address, and what you haven't sent yet waits there until you sign in again.
-- **Devices you approved with a code** can sign out only themselves and the devices they approved. For the others, the apps say how to do it.
+- **Devices you approved with a code** can sign out only themselves and the devices they approved. To sign out another one, use a device you signed in to yourself, or sign in again with a passkey or a code sent by email.
 - **A full phone** still keeps your answers, comments and notes: the app holds some room free for them.
 - **Long notes with large text.** iPhone: the line you write in stays in view, and **Find** shows a long match from its beginning.
 - **Links and invitations made before v0.3.26** show their sender's name again.
