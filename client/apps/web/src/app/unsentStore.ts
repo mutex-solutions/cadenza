@@ -23,6 +23,8 @@ type Kind = "answer" | "draft" | "note" | "drawing" | "form";
 
 const nameOf = (source: string, kind: Kind, key: string) => `${placeOf(source)}${kind}/${key}`;
 
+export const OLD_SERVER_NOTICE = "Another server is at this address now. Unsent notes for the old one stay in this browser.";
+
 export const words = {
   nameOf,
   read: (source: string, kind: Kind, key: string): string | null => readOwn(source, nameOf(source, kind, key)),

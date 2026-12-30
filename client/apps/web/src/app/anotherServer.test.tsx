@@ -7,7 +7,7 @@ import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.t
 import { App } from "./App.tsx";
 import { cameIn } from "./kept.ts";
 import { noteLeft } from "./keptNotes.ts";
-import { foldedPref } from "./prefs.ts";
+import { foldedPref, welcomePref } from "./prefs.ts";
 import { putSearch, searchHere } from "./searchAddress.ts";
 import { onWrites } from "./test/storageRoom.ts";
 import { libPage, makeServices, renderWith } from "./test/helpers.tsx";
@@ -123,6 +123,35 @@ afterEach(() => {
   forgetUnsavedDrafts();
   localStorage.clear();
   sessionStorage.clear();
+});
+
+it("keeps the old server warning readable after Welcome closes", async () => {
+  welcomePref.set("new");
+  noteServer(HOME, A);
+  keepNote();
+  const { routes } = world(B);
+  const { services } = makeServices({
+    ...routes,
+    "GET /api/v1/version": () => ({ body: { ...routes["GET /api/v1/version"]().body, mode: "local", web_sources: true } }),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    renderWith(<App />, services);
+    await act(async () => {
+      await import("./forgetAccount.ts");
+      await import("../features/sources/WelcomeDialog.tsx");
+    });
+    expect(screen.getByRole("dialog", { name: "Welcome to Cadenza" })).toBeTruthy();
+    expect(screen.getByText(SAID)).toBeTruthy();
+    act(() => vi.advanceTimersByTime(16000));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    act(() => vi.advanceTimersByTime(14000));
+    expect(screen.getByText(SAID)).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByText(SAID)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([

@@ -84,7 +84,7 @@ export function chart(ctx: Ctx, spec: unknown, label: string): HTMLElement {
     loadChart,
     async (canvas, m, closed) => {
       if (whole) canvas.dataset.said = "";
-      await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas), closed), closed);
+      await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas, spec), closed), closed);
     },
     whole,
   );

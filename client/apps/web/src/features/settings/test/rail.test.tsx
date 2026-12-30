@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import styles from "../settings.css?inline";
+import { SettingsNav } from "../SettingsNav.tsx";
 import SettingsPage from "../SettingsPage.tsx";
 import { settingsRoutes } from "./fixtures.ts";
 
@@ -16,6 +18,25 @@ function phone() {
 const rail = () => screen.getByRole("navigation", { name: "Settings sections" });
 
 describe("Settings rail", () => {
+  it("distinguishes same-name sources in the wide rail", () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = styles;
+    document.head.append(sheet);
+    try {
+      const others = ["one.test", "two.test", "three.test"].map((id, i) => ({ id, url: `https://${id}`, name: i === 2 ? "Home" : "Work" }));
+      renderWith(
+        <div className="set-page wide">
+          <SettingsNav groups={[]} current={null} others={others} />
+        </div>,
+        makeServices({}).services,
+      );
+      for (const { id } of others.slice(0, 2)) expect(getComputedStyle(screen.getByText(id)).display).not.toBe("none");
+      expect(getComputedStyle(screen.getByText("three.test")).display).toBe("none");
+    } finally {
+      sheet.remove();
+    }
+  });
+
   it("on a wide window opens the first section beside the rail and marks it", async () => {
     const { services } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{}} />, services);
