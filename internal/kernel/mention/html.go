@@ -83,6 +83,8 @@ func lineTag(s string, closingAttributes bool) bool {
 	closing := strings.HasPrefix(s, "</")
 	if closing {
 		i = len(s) - len(strings.TrimLeft(s[2:], " "))
+		// Only a slash touching the name rules out attributes on a whole-line tag.
+		closingAttributes = closingAttributes || i > 2
 	}
 	if i >= len(s) || !isLetter(s[i]) {
 		return false
@@ -135,11 +137,25 @@ func angleEnd(s string) (n int, ok bool) {
 
 // isAddress reports whether <s> is a link: https://example.com or mai@example.com.
 func isAddress(s string) bool {
-	if scheme, _, ok := strings.Cut(s, ":"); ok && len(scheme) >= 2 && isLetter(s[0]) && onlyWith(scheme, "+.-") {
-		return true
+	// Match the page reader's limits for links in angle brackets.
+	if scheme, rest, ok := strings.Cut(s, ":"); ok {
+		return len(scheme) >= 2 && len(scheme) <= 33 && isLetter(s[0]) && onlyWith(scheme, "+.-") &&
+			!strings.ContainsFunc(rest, func(r rune) bool { return r <= ' ' })
 	}
 	user, host, ok := strings.Cut(s, "@")
-	return ok && user != "" && onlyWith(user, ".!#$%&'*+/=?^_`{|}~-") && isAlnum((host + " ")[0]) && onlyWith(host, ".-")
+	return ok && user != "" && len(user) <= 64 && onlyWith(user, ".!#$%&'*+/=?^_`{|}~-") && mailHost(host)
+}
+
+func mailHost(host string) bool {
+	if len(host) > 255 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' || !onlyWith(label, "-") {
+			return false
+		}
+	}
+	return true
 }
 
 // onlyWith reports whether s has only letters, digits and the marks given.
@@ -157,7 +173,7 @@ func tagEnd(s string) (n int, ok bool) {
 	i := 1
 	closing := strings.HasPrefix(s, "</")
 	if closing {
-		i = skipSpace(s, i+1)
+		i++ // unlike a whole-line tag, no space before the name
 	}
 	if i >= len(s) || !isLetter(s[i]) {
 		return i, false

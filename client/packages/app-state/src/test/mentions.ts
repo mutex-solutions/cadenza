@@ -2,7 +2,7 @@
 import cases from "../../../../../internal/kernel/mention/testdata/names.json";
 
 // All exclusions, plus positive controls that don't need a Markdown renderer.
-const prose = cases.filter((row) => !row.names.length || !/[<>|*_~`\n]/.test(row.text));
+const prose = cases.filter((row) => !row.names.length || row.text.startsWith("</") || !/[<>|*_~`\n]/.test(row.text));
 export const mentionCases = prose.map(({ text, why, names }) => {
   const handles = new Set<string>();
   for (const [word] of text.matchAll(/@[a-z0-9_.-]+/gi)) {
@@ -17,8 +17,24 @@ export const drawnCases = mentionCases.filter(({ text, expected }) => expected.l
 /** Names in lists, quotes and paragraphs of several lines, as a raw reply holds them. In a drawn page they are in parts. */
 export const severalLines = cases.filter((row) => row.names.length && row.text.includes("\n") && !/[<|_~`]|>@/.test(row.text));
 
+// Pair the server's paragraph contents with the names expected for the original Markdown.
+function page(text: string, html: string) {
+  const row = cases.find((item) => item.text === text);
+  if (!row) throw new Error(`Missing mention fixture: ${text}`);
+  return { html, lit: row.names.map((name) => `@${name}`) };
+}
+
 /** What a post's page holds once its Markdown is drawn, and the names of @ma, @mai and @lan that light up in it. */
 export const drawnMentions: { html: string; lit: string[] }[] = [
+  page("</span title='note'>\n@mai", "&lt;/span title='note'&gt;\n@mai"),
+  page("Ask _@mai_-</ span>next", "Ask <em>@mai</em>-&lt;/ span&gt;next"),
+  page("Ask _@mai_-</span>next", "Ask <em>@mai</em>-<!-- raw HTML omitted -->next"),
+  page("<`@a..b> @mai `", "&lt;<code>@a..b&gt; @mai </code>"),
+  page("<`@a-> @mai `", "&lt;<code>@a-&gt; @mai </code>"),
+  page("<`@a-b> @mai `", '<a href="mailto:%60@a-b">`@a-b</a> @mai `'),
+  page("_@mai_-<a@b.>", "<em>@mai</em>-&lt;a@b.&gt;"),
+  page("_@mai_-<abcdefghijklmnopqrstuvwxyz12345678:note>", "<em>@mai</em>-&lt;abcdefghijklmnopqrstuvwxyz12345678:note&gt;"),
+  page("_@mai_-", "<em>@mai</em>-"),
   { html: "@ma<strong>i</strong>", lit: [] },
   { html: "<em>@ma</em>i", lit: [] },
   { html: "@ma<!-- note -->i", lit: [] },
