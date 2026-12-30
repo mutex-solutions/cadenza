@@ -17,6 +17,8 @@ export interface NoteHoldState {
   unanswered?: DraftText;
   /** The first of several such saves, when that was another text. */
   unansweredFirst?: DraftText;
+  /** Marks of such texts that are neither: of those tried in between, and of one that was next to go. */
+  tried?: string[];
   ahead?: Ahead;
   onlyYou?: boolean;
   /** Whose note it is, when it is somebody else's: then its text goes as a version, never as a draft. */
