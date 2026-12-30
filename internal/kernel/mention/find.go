@@ -31,6 +31,9 @@ func Find(markdown string) []Mention {
 	if strings.ContainsAny(markdown, "\v\f\x00") || strings.Count(markdown, "\r") != strings.Count(markdown, "\r\n") {
 		return nil // Markdown readers disagree on what these are
 	}
+	if TooManyMarks(markdown) {
+		return nil
+	}
 	blocks, defs := splitBlocks(markdown)
 	var out []Mention
 	for _, b := range blocks {

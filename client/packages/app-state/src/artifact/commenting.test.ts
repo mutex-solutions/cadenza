@@ -123,6 +123,14 @@ describe("the comments of a place", () => {
     expect(Object.keys(counts).join("").length).toBeLessThan(20_000);
   });
 
+  it("are counted for a bounded number of labels when many notes could name many, and still for a plain one", () => {
+    const many = Array.from({ length: 300 }, (_, i) => reply(`m${i}`, { kind: "note", text: `On “${i}${"”: ".repeat(50)}` }));
+    const counts = headingCounts([...many, reply("n", commentSaid({ label: "Costs" }, "ok"))], "p");
+    expect(Object.keys(counts).length).toBeLessThanOrEqual(1001);
+    expect(counts[""]).toBe(301);
+    expect(counts.Costs).toBe(1);
+  });
+
   it("are counted at the longest heading there is, also with emojis and a number", () => {
     const [, , label] = headingLabels(Array(3).fill("🚀".repeat(90))) as [string, string, string];
     expect(headingCounts([reply("n", commentSaid({ label }, "ok"))], "p")[label]).toBe(1);

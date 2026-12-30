@@ -256,12 +256,18 @@ func (q *Queries) DeleteMachinesWithoutAccount(ctx context.Context) (int64, erro
 }
 
 const deleteOldPairings = `-- name: DeleteOldPairings :execrows
-DELETE FROM pairings WHERE expires_at < ?1 AND status <> 'approved'
+DELETE FROM pairings WHERE (status <> 'approved' AND expires_at < ?1)
+  OR (status = 'approved' AND expires_at < ?2)
 `
 
-// An approved pairing stays until its machine fetches the key.
-func (q *Queries) DeleteOldPairings(ctx context.Context, before int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteOldPairings, before)
+type DeleteOldPairingsParams struct {
+	Before            int64
+	UncollectedBefore int64
+}
+
+// An approved pairing waits longer for its machine to fetch the key.
+func (q *Queries) DeleteOldPairings(ctx context.Context, arg DeleteOldPairingsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOldPairings, arg.Before, arg.UncollectedBefore)
 	if err != nil {
 		return 0, err
 	}
@@ -293,6 +299,17 @@ func (q *Queries) DeleteOwnerWebSessions(ctx context.Context, ownerID string) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteUncollectedMachines = `-- name: DeleteUncollectedMachines :exec
+DELETE FROM machines WHERE key_hash LIKE 'unclaimed:%'
+  AND NOT EXISTS (SELECT 1 FROM pairings p WHERE p.machine_id = machines.id)
+`
+
+// A machine whose pairing went before it fetched its key can never sign in.
+func (q *Queries) DeleteUncollectedMachines(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteUncollectedMachines)
+	return err
 }
 
 const deleteWebSession = `-- name: DeleteWebSession :one

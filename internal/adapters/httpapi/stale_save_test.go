@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -62,6 +63,32 @@ func TestAStaleNoteSaveReadsNoFilesAndNoHistory(t *testing.T) {
 		}
 		if s.posts != 0 || f.n != 0 {
 			t.Errorf("%s: the refused save read %d versions and %d files", name, s.posts, f.n)
+		}
+	}
+}
+
+// Files that are the latest version's but for how they are described are
+// compared with that version alone.
+func TestASaveAgainWithOtherFileDetailsReadsNoHistory(t *testing.T) {
+	w, note, _ := newSharedNote(t)
+	x := w.editor(t, note)
+	files := w.drawings(t, "map", 2)
+	_, err := w.Library.SaveNote(t.Context(), x, library.NoteSave{BaseVersion: 1, Body: "two", Files: files})
+	w.must(t, err)
+	renamed, resized := slices.Clone(files), slices.Clone(files)
+	renamed[0].Name = "other.excalidraw"
+	resized[0].Width, resized[0].Height = 10, 10
+	for name, c := range map[string]struct {
+		files []media.FileRef
+		stale bool
+	}{"another name": {renamed, true}, "another size on screen": {resized, false}} {
+		s := &reads{Store: w.Store.Library()}
+		out, err := w.overWithFiles(s, w.Files).SaveNote(t.Context(), x, library.NoteSave{BaseVersion: 1, Body: "two", Files: c.files})
+		if kernel.HasReason(err, kernel.ReasonStale) != c.stale || !c.stale && (err != nil || out.Version != 2) {
+			t.Errorf("%s: version %d, %v", name, out.Version, err)
+		}
+		if s.posts != 0 {
+			t.Errorf("%s: read every version %d times", name, s.posts)
 		}
 	}
 }

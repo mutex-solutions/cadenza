@@ -265,6 +265,68 @@
         ]
       },
       "mistake": "\"data\" makes 300000 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "the grid of a map",
+      "spec": {
+        "mark": "geoshape",
+        "projection": {
+          "type": "equalEarth"
+        },
+        "data": {
+          "graticule": true
+        }
+      }
+    },
+    {
+      "name": "a grid of single degrees",
+      "spec": {
+        "mark": "geoshape",
+        "projection": {
+          "type": "equalEarth"
+        },
+        "data": {
+          "graticule": {
+            "step": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a grid with a small step",
+      "spec": {
+        "mark": "geoshape",
+        "projection": {
+          "type": "equalEarth"
+        },
+        "data": {
+          "graticule": {
+            "step": [
+              0.05,
+              0.05
+            ]
+          }
+        }
+      },
+      "mistake": "the \"graticule\" makes 554400 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a grid with far too many points on a line",
+      "spec": {
+        "mark": "geoshape",
+        "projection": {
+          "type": "equalEarth"
+        },
+        "data": {
+          "graticule": {
+            "precision": 0.001
+          }
+        }
+      },
+      "mistake": "the \"graticule\" makes 6480180 rows, and a chart that makes more than 100000 is not drawn"
     }
   ]
 }

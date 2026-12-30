@@ -37,6 +37,8 @@ type secretRule struct {
 // is stands between the name and the value of the rule "assignment".
 const is = `["']?\s*[:=]\s*`
 
+const recoveryRule = "recovery-code"
+
 var secretRules = []secretRule{
 	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`), 0, hasAny("PRIVATE KEY-----")},
 	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), 0, hasAny("AKIA", "ASIA")},
@@ -45,6 +47,8 @@ var secretRules = []secretRule{
 	{"api-key", regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}`), 0, hasAny("sk-")},
 	// Keys and sign-in tokens. Not cz_in_, cz_inv_ and cz_join_: people pass invitations on.
 	{"cadenza-key", regexp.MustCompile(`\bcz_(?:mk|sk|hk|ws|at|rt|ck|setup)_[A-Za-z0-9_-]{32,}`), 0, hasAny("cz_")},
+	// A code to sign in with when nothing else works, as access.newRecoveryCode groups it.
+	{recoveryRule, regexp.MustCompile(`(?:^|[^A-Za-z0-9-])([a-z2-7]{5}(?:-[a-z2-7]{5}){3}-[a-z2-7]{6})\b`), 1, mayRecover},
 	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), 0, hasAny("eyJ")},
 	// Only a password can be a phrase. After the other names a quoted sentence is one to read.
 	{"assignment", regexp.MustCompile(`(?i)(?:(?:password|passwd|pwd)` + is + `(?:"([^"\r\n]{8,})"|'([^'\r\n]{8,})')|` +
@@ -57,6 +61,25 @@ func hasAny(parts ...string) func(string) bool {
 		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(text, p) })
 	}
 }
+
+// mayRecover looks for four dashes as far apart as in a recovery code.
+func mayRecover(text string) bool {
+	for i := 0; i+18 < len(text); i++ {
+		n := strings.IndexByte(text[i:len(text)-18], '-')
+		if n < 0 {
+			return false
+		}
+		i += n
+		if text[i+6] == '-' && text[i+12] == '-' && text[i+18] == '-' {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyLetters is true of words with dashes between them, as in the address of
+// an article. Of 200 recovery codes one has no digit.
+func onlyLetters(span string) bool { return !strings.ContainsAny(span, "234567") }
 
 // secretWords end the names the rule "assignment" knows.
 var secretWords = []string{"password", "passwd", "pwd", "secret", "token", "key"}
@@ -96,7 +119,7 @@ func ScanText(text string) []Finding {
 				if s < 0 {
 					continue
 				}
-				if e > s && !hiddenMarker(text[s:e]) {
+				if e > s && !hiddenMarker(text[s:e]) && (r.name != recoveryRule || !onlyLetters(text[s:e])) {
 					found = append(found, Finding{Rule: r.name, Start: s, End: e})
 				}
 				break

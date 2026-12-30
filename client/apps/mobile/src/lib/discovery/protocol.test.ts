@@ -26,6 +26,10 @@ describe("parseAnnounce", () => {
     ).toEqual(server({ name: "192.168.1.5:7380", version: "" }));
   });
 
+  it("keeps only the start of a very long version", () => {
+    expect(parseAnnounce(wire({ version: "1".repeat(1000) }))?.version).toHaveLength(64);
+  });
+
   it("rejects malformed input and anything that is not a version-1 announce", () => {
     const bad: unknown[] = [
       null,

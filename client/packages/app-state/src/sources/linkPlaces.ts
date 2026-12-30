@@ -1,6 +1,6 @@
 // Which links of a source are its own. A server says where its files and pages are (Version.links_at), and then nothing
 // it links to is opened or fetched anywhere else. One from before it said so is judged by the link alone.
-import { fileAddress, fileLinkOk, PlainError, type Client } from "@cadenza/app-transport";
+import { fileAddress, fileLinkOk, PlainError, uploadFiles, type Client, type UploadItem, type UploadOptions } from "@cadenza/app-transport";
 import { webAddress } from "../links/webAddress.ts";
 import { askVersion, lastPlaces } from "../serverFeatures.ts";
 import { names, originOf } from "./pageFrom.ts";
@@ -56,6 +56,10 @@ export async function ownFileAddress(client: Asked, link: string): Promise<strin
   if (at) return at;
   throw new PlainError(NO_FILE);
 }
+
+/** uploadFiles, only to addresses that are the server's own (fileFrom). */
+export const uploadTo = (client: Client, items: UploadItem[], how?: UploadOptions) =>
+  uploadFiles(client, items, { ...how, ok: async (url) => !!(await fileFrom(client, url)) });
 
 /** The page where a source's owner confirms a connection, when link can be one: its server has checked whose it is. */
 export function confirmPage(link: unknown): string | undefined {

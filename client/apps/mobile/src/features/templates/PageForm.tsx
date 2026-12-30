@@ -1,9 +1,8 @@
 // Preview and Create use the same fields. Ignore answers for an earlier edit, even when they arrive last.
 import { useEffect, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { entryName, onlyYouAudience, ownFileAddress, pageProblem, sharpChoice } from "@cadenza/app-state";
+import { entryName, onlyYouAudience, ownFileAddress, pageProblem, sharpChoice, uploadTo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { uploadFiles } from "@cadenza/app-transport";
 import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { useApp, errorText } from "../../context";
@@ -208,7 +207,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
                   const sharp = sharpChoice(client);
                   const [item] = photo ? await pickPhotos("library", sharp) : await readFiles((await pickFiles()).slice(0, 1), sharp);
                   if (item) {
-                    const [file] = await uploadFiles(client, [item]);
+                    const [file] = await uploadTo(client, [item]);
                     if (!file) return;
                     keepChosen(file, item);
                     done(file);

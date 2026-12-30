@@ -6,6 +6,7 @@ import { AnsweredCard } from "./cards/AnsweredCard.tsx";
 import { useUnsent } from "./cards/answers.ts";
 import { PublishRequestCards } from "./cards/PublishRequestCards.tsx";
 import { ReviewCard } from "./cards/ReviewCard.tsx";
+import { useSecondPress } from "./cards/useSecondPress.ts";
 import { UnsentCard } from "./cards/UnsentCard.tsx";
 import { answeredBy, askedBy } from "./GoesTo.tsx";
 import { ReadCard } from "./member/ReadCard.tsx";
@@ -46,8 +47,10 @@ export function RequestCards({
   const cards = artifactCards(view, postId, judge);
   const verdicts = cards.answered.filter((c) => c.question.review);
   const unsent = useUnsent(view, postId, judge, viewsOnly);
+  const waiting = [...cards.reviews, ...cards.questions, ...access.requests].map((c) => c.id);
+  const onlyFirstPress = useSecondPress(view.thread.id, waiting);
   return (
-    <div className="cz-cards" id="requests">
+    <div className="cz-cards" id="requests" onClickCapture={onlyFirstPress}>
       {cards.reviews.map((q) =>
         viewsOnly ? (
           <ReadCard key={q.id} q={q} posts={view.posts} />

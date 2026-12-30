@@ -13,7 +13,7 @@ interface SeenServer {
   seenAt: number;
 }
 
-/** @internal Exported for its tests. The most rows the list holds; later servers wait for room. */
+/** @internal Exported for its tests. The most rows the list holds; a later server takes the place of the one unheard longest. */
 export const MAX_SERVERS = 20;
 
 const rowKey = (server: DiscoveredServer) => `${server.serverId}\n${server.url}`;
@@ -35,7 +35,11 @@ export class ServerStore {
   record(server: DiscoveredServer, now: number): boolean {
     const key = rowKey(server);
     const known = this.seen.get(key);
-    if (!known && this.seen.size >= MAX_SERVERS) return false;
+    if (!known && this.seen.size >= MAX_SERVERS) {
+      // One device can announce any number of servers: a full list must not keep a real one out.
+      const [quiet] = [...this.seen].reduce((a, b) => (b[1].seenAt < a[1].seenAt ? b : a));
+      this.seen.delete(quiet);
+    }
     this.seen.set(key, { server, seenAt: now });
     return !known || !sameRow(known.server, server);
   }

@@ -14,6 +14,9 @@ export const MAX_ANNOUNCE_BYTES = 2048;
 /** @internal Exported for its tests. Longest display name accepted from an announce. */
 export const MAX_NAME_LENGTH = 128;
 
+/** Longest version kept from an announce. */
+const MAX_VERSION_LENGTH = 64;
+
 /** @internal Exported for its tests. Longest server address accepted from an announce. */
 export const MAX_URL_LENGTH = 512;
 
@@ -103,6 +106,6 @@ export function parseAnnounce(raw: unknown): DiscoveredServer | null {
   if (!target) return null;
   if (value.mode !== "local" && value.mode !== "public") return null;
   const name = cleanName(value.name) || target.host;
-  const version = typeof value.version === "string" ? value.version : "";
+  const version = typeof value.version === "string" ? clipChars(value.version, MAX_VERSION_LENGTH) : "";
   return { serverId, name, mode: value.mode, url: target.url, version };
 }

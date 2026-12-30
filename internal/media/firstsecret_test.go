@@ -46,7 +46,7 @@ func TestFirstSecretInJSON(t *testing.T) {
 // pieces of secrets give the same with it as without.
 func TestTheQuickLookMissesNothing(t *testing.T) {
 	pieces := []string{"-----BEGIN ", "RSA ", "PRIVATE KEY-----", "-----END ", "AKIA", "ASIA", "IOSFODNN7EXAMPLQ", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
-		"github_pat_", strings.Repeat("Ab1", 12), "xoxb-", "xoxp-", "1234567890-abc", "sk-", "ant-", "proj-", "cz_mk_", "cz_sk_", "eyJ", "eyJabcdefgh1.eyJabcdefgh1.", "abcdefgh1", ".",
+		"github_pat_", strings.Repeat("Ab1", 12), "xoxb-", "xoxp-", "1234567890-abc", "sk-", "ant-", "proj-", "cz_mk_", "cz_sk_", "eyJ", "eyJabcdefgh1.eyJabcdefgh1.", "abcdefgh1", ".", "ab2de-fg3ij-kl4no-pq5st-", "uv6xy7",
 		"Password", "PASSWD", "pwd", "Secret", "toKen", "to\u212aen", "\u017fecret", "api_key", "api-key", "access key", "accesskey", "client_secret", "Auth-Token", "monkey",
 		":", "=", " ", "\t", "\n", "\r", "\f", "\v", "\u00a0", "\"", "'", "''", ";", ",", "é", "x", "short"}
 	rnd := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // the same texts every time

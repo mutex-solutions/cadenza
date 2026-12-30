@@ -66,7 +66,7 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 	if err := in.check(); err != nil {
 		return NoteSaved{}, err
 	}
-	if err := s.staleBefore(ctx, x, t, in); err != nil {
+	if err := s.staleBefore(ctx, x, t, &in); err != nil {
 		return NoteSaved{}, err
 	}
 	html, fresh, added, err := s.readySave(ctx, x, &in)
@@ -123,9 +123,9 @@ func (p *Post) noteSaveID(reader kernel.OwnerID) string {
 
 // staleBefore refuses a save that maySave would refuse for its version, before
 // its files are read and its text is drawn: versions only go up. A save whose
-// words and files look like the latest version's goes on, as its answer may
-// have been lost.
-func (s *Service) staleBefore(ctx context.Context, x Reach, t *Thread, in NoteSave) error {
+// words and files are the latest version's goes on, as its answer may have been
+// lost: with the files as that version has them, so no older one is read.
+func (s *Service) staleBefore(ctx context.Context, x Reach, t *Thread, in *NoteSave) error {
 	if in.BaseVersion == t.Version() {
 		return nil
 	}
@@ -133,8 +133,10 @@ func (s *Service) staleBefore(ctx context.Context, x Reach, t *Thread, in NoteSa
 	if err != nil || latest == nil {
 		return err
 	}
-	sameBytes := func(a, b media.FileRef) bool { return a.SHA256 == b.SHA256 }
-	if latest.Summary == in.Body && slices.EqualFunc(attachedFiles(*latest), in.Files, sameBytes) {
+	has := attachedFiles(*latest)
+	same := func(a, b media.FileRef) bool { return a.SHA256 == b.SHA256 && a.Name == b.Name }
+	if latest.Summary == in.Body && slices.EqualFunc(has, in.Files, same) {
+		in.Files = has
 		return nil
 	}
 	return staleNote(ctx, s.store, held{t: t, by: x}, latest)

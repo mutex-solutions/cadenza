@@ -81,6 +81,10 @@ func bindingHash(binding string) string {
 // still asking hears that the code expired.
 const pairingKept = time.Hour
 
+// uncollectedKept is how long an approved pairing waits for its computer, which
+// asks every few seconds while `cadenza login` runs.
+const uncollectedKept = 24 * time.Hour
+
 // CleanSteps deletes expired sign-in steps, email codes that expired or
 // ended, email guards with nothing left to remember, and the security log
 // lines written for addresses with no account, and old pairings; the server
@@ -96,7 +100,9 @@ func (s *Signin) CleanSteps(ctx context.Context) (int, error) {
 			return s.d.Store.DeleteQuietEmailCodeGuards(ctx, now, now.Add(-attemptWindow), now.Add(-emailFailureMemory), now.Add(-emailLockoutMemory))
 		},
 		func() (int, error) { return s.d.Store.DeleteUnownedSecurityLog(ctx) },
-		func() (int, error) { return s.d.Store.DeleteOldPairings(ctx, now.Add(-pairingKept)) },
+		func() (int, error) {
+			return s.d.Store.DeleteOldPairings(ctx, now.Add(-pairingKept), now.Add(-uncollectedKept))
+		},
 	} {
 		n, err := clean()
 		total += n
