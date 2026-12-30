@@ -1,12 +1,9 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { goneLine } from "./gone.ts";
 import { noWayTo, offlineNow } from "./noWayTo.ts";
 import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
 import {
   csrfFromCookies,
-  deviceChange,
-  readArtifact,
   indexedDBStorage,
   noting,
   type AskedReads,
@@ -137,34 +134,25 @@ export function createServices(o: ServiceOptions = {}): Services {
     );
   };
   const recent = browserRecent();
-  const sync = homeSync(onChange, {
-    libraryOnly: true,
-    onGone: (id) => recent.gone("", id),
-    client,
-    reads,
-    storage,
-    onClear: () => {
-      reads.asked = [];
-      forgetMarks(client);
-      toaster.clear();
-      return kept.forget();
+  const sync = homeSync(
+    onChange,
+    {
+      libraryOnly: true,
+      onGone: (id) => recent.gone("", id),
+      client,
+      reads,
+      storage,
+      onClear: () => {
+        reads.asked = [];
+        forgetMarks(client);
+        toaster.clear();
+        return kept.forget();
+      },
+      eventSource: o.eventSource,
+      pollMs: o.pollMs,
     },
-    eventSource: o.eventSource,
-    pollMs: o.pollMs,
-    onEvent: (e) => {
-      const read = readArtifact(e);
-      if (read) return library.markSeen(read, e.at);
-      if (!deviceChange(e.kind)) library.changed(own(e));
-      const gone = goneLine(e.kind);
-      if (gone) toaster.show(gone);
-      arrived(client, e);
-      tell(e);
-    },
-    onResync: () => {
-      library.changed();
-      tell();
-    },
-  });
+    () => ({ library, own, toaster, arrived, tell }),
+  );
   const toaster = new Toaster();
   const sources = new Sources({
     shelf: browserShelf("localStorage"),

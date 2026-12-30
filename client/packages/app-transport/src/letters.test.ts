@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../internal/kernel/testdata/letters.json";
-import { clipChars, clipTitle, seenLetters, shortened, titleFits } from "./letters.ts";
+import { clipChars, clipTitle, seenLetters } from "./letters.ts";
+import { shortened, titleFits } from "./titleWords.ts";
 
 const FAMILY = "👨\u200d👩\u200d👧\u200d👦";
 const chars = (text: string) => Array.from(text).length;

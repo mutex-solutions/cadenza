@@ -5,6 +5,7 @@ import { endpoints } from "@cadenza/app-transport/api";
 import { laterEndpoints } from "@cadenza/app-transport/laterApi";
 import { build } from "vite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { smallStart } from "../scripts/small-start.mjs";
 import { JOINED } from "../scripts/joined-files.mjs";
 import config from "../vite.config.ts";
 
@@ -44,6 +45,7 @@ describe("the first load", () => {
       return all;
     };
     const rows = files(["afterStart", "lateKeys", "live", "LibraryMenuItems", "AddMenuItems"]);
+    expect(rows.size).toBeLessThanOrEqual(12);
     const page = [...files(["ArtifactPage"])].filter((file) => !rows.has(file));
     expect(page.length, page.join("\n")).toBeLessThanOrEqual(12);
   });
@@ -74,7 +76,7 @@ describe("the first load", () => {
   });
 
   it("loads live updates at sign-in, not with the library code", () => {
-    const parts = ["/sync/SyncEngine.ts", "/sync/savedCopy.ts", "/app/live.ts"];
+    const parts = ["/sync/SyncEngine.ts", "/sync/savedCopy.ts", "/app/live.ts", "/app/heard.ts"];
     const used = (c) => parts.filter((file) => Object.keys(c.modules).some((id) => id.endsWith(file)));
     expect(startup.flatMap(used)).toEqual([]);
     expect(later.map(used).filter((files) => files.length)).toEqual([parts]);
@@ -126,6 +128,19 @@ describe("the first load", () => {
     expect(later.filter(has)).toEqual([]);
   });
 
+  it("chooses a signed-out screen in the sign-in file", () => {
+    const setup = (c) => c.code.includes("setup_token_needed");
+    expect(startup.some(setup)).toBe(false);
+    expect(later.some(setup)).toBe(true);
+  });
+
+  it("keeps the New button counts and helpers for later screens with their callers", () => {
+    const files = ["/library/news.ts", "/sayWhy.ts", "/titleWords.ts"];
+    const used = (c) => files.filter((f) => Object.keys(c.modules).some((id) => id.endsWith(f)));
+    expect(startup.flatMap(used)).toEqual([]);
+    expect(later.flatMap(used).sort()).toEqual(files);
+  });
+
   it("has the address of every call it makes, and of no other: the rest comes beside the first later file", () => {
     const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
     const made = new Set(used.filter((id) => /\/client\/.*\/src\/.*\.tsx?$/.test(id)).flatMap(callsOf));
@@ -143,6 +158,7 @@ describe("the first load", () => {
       "/app-state/src/library/filterOptions.ts",
       "/app-state/src/library/searchWords.ts",
       "/app-state/src/recent/opened.ts",
+      "/app-state/src/retry.ts",
       "/app-state/src/whenServerSays.ts",
       "/strings/src/screens/libraryLater.ts",
       "/ui-web/src/Icon.tsx",
@@ -151,4 +167,13 @@ describe("the first load", () => {
     ];
     expect(later.filter((file) => used.some((id) => id.endsWith(file)))).toEqual([]);
   });
+});
+
+it("shortens only the entry and leaves the later import for Vite to preload", async () => {
+  const code = 'const longNameForTheAddress = "./later.js"; export const open = () => import(longNameForTheAddress);';
+  const { renderChunk } = smallStart();
+  expect(await renderChunk(code, { isEntry: false })).toBeUndefined();
+  const shorter = await renderChunk(code, { isEntry: true });
+  expect(shorter).not.toContain("longNameForTheAddress");
+  expect(shorter).toContain('import("./later.js")');
 });

@@ -2,7 +2,8 @@
  * @packageDocumentation
  * How the apps talk to a Cadenza server: the typed client, file uploads and the sync engine.
  */
-export { heldBack, orSay, PlainError } from "./apiError.ts";
+export { PlainError } from "./apiError.ts";
+export { heldBack, orSay } from "./sayWhy.ts";
 export { addEndpoints, ApiError, csrfFromCookies, endpointOf, neverLeft } from "./client.ts";
 export type { Client, Input, Output, ParamNames, RequestSession } from "./client.ts";
 export { createClient } from "./everyCall.ts";
@@ -10,7 +11,8 @@ export { clockError, hearServer, leftOf, serverNow, steadyNow } from "./serverCl
 export { errorFromResponse } from "./errorResponse.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
-export { clipChars, clipTitle, seenLetters, shortened, titleFits } from "./letters.ts";
+export { clipChars, clipTitle, seenLetters } from "./letters.ts";
+export { shortened, titleFits } from "./titleWords.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./download.ts";
 export type { FileAt } from "./download.ts";

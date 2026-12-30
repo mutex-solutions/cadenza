@@ -1,13 +1,8 @@
 // The library by date: what needs you, Starred, then the days and months, newest first, each with its first rows.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { boxPart } from "./boxes.ts";
-import { hasBoxes, type GroupBy, type LibraryFilters } from "./filters.ts";
-import { byDay, dayBoxes, dayTitle, NEED, newsOf } from "./spots.ts";
+import { byDay, dayBoxes, dayTitle, NEED } from "./spots.ts";
 import type { LibraryView } from "./view.ts";
-
-/** What the New button stands for in a library as it stands: a search or a filter shows one list, where nothing stands under a day. */
-export const newsIn = (s: { view: LibraryView; filters: LibraryFilters; groupBy: GroupBy }) =>
-  newsOf(s.view, hasBoxes(s.filters, s.groupBy) ? s.groupBy : "none");
 
 /** How many need you in all, when that is more than the rows that are here: only the filter lists all of them. */
 function needInAll(v: LibraryView): number | undefined {
