@@ -25,6 +25,7 @@ import {
   spotOnPart,
   stillThere,
   TakenBackError,
+  whileSendingComment,
   wordsKey,
   type CommentPlace,
   type QueuedFile,
@@ -130,12 +131,15 @@ export function CommentSheet(props: {
     const { postId, spot } = draft;
     const words = text.trim();
     const said = { post_id: postId, ...commentSaid(place, words), ...artifactsBody({ artifacts }), session_id: to.sessionId };
-    let body: (typeof said & { send_id: string }) | undefined;
+    let sendId: string | undefined;
     try {
       const files = attached.files.length ? await attached.settle() : [];
-      body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
-      await onDevice(store);
-      stillThere(await to.sent(client.call("add-reply", { body })));
+      const body = spotOnce(store, postId, spot, files.length ? { ...said, files } : said);
+      sendId = body.send_id;
+      await whileSendingComment(sendId, async () => {
+        await onDevice(store);
+        stillThere(await to.sent(client.call("add-reply", { body })));
+      });
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
       toast(to.line.who?.toPeople ? "Comment added" : `Comment sent to ${to.other ?? (maker || props.agent)}`);
       endSpotTry(store, postId, spot, body.send_id, words);
@@ -143,7 +147,11 @@ export function CommentSheet(props: {
       props.onSent();
       props.onClose();
     } catch (e) {
-      if (body && e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
+      if (sendId && e instanceof TakenBackError) endSpotTry(store, postId, spot, sendId);
+      else if (sendId && at) {
+        const kept = spots.read(at);
+        if (kept.send_id === sendId) spots.keep(at, { ...kept, failed: "1" });
+      }
       // Unless the artifact showed meanwhile that it arrived.
       if (spotDraft(store.read, postId, spot)) setError(e);
     } finally {

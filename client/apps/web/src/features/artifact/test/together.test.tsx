@@ -162,6 +162,34 @@ describe("while the server hasn't said whose the artifact is", () => {
   });
 });
 
+it.each(["owner", "edit"])("keeps a review comment by %s when a new version closes the dialog", async (role) => {
+  const q = question("q_r", { review: true, choices: undefined });
+  const file = { name: "plan.pdf", sha256: "s", size: 1, type: "application/pdf" };
+  const first = { ...threadView("t1").posts[0]!, attachments: [{ index: 0, file }] };
+  const view = threadView("t1", { posts: [first], questions: [q] });
+  const next = { ...view, posts: [first, { ...first, id: "p_2", seq: 2 }], questions: [{ ...q, status: "replaced" }] };
+  const { f, update, services } = openArtifact(view, shared(role));
+  fireEvent.click(await screen.findByRole("button", { name: "Add a comment" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Add a comment" }));
+  fireEvent.click(dialog.getByRole("button", { name: "plan.pdf" }));
+  fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Keep “Friday”" } });
+  update(next);
+  await act(async () => {
+    await services.sync.refreshThread("t1");
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const copy = () => within(screen.getByRole("region", { name: "Not sent Your comment" }));
+  expect((copy().getByRole("textbox") as HTMLTextAreaElement).value).toBe("plan.pdf: Keep “Friday”");
+  expect(f.of("POST", "/api/v1/replies")).toEqual([]);
+  expect(f.of("POST", "/api/v1/threads/t1/answers")).toEqual([]);
+  cleanup();
+  openArtifact(next, shared(role));
+  await screen.findByText("Not sent");
+  fireEvent.click(copy().getByRole("button", { name: "Discard" }));
+  expect(words.read(HOME, "answer", "p_1.comment")).toBeNull();
+  expect(screen.queryByText("Not sent")).toBeNull();
+});
+
 it("sends a comment of who can edit on a version the owner made, without asking who gets it", async () => {
   const base = threadView("t1");
   const posts = [{ ...base.posts[0]!, made_by: { kind: "owner" } }];

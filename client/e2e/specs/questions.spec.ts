@@ -79,6 +79,28 @@ test("answers wait in the queue and reach the agent together", async ({ app, pag
   await expect(page.getByText("You changed it · “Your invoice changes in May.” · “Says when”")).toBeVisible();
 });
 
+test("a new version leaves an unfinished review comment to copy until discarded", async ({ app, page }) => {
+  const first = await postAsking(app, [], { review: true });
+  await openPost(page, first);
+  await page.getByRole("button", { name: "Add a comment" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a comment" });
+  const part = dialog.locator(".cz-parts button").first();
+  const label = await part.innerText();
+  await part.click();
+  await dialog.getByRole("textbox").fill("Keep “Friday”");
+  await postAsking(app, [], { artifact: first.thread, title: "Updated report" });
+  const card = page.getByRole("region", { name: "Not sent Your comment" });
+  await expect(dialog).toBeHidden();
+  await expect(card.getByRole("textbox")).toHaveValue(`${label}: Keep “Friday”`);
+  await page.reload();
+  await expect(card.getByRole("textbox")).toHaveValue(`${label}: Keep “Friday”`);
+  await card.getByRole("button", { name: "Discard" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /Version 2/ })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
 test("comments collected in a review go with Approve", async ({ app, page }) => {
   const agent = app.agent("s1");
   const data = JSON.stringify(await exampleData("plan"));

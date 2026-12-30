@@ -153,6 +153,16 @@ describe("words not sent", () => {
 
 describe("an agent that wants an OK", () => {
   const review = aQuestion({ id: "q3", post_id: "p1", review: true, choices: undefined });
+  it("returns an editor's unfinished comment on opening the next version", async () => {
+    unsent.keep("src1", "p1.comment", { text: "Leave this in" });
+    const view = aView({ questions: [{ ...review, status: "replaced" }], posts: [post(1), post(2)] });
+    await show({ view });
+    const card = within(screen.getByTestId("unsent-card"));
+    expect(card.getByText("Leave this in")).toBeTruthy();
+    await fireEvent.press(card.getByText("Discard"));
+    expect(unsent.read("src1", "p1.comment")).toEqual({});
+  });
+
   it("says who else can give it, and leaves Dismiss to the owner", async () => {
     const view = aView({ questions: [review], posts: [post(1), post(2)] });
     await show({ view });

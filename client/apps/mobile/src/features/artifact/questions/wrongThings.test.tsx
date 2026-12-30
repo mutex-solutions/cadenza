@@ -245,6 +245,49 @@ describe("the words of a comment on a part", () => {
     return s;
   };
 
+  const replaced = asking([review("p1", { status: "replaced" })], { posts: [p1, p2] });
+
+  it("keeps the part after the review closes and discards just that draft", async () => {
+    const s = await begin();
+    await s.arrives(replaced);
+    await press("sheet-close");
+    const card = within(screen.getByTestId("unsent-card"));
+    expect(card.getByText("Goal: A long remark about the goal")).toBeTruthy();
+    expect(s.sent("add-reply")).toEqual([]);
+    await fireEvent.press(card.getByText("Discard"));
+    expect(unsent.read("src1", "p1.spots")).toEqual({});
+    await screen.unmount();
+    await openArtifact(replaced);
+    expect(screen.queryByTestId("unsent-card")).toBeNull();
+    expect(screen.queryByTestId("comments-not-sent")).toBeNull();
+  });
+
+  it.each([true, false])("waits for a comment sent as a version arrives (accepted: %s)", async (accepted) => {
+    let finish!: () => void;
+    const s = await openArtifact(asking([review("p1")]), {
+      "add-reply": () =>
+        new Promise((resolve, reject) => {
+          finish = () => (accepted ? resolve({ reply: "r1" }) : reject(new Error("offline")));
+        }),
+    });
+    await pageSays({ type: "ready" });
+    await pick("goal");
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Leave it");
+    await press("comment-send");
+    await s.arrives(replaced);
+    expect(screen.queryByTestId("unsent-card", { includeHiddenElements: true })).toBeNull();
+    await act(async () => finish());
+    if (!accepted) {
+      await press("sheet-close");
+      expect(within(screen.getByTestId("unsent-card")).getByText("Goal: Leave it")).toBeTruthy();
+      const { body } = s.sent("add-reply")[0] as { body: { send_id: string } };
+      await s.arrives({ ...replaced, replies: [aReply({ kind: "comment", send_id: body.send_id })] });
+    }
+    expect(s.sent("add-reply")).toHaveLength(1);
+    expect(screen.queryByTestId("unsent-card")).toBeNull();
+    expect(unsent.read("src1", "p1.spots")).toEqual({});
+  });
+
   it("are there again after the sheet was closed, and only for that part", async () => {
     await begin();
     await fireEvent.press(screen.getByTestId("sheet-close"));
@@ -264,7 +307,19 @@ describe("the words of a comment on a part", () => {
     };
     await unsent.load(phone, "src1");
     await begin();
-    expect(saved.get("cadenza.unsent.src1")).toContain("A long remark about the goal");
+    await unsent.saved("src1");
+    const stored = saved.get("cadenza.unsent.src1")!;
+    expect(stored).toContain("A long remark about the goal");
+    await screen.unmount();
+    await unsent.forget("src1");
+    saved.set("cadenza.unsent.src1", stored);
+    await unsent.load(phone, "src1");
+    await openArtifact(replaced);
+    const card = within(screen.getByTestId("unsent-card"));
+    expect(card.getByText("Goal: A long remark about the goal")).toBeTruthy();
+    await fireEvent.press(card.getByText("Discard"));
+    await unsent.saved("src1");
+    expect(saved.has("cadenza.unsent.src1")).toBe(false);
   });
 
   it("go once they are sent or collected", async () => {
