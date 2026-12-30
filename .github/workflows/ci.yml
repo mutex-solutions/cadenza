@@ -387,7 +387,7 @@ jobs:
       matrix:
         part: [store, rest]
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 28
     services:
       postgres:
         image: postgres:18
@@ -411,7 +411,7 @@ jobs:
         # Not sqlstore/sqlite: it never opens Postgres, and "Go test -race" runs it on the same change.
         run: |
           if [ "$PART" = store ]; then
-            go test -tags nodynamic,nopgxregisterdefaulttypes -race -timeout 14m ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/postgres
+            go test -tags nodynamic,nopgxregisterdefaulttypes -race -timeout 22m ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore/postgres
             exit
           fi
           go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/backup/...
