@@ -7,9 +7,10 @@ import { isAdmin } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { SHARED_PATH } from "../../features/sharing/path.ts";
+import { waitForField } from "../fieldKeys.ts";
 import { setCommandBar, setKeysHelp } from "../help.ts";
 import type { KeyHandlers } from "../keyHandlers.ts";
-import { land, LIBRARY_ROW } from "../land.ts";
+import { land, landUntil, LIBRARY_ROW } from "../land.ts";
 import { sidebarPref } from "../prefs.ts";
 import { canGoBack, foundPath, navigate } from "../router.tsx";
 import { inKeyList } from "../keyList.ts";
@@ -105,8 +106,19 @@ function openFocused(e: KeyboardEvent): boolean | void {
 function search(reading: boolean): void {
   if (reading && !sidebarPref.get()) {
     sidebarPref.set(true);
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".sidebar input[type=search]")?.focus());
-  } else go("/", ".lib-main input[type=search]");
+    const field = ".sidebar input[type=search]";
+    const cancel = waitForField(field, () => cancelAnimationFrame(frame));
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLInputElement>(field)?.focus();
+      cancel();
+    });
+  } else {
+    navigate("/");
+    if (location.pathname !== "/") return;
+    const field = ".lib-main input[type=search]";
+    const cancel = waitForField(field, () => stop());
+    const stop = landUntil([field], cancel);
+  }
 }
 
 const SCROLL: KeyHandlers = {
@@ -133,7 +145,10 @@ export function shellKeys({ reading, editing, rows, currentId, toaster, library,
 
   return {
     help: () => setKeysHelp(true),
-    commands: () => setCommandBar(true),
+    commands: () => {
+      waitForField(".cmd-q", () => setCommandBar(false));
+      setCommandBar(true);
+    },
     undo: () => toaster.undo(),
     search: () => search(reading),
     back: (e) => {

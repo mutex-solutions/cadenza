@@ -83,7 +83,7 @@ const stepped = () => {
   notify();
 };
 
-function subscribe(f: () => void) {
+export function subscribe(f: () => void) {
   listeners.add(f);
   if (listeners.size === 1) window.addEventListener("popstate", stepped);
   return () => {

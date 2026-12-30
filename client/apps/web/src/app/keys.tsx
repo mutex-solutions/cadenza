@@ -1,14 +1,11 @@
-import { composing } from "@cadenza/ui-web";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import type { KeyId } from "@cadenza/keys";
+import type { Kept } from "./fieldKeys.ts";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
+import { modalOpen, typingIn } from "./keyTarget.ts";
 import { movesMade } from "./router.tsx";
 import { byItself, untilLoaded } from "./staleChunks.ts";
-
-/** How long a key pressed before anything could take it still counts. */
-const FRESH_MS = 3000;
 
 type Late = typeof import("./lateKeys.ts");
 let late: Late | undefined;
@@ -47,55 +44,16 @@ interface Registry extends KeyRunner {
 
 const Ctx = createContext<Registry | null>(null);
 
-function typingIn(t: EventTarget | null): boolean {
-  if (!(t instanceof HTMLElement)) return false;
-  return (
-    t.isContentEditable ||
-    t instanceof HTMLTextAreaElement ||
-    t instanceof HTMLSelectElement ||
-    (t instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(t.type))
-  );
-}
-
-/** Arrows in a group of native radio buttons choose the next one. */
-function choosing(e: KeyboardEvent): boolean {
-  return e.key.startsWith("Arrow") && e.target instanceof HTMLInputElement && e.target.type === "radio";
-}
-
-/** Menus and dialogs (including native ones) handle their own keys; the app's shortcuts wait until they close. */
-function insidePopup(t: EventTarget | null): boolean {
-  return t instanceof Element && !!t.closest('[role="dialog"], [role="menu"], dialog[open]');
-}
-
-/** A modal dialog is open: the page under it takes no keys, even when focus has fallen back to <body>. */
-function modalOpen(): boolean {
-  return !!document.querySelector('[role="dialog"][aria-modal="true"]');
-}
-
-/** A key pressed before anything could take it, the screen it was pressed on, and what it asks for once that is known. */
-interface Kept {
-  e: KeyboardEvent;
-  move: number;
-  ids: readonly KeyId[];
-}
-
 const keep = (e: KeyboardEvent, ids: readonly KeyId[] = []): Kept => ({ e, move: movesMade(), ids });
-
-/**
- * Runs keys pressed earlier, each once what the one before it did shows. One pressed long ago or on another screen
- * doesn't run, nor one after which somebody began to type or opened something.
- */
-function runKept(kept: Kept[], run: (key: Kept) => void): void {
-  for (const key of kept) {
-    const at = document.activeElement;
-    if (key.move !== movesMade() || performance.now() - key.e.timeStamp >= FRESH_MS) continue;
-    if (modalOpen() || (at !== key.e.target && (typingIn(at) || insidePopup(at)))) continue;
-    flushSync(() => run(key));
-  }
-}
 
 /** The browser's own search has this key too: it must not open while the app's can't yet. */
 const isSearchKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k";
+
+function opensField(e: KeyboardEvent): boolean {
+  if (e.altKey || e.isComposing || typingIn(e.target)) return false;
+  if (e.ctrlKey || e.metaKey) return isSearchKey(e) || (!e.shiftKey && e.key === ";");
+  return singleKeysPref.get() && [":", "/", "c", "r"].includes(e.key);
+}
 
 function makeRegistry(): Registry & { press(ids: readonly KeyId[], e: KeyboardEvent): boolean } {
   // Newest first; the app's own keys (base) come after every screen's.
@@ -117,7 +75,7 @@ function makeRegistry(): Registry & { press(ids: readonly KeyId[], e: KeyboardEv
       return () => {
         awaited.delete(wait);
         // Once the screen that has its answer is on the page, with its handlers.
-        queueMicrotask(() => runKept(wait.kept, (key) => dispatch(key.ids, key.e)));
+        queueMicrotask(() => late?.runKept(wait.kept, (key) => dispatch(key.ids, key.e)));
       };
     },
     add(h, base) {
@@ -130,7 +88,11 @@ function makeRegistry(): Registry & { press(ids: readonly KeyId[], e: KeyboardEv
     press(ids, e) {
       if (dispatch(ids, e)) return true;
       const wait = [...awaited].find((w) => ids.some((id) => w.ids.includes(id)));
-      wait?.kept.push(keep(e, ids));
+      if (wait) {
+        const key = keep(e, ids);
+        wait.kept.push(key);
+        late?.awaitField(key);
+      }
       return !!wait;
     },
     run: (id) => dispatch([id], new KeyboardEvent("keydown")),
@@ -149,15 +111,15 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
 
   // Layout effect, as for the handlers: a key pressed the moment the screen is on the page counts.
   useLayoutEffect(() => {
-    let matcher = ready ? late?.createMatcher() : undefined;
+    let matcher = ready ? late?.createKeys(registry.press) : undefined;
     let loading = false;
     const part = byItself(true);
     const request = new AbortController();
     const load = () => {
       loading = true;
       const loaded = () => {
-        matcher = late?.createMatcher();
-        runKept(early.current.splice(0), ({ e }) => take(e, true));
+        matcher = late?.createKeys(registry.press);
+        late?.runKept(early.current.splice(0), ({ e }) => matcher?.take(e, true));
       };
       // When it could not load, the next key asks again.
       const done = () => {
@@ -172,25 +134,38 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return matcher?.reset();
-      if (matcher) return take(e);
-      if (!modalOpen()) early.current.push(keep(e));
+      if (matcher) return matcher.take(e);
+      const typing = typingIn(e.target);
+      if (typing && !e.ctrlKey && !e.metaKey && e.key !== "Escape") return;
+      if (!modalOpen()) {
+        // A focused button or link would otherwise act before the matcher can see the opener.
+        if ((e.key === "Enter" || e.key === " ") && !typing && early.current.some(({ e }) => opensField(e))) e.preventDefault();
+        early.current.push(keep(e));
+      }
       if (isSearchKey(e)) e.preventDefault();
       if (!ready) return;
-      if (!typingIn(e.target)) part.ask();
+      if (!typing) part.ask();
       if (!loading) load();
     };
-    const take = (e: KeyboardEvent, replay = false) => {
-      if (!matcher) return;
-      if (composing(e) || insidePopup(e.target) || choosing(e) || modalOpen()) return matcher.reset();
-      const { ids, taken } = matcher.press(e, { singleKeys: singleKeysPref.get(), typing: typingIn(e.target) }, e.timeStamp);
-      // A card may have appeared since the key was pressed. Only live keys can answer it.
-      const actions = replay ? ids.filter((id) => id !== "approve" && id !== "deny" && id !== "queue") : ids;
-      if (taken || registry.press(actions, e)) e.preventDefault();
-    };
+    if (!matcher) {
+      const clear = () => {
+        early.current = [];
+      };
+      const options = { signal: request.signal };
+      document.addEventListener("pointerdown", clear, options);
+      document.addEventListener(
+        "focusin",
+        (e) => {
+          if (typingIn(e.target)) clear();
+        },
+        options,
+      );
+    }
     if (early.current.length) part.ask();
     if (ready && (!matcher || early.current.length)) load();
     document.addEventListener("keydown", onKey);
     return () => {
+      late?.cancelField();
       request.abort();
       document.removeEventListener("keydown", onKey);
     };
