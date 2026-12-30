@@ -124,6 +124,20 @@ function SizeDemo() {
 }
 
 describe("Segmented", () => {
+  it("steps from focus without choosing again if the next radio is already checked", () => {
+    const change = vi.fn();
+    const options = [
+      { value: "1", label: "1 day" },
+      { value: "0", label: "Never" },
+    ];
+    render(<Segmented label="Ends" value="0" onChange={change} options={options} />);
+    const day = screen.getByRole("radio", { name: "1 day" });
+    day.focus();
+    fireEvent.keyDown(day, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Never" }));
+    expect(change).not.toHaveBeenCalled();
+  });
+
   it("lets Tab in on the first one while none is chosen, and chooses nothing by it", () => {
     const change = vi.fn();
     const options = [

@@ -62,6 +62,45 @@ test("the arrow keys change the picture choice and back again", async ({ app, pa
   await expect(choices.getByRole("radio", { name: "Smaller" })).toBeFocused();
 });
 
+test("an arrow chooses a picture size while the account's answer is on its way", async ({ app, page }) => {
+  const writes: unknown[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const read = page.waitForRequest("**/api/v1/pictures");
+  await page.route("**/api/v1/pictures", async (route) => {
+    if (route.request().method() === "GET") {
+      await held;
+      await route.fulfill({ json: { keep_sharp: false } });
+    } else {
+      const body = route.request().postDataJSON();
+      writes.push(body);
+      await route.fulfill({ json: body });
+    }
+  });
+  await app.settings("pictures");
+  await read;
+  const group = page.getByRole("radiogroup", { name: "Pictures" });
+  const small = group.getByRole("radio", { name: "Smaller" });
+  const sharp = group.getByRole("radio", { name: "Sharper" });
+  try {
+    await small.focus();
+    await small.evaluate((el) => el.addEventListener("keydown", (e) => el.toggleAttribute("data-trusted", e.isTrusted), { once: true }));
+    expect(await group.getByRole("radio", { checked: true }).count()).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    expect(await small.getAttribute("data-trusted")).toBe("");
+    expect(await sharp.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await sharp.getAttribute("aria-checked")).toBe("true");
+    expect(await group.getAttribute("aria-busy")).toBe("true");
+    expect(writes).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(app.toast("New PNG pictures stay sharp")).toBeVisible();
+  await expect(sharp).toBeFocused();
+  await expect(sharp).toBeChecked();
+  expect(writes).toEqual([{ keep_sharp: true }]);
+});
+
 for (const width of ["normal", "full"])
   test(`text stays where it is when pictures come, and small ones aren't blown up (${width})`, async ({ app, page }) => {
     const m = app.agentMachine("s1");
