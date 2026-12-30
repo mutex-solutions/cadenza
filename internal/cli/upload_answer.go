@@ -7,7 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// What a storage's answer to an upload says.
+const storageAnswerLimit = 2048
 
 // stored reports whether the storage itself said that it has the file. S3 and
 // a server's own storage say so without a word; a page, or any other text, is
@@ -15,7 +15,7 @@ import (
 func stored(status int, answer []byte, readErr error) bool {
 	switch status {
 	case http.StatusOK, http.StatusCreated, http.StatusNoContent:
-		return readErr == nil && len(bytes.TrimSpace(answer)) == 0
+		return readErr == nil && len(answer) <= storageAnswerLimit && len(bytes.TrimSpace(answer)) == 0
 	}
 	return false
 }

@@ -89,10 +89,20 @@ func TestAnUploadSomethingElseAnsweredIsSentAgain(t *testing.T) {
 
 // When a page answers every time, the command says so, and doesn't post.
 func TestAnUploadAPageAlwaysAnswersSaysSo(t *testing.T) {
+	for name, body := range map[string]string{
+		"short":             "<html></html>",
+		"after blank lines": strings.Repeat("\n", storageAnswerLimit) + "<html></html>",
+	} {
+		t.Run(name, func(t *testing.T) { checkPageAnswer(t, body) })
+	}
+}
+
+func checkPageAnswer(t *testing.T, body string) {
+	t.Helper()
 	w := newWorld(t)
 	w.login()
 	w.writeFile("shot.bin", []byte("the picture"))
-	p := newUploadProxy(t, w, page(http.StatusOK, "<html></html>"))
+	p := newUploadProxy(t, w, page(http.StatusOK, body))
 	p.spoil.Store(100)
 	var out bytes.Buffer
 	a := w.app(&out)
@@ -113,5 +123,11 @@ func TestStorageAnswersThatCountAsStored(t *testing.T) {
 		if stored(status, []byte("<html>"), nil) || stored(status, nil, io.ErrUnexpectedEOF) {
 			t.Errorf("%d with a page, or half an answer, counts as stored", status)
 		}
+	}
+}
+
+func TestStorageAnswerMustFitTheReadLimit(t *testing.T) {
+	if stored(http.StatusOK, bytes.Repeat([]byte(" "), storageAnswerLimit+1), nil) {
+		t.Fatal("a partial answer counts as stored")
 	}
 }
