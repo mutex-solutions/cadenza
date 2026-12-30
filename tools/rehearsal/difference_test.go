@@ -294,11 +294,14 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "mai /reports reports", kind: changed, was: oneOrder, is: "another"}, answerRules, ""},
 		{difference{where: "mai /reports reports", kind: changed, was: "[]", is: "[1]"}, answerRules, ""},
 		{difference{where: "mai /reports reports[]", kind: lost, was: "{}"}, answerRules, ""},
+		{difference{where: "share_links.sender_name", kind: changed, is: "Mai"}, rowRules, "v0.3.27"},
+		{difference{where: "share_invites.sender_name", kind: changed, is: "Mai"}, rowRules, "v0.3.27"},
+		{difference{where: "share_links.sender_name", kind: changed, was: "Mai", is: "Lan"}, rowRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
 	} {
-		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10", "v0.3.18", "v0.3.19"} {
+		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10", "v0.3.18", "v0.3.19", "v0.3.26", "v0.3.27"} {
 			want := 1
 			if c.by != "" && older(release, c.by) {
 				want = 0

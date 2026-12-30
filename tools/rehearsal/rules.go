@@ -78,6 +78,8 @@ var rowRules = append([]rule{
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 	{by: "v0.3.10", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == addressKey }, why: madeAddressKey},
 	{by: "v0.3.26", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == "discovery_server_id" }, why: "every server has an id now, not only one that announces itself at home"},
+	{by: "v0.3.27", where: regexp.MustCompile(`^share_(links|invites)\.sender_name$`), kind: changed, when: func(d difference) bool { return d.was == "" },
+		why: "links and invitations from before the sender's name was kept get it (migration 96)"},
 	{where: regexp.MustCompile(`^settings\.value$`), kind: changed, when: func(d difference) bool { return d.row["key"] == "update_check_wait" && d.is == "{}" },
 		why: "a build that is no release asks for no updates, which ends the schedule of the daily question"},
 }, volatileRows...)
