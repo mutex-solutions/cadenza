@@ -121,7 +121,7 @@ quietly breaking it.
 The web app must be usable on a phone on a slow network. The budgets are in
 [client/size-budgets.json](client/size-budgets.json), in KB after Brotli: at most 106 KB of JavaScript and 20 KB of CSS
 before the library shows, 50 KB per chunk loaded later, 30 KB of JavaScript on the public pages, and one preloaded
-WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3 MB and its APK under 25 MB. Split routes and
+WOFF2 font of at most 35 KB. The phone app's Hermes bundle stays under 3.25 MB and its APK under 25 MB. Split routes and
 heavy features, prefer the platform to libraries, and import icons one by one.
 
 - The `Bundle size` workflow builds every pull request that touches `client/` and main, comments a table of every file
