@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentProps, type ComponentRef } from "react";
-import { StyleSheet, View, type TextInput } from "react-native";
+import { Platform, StyleSheet, type TextLayoutEvent, View, type TextInput } from "react-native";
 import { Field, fieldStyles } from "./Field";
 import { useSheetScroll } from "./sheetScroll";
 import { Text } from "./Text";
@@ -40,11 +40,15 @@ function WritingField(props: Omit<ComponentProps<typeof Field>, "ref">) {
   const inside = props.multiline && caret !== undefined && caret < text.length;
   // How far down the field the words up to there reach.
   const reach = useRef<number>(undefined);
-  if (!inside) reach.current = undefined;
-  const bring = () => {
+  const lines = useRef<TextLayoutEvent["nativeEvent"]["lines"]>([]);
+  if (!inside) {
+    reach.current = undefined;
+    lines.current = [];
+  }
+  const bring = (at = caret) => {
     if (writing.current)
       show(input.current, (height) => ({
-        y: Math.max(0, Math.min(height, reach.current ?? height) - line),
+        y: Math.max(0, Math.min(height, reach.current === undefined ? height : reach.current - below(lines.current, at)) - line),
         height: Math.min(line, height),
       }));
   };
@@ -70,7 +74,7 @@ function WritingField(props: Omit<ComponentProps<typeof Field>, "ref">) {
           const { end } = e.nativeEvent.selection;
           if (end >= text.length) reach.current = undefined;
           setCaret(end);
-          bring();
+          bring(end);
           props.onSelectionChange?.(e);
         }}
       />
@@ -79,6 +83,14 @@ function WritingField(props: Omit<ComponentProps<typeof Field>, "ref">) {
           testID="field-reach"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
+          onTextLayout={
+            Platform.OS === "android"
+              ? (e) => {
+                  lines.current = e.nativeEvent.lines;
+                  bring();
+                }
+              : undefined
+          }
           onLayout={(e) => {
             reach.current = e.nativeEvent.layout.height;
             bring();
@@ -90,6 +102,16 @@ function WritingField(props: Omit<ComponentProps<typeof Field>, "ref">) {
       ) : null}
     </View>
   );
+}
+
+/** A word can itself wrap. Keep its breaks even when the caret moves within it without another layout. */
+function below(lines: TextLayoutEvent["nativeEvent"]["lines"], at = 0) {
+  let end = 0;
+  for (const row of lines) {
+    end += row.text.length;
+    if (end > at) return (lines.at(-1)?.y ?? row.y) - row.y;
+  }
+  return 0;
 }
 
 /** The text up to the end of the word at the caret, for a word goes to the next line whole. The last letter has no width: a line just begun counts. */

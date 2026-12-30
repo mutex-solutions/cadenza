@@ -1,5 +1,6 @@
 import { expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { scrollFor, scrollForLine } from "./scrollFor";
 import { SheetField } from "./SheetField";
 import { textAt } from "../test/textSize";
@@ -73,6 +74,35 @@ it("shows the line in the middle of a long text where you write, and the end aga
   await s.caret(text.length);
   expect(s.reach()).toBeNull();
   expect(s.line()).toEqual({ y: 532, height: 68 });
+});
+
+it("tracks the edited line inside a word taller than the sheet on Android", async () => {
+  const was = Platform.OS;
+  Platform.OS = "android";
+  try {
+    const word = "a".repeat(239);
+    const s = await writing(word);
+    await s.send("focus");
+    await s.caret(64);
+    const edited = word.slice(0, 64) + "z" + word.slice(64);
+    await s.type(edited);
+    await s.caret(65);
+    const lines = Array.from({ length: 12 }, (_, i) => ({
+      text: (edited + "\u200b").slice(i * 20, i === 11 ? undefined : (i + 1) * 20),
+      y: i * 44,
+      height: 44,
+    }));
+    await s.reaches(558);
+    await fireEvent(s.reach()!, "textLayout", { nativeEvent: { lines } });
+    expect(s.line()).toEqual({ y: 138, height: 68 });
+    // Moving within the same word does not lay it out again.
+    await s.caret(125);
+    expect(s.line()).toEqual({ y: 270, height: 68 });
+    await s.caret(edited.length);
+    expect(s.line()).toEqual({ y: 532, height: 68 });
+  } finally {
+    Platform.OS = was;
+  }
 });
 
 it("has nothing to measure in a field of one line", async () => {
