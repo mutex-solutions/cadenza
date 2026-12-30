@@ -74,8 +74,8 @@ type asked struct {
 }
 
 // checkRetryID refuses an ask's own --retry-id that looks like one made
-// automatically: the server asks again under those once the question is
-// answered, so the retry would not return the first question.
+// automatically: the server asks again under those after the agent
+// picks up the answer, so the retry would not return the first question.
 func checkRetryID(id string) error {
 	for _, prefix := range []string{"cli-", "auto-"} {
 		if strings.HasPrefix(id, prefix) {
