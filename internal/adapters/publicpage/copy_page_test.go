@@ -167,6 +167,9 @@ func TestPublicPageNamesNobody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.Sharing.SetHost(ctx, ana, h.ID, sharing.ShareHostSettings{AgentsMayPublish: new(true)}); err != nil {
+		t.Fatal(err)
+	}
 	out, err := e.Sharing.AgentShare(ctx, agent, show.ThreadID, sharing.AgentShareInput{To: h.ID})
 	if err != nil {
 		t.Fatal(err)
