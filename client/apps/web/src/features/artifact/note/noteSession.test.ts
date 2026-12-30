@@ -131,7 +131,7 @@ describe("typing in a note", () => {
     expect(server.notes.size).toBe(0);
   });
 
-  it("the first version leaves even when the tab closes during a read after Saved", async () => {
+  it.each(["queued", "running"])("the first version leaves when a read after Saved is %s", async (readState) => {
     const { server, page } = world();
     const { session, type } = await page();
     type("Plan\nready");
@@ -144,7 +144,7 @@ describe("typing in a note", () => {
       return result;
     };
     session.heard();
-    await settle();
+    if (readState === "running") await settle();
     const leaving = session.leave("hide");
     await settle();
     expect(server.versions("t_1")).toEqual(["ready"]);
