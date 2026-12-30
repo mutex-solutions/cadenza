@@ -136,7 +136,8 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
       if (e.defaultPrevented) return matcher?.reset();
       if (matcher) return matcher.take(e);
       const typing = typingIn(e.target);
-      if (typing && !e.ctrlKey && !e.metaKey && e.key !== "Escape") return;
+      // AltGr types a letter and says ctrl and alt, on Windows.
+      if (typing && (e.altKey || (!e.ctrlKey && !e.metaKey && e.key !== "Escape"))) return;
       if (!modalOpen()) {
         // A focused button or link would otherwise act before the matcher can see the opener.
         if ((e.key === "Enter" || e.key === " ") && !typing && early.current.some(({ e }) => opensField(e))) e.preventDefault();

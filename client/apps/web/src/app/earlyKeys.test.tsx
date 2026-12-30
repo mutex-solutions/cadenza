@@ -182,3 +182,15 @@ it("after an early key opened a dialog, the keys that followed don't act on the 
   await screen.findByRole("dialog", { name: "Comment" });
   expect(versions).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["a letter", { key: "v" }],
+  ["a sign typed with AltGr on Windows", { key: "@", ctrlKey: true, altKey: true }],
+])("%s typed into a field early is not looked at again", async (_, init) => {
+  const ready = early({});
+  const e = new KeyboardEvent("keydown", { ...init, bubbles: true });
+  fireEvent(screen.getByRole("textbox", { name: "Name" }), e);
+  const looked = vi.spyOn(e, "timeStamp", "get");
+  await ready();
+  expect(looked).not.toHaveBeenCalled();
+});
