@@ -170,6 +170,7 @@ func (a *answers) agent(ctx context.Context, r *run, s *agent, other *person) {
 	get("/hosts")
 	get("/threads")
 	listed := fields(get("/artifacts"), "artifacts")
+	slices.Sort(listed) // the same ones also where a version lists them in another order
 	for i := range min(probes, len(listed)) {
 		get("/artifacts/" + listed[i*len(listed)/probes%len(listed)])
 	}
