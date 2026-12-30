@@ -178,10 +178,12 @@ func allRows(t *testing.T, db *sql.DB, name, when string) []map[string]string {
 }
 
 // filledIn is what the upgrade puts in a new column, by "table.column": a block
-// keeps how the one who made it is known, and a person is found by their handle and name.
+// keeps how the one who made it is known, a person is found by their handle and
+// name, and an invitation keeps its sender's name.
 var filledIn = map[string]func(row map[string]string) string{
 	"share_blocks.handle":         func(map[string]string) string { return "bob" },
 	"share_blocks.name":           func(map[string]string) string { return "Bob" },
+	"share_invites.sender_name":   func(map[string]string) string { return "Ana" },
 	"share_profiles.search_words": func(row map[string]string) string { return sqlstore.PeopleWords(row["handle"], row["name"]) },
 }
 
