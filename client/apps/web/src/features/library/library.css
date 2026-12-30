@@ -440,6 +440,10 @@
 .lrow > .row:focus-visible {
   outline-offset: -2px;
 }
+.lrow > .row .top {
+  /* Leave room for the title and time to share a baseline with either font. */
+  min-height: 1.27rem;
+}
 .top {
   display: flex;
   align-items: first baseline;
