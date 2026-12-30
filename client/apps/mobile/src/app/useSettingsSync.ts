@@ -66,6 +66,8 @@ interface Deps {
 
 interface Kept {
   appearance?: Stamps;
+  /** The explicit choice, for this account’s first appearance merge. */
+  appearanceJoin?: JoinMode;
   sources?: Stamps;
   notifications?: Stamps;
   /** The notification choices the last sync saw. */
@@ -115,8 +117,10 @@ export function useSettingsSync(d: Deps): SettingsSync {
       await save(kept.current);
       return setChoice(SYNC_OFF);
     }
-    kept.current = { ...kept.current, account };
-    const start = kept.current;
+    const start = { ...kept.current, account };
+    // A second sync can start while this one waits for the source.
+    kept.current = { ...start };
+    delete kept.current.appearanceJoin;
     const out = await syncRound(c, choice.categories, deps.current, start, bySync);
     // What the person chose meanwhile is newer than what this round brought.
     const stamps = (of: "appearance" | "sources") => newerStamps(start[of] ?? {}, kept.current[of] ?? {}, out[of] ?? {});
@@ -219,16 +223,18 @@ function useFirstTime(p: {
   const latest = useRef(p.choice);
   latest.current = p.choice;
   const join = useCallback(
-    async (mode: JoinMode) => {
+    async (mode?: JoinMode) => {
       const ch = latest.current;
       const c = conn(ch.through);
       if (!c) return;
       const now = Date.now();
-      const next = { ...kept.current, account: (await c.client.call("me")).owner_id };
+      const next: Kept = { ...kept.current, account: (await c.client.call("me")).owner_id };
+      delete next.appearanceJoin;
       for (const [category, local] of await localValues(c, ch.categories, deps.current, next)) {
         const remote = await fetchSynced(c.client, category);
+        if (category === "appearance" && mode) next.appearanceJoin = mode;
         // Sources are always combined: nothing listed here is removed by joining.
-        next[category] = joinStamps(category === "sources" ? "mine" : mode, local, remote, next[category] ?? {}, now);
+        next[category] = joinStamps(category === "sources" ? "mine" : (mode ?? "theirs"), local, remote, next[category] ?? {}, now);
         if (category === "notifications") next.seen = local;
         if (category === "notes") {
           next.notesSeen = local;
@@ -256,7 +262,7 @@ function useFirstTime(p: {
         for (const [category, local] of await localValues(c, categories, deps.current, kept.current)) {
           if (category !== "sources" && asksWhose(first, local, await fetchSynced(c.client, category))) return true;
         }
-        await join("theirs");
+        await join();
         return false;
       } catch (e) {
         if (latest.current === starting) {
@@ -309,9 +315,16 @@ async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k
 
 /** syncRound syncs each chosen category through the chosen source, applies what's newer there, and returns what to keep. */
 async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept, bySync: BySync): Promise<Kept> {
-  const out = { ...k };
+  const { appearanceJoin, ...out } = k;
   if (categories.includes("appearance")) {
-    const r = await syncCategory(c.client, "appearance", appearanceValues(d.appearance, d.look), k.appearance ?? {}, "phone");
+    const r = await syncCategory(
+      c.client,
+      "appearance",
+      appearanceValues(d.appearance, d.look),
+      k.appearance ?? {},
+      "phone",
+      appearanceJoin,
+    );
     bySync.appearance = { ...r.apply };
     const { appearance } = r.apply;
     const look = knownPrefs(r.apply);
