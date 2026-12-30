@@ -44,6 +44,7 @@ export default defineConfig({
           {
             name: "webkit",
             testMatch: [
+              "another-server.spec.ts",
               "public-forms.spec.ts",
               "wide-table.spec.ts",
               "outage.spec.ts",
@@ -70,6 +71,7 @@ export default defineConfig({
           {
             name: "firefox",
             testMatch: [
+              "another-server.spec.ts",
               "attach.spec.ts",
               "share-steady.spec.ts",
               "engines.spec.ts",

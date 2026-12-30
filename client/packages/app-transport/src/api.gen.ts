@@ -1378,6 +1378,7 @@ export interface Me {
   mode: string;
   needs_passkey?: boolean;
   csrf?: string;
+  server_id?: string;
 }
 
 export interface MemberAgentsInput {
@@ -2839,6 +2840,7 @@ export interface Version {
   links_at?: LinkPlaces;
   push: PushCapability;
   features?: string[];
+  server_id?: string;
 }
 
 export interface WaitOutput {

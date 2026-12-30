@@ -277,8 +277,8 @@ export class SourceRegistry {
     if (!r.ok) return r;
     const { id } = r.source;
     if (this.nameTaken(id, r.source.name)) r.source.name = id;
-    // A newly added server starts signed out, whatever an older entry left behind.
-    forgetWords(id);
+    // A newly added server starts signed out, whatever an older entry left behind. Words left there are looked at when
+    // somebody signs in (enterSource): the same person has them again.
     this.tokens.clear(id);
     this.list = r.list;
     this.saveList();

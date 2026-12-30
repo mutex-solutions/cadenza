@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
-import { restWhenHidden } from "./restWhenHidden.ts";
 import { whenOnline } from "./whenOnline.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
@@ -28,7 +27,6 @@ import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./ke
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
 import { forgetWords } from "./unsentWords.ts";
-import { useUnsavedCanvases } from "./useUnsavedCanvases.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
@@ -116,7 +114,7 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
-  await enterAccount(services, me.owner_id);
+  await enterAccount(services, me.owner_id, me.server_id);
   setMe(me);
   noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
@@ -141,50 +139,6 @@ function useServer() {
   return { hear, version };
 }
 
-function useReconnect(
-  enabled: boolean,
-  turn: { current: number },
-  hear: ReturnType<typeof useServer>["hear"],
-  check: () => Promise<void>,
-  setUnheard: (value: boolean) => void,
-  setMe: (me: Output<"me">) => void,
-) {
-  const services = useServices();
-  // The server is back: the app learns behind the screens what it could not ask as it opened.
-  useEffect(() => {
-    if (!enabled) return;
-    const mine = turn.current;
-    let live = true;
-    let checking = false;
-    const stop = services.onChange(async () => {
-      const mark = read(SIGNED_IN);
-      if (!mark || checking) return;
-      const current = () => live && mine === turn.current && mark === read(SIGNED_IN);
-      checking = true;
-      try {
-        await hear(current);
-        if (!current()) return;
-        const me = await services.client.call("me");
-        if (!current()) return;
-        // Reconnecting checks the existing sign-in. Only a full check may start another one.
-        if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
-        services.sources.setAccount(me.owner_id);
-        setMe(me);
-        noteSession(me);
-        setUnheard(false);
-      } catch {
-        // The next change tries again.
-      } finally {
-        checking = false;
-      }
-    });
-    return () => {
-      live = false;
-      stop();
-    };
-  }, [check, enabled, hear, services, setMe, setUnheard, turn]);
-}
-
 function useLiveSources(signedIn: boolean, services: Services) {
   const { sync } = services;
   useEffect(() => {
@@ -197,7 +151,6 @@ function useLiveSources(signedIn: boolean, services: Services) {
     withFirstScreen(() => {
       if (active) void sync.start();
     });
-    const stopResting = restWhenHidden(sync);
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
     const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
@@ -206,16 +159,10 @@ function useLiveSources(signedIn: boolean, services: Services) {
       services.sources.retrySignOuts();
       services.sources.askNow();
     });
-    const storage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
-    };
-    window.addEventListener("storage", storage);
     return () => {
       stopAsking();
-      window.removeEventListener("storage", storage);
       active = false;
       stopGrouping();
-      stopResting();
       unstarted?.();
       sync.stop();
       services.sources.stop();
@@ -324,14 +271,14 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
-  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setMe);
-
   useEffect(() => {
-    const elsewhere = (e: StorageEvent) =>
+    const elsewhere = (e: StorageEvent) => {
+      if (auth === "in" && (!e.key || e.key.startsWith("cadenza.source"))) services.sources.signedInElsewhere();
       void signedOut().then((m) => m.changedElsewhere(e, sync, resetSession, auth === "login" ? check : undefined));
+    };
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
-  }, [auth, check, resetSession, sync]);
+  }, [auth, check, resetSession, services, sync]);
 
   const back = useOwedSignOut(client, auth, check);
 
@@ -353,21 +300,27 @@ function SignedIn() {
     return () => void kept.then((stop) => stop?.());
   }, [auth]);
 
+  // Keep the first catch-up after an offline start, even while the background file loads.
+  const caughtUp = useRef(false);
   // Settings sync, and sending canvas text a closed tab left here, load after the library, outside the first bundle.
   useEffect(() => {
-    if (auth !== "in" || !later) return;
-    let stop: (() => void) | undefined;
+    if (auth !== "in" || (!later && !unheard)) return;
+    let stop = unheard
+      ? services.onChange(() => {
+          caughtUp.current = true;
+        })
+      : undefined;
     let live = true;
     void quietly(() => import("./background.ts")).then((m) => {
-      if (live) stop = m.startBackground(client, services);
+      if (!live) return;
+      stop?.();
+      stop = m.startBackground(client, services, { turn, hear: unheard ? hear : undefined, check, setUnheard, setMe, caughtUp, later });
     });
     return () => {
       live = false;
       stop?.();
     };
-  }, [auth, client, services, later]);
-
-  useUnsavedCanvases(auth === "in", services);
+  }, [auth, check, client, hear, services, later, unheard]);
 
   useLiveSources(auth === "in", services);
 

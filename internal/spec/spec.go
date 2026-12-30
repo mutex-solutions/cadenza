@@ -229,6 +229,9 @@ type Version struct {
 	// Features are what this server does that an older one would refuse or
 	// ignore (ServerFeatures): an app offers each only where it is named.
 	Features []string `json:"features,omitempty"`
+	// ServerID is the server's own id, told only to somebody signed in
+	// (Me.ServerID).
+	ServerID string `json:"server_id,omitempty"`
 }
 
 // The names in Version.Features.

@@ -5,6 +5,7 @@ import type { Client } from "@cadenza/app-transport";
 import { draftsChanged } from "../../../app/drafts.ts";
 import type { Services } from "../../../app/services.tsx";
 import { HOME } from "../../../app/unsentWords.ts";
+import { stillHere } from "../note/noteSending.ts";
 import { aloneInBrowser, draftOwner, unsavedDrafts, watchUnsaved } from "./unsavedDrafts.ts";
 
 /** Starts saving; returns how to stop. */
@@ -17,7 +18,9 @@ export function saveUnsavedDrafts({ client, sync, sources, toaster }: Services):
       source,
       client: at.client,
       connection: at.sync,
-      alone: aloneInBrowser,
+      alone: async (round) => {
+        if (await stillHere(at.client, source)) await aloneInBrowser(round);
+      },
       say: (message) => toaster.show(message),
       onSaved: () => {
         watchUnsaved();

@@ -70,6 +70,9 @@ export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)
 /** The account last signed in to one source, so the next sign-in tells the same person from someone else. */
 export const accountKey = (sourceId: string) => `cadenza.account.${keyPart(sourceId)}`;
 
+/** The server last signed in to, even when its address changes. */
+export const serverKey = (sourceId: string) => `cadenza.server.${keyPart(sourceId)}`;
+
 /** Tells whether an account is the one last signed in, without naming it: a phone set up from a backup has only this. */
 export const personKey = (sourceId: string) => `cadenza.person.${keyPart(sourceId)}`;
 
@@ -129,7 +132,7 @@ const HERE: readonly string[] = [
 export const staysHere = (key: string): boolean =>
   HERE.includes(key) ||
   key.startsWith(KEY_PIN) ||
-  [tokenKey, accountKey, notifySettingsKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
+  [tokenKey, accountKey, serverKey, notifySettingsKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
 
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
@@ -138,6 +141,7 @@ export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${ke
 export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   tokenKey,
   accountKey,
+  serverKey,
   personKey,
   signInKey,
   deviceKey,

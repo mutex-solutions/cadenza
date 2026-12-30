@@ -18,17 +18,18 @@ const (
 	addressKey     = "address_key"
 )
 
-func settingOr(ctx context.Context, st sqlstore.Settings, key, def string) (string, error) {
+// storedSetting returns a stored setting, "" when there is none.
+func storedSetting(ctx context.Context, st sqlstore.Settings, key string) (string, error) {
 	v, err := st.GetSetting(ctx, key)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return def, nil
+		return "", nil
 	}
 	return v, err
 }
 
 // storedSecret returns a stored random secret, creating it on first start.
 func storedSecret(ctx context.Context, st sqlstore.Settings, key string) (string, error) {
-	v, err := settingOr(ctx, st, key, "")
+	v, err := storedSetting(ctx, st, key)
 	if err != nil || v != "" {
 		return v, err
 	}
