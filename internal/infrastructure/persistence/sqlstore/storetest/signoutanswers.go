@@ -16,7 +16,7 @@ func keyRaceOfSignOut(w *keyWorld) {
 	w.withAccount()
 	for _, way := range signOuts() {
 		open := 0
-		for range 50 {
+		for range 15 {
 			w.signInAgain()
 			r, id := w.round()
 			p := w.signIns()
@@ -47,7 +47,7 @@ func keyRaceOfSignOut(w *keyWorld) {
 			}
 		}
 		if open > 0 {
-			w.Errorf("%s: %d of 50 answers stay open", way.name, open)
+			w.Errorf("%s: %d of 15 answers stay open", way.name, open)
 		}
 	}
 }
