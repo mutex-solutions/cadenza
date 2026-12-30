@@ -128,15 +128,25 @@ export function AnswerForm({
     notify.done(
       done,
       async () => {
-        await client.call("reply-take-back", { params: { id: out.reply } });
-        notify.changed();
+        const wait = client.call("reply-take-back", { params: { id: out.reply } });
+        if (!again) notify.reopen?.(q.id, out.reply, wait);
+        await wait;
       },
       undefined,
-      "answer",
+      { reply: out.reply },
     );
   };
+  const reopening = notify.reopening?.question === q.id && !again ? notify.reopening : undefined;
   const attached = useAttached(key, () => [send, queue].forEach((a) => a.setError(null)));
   const send = useAction(async () => {
+    if (reopening) {
+      // Undo reports its own error. Leave the new words untouched on refusal.
+      try {
+        await reopening.wait;
+      } catch {
+        return;
+      }
+    }
     await attached.settle();
     const { files, artifacts } = answers.read(key);
     const now = { ...words, files, artifacts };
@@ -178,7 +188,7 @@ export function AnswerForm({
   const goingUp = attached.files.some((f) => f.state === "up");
 
   const enough = canSend(q, words);
-  const ready = enough && !busy && !goingUp && goes.ready;
+  const ready = !reopening?.failed && enough && !busy && !goingUp && goes.ready;
   const trySend = () => {
     if (ready) start(send);
   };
