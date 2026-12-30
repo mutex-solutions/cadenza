@@ -328,8 +328,11 @@ test("light and dark switch in place: the page, the open part and Contents stay,
   await phone.web.getByRole("button", { name: "Details" }).click();
   const words = flow.locator(".nodeLabel, text").first();
   const inkOf = (el: Element) => getComputedStyle(el).color + getComputedStyle(el).fill;
+  // Details opens inside the frame before the host has room to scroll.
+  await expect.poll(() => page.evaluate(() => document.body.scrollHeight - window.innerHeight)).toBeGreaterThanOrEqual(700);
   const before = { flow: await words.evaluate(inkOf), bar: await bar.getAttribute("fill"), height: phone.height };
   await page.evaluate(() => window.scrollTo(0, 700));
+  expect(await page.evaluate(() => window.scrollY)).toBe(700);
   // A reload would lose the mark.
   await phone.web.locator("html").evaluate((el) => (el.dataset.mark = "kept"));
 
