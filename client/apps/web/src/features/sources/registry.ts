@@ -52,7 +52,7 @@ export class SourceRegistry {
   readonly noSignIn: string;
   readonly now: () => number;
   private list: Source[];
-  private readonly scopes = new Map<string, SourceScope>();
+  private readonly scopes = new Map<string, SourceScope & { cancelAsk(): void }>();
   private readonly lastOk = new Map<string, number>();
   private readonly needs = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
@@ -396,8 +396,8 @@ export class SourceRegistry {
       offline: offlineNow,
     });
     const { client, own } = ownWork(noting(direct, reads), (id) => library.changed(id), keptSaves);
-    const library = new LibraryStore({ client, groupBy: this.groupBy });
     const changes = askNow(client, this.now);
+    const library = new LibraryStore({ client, groupBy: this.groupBy, defer: changes.defer });
     const sync = connect({
       libraryOnly: true,
       client: changes.client,
@@ -414,7 +414,10 @@ export class SourceRegistry {
       onResync: () => library.changed(),
       onGone: (id) => this.d.recent?.gone(s.id, id),
     });
-    library.subscribe(() => this.libraryChanged(s.id));
+    library.subscribe(() => {
+      changes.rows(library.getState().error);
+      this.libraryChanged(s.id);
+    });
     // Asking for changes is the first to find the server gone, or back.
     let away = false;
     sync.subscribe((now) => {
@@ -422,7 +425,8 @@ export class SourceRegistry {
       away = isAway(now);
       if (away !== was && this.scope(s.id)?.sync === sync) this.publish();
     });
-    this.scopes.set(s.id, { source: s, client, library, sync, ask: () => changes.ask({ sync, library }) });
+    const ask = () => changes.ask({ sync, library });
+    this.scopes.set(s.id, { source: s, client, library, sync, ask, cancelAsk: () => changes.rows() });
     readVersion(client).then(
       (v) => {
         if (this.scope(s.id)?.client !== client) return;
@@ -442,6 +446,7 @@ export class SourceRegistry {
     if (!sc) return;
     this.scopes.delete(id);
     forgetMarks(sc.client);
+    sc.cancelAsk();
     sc.library.stop();
     void sc.sync.clear();
     this.needs.delete(id);
