@@ -139,6 +139,29 @@ describe("Settings → Notifications: a choice of what shows, on a server that n
     expect(requests[0]?.[1]).toMatchObject({ keepalive: true });
   });
 
+  it("does not undo Everything when leaving interrupts the first request before the handoff answers", async () => {
+    const server = aServer("who");
+    const first = Promise.withResolvers<object>();
+    const reply = held();
+    server.next = [
+      () => first.promise,
+      (take) => {
+        const answer = take();
+        return reply.late(() => answer);
+      },
+    ];
+    const sending = showsSending(services(server).client);
+    const choice = sending.choose(server.now, "everything");
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() => expect(server.now.shows).toBe("everything"));
+    first.reject(new TypeError("Failed to fetch"));
+    await choice;
+    reply.release();
+    const change = { shows: "everything", shows_rev: 5 };
+    expect(server.sent).toEqual([change, change]);
+    expect(server.now.shows).toBe("everything");
+  });
+
   it("never stores an unanswered Everything or sends it on restart", async () => {
     const server = aServer("who");
     const first = held();

@@ -41,8 +41,9 @@ function parse(text: string | null): Kept | undefined {
 /** The settings as they are, when the server refused a choice as too late. */
 const refusal = (e: unknown) => (e instanceof ApiError ? e.notifications : undefined);
 
-/** Without an answer the server may have taken it, or may yet. */
-const unsure = (e: unknown) => e instanceof ApiError && !e.neverSent && (e.status === 0 || e.status >= 500);
+/** Leaving can cut off the first answer. Don't undo the same choice we just handed to the browser. */
+const shouldUndo = (e: unknown, handedOff: boolean) =>
+  e instanceof ApiError && !e.neverSent && ((!handedOff && e.status === 0) || e.status >= 500);
 
 export class ShowsSending {
   private state: State = {};
@@ -132,8 +133,10 @@ export class ShowsSending {
   private async more(server: NotificationSettings, shows: Shows, turn: number) {
     const account = accountOf(this.client);
     // Navigation can interrupt even a keepalive request. Hand off the same request once, only while leaving.
+    let handedOff = false;
     const leaving = () => {
       if (turn !== this.turn || account !== accountOf(this.client) || this.kept()) return;
+      handedOff = true;
       void this.send(shows, server.shows_rev, true).then(
         (said) => this.set({ said }),
         (e: unknown) => this.set({ said: refusal(e) }),
@@ -150,7 +153,7 @@ export class ShowsSending {
       this.set({ unsaved: "more", said: refusal(e), trying: undefined });
       // A newer answer already makes this request too late. Otherwise undo only an increase.
       const before = showsNow(server);
-      if (unsure(e) && this.newest(server) === server && showsMore(shows, before)) await this.less(before, server.shows_rev);
+      if (shouldUndo(e, handedOff) && this.newest(server) === server && showsMore(shows, before)) await this.less(before, server.shows_rev);
     } finally {
       window.removeEventListener("pagehide", leaving);
     }
