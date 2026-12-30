@@ -46,7 +46,7 @@ import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
 import { useRowRenderer } from "./useRowRenderer";
 import { useShareRequests, type ReceivedShare } from "./useShareRequests";
 import { ManageSheets, type Managed } from "./ManageSheets";
-import { DraftRows } from "./DraftRows";
+import { DraftRows, type ShownDrafts } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import type { ScrollKeep } from "./useScrollKeep";
 
@@ -142,7 +142,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const view = useLibraryView(state, { groupBy, folded, always }, setFilter);
   const [pulls, setPulls] = useState(0);
   const [covered, setCovered] = useState(0);
-  const [draftsShown, setDraftsShown] = useState(false);
+  const [draftsShown, setDraftsShown] = useState<ShownDrafts>(null);
   const shares = useShareRequests();
   const { restore, list: seen } = useArchived();
   const list = useRef<FlatList<LibraryRow>>(null);
@@ -194,7 +194,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
-  const all = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
+  const count = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
+  const all = count === 0 && draftsShown === "phone" ? undefined : count;
+  const yours = state.filter.who === "yours";
+  const hideDrafts = isFiltering({ ...state.filter, q: "", who: yours ? "all" : state.filter.who });
   const { moved, offline, onlyMoved, offlineLine, room, setRoom } = useAway(state.libs, empty.tone, rows.length);
   const errorHidden = !!offline || empty.tone === "offline";
   const noRowsSay = rows.length || opened.showing || state.loading || onlyMoved || empty.tone !== "offline" ? undefined : empty.title;
@@ -271,8 +274,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line at the foot. */}
             <ErrorLine error={state.error} hidden={errorHidden} style={[styles.note, { color: colors.danger }]} />
-            {props.sidebar || opened.showing || isFiltering({ ...state.filter, q: "" }) ? null : (
-              <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
+            {props.sidebar || opened.showing || hideDrafts ? null : (
+              <DraftRows phoneOnly={yours} now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
             {requests.length ? <ShareRequestsHead /> : null}
             <ErrorLine error={shares.error} hidden={!!view.query.trim() || !!offline} style={[styles.note, { color: colors.danger }]} />
