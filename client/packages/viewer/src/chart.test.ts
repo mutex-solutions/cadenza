@@ -60,6 +60,13 @@ describe("sizedToContainer", () => {
     expect(sizedToContainer({ mark: "bar", autosize: "pad" })).toMatchObject({ width: "container", autosize: "pad" });
   });
 
+  it.each(["column", "row", "facet"])("leaves the cell size to Vega-Lite for encoding.%s", async (channel) => {
+    const { sizedToContainer } = await import("./lazy/chart.ts");
+    const spec = { mark: "bar", encoding: { [channel]: { field: "k", type: "nominal" } } };
+    expect(sizedToContainer(spec)).toBe(spec);
+    expect(sizedToContainer({ ...spec, width: 45 })).toEqual({ ...spec, width: 45, height: 180 });
+  });
+
   it("leaves Vega specs, compositions and non-objects alone", async () => {
     const { sizedToContainer } = await import("./lazy/chart.ts");
     for (const spec of [{ marks: [] }, { hconcat: [] }, { facet: {}, spec: {} }, { repeat: [] }, [1], null, "x"]) {
