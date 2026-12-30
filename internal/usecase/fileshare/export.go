@@ -34,16 +34,10 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
-	blocks, err := blockFiles(ex.Blocks)
-	if err != nil {
-		return ExportFileOutput{}, err
-	}
-	blocks.addPictures(ex.Files)
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
-		Artifact: cadenzafile.Artifact{Lang: ex.Lang, ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: ex.Files,
-			Blocks: blocks.refs, BlockFiles: blocks.files}}
+		Artifact: cadenzafile.Artifact{Lang: ex.Lang, ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: ex.Files}}
 	stored := func(ctx context.Context, sha string) (io.ReadCloser, error) { return s.d.Files.Open(ctx, owner, sha) }
-	ref, err := s.pack(ctx, owner, s.accountKey(owner), m, cadenzafile.Content{Body: ex.Body, Text: blocks.text}, blocks.source(stored))
+	ref, err := s.pack(ctx, owner, s.accountKey(owner), m, ex, stored)
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
@@ -69,8 +63,12 @@ func (s *Service) adoptOne(ctx context.Context, owner kernel.OwnerID, ref media.
 // pack writes the file to a temporary file while hashing it, charges its
 // size against the owner's storage quota, then stores it. What is too large is
 // refused before a file is read, or as soon as the packed bytes show it.
-func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.PrivateKey, m cadenzafile.Manifest, c cadenzafile.Content,
+func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.PrivateKey, m cadenzafile.Manifest, ex library.Exported,
 	src cadenzafile.Source) (media.FileRef, error) {
+	b, err := prepareExport(&m, ex.Blocks, nil)
+	if err != nil {
+		return media.FileRef{}, err
+	}
 	limit := media.MaxBytes(media.TypeOctetStream)
 	if size := packedAlready(m.Artifact); size-size/10 > limit {
 		return media.FileRef{}, tooLarge("the file would be %s; the limit is %s", media.HumanSize(size), media.HumanSize(limit))
@@ -87,18 +85,42 @@ func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.Pr
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 	h := sha256.New()
-	err = cadenzafile.Write(ctx, &limitedWriter{w: io.MultiWriter(tmp, h), left: limit}, m, c, key, src)
+	write := func(m cadenzafile.Manifest, b blocks) error {
+		w := &limitedWriter{w: io.MultiWriter(tmp, h), left: limit}
+		return cadenzafile.Write(ctx, w, m, cadenzafile.Content{Body: ex.Body, Text: b.text}, key, b.source(src))
+	}
+	if err = write(m, b); errors.Is(err, errOverLimit) {
+		err = s.fewerPreviews(ctx, m.Artifact, func(drop map[string]bool) error {
+			if err := tmp.Truncate(0); err != nil {
+				return err
+			}
+			if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			h.Reset()
+			retry := m
+			trimmed, err := prepareExport(&retry, ex.Blocks, drop)
+			if err != nil {
+				return err
+			}
+			return write(retry, trimmed)
+		})
+	}
 	if errors.Is(err, errOverLimit) {
 		return media.FileRef{}, tooLarge("the file would be over %s, which is the limit", media.HumanSize(limit))
 	}
 	if err != nil {
 		return media.FileRef{}, err
 	}
+	return s.storeExport(ctx, owner, tmp, hex.EncodeToString(h.Sum(nil)))
+}
+
+func (s *Service) storeExport(ctx context.Context, owner kernel.OwnerID, tmp *os.File, hash string) (media.FileRef, error) {
 	size, err := tmp.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return media.FileRef{}, err
 	}
-	ref := media.FileRef{SHA256: hex.EncodeToString(h.Sum(nil)), Size: size, Type: media.TypeOctetStream}
+	ref := media.FileRef{SHA256: hash, Size: size, Type: media.TypeOctetStream}
 	if s.d.Quota != nil {
 		if err := s.d.Quota.AllowBytes(ctx, owner, size); err != nil {
 			return media.FileRef{}, err
