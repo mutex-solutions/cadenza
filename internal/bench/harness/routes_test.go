@@ -219,7 +219,9 @@ func allowedRepeats(name string, call *tracedCall, postgres bool) bool {
 	allowed := map[string]bool{"GetAccount": lookedAtLast[name]}
 	switch name {
 	case "done", "archive":
+		allowed["CountLiveSessions"] = true
 		if postgres {
+			allowed["LockSessionRequests"] = true
 			allowed["LockAndGetThread"] = true
 		} else {
 			allowed["GetThread"] = true

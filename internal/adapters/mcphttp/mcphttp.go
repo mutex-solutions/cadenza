@@ -13,7 +13,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -330,7 +329,7 @@ func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, e
 	if err := b.countAccount("add-template"); err != nil {
 		return nil, err
 	}
-	return specmap.Result(specmap.MakeTemplateOutputToSpec)(b.d.Catalog.Make(ctx, b.p.Owner, catalogdomain.SourceAgent, def))
+	return specmap.Result(specmap.MakeTemplateOutputToSpec)(b.d.Catalog.MakeAsAgent(ctx, b.p.Owner, b.p.SessionID, def))
 }
 
 func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error) {

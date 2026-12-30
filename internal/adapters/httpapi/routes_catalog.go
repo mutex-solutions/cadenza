@@ -72,11 +72,13 @@ func (a *API) catalogRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			source := catalogdomain.SourceOwner
+			var out catalog.MakeTemplateOutput
+			var err error
 			if p.Role == accessdomain.RoleSession {
-				source = catalogdomain.SourceAgent
+				out, err = a.d.Catalog.MakeAsAgent(r.Context(), p.Owner, p.SessionID, in.Definition)
+			} else {
+				out, err = a.d.Catalog.Make(r.Context(), p.Owner, catalogdomain.SourceOwner, in.Definition)
 			}
-			out, err := a.d.Catalog.Make(r.Context(), p.Owner, source, in.Definition)
 			if err != nil {
 				return err
 			}

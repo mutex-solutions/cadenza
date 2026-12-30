@@ -34,7 +34,7 @@ test:
 #   make test-postgres CADENZA_TEST_POSTGRES='postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable'
 test-postgres:
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -timeout 20m ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
-	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -count=1 -run '^TestSharedReadsBatchTheirQueriesPostgres$$' ./internal/bench/harness
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -count=1 -run '^(TestSharedReadsBatchTheirQueriesPostgres|TestAnEndedSessionStoresNothingPostgres)$$' ./internal/bench/harness
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -count=1 -run 'AgentKey|RemoteAgentsGetNoToolForKeys' ./internal/app
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in

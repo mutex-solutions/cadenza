@@ -64,7 +64,7 @@ func writeStatements(t *testing.T, path string) {
 		spec.NoteSaveInput{BaseVersion: 1, Body: "Second"}, &saved, budget{27, 30})
 	body := "Third"
 	run("shared-note-save", agent, "shared-artifacts/"+note+"/note",
-		spec.SharedNoteInput{BaseVersion: 2, Body: &body}, &saved, budget{31, 34})
+		spec.SharedNoteInput{BaseVersion: 2, Body: &body}, &saved, budget{31, 35}) // PostgreSQL also locks the computer of the agent
 	if saved.Version != 3 {
 		t.Fatal(saved)
 	}

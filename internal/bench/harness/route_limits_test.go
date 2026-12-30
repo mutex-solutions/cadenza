@@ -49,7 +49,7 @@ var routeLimits = map[string]routeLimit{
 	"answer":                       {200, 22, 24},
 	"app-code":                     {400, 2, 2},
 	"app-token":                    {400, 0, 0},
-	"archive":                      {404, 5, 5},
+	"archive":                      {404, 6, 8}, // a missing one is looked for twice, each time with the session held
 	"archived-seen":                {400, 2, 2},
 	"artifact":                     {200, 7, 7},
 	"artifact-access":              {200, 7, 7},
@@ -96,7 +96,7 @@ var routeLimits = map[string]routeLimit{
 	"devices":                      {200, 3, 3},
 	"discover-pending":             {200, 2, 2},
 	"dismiss":                      {200, 8, 9},
-	"done":                         {404, 5, 5},
+	"done":                         {404, 6, 8}, // the same
 	"draft":                        {200, 3, 3},
 	"draft-discard":                {200, 6, 7},
 	"draft-publish":                {201, 16, 18},

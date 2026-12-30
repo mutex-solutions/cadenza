@@ -23,6 +23,9 @@ func (s *Service) AgentReply(ctx context.Context, a Actor, replyID, text string)
 	now := s.clock.Now()
 	return s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			if err := holdSession(ctx, r, a, false); err != nil {
+				return err
+			}
 			return s.agentReplyIn(ctx, r, rec, a, g, replyText{replyID, text, now})
 		})
 	})
@@ -74,6 +77,9 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (
 	var out DoneOutput
 	err := s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			if err := holdSession(ctx, r, a, false); err != nil {
+				return err
+			}
 			t, err := s.doneThread(ctx, r, a, g, threadID)
 			if err != nil {
 				return err
