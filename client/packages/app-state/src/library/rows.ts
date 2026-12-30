@@ -90,6 +90,8 @@ export interface LibraryRowOptions {
   sourceNames?: boolean;
   /** Five rows per box, then more; off (every row shows) while filtering, searching or without a view. */
   limited?: boolean;
+  /** Something is typed in the search: one list per source, whatever the grouping. */
+  searching?: boolean;
   /** The groups folded by hand, by the key of their row; only asked while `limited`. */
   folded?: (key: string) => boolean;
   /** Artifacts whose row always shows while `limited`, whatever is folded: the open one, and the one Show brought. */
@@ -320,7 +322,7 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
     dateRows(libs.map(ctx));
     return out;
   }
-  const flat = groupBy === "none" || groupBy === "date";
+  const flat = !!opts.searching || groupBy === "none" || groupBy === "date";
   // Starred stands above every source, also in the one flat list.
   const stars = libs.map((lib) => (lib.signedIn && !found ? starredOf(lib) : []));
   if (stars.some((rows) => rows.length)) {

@@ -1,3 +1,5 @@
+import type { DeviceRegistration } from "../lib/pushRegistration";
+
 /**
  * The app icon's badge: what needs you across every source. Each source's pushes set the badge too, but a source
  * knows only its own count, so the phone tells each one what its other sources had.
@@ -19,6 +21,13 @@ export function unheard(libs: (Counted & { reachable?: boolean; fromKept?: boole
   if (signedIn.length < 2) return [];
   return signedIn.filter((id) => !libs.some((l) => l.source.id === id && l.counts && l.reachable && !l.fromKept));
 }
+
+/** A notification can still show a name the source had before its registration was renewed. */
+export const registeredAs = (r: DeviceRegistration | null | undefined, server: string) =>
+  r?.relayServer === server || !!r?.previousRelayServers?.includes(server);
+
+/** Whether this source's pushes may come through the relay under a name this phone has not saved. */
+export const unnamed = (r: DeviceRegistration | null) => !!r && !r.relayServer && (r.route ?? "relay") === "relay";
 
 /** For each source that has answered: what needs you on the others, which its pushes add to its own count. */
 export function badgeShares(libs: Counted[]): Map<string, number> {

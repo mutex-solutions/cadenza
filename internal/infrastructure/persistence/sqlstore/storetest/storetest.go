@@ -143,6 +143,7 @@ func libraryTests() map[string]func(*testing.T, Store) {
 		"HiddenShares":         testHiddenShares,
 		"OneRowPerOriginal":    testOneRowPerOriginal,
 		"LibraryTieOrder":      testLibraryTieOrder,
+		"AgentListTieOrder":    testAgentListTieOrder,
 		"ReplyTieOrder":        testReplyTieOrder,
 		"SendSpeaker":          testSendSpeaker,
 		"NewDraftTexts":        testNewDraftTexts,

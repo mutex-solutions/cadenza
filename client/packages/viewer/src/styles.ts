@@ -19,7 +19,7 @@ const CSS = `
 @supports not (container-type:inline-size){@media (max-width:719px){.cz-nav{display:flex}.cz-track{flex-direction:row;align-items:flex-start;height:var(--cz-strip-h,auto);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;gap:16px}.cz-attachment{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}}}
 .cz-post[data-count="0"] .cz-nav,.cz-post[data-count="1"] .cz-nav{display:none}
 .cz-slot{margin:0 0 28px;position:relative}
-.cz-slot>h3{font-size:calc(15*var(--_u));font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:first baseline;gap:8px}.cz-attachment{counter-reset:cz-slot}.cz-slot{counter-increment:cz-slot}.cz-slot>h3::before{content:"[" counter(cz-slot,upper-alpha) "]";content:"[" counter(cz-slot,upper-alpha) "]" / "";flex:none;min-width:24px;font:600 calc(12*var(--_u))/1 var(--_mono);color:var(--_muted)}
+.cz-slot>h3{font-size:calc(15*var(--_u));font-weight:600;color:var(--_text);margin:0 0 10px;display:flex;align-items:first baseline;gap:8px}.cz-slot>h3[data-letter]::before{content:"[" attr(data-letter) "]";content:"[" attr(data-letter) "]" / "";flex:none;min-width:24px;font:600 calc(12*var(--_u))/1 var(--_mono);color:var(--_muted)}
 .cz-place{margin:0 0 28px}.cz-slot+.cz-place{margin-top:-8px}.cz-place:empty{display:none}
 .cz-md>:first-child{margin-top:0}.cz-md>:last-child{margin-bottom:0}
 .cz-md,.cz-root p,.cz-root li{overflow-wrap:anywhere;min-width:0}
@@ -52,6 +52,8 @@ const CSS = `
 .cz-checklist li[data-done="true"] .cz-check{background:var(--_text);border-color:var(--_text)}
 .cz-checklist li[data-done="true"] .cz-md{color:var(--_muted);text-decoration:line-through}
 .cz-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* A chart's values are only for who hears the page: they are neither copied nor printed. */
+.cz-chart-words{-webkit-user-select:none;user-select:none}@media print{.cz-chart-words{display:none}}
 .cz-pick-area{position:relative;display:block;max-width:100%}
 .cz-image:has(img){width:fit-content}
 .cz-image img{display:block;max-width:100%;height:auto;border-radius:var(--_r);outline:1px solid var(--_line);outline-offset:-1px;background:var(--_surface);cursor:zoom-in}

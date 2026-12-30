@@ -1,6 +1,7 @@
 // A drawing uses the ordinary picture viewer, including its zoom and pin coordinates.
 import { isDrawingFile } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
+import { drawingJoins } from "./drawingJoins.ts";
 import { stripExternal } from "./blocks/svgsafe.ts";
 
 /** The white sheet under the shapes, which the editor draws first. */
@@ -9,6 +10,9 @@ function lay(svg: Element, paper: string): void {
   const size = ["width", "height"].map((name) => sheet?.getAttribute(name)).join(" ");
   if (svg.getAttribute("viewBox") === `0 0 ${size}`) sheet?.setAttribute("fill", paper);
 }
+
+/** In bytes: a larger file isn't loaded only to say what is joined in it. */
+const MAX_SCENE = 512 * 1024;
 
 /** paper: what the dark picture lies on, as the colour its filter makes the theme's from. */
 export function drawing(
@@ -19,20 +23,26 @@ export function drawing(
   paper?: string,
 ) {
   const source = post.attachments.find((a) => a.file?.drawing || (render && a.file && isDrawingFile(a.file)));
-  const info = source?.file?.drawing;
-  if (!source?.file) return;
+  const scene = source?.file;
+  if (!scene) return;
+  const info = scene.drawing;
   const hash = (dark && info?.svg_dark) || info?.svg;
   const png = info?.png ? post.attachments.find((a) => a.file?.sha256 === info.png) : undefined;
   if (!hash && !render) return;
+  const joins = async () => {
+    const r = await fetch(await resolve(scene.sha256, scene.name));
+    return r.ok ? drawingJoins(await r.json()) : "";
+  };
   // The place kept for it is the drawing's own size: the PNG is drawn sharper than that.
   const [, , width, height] = (info?.box ?? []).map(Math.round);
   const picture = {
     ...(png ?? source),
     file: {
-      ...(png?.file ?? source.file),
+      ...(png?.file ?? scene),
       ...(width && height ? { width, height } : {}),
       name: post.seq ? `${post.title} · version ${post.seq}` : post.title,
       drawingAlt: post.summary,
+      ...(isDrawingFile(scene) && scene.size <= MAX_SCENE ? { joins } : {}),
       type: "image/png",
     },
   };

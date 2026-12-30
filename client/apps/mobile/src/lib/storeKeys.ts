@@ -55,6 +55,8 @@ export const STORE_KEYS = {
   notificationTests: "cadenza.notifications.tests",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
+  /** When the app first saw each copy of a file shared into it (JSON; native/sharedFiles.ts). */
+  sharedSeen: "cadenza.shared-seen",
 } as const;
 
 /** Secure-store keys allow only letters, digits, ".", "-" and "_". */

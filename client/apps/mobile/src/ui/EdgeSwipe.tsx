@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { PanResponder, StyleSheet, View, type PanResponderInstance } from "react-native";
+import { sheetsOpen } from "./sheetsOpen";
 
 /**
  * How far a swipe from the left edge must travel to count.
@@ -17,8 +18,9 @@ const EDGE_WIDTH = 20;
 function makeSwipe(onSwipe: () => void, within?: number): PanResponderInstance {
   const side = (dx: number, dy: number) => dx > 10 && Math.abs(dy) < Math.abs(dx);
   return PanResponder.create({
-    // Where it started is moveX - dx: x0 is still 0 until the swipe is claimed.
-    onMoveShouldSetPanResponderCapture: (_, g) => within !== undefined && g.moveX - g.dx <= within && side(g.dx, g.dy),
+    // Where it started is moveX - dx: x0 is still 0 until the swipe is claimed. React also tells a screen of touches in
+    // a sheet drawn inside it: those are the sheet's own.
+    onMoveShouldSetPanResponderCapture: (_, g) => within !== undefined && g.moveX - g.dx <= within && side(g.dx, g.dy) && !sheetsOpen.any(),
     onMoveShouldSetPanResponder: (_, g) => within === undefined && side(g.dx, g.dy),
     onPanResponderRelease: (_, g) => {
       if (g.dx > EDGE_SWIPE_DISTANCE) onSwipe();

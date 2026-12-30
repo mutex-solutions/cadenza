@@ -362,8 +362,18 @@ func (s *Service) AllowInvites(ctx context.Context, id kernel.OwnerID, address s
 		if email == "" || NormalizeEmail(a.Email) != email {
 			return kernel.Conflict("this isn't your account's email").WithFix("open Settings → Account again")
 		}
+		if err := lockInviteStop(ctx, r, email); err != nil {
+			return err
+		}
 		return r.RemoveInviteStop(ctx, email)
 	})
+}
+
+// lockInviteStop makes stopping and allowing invites to an address wait for
+// each other: a stop has ended all it ends before invites are allowed again.
+// The address may have no account, so it is locked itself, after an account.
+func lockInviteStop(ctx context.Context, r Repo, email string) error {
+	return r.LockOwner(ctx, kernel.OwnerID("invite-stop:"+email))
 }
 
 func (s *Service) stopInvites(ctx context.Context, address string) error {
@@ -373,6 +383,9 @@ func (s *Service) stopInvites(ctx context.Context, address string) error {
 	}
 	batch := s.d.Bus.Batch()
 	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
+		if err := lockInviteStop(ctx, r, email); err != nil {
+			return err
+		}
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
 			return err
 		}

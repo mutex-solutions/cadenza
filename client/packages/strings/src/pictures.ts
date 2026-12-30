@@ -25,6 +25,8 @@ export const PICTURES = {
   picture: "Picture",
   video: "Video",
   open: (name: string) => `Open picture: ${name}`,
+  /** A drawing's words, then what its arrows join, e.g. "Checkout to Payment; Payment to Bank". */
+  joined: (name: string, joins: string) => `${name}. Joined: ${joins}`,
   play: (name: string) => `Play video: ${name}`,
   /** Which one of several, e.g. "2 of 5". */
   nth: (n: number, of: number) => `${n} of ${of}`,

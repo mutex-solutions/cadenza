@@ -79,6 +79,12 @@ export async function renderChart(
     drawn.finalize();
     throw new Error("the chart makes too many rows");
   }
+  // Its values stand beside it as a table (blocks/chartWords.ts). Only the picture: a chart can have fields of its own.
+  if (el.dataset.said === "") {
+    el.querySelector("svg")?.setAttribute("aria-hidden", "true");
+    // Vega calls the box around it a picture too.
+    for (const name of ["role", "aria-label", "aria-roledescription"]) el.removeAttribute(name);
+  }
   const stop = () => {
     signal?.removeEventListener("abort", stop);
     takeDown.delete(el);

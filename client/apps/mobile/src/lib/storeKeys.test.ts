@@ -73,7 +73,7 @@ describe("secure-store keys", () => {
     const inBackups = [
       ...["sources", "legacyServer", "legacyDevice", "welcome", "appearance", "look", "syncNewCopies", "settingsSync", "groupBy"],
       ...["folded", "newPlace", "notesStart", "notesOnPhone", "notesNoticeSeen", "notesVim", "hardwareKeyboard", "answeredBefore"],
-      ...["notificationsOff", "notificationTests"],
+      ...["notificationsOff", "notificationTests", "sharedSeen"],
     ];
     const fixed = Object.entries(STORE_KEYS).filter(([, key]) => !staysHere(key));
     expect(fixed.map(([name]) => name).sort()).toEqual(inBackups.sort());

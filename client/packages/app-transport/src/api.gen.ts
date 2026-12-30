@@ -359,6 +359,7 @@ export interface AttachmentView {
 }
 
 export interface Author extends Person {
+  agent?: boolean;
   you?: boolean;
 }
 

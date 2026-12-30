@@ -279,9 +279,11 @@ test("looking for a question on another page opens that page first", async ({ pa
 test("a screen reader hears a section's heading without its letter, which still shows", async ({ page, browserName }) => {
   const phone = new Phone(page, SIZES.phone);
   await phone.open([PLAN]);
-  const heading = phone.web.locator(".cz-slot > h3").first();
-  await expect(heading).toBeVisible();
-  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(/counter\(blk, upper-alpha\).* \/ ""$/);
+  const headings = phone.web.locator(".cz-slot > h3");
+  await expect(headings.first()).toBeVisible();
+  // WebKit reads the letter of a CSS counter out all the same: "A goal".
+  const shown = await headings.evaluateAll((els) => els.map((el) => getComputedStyle(el, "::before").content.replaceAll('" "', "")));
+  expect(shown).toEqual(["A", "B", "C"].map((l) => `"[${l}]" / ""`));
   if (browserName !== "chromium") return;
   // Chromium's own accessibility tree, which Android's WebView hands to TalkBack.
   const cdp = await page.context().newCDPSession(page);

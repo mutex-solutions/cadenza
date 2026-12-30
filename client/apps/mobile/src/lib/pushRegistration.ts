@@ -22,6 +22,8 @@ export interface DeviceRegistration {
   route?: PushRoute;
   /** The relay's id for this source, so a relay push tap can find its source. */
   relayServer?: string;
+  /** Names on notifications still on screen from this account's earlier registrations. */
+  previousRelayServers?: string[];
   /** When the relay handle was minted (Unix ms). */
   registeredAt?: number;
   /** When the relay handle expires (Unix ms); only relay handles expire. */

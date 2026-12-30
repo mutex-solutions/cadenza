@@ -21,7 +21,7 @@ import type { LibraryMenuSheet } from "../features/library/LibraryMenuSheet";
 import type { LibraryScreen } from "../features/library/LibraryScreen";
 import type { OpenLinkSheet } from "../features/links/OpenLinkSheet";
 import type { OpenFileSheet } from "../features/fileshare/OpenFileSheet";
-import type { UploadSheet } from "../features/upload/UploadSheet";
+import type { PendingUpload, UploadSheet } from "../features/upload/UploadSheet";
 import { Home } from "./Home";
 import { screenReaderProblems } from "../test/a11y";
 
@@ -86,14 +86,26 @@ jest.mock("../features/fileshare/OpenFileSheet", () => ({ OpenFileSheet: mockStu
 jest.mock("../features/upload/UploadSheet", () => ({ UploadSheet: mockStub("Upload", (p) => !!p.pending) }));
 
 const HOME = aSource("http://cz.local", "Home");
+const UPLOAD: PendingUpload = { files: [] };
 const WORK = aSource("https://cadenza.work.example", "Work");
 
-async function renderHome(o: { open?: { source: string; id: string } | null; sources?: (typeof HOME)[]; needsYou?: number } = {}) {
+async function renderHome(
+  o: {
+    open?: { source: string; id: string } | null;
+    sources?: (typeof HOME)[];
+    needsYou?: number;
+    upload?: PendingUpload;
+    free?: boolean;
+  } = {},
+) {
   const list = o.sources ?? [HOME];
   const s = shellOf(list, { signedIn: list.map((x) => x.id), libs: [{ counts: { needs_you: o.needsYou ?? 0 } } as never] });
   const setUpload = jest.fn();
-  await render(<Home open={o.open ?? null} upload={null} setUpload={setUpload} />, { wrapper: s.Wrapper });
-  return { ...s, setUpload };
+  const endUpload = jest.fn((_upload: PendingUpload) => o.free ?? true);
+  await render(<Home open={o.open ?? null} upload={o.upload ?? null} setUpload={setUpload} endUpload={endUpload} />, {
+    wrapper: s.Wrapper,
+  });
+  return { ...s, setUpload, endUpload };
 }
 
 beforeEach(() => {
@@ -181,7 +193,7 @@ describe("Home", () => {
 
     it("is this phone only while no source is signed in", async () => {
       const s = shellOf([HOME], { signedIn: [] });
-      await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+      await render(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />, { wrapper: s.Wrapper });
       await fireEvent.press(screen.getByRole("button", { name: "New note" }));
       expect(s.shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
     });
@@ -242,7 +254,9 @@ describe("Home", () => {
   it("says which source needs a newer app above the library, until it is dismissed", async () => {
     const dismissUpdate = jest.fn();
     const s = shellOf([HOME, WORK], { updateFor: WORK, over: { dismissUpdate } });
-    const { rerender } = await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    const { rerender } = await render(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />, {
+      wrapper: s.Wrapper,
+    });
     expect(screen.getByText("Update Cadenza")).toBeTruthy();
     expect(screen.getByText("Work needs a newer version of this app. Update it where you installed it.")).toBeTruthy();
     expect(screen.getByText("Library")).toBeTruthy();
@@ -250,7 +264,7 @@ describe("Home", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Dismiss the update notice" }));
     expect(dismissUpdate).toHaveBeenCalledTimes(1);
     Object.assign(s.shell, { dismissUpdate: undefined });
-    await rerender(<Home open={null} upload={null} setUpload={jest.fn()} />);
+    await rerender(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />);
     expect(screen.queryByText("Update Cadenza")).toBeNull();
   });
 
@@ -290,6 +304,15 @@ describe("Home", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "u1" });
   });
 
+  it("stays where it is after an upload when other files wait in the sheet by then", async () => {
+    const { shell, setUpload, endUpload } = await renderHome({ upload: UPLOAD, free: false });
+    await act(() => last("Upload").onDone(HOME.id, "u1"));
+    expect(endUpload).toHaveBeenCalledWith(UPLOAD);
+    expect(shell.sources.library.returned).toHaveBeenCalledWith(HOME.id, "u1");
+    expect(shell.nav).not.toHaveBeenCalled();
+    expect(setUpload).not.toHaveBeenCalled();
+  });
+
   it("opens a pasted link to a signed-in source, and Open a link closes", async () => {
     const { shell } = await renderHome();
     await act(() => last("Create").onLink());
@@ -305,7 +328,7 @@ describe("Home", () => {
     const call = jest.fn(async (_name: string, _opts?: unknown) => ({ title: "Release notes" }));
     const s = shellOf([HOME], { signedIn: [HOME.id], client: { call } as unknown as Client, over: { recent } });
     const turn = jest.spyOn(modalTurns, "system");
-    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />, { wrapper: s.Wrapper });
     await act(() => last("Library").onOpenLink("http://cz.local/p/release"));
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("http://cz.local/p/release");
     // On iOS the browser takes its turn after a sheet.
@@ -322,7 +345,7 @@ describe("Home", () => {
     const link = "https://cadenza.example/s/trip1234";
     const libs = [{ source: HOME, items: [{ id: "c1", author: "shared", shared_url: link }] }] as never;
     const s = shellOf([HOME], { signedIn: [HOME.id], libs });
-    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />, { wrapper: s.Wrapper });
     const screenOf = { type: "push", screen: { name: "shared-copy", source: HOME.id, slug: "trip1234" } };
     await act(() => last("Library").onOpenLink(link));
     expect(s.shell.nav).toHaveBeenLastCalledWith(screenOf);
@@ -349,7 +372,7 @@ describe("Home", () => {
     const { setUpload } = await renderHome({ sources: [HOME, WORK] });
     await act(() => last("Library").menu.access(HOME.id, "t1"));
     expect(screen.getByText("Access cz.local t1")).toBeTruthy();
-    await screen.rerender(<Home open={{ source: WORK.id, id: "t1" }} upload={null} setUpload={setUpload} />);
+    await screen.rerender(<Home open={{ source: WORK.id, id: "t1" }} upload={null} setUpload={setUpload} endUpload={() => true} />);
     expect(screen.queryByText(/^Access/)).toBeNull();
   });
 
@@ -357,7 +380,7 @@ describe("Home", () => {
     const { setUpload } = await renderHome();
     await act(() => last("Library").menu.share?.(HOME.id, "t1", "First", "canvas"));
     expect(screen.getByText("Share cz.local t1")).toBeTruthy();
-    await screen.rerender(<Home open={{ source: HOME.id, id: "t2" }} upload={null} setUpload={setUpload} />);
+    await screen.rerender(<Home open={{ source: HOME.id, id: "t2" }} upload={null} setUpload={setUpload} endUpload={() => true} />);
     expect(screen.getByText("Artifact cz.local t2")).toBeTruthy();
     expect(screen.queryByText("Share cz.local t1")).toBeNull();
   });
@@ -439,7 +462,7 @@ describe("New from a template", () => {
       "page-new": { artifact_id: "t_new" },
     });
     const { Wrapper, shell } = shellOf([HOME], { signedIn: [HOME.id], client });
-    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: Wrapper });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} endUpload={() => true} />, { wrapper: Wrapper });
     await fireEvent.press(screen.getByRole("button", { name: "Add" }));
     return { call, shell };
   }

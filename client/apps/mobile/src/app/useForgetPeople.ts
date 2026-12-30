@@ -13,29 +13,31 @@ import { heldFiles } from "../native/heldFiles";
 import { forgetUnsavedCanvases } from "../features/canvas/unsavedCanvases";
 import { notes } from "../features/note/notes";
 import { notePrefs } from "../native/notePrefs";
+import { registeredAs, unnamed } from "./badge";
 import type { SourceConn } from "./connections";
 
+type Store = Pick<SourceStore, "onLeft" | "getDevice" | "sameAccount">;
+
 /**
- * Takes the notifications off the screen when somebody leaves the source id. Those that name the server of another source
- * still signed in stay; one that names none goes, as it may be theirs.
+ * Takes the notifications off the screen when somebody leaves the source id. Those of another source still signed in
+ * stay; one that names no server goes, as it may be theirs. A registration from an earlier version doesn't say what its
+ * server is called there: the others tell then whose it is.
  */
-async function forgetNotifications(store: Pick<SourceStore, "getDevice">, id: string, others: string[]): Promise<void> {
+async function forgetNotifications(store: Store, id: string, others: string[]): Promise<void> {
   if (others.length === 0) return clearNotifications();
-  const relayServer = (s: string) =>
-    store.getDevice(s).then(
-      (d) => d?.relayServer,
-      () => undefined,
-    );
-  const [theirs, ...rest] = await Promise.all([id, ...others].map(relayServer));
-  // Two addresses of one server can't be told apart.
-  clearNotifications((server) => !!server && server !== theirs && rest.includes(server));
+  const device = (s: string) => store.getDevice(s).catch(() => null);
+  const same = (s: string) => store.sameAccount(id, s).catch(() => false);
+  const [theirs, rest, twins] = await Promise.all([device(id), Promise.all(others.map(device)), Promise.all(others.map(same))]);
+  const known = theirs?.relayServer;
+  clearNotifications((server) => {
+    // Two addresses of one server can't be told apart.
+    if (!server || registeredAs(theirs, server)) return false;
+    if (rest.some((r) => registeredAs(r, server))) return !!known || !rest.some((r, i) => registeredAs(r, server) && twins[i]);
+    return !!known && rest.some(unnamed);
+  });
 }
 
-export function useForgetPeople(
-  store: Pick<SourceStore, "onLeft" | "getDevice">,
-  conns: Record<string, SourceConn>,
-  recent: RecentStore,
-): void {
+export function useForgetPeople(store: Store, conns: Record<string, SourceConn>, recent: RecentStore): void {
   const latest = useRef(conns);
   latest.current = conns;
   useEffect(

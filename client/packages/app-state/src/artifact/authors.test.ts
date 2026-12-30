@@ -67,6 +67,18 @@ describe("while it isn't certain whose the artifact is", () => {
 });
 
 describe("writersOf", () => {
+  it("still says Agent when the owner's agent has a name the app cannot show", () => {
+    const agent = (name: string) => person("", name, { agent: true });
+    const v = view([reply("a", agent("@mai, agent")), reply("b", agent("mai, agent")), reply("c", mai)]);
+    expect(v.replies.map(writersOf(v))).toEqual(["Agent", "mai, agent", "Mai"]);
+  });
+
+  it("names the owner's agent and a person of the same name apart", () => {
+    const agent = person("ana", "mai, agent of @ana", { agent: true });
+    const v = view([reply("a", agent), reply("b", person("mai", "mai"))]);
+    expect(v.replies.map(writersOf(v))).toEqual(["mai, agent of @ana", "mai"]);
+  });
+
   it("still tells namesakes' answers apart after one person's agent comments", () => {
     const answers = [reply("a", mai), reply("b", person("mai2", "Mai"))];
     const agent = reply("c", { ...mai, name: "Helper, agent of @mai" }, { kind: "note", question: undefined });

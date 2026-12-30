@@ -43,6 +43,23 @@ describe("filterSaved", () => {
     expect(filterSaved(items, { ...EMPTY_FILTER, ...f }).map((i) => i.id)).toEqual(want);
   });
 
+  it("counts as readable by agents only what the owner opened to them, not what the level gives", () => {
+    const access = (mode: string, more: object = {}) => ({ access: { mode, grants: 0, usual: false, ...more } });
+    const saved = [
+      libItem("level", access("machine", { machine: "vm0", usual: true })),
+      libItem("everything", access("all", { usual: true })),
+      libItem("other-machine", access("machine", { machine: "laptop" })),
+      libItem("all", access("all")),
+      libItem("granted", access("machine", { machine: "vm0", grants: 1 })),
+      libItem("closed", access("only_you")),
+      // From a server that doesn't say what is usual.
+      libItem("old-level", { access: { mode: "machine", machine: "vm0", grants: 0 } }),
+      libItem("old-all", { access: { mode: "all", grants: 0 } }),
+    ];
+    const kept = filterSaved(saved, { ...EMPTY_FILTER, also: ["readable"] }).map((i) => i.id);
+    expect(kept).toEqual(["other-machine", "all", "granted", "old-all"]);
+  });
+
   it.each<[string, string[]]>([
     ["deepseek", ["draft"]],
     ["DeepSeek Harness", ["draft"]],

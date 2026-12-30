@@ -1,8 +1,8 @@
 // Anybody can call themselves anything. Where several people are named, the @handle stands beside a name that two of them
 // have, or that reads as something this app says itself.
-import type { Person } from "@cadenza/app-transport/api";
+import type { Author } from "@cadenza/app-transport/api";
 
-type Named = Pick<Person, "handle" | "name">;
+type Named = Pick<Author, "handle" | "name" | "agent">;
 
 const SOMEONE = "Someone";
 /** What the app calls you, somebody without a name, and what the server does. */
@@ -42,10 +42,11 @@ export function tellApart(): { count: (p: Named, id: string) => void; say: (p: N
     },
     say(p) {
       const key = look(p.name);
-      if (!key) return p.handle ? `@${p.handle}` : SOMEONE;
+      const unnamed = p.agent ? "Agent" : SOMEONE;
+      if (!key) return p.handle ? `@${p.handle}` : unnamed;
       const name = p.name.trim();
       const claim = claims(p);
-      if (!p.handle) return claim ? SOMEONE : name;
+      if (!p.handle) return claim ? unnamed : name;
       return claim || (accounts.get(key)?.size ?? 0) > 1 ? `${name} (@${p.handle})` : name;
     },
   };

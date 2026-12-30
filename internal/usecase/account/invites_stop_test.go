@@ -1,6 +1,7 @@
 package account_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -58,6 +59,31 @@ func TestOnlyTheAccountWithTheAddressAllowsInvitesAgain(t *testing.T) {
 	sees(mai, "")
 	if stopped, err := e.Accounts.InvitesStopped(ctx, "old@x.dev"); err != nil || !stopped {
 		t.Fatalf("the other address: stopped %v %v", stopped, err)
+	}
+}
+
+type inviteLocks struct {
+	account.Store
+	locked []kernel.OwnerID
+}
+
+func (s *inviteLocks) InTx(_ context.Context, fn func(account.Repo) error) error {
+	return fn(s)
+}
+
+func (s *inviteLocks) LockOwner(_ context.Context, id kernel.OwnerID) error {
+	s.locked = append(s.locked, id)
+	return nil
+}
+
+func TestAllowInvitesDoesNotLockAnAddressTheAccountNoLongerHas(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	store := &inviteLocks{Store: e.Store.Account()}
+	s := account.NewService(account.Deps{Store: store})
+	wantKind(t, s.AllowInvites(ctx, owner, "old@x.dev"), kernel.KindConflict, "old address")
+	if len(store.locked) != 1 || store.locked[0] != owner {
+		t.Fatalf("locked %v, want only the account", store.locked)
 	}
 }
 

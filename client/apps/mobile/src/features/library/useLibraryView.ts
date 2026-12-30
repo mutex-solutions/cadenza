@@ -92,9 +92,10 @@ export function useLibraryView(
   const now = useMinuteClock();
   // A search or a filter shows every match, whatever is folded.
   const limited = !isFiltering(state.filter);
+  const searching = state.filter.q.trim() !== "";
   const rows: LibraryRow[] = useMemo(
-    () => libraryRows(state.libs, groupBy, { now, limited, folded: (key) => folded.has(key), always }),
-    [state.libs, groupBy, now, limited, folded, always],
+    () => libraryRows(state.libs, groupBy, { now, limited, searching, folded: (key) => folded.has(key), always }),
+    [state.libs, groupBy, now, limited, searching, folded, always],
   );
   // New artifacts and updates on every source shown, waiting behind one button.
   const news = state.libs.flatMap((l) => (l.view ? newsOf(l.view, limited ? groupBy : "none") : []));
