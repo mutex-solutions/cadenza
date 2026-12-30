@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func TestExportsWaitForAPlace(t *testing.T) {
@@ -74,7 +75,7 @@ func TestAnExportReadsNothingBeforeItHasAPlace(t *testing.T) {
 		Files: []media.FileRef{{SHA256: strings.Repeat("a", 64), Size: 1, Type: media.TypeOctetStream, Name: "a.txt"}}}}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // the caller left while it waited
-	_, err := s.pack(ctx, "ana", ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), m, cadenzafile.Content{}, src)
+	_, err := s.pack(ctx, "ana", ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), m, library.Exported{}, src)
 	left, _ := os.ReadDir(s.d.TempDir)
 	if !errors.Is(err, context.Canceled) || read != 0 || len(left) != 0 {
 		t.Errorf("an export without a place: %v, %d files read, %d temporary files left", err, read, len(left))
