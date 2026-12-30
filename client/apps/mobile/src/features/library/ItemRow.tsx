@@ -24,6 +24,8 @@ export interface RowPlace {
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
   sourceName?: string;
+  /** A namesake’s address needs its own line: other details can disappear at large text sizes. */
+  sourceLine?: string;
   /** Who sent a copy, where the server's rows don't say it. */
   from?: string;
   selected?: boolean;
@@ -82,7 +84,7 @@ export const ItemRow = memo(function ItemRow(props: {
         ref={props.rowRef}
         testID={`row-${item.id}`}
         accessibilityRole={props.plain ? "text" : "button"}
-        accessibilityLabel={facts.label}
+        accessibilityLabel={props.sourceLine ? `${facts.label}, ${props.sourceLine}` : facts.label}
         accessibilityState={{ selected: !!props.selected }}
         onPress={props.plain ? undefined : () => props.onOpen(item)}
         {...onHold(() => props.onMenu(item))}
@@ -109,6 +111,7 @@ export const ItemRow = memo(function ItemRow(props: {
             <Text style={[styles.when, { color: colors.muted }]}>{facts.when}</Text>
           </View>
           <RowFactLines facts={facts} />
+          {props.sourceLine ? <Text style={[styles.when, { color: colors.muted }]}>{props.sourceLine}</Text> : null}
         </View>
         <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>

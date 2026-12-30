@@ -3,6 +3,7 @@ import { checkServerUrl, connectionLine, sourceId } from "@cadenza/app-state";
 import { Button, Dialog, SwitchRow, TextField, useOpeningClick } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { rememberAlso } from "./also.ts";
+import { sourceNames } from "./sourceNames.ts";
 import { useSources } from "./useSources.ts";
 import { modeName } from "./wording.ts";
 import "./registry.ts";
@@ -13,7 +14,9 @@ import "./registry.ts";
  */
 export function AddSourceDialog() {
   const { sources, toaster } = useServices();
-  const { adding, addingUrl, homeName, homeMode } = useSources();
+  const st = useSources();
+  const { adding, addingUrl, homeMode } = st;
+  const homeName = sourceNames(st).name("") ?? st.homeName;
   const [url, setUrl] = useState(addingUrl);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);

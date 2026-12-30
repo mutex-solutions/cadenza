@@ -10,9 +10,9 @@ import {
   renameSource,
   serializeSources,
   sourceForUrl,
-  sourceHint,
   type Source,
 } from "./sources.ts";
+import { sourceHint } from "./sourceWords.ts";
 
 const src = (url: string, addedAt: number, name = "x"): Source => ({ id: sourceId(url), name, url, addedAt });
 
@@ -152,11 +152,31 @@ describe("the hosted service", () => {
 describe("sourceHint", () => {
   it("gives the address only when another source has the same name", () => {
     const a = { id: "192.168.1.5:8080", name: "Cadenza" };
-    const b = { id: "192.168.1.5:9090", name: "cadenza " };
+    const b = { id: "192.168.1.5:9090", name: "Cadenza" };
     const c = { id: "work.test", name: "Work" };
     const list = [a, b, c];
     expect(sourceHint(list, a)).toBe("192.168.1.5:8080");
     expect(sourceHint(list, b)).toBe("192.168.1.5:9090");
     expect(sourceHint(list, c)).toBeUndefined();
   });
+});
+
+it("only distinguishes exact display names and uses just the current host and port", () => {
+  const s = { id: "old.test", name: "Home", url: "https://now.test:9010/path?view=2#part" };
+  expect(sourceHint([s], s)).toBeUndefined();
+  expect(sourceHint([s, { id: "other", name: "Home " }], s)).toBeUndefined();
+  expect(sourceHint([s, { id: "other", name: "home" }], s)).toBeUndefined();
+  expect(sourceHint([s, { id: "other", name: "Home" }], s)).toBe("now.test:9010");
+});
+
+it("gives no address when the only one known holds more than a host and a port", () => {
+  const twin = { id: "other", name: "Home" };
+  for (const host of ["home.test/path", "home.test?key=1", "home.test#part", "me@home.test"]) {
+    const kept = { id: "old", name: "Home", host };
+    expect(sourceHint([twin, kept], kept)).toBeUndefined();
+    const named = { id: host, name: "Home" };
+    expect(sourceHint([twin, named], named)).toBeUndefined();
+  }
+  const odd = { id: "old", name: "Home", url: "not an address" };
+  expect(sourceHint([twin, odd], odd)).toBeUndefined();
 });

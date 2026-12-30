@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFileName, fileFrom, whileSignedIn } from "@cadenza/app-state";
+import { sourceWords, cadenzaFileName, fileFrom, whileSignedIn } from "@cadenza/app-state";
 import { downloadCopy, uploadFiles, PlainError } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -37,7 +37,8 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
     const src = f ? sources.conns[f.source]?.client : undefined;
     const conn = to ? sources.conns[to] : undefined;
     if (!f || !src || !conn || !to) return;
-    const name = targets.find((s) => s.id === to)?.name ?? "the source";
+    const target = targets.find((s) => s.id === to);
+    const name = target ? sourceWords(sources.list, target) : "the source";
     // Asked before each request: the source may be signed out or removed while the copy is on its way.
     const still = () => sources.isSignedIn(to);
     const goOn = () => {
@@ -79,7 +80,8 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
   return (
     <Sheet visible={props.from !== null} title="Save a copy" onClose={props.onClose} testID="save-copy-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        A frozen copy you own{targets.length === 1 && to ? ` on ${targets[0]?.name}` : ""}. It won&apos;t follow changes to the original.
+        A frozen copy you own{targets.length === 1 && targets[0] && to ? ` on ${sourceWords(sources.list, targets[0])}` : ""}. It won&apos;t
+        follow changes to the original.
       </Text>
       <SourcePicker label="To" sources={targets} value={to} onChange={choose} evenOne={asks} />
       {to ? null : <Note>{targets.length ? "Choose a server." : "Sign in to a source first."}</Note>}

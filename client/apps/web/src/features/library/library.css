@@ -1165,6 +1165,9 @@
   gap: 0.875rem;
   padding-right: 2.75rem;
 }
+.recent-source {
+  overflow-wrap: anywhere;
+}
 .recent .rk {
   display: grid;
   place-items: center;

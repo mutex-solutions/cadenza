@@ -13,8 +13,8 @@ export {
   serializeSources,
   moveSource,
   sourceForUrl,
-  sourceHint,
 } from "./sources.ts";
+export { sourceHint, sourceWords } from "./sourceWords.ts";
 export type { Source } from "./sources.ts";
 export { checkServerUrl } from "./url.ts";
 export { isLanHost, isPrivateHost } from "./hosts.ts";

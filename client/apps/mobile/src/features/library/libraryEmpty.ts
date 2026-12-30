@@ -1,4 +1,5 @@
 import {
+  sourceWords,
   isFiltering,
   sourceEmptyText,
   type FilterNames,
@@ -20,7 +21,8 @@ export interface EmptyMessage {
 export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names: FilterNames): EmptyMessage {
   const signedIn = libs.filter((l) => l.signedIn);
   if (signedIn.length > 0 && signedIn.every((l) => !l.reachable)) {
-    const one = signedIn.length === 1 && signedIn[0] ? signedIn[0].source.name : "your sources";
+    const list = libs.map((l) => l.source);
+    const one = signedIn.length === 1 && signedIn[0] ? sourceWords(list, signedIn[0].source) : "your sources";
     return { title: `Can't reach ${one}.`, body: "Check your connection. The library updates as soon as it's back.", tone: "offline" };
   }
   if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: S.libraryLater.searchTip };

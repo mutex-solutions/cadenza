@@ -3,6 +3,7 @@
  * sign-in, and shows a new account its @name.
  */
 import { useEffect, useState } from "react";
+import { sourceWords } from "@cadenza/app-state";
 import { createClient, type Client } from "@cadenza/app-transport";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "../native/secureStore";
@@ -40,10 +41,11 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
     const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token), fetch: homeFetch() });
     const asked = nameToAsk(client, top.name === "add-source" && !!top.toOpen);
     const s = await sources.add(url, token, given);
-    toast(`Signed in to ${s.name}`);
+    const name = sourceWords(sources.list, s);
+    toast(`Signed in to ${name}`);
     void inTime(recoveryReminder(client, s.id).catch(() => null)).then((remember) => {
       if (!remember || !sources.isSignedIn(s.id, token)) return;
-      toast(`Replace your shorter recovery codes for ${s.name} in Settings → Account on the web.`, undefined, 0);
+      toast(`Replace your shorter recovery codes for ${name} in Settings → Account on the web.`, undefined, 0);
       void remember().catch(() => undefined);
     });
     alsoUse(s, also);

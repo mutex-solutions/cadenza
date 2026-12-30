@@ -1,4 +1,6 @@
 import { sourceHint } from "@cadenza/app-state";
+import { useContext } from "react";
+import { ShellContext } from "../../app/shell";
 import { CellGroup } from "../../ui/CellGroup";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SheetItem } from "../../ui/SheetItem";
@@ -11,6 +13,7 @@ export function SourcePicker(props: {
   onChange: (id: string) => void;
   evenOne?: boolean;
 }) {
+  const list = useContext(ShellContext)?.sources.list ?? props.sources;
   if (props.sources.length < (props.evenOne ? 1 : 2)) return null;
   return (
     <>
@@ -21,7 +24,7 @@ export function SourcePicker(props: {
             key={s.id}
             kind="radio"
             label={s.name}
-            hint={sourceHint(props.sources, s)}
+            hint={sourceHint(list, s)}
             checked={props.value === s.id}
             onPress={() => props.onChange(s.id)}
             testID={`source-${s.id}`}

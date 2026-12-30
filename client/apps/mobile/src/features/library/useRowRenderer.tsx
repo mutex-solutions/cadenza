@@ -1,7 +1,16 @@
 // How the library list draws a row. Scrolling, a reload or a redraw of the screen draws only the rows that changed.
 import { useCallback, useRef, type ComponentRef, type Ref } from "react";
 import type { View as RowView } from "react-native";
-import { foundVersion, linkOpened, pageFrom, rowNewLabel, type LibraryRow, type RecentEntry, type SourceLibrary } from "@cadenza/app-state";
+import {
+  sourceWords,
+  foundVersion,
+  linkOpened,
+  pageFrom,
+  rowNewLabel,
+  type LibraryRow,
+  type RecentEntry,
+  type SourceLibrary,
+} from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -63,12 +72,15 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
   return useCallback(
     ({ item: r, index }: { item: LibraryRow; index: number }) => {
       if (r.kind !== "item") return <BoxRow row={r} rows={rows} index={index} actions={boxes} foldable={foldable} />;
+      const source = r.showSource ? libs.find((l) => l.source.id === r.sourceId)?.source : undefined;
+      const name = source && sourceWords(sources.list, source);
       const key = `${r.sourceId}/${r.item.id}`;
       return (
         <LibraryItemRow
           item={r.item}
           sourceId={r.sourceId}
-          sourceName={r.showSource ? libs.find((l) => l.source.id === r.sourceId)?.source.name : undefined}
+          sourceName={name === source?.name ? name : undefined}
+          sourceLine={name !== source?.name ? name : undefined}
           selected={selected === key}
           // A group runs while rows are items.
           first={rows[index - 1]?.kind !== "item"}
@@ -87,6 +99,6 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
         />
       );
     },
-    [rows, now, libs, foldable, conns, opened, senders, boxes, selected, refOf, open, menu, restore],
+    [rows, now, libs, sources.list, foldable, conns, opened, senders, boxes, selected, refOf, open, menu, restore],
   );
 }

@@ -20,7 +20,9 @@ const spokenValue = (value: string | undefined) => value?.replaceAll(ZERO, "");
  */
 export function SettingRow(props: {
   title: string;
+  hint?: string;
   value?: string;
+  valueHint?: string;
   /** The value says something is wrong. */
   bad?: boolean;
   icon?: IconName;
@@ -41,7 +43,7 @@ export function SettingRow(props: {
   const large = useLargeText();
   const scale = useTextScale();
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
-  const label = props.label ?? [props.title, spokenValue(props.value)].filter(Boolean).join(", ");
+  const label = props.label ?? [props.title, props.hint, spokenValue(props.value), props.valueHint].filter(Boolean).join(", ");
   const end = props.value || props.right || props.chevron || props.out;
   // As wide as the row: a title with no room beside its value goes on a line of its own, but an arrow alone stays beside it.
   const alone = !props.value && !props.right;
@@ -56,13 +58,27 @@ export function SettingRow(props: {
         maxFontSizeMultiplier={maxFontSizeMultiplier}
         style={[styles.title, alone && styles.alone, { color }, props.tone === "add" && styles.strong, style]}
       >
-        {props.title}
+        {props.hint ? (
+          <>
+            {props.title}
+            <Text style={[styles.hint, { color: colors.muted }]}>{`\n${props.hint}`}</Text>
+          </>
+        ) : (
+          props.title
+        )}
       </Text>
       {end ? (
         <View style={styles.end}>
           {props.value ? (
             <Text style={[styles.value, { color: props.bad ? colors.danger : colors.muted }, props.bad && styles.strong]}>
-              {props.value}
+              {props.valueHint ? (
+                <>
+                  {props.value}
+                  <Text style={styles.hint}>{`\n${props.valueHint}`}</Text>
+                </>
+              ) : (
+                props.value
+              )}
             </Text>
           ) : null}
           {props.right}
@@ -126,5 +142,6 @@ const styles = StyleSheet.create({
   alone: { flexBasis: 0 },
   strong: { fontWeight: "600" },
   end: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto", maxWidth: "100%", flexShrink: 1 },
+  hint: { fontFamily: MONO, fontWeight: "400", fontSize: 13, lineHeight: 18 },
   value: { fontFamily: MONO, fontSize: 15, lineHeight: 21, textAlign: "right", flexShrink: 1 },
 });

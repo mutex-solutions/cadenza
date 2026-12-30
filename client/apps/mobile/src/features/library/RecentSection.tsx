@@ -5,6 +5,7 @@ import {
   recentLabel,
   recentLine,
   recentMatching,
+  recentSource,
   recentTitle,
   recentWhen,
   rowNewLabel,
@@ -12,6 +13,7 @@ import {
   type SourceLibrary,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
+import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { onHold } from "../../ui/hold";
 import { Icon } from "../../ui/Icon";
@@ -43,6 +45,9 @@ export function RecentSection(props: {
   const [held, setHeld] = useState<RecentEntry | null>(null);
   const shape = useShape();
   const large = useLargeText();
+  // Every source of this phone, also one a filter leaves out of the rows: a namesake among them needs its address.
+  const { list } = useShell().sources;
+  const sources = list?.length ? list : props.libs.map((l) => l.source);
   const shown = recentMatching(props.entries, props.query);
   const q = props.query.trim();
   const r = shape.groupRadius;
@@ -62,6 +67,7 @@ export function RecentSection(props: {
         />
       ) : (
         shown.map((e, i) => {
+          const entry = recentSource(e, sources);
           const items =
             e.kind === "artifact" ? props.libs.find((l) => l.source.id === e.source)?.items : props.libs.flatMap((l) => l.items);
           const item = items ? recentItem(e, items) : undefined;
@@ -86,7 +92,7 @@ export function RecentSection(props: {
                 ref={props.rowRef?.(e.url)}
                 testID={`recent-${i}`}
                 accessibilityRole="button"
-                accessibilityLabel={recentLabel(e, props.now, newLabel)}
+                accessibilityLabel={recentLabel(entry, props.now, newLabel)}
                 onPress={() => props.onOpen(e)}
                 {...onHold(() => setHeld(e))}
                 style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
@@ -102,13 +108,13 @@ export function RecentSection(props: {
                       {recentTitle(e)}
                     </Title>
                   </View>
-                  <Text style={[styles.line, { color: colors.muted }]}>{recentLine(e)}</Text>
+                  <Text style={[styles.line, { color: colors.muted }]}>{recentLine(entry)}</Text>
                   <Text style={[styles.when, { color: colors.muted }]}>{recentWhen(e, props.now)}</Text>
                 </View>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={S.libraryLater.recentRemove(recentTitle(e))}
+                accessibilityLabel={S.libraryLater.recentRemove(entry === e ? recentTitle(e) : `${recentTitle(e)}, ${entry.where}`)}
                 onPress={() => props.onRemove(e)}
                 hitSlop={4}
                 style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}

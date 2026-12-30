@@ -34,3 +34,8 @@ describe("pullResult", () => {
     expect(pullResult([lib("Home", { signedIn: false })], null)).toBeNull();
   });
 });
+
+it("identifies which of two namesakes is away", () => {
+  const other = lib("Other", { source: { id: "other", name: "Home", host: "home.lan:9090" }, reachable: false });
+  expect(cantReach([lib("Home"), other])).toBe("Can't reach Home (home.lan:9090).");
+});

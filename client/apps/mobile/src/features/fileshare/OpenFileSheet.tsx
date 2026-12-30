@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
+import { sourceWords, cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
 import { clipTitle, uploadFiles, type Client } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -84,7 +84,8 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
   }
 
   const have = preview?.have;
-  const name = places.find((p) => p.id === to)?.name;
+  const place = places.find((p) => p.id === to);
+  const name = place && sourceWords(sources.list, place);
   return (
     <Sheet visible={props.visible} title="Open a .cadenza file" onClose={props.onClose} step={preview?.status} testID="open-file-sheet">
       {to && have && file ? (

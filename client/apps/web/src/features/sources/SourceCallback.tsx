@@ -2,6 +2,7 @@ import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
+import { sourceNames } from "./sourceNames.ts";
 import { useServices } from "../../app/services.tsx";
 import { applyAlso, takeAlso } from "./also.ts";
 import { finishSignIn } from "./finish.ts";
@@ -35,7 +36,7 @@ export default function SourceCallback() {
         const { syncThrough } = await import("../../app/settingsSync.ts");
         return applyAlso(also, {
           home: client,
-          source: { name: sc.source.name, url: sc.source.url, client: sc.client },
+          source: { name: sourceNames(sources.getState()).name(id) ?? sc.source.name, url: sc.source.url, client: sc.client },
           say: (m) => toaster.show(m),
           syncThrough: (url) => syncThrough(url, true),
         });

@@ -1,3 +1,4 @@
+import { sourceWords } from "@cadenza/app-state";
 import { useEffect } from "react";
 import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
@@ -24,7 +25,7 @@ export function SourcePageScreen({ sourceId, page }: { sourceId: string; page: S
   const Page = PAGES[page];
   return (
     <SettingPage
-      title={conn && (sources.list?.length ?? 0) > 1 ? `${title} · ${conn.source.name}` : title}
+      title={conn && (sources.list?.length ?? 0) > 1 ? `${title} · ${sourceWords(sources.list, conn.source)}` : title}
       onBack={() => nav({ type: "pop" })}
       testID={`${page}-page`}
     >

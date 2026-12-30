@@ -25,6 +25,7 @@ import { askNow } from "./askNow.ts";
 import { OwedSignOuts } from "./owedSignOuts.ts";
 import { homeIds, readList } from "./sourceList.ts";
 import { dropPending, forgetKept, HOME_NAME_KEY, keep, LIST_KEY, PENDING_KEY, read, takeList } from "./sourcesKept.ts";
+import { sourceNames } from "./sourceNames.ts";
 import { CALLBACK_PATH, emptySources, homeNameOf, registryLoaded, type Known } from "./sourcesStart.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
 import { notifyNeedsYou } from "./notifyNeedsYou.ts";
@@ -456,7 +457,8 @@ export class SourceRegistry {
     if (n !== undefined && !st.error) {
       const was = this.needs.get(id);
       this.needs.set(id, n);
-      if (this.d.toaster && was !== undefined && n > was) notifyNeedsYou(this.d.toaster, this.source(id)?.name ?? sc.source.name, n);
+      if (this.d.toaster && was !== undefined && n > was)
+        notifyNeedsYou(this.d.toaster, sourceNames(this.state).name(id) ?? sc.source.name, n);
     }
     this.publish();
   }

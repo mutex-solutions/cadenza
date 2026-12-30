@@ -5,6 +5,7 @@ import type { RouteProps } from "../../app/registry.ts";
 import { usePath } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
+import { sourceNames } from "./sourceNames.ts";
 import { useSources } from "./useSources.ts";
 import "./registry.ts";
 
@@ -28,7 +29,7 @@ export default function SourceArtifact({ params }: RouteProps) {
   if (!scope || view.status === "signed-out")
     return (
       <div className="lib-msg">
-        <p>Sign in to {view.source.name} to open this.</p>
+        <p>Sign in to {sourceNames(st).name(id)} to open this.</p>
         <Button onClick={() => void sources.full.signIn(id)}>Sign in again</Button>
       </div>
     );

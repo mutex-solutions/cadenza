@@ -227,3 +227,9 @@ describe("leaving a server", () => {
     });
   });
 });
+
+it("names the server in the question before leaving one of two namesakes", async () => {
+  await show({ ...HOME, name: WORK.name });
+  await press("source-sign-out");
+  expect(screen.getByRole("header", { name: /Sign out of Work.*cz.local:8080/ })).toBeTruthy();
+});

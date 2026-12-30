@@ -18,19 +18,6 @@ export interface Source {
   removedElsewhere?: true;
 }
 
-/**
- * What tells a source apart where you choose one: its address (host and port) when another source has the same
- * name, as two servers on one computer do; otherwise nothing.
- */
-export function sourceHint(
-  list: readonly { id: string; name: string }[],
-  s: { id: string; name: string; url?: string; host?: string },
-): string | undefined {
-  const name = s.name.trim().toLowerCase();
-  if (!list.some((o) => o.id !== s.id && o.name.trim().toLowerCase() === name)) return undefined;
-  return s.host ?? (s.url ? sourceId(s.url) : s.id);
-}
-
 /** The address a source is stored and shown with: the hosted service by its web address. */
 function sourceUrl(url: string): string {
   return sourceId(url) === HOSTED_LINK_HOST ? HOSTED_URL : url;

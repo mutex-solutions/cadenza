@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { RecentStore, type RecentEntry, type SourcesLibraryState } from "@cadenza/app-state";
+import { RecentStore, type RecentEntry, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { fakeLibrary, libItem, shellWith, sourceLib } from "../../test/library";
 import { screenReaderProblems } from "../../test/a11y";
 import { LibraryScreen } from "./LibraryScreen";
@@ -30,14 +30,14 @@ const shared = libItem("sh1", {
   groups: { client: "shared", author: "shared" },
 });
 
-async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState> = {}) {
+async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState> = {}, list?: Source[]) {
   const recent = new RecentStore({ shelf: { read: async () => JSON.stringify(entries), write: async () => undefined }, now: () => NOW });
   await recent.load();
   const library = fakeLibrary({
     libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true, updated_at: NOW }), libItem("a2"), shared])],
     ...state,
   });
-  const { Wrapper, toast } = shellWith(library, undefined, {}, recent);
+  const { Wrapper, toast } = shellWith(library, list, {}, recent);
   const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
   await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
   return { recent, library, props, toast };
@@ -146,4 +146,20 @@ it("lets Clear all move below the heading when the text is large", async () => {
   const row = screen.getByRole("button", { name: "Clear all" }).parent;
   expect(row).toBe(screen.getByRole("header", { name: "Recently viewed" }).parent);
   expect(row).toHaveStyle({ flexWrap: "wrap", paddingHorizontal: 16 });
+});
+
+it("uses the current address for a recent artifact on a moved namesake", async () => {
+  const lib = (id: string, host: string) => sourceLib(id, [], { source: { id, name: "Home", host } });
+  const { recent } = await setup([art], { libs: [lib("home", "now.test:9090"), lib("other", "now.test:8080")] });
+  await act(async () => recent.show(true));
+  expect(screen.getByTestId("recent-0").props.accessibilityLabel).toContain("Home (now.test:9090)");
+  expect(screen.getByText(/Home \(now.test:9090\)/)).toBeTruthy();
+});
+
+it("keeps a namesake's address in Recently viewed while a filter shows only one of the two sources", async () => {
+  const list = ["9090", "8080"].map((port, i) => ({ id: i ? "other" : "home", name: "Home", url: `https://now.test:${port}`, addedAt: i }));
+  const shown = sourceLib("home", [], { source: { id: "home", name: "Home", host: "now.test:9090" } });
+  const { recent } = await setup([art], { libs: [shown] }, list);
+  await act(async () => recent.show(true));
+  expect(screen.getByTestId("recent-0").props.accessibilityLabel).toContain("Home (now.test:9090)");
 });
