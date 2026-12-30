@@ -228,6 +228,11 @@ With Homebrew: `cadenza setup --remove && brew uninstall cadenza`, and `brew uni
 
 ## Go back to an earlier version
 
+**First compare the two versions:** `cadenza-server version --schema` in each (v0.3.16 or later). If they print the same
+schemas, install the earlier version (`cadenza-server upgrade --version <version>` after `install-server.sh`, else its
+image or package) and stop here: the database fits, and restoring a backup
+would only undo newer work. The rest of this section is for versions with different schemas.
+
 An earlier version doesn't start on a database that a later one updated, so going back means restoring the backup you
 made before the update. Everything since then is undone, **also what people closed**: links they removed,
 switched off, let expire or reset, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
