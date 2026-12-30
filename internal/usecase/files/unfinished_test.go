@@ -95,10 +95,7 @@ func TestUploadsAskedForAtOnceStayWithinTheLimit(t *testing.T) {
 	}
 	free := true
 	repo.before = func() {
-		m := &s.quotaLocks.stripes[s.quotaLocks.stripe("o_1")]
-		if free = m.TryLock(); free {
-			m.Unlock()
-		}
+		free = !s.quotaLocks.held("o_1")
 	}
 	if err := askVideo(s, "c", videoSize); err != nil {
 		t.Fatal(err)
