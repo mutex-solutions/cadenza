@@ -9,7 +9,31 @@ const PART = ".part";
 /** The number keeps two ids apart that read the same as a folder name. */
 const folderOf = (place: string) => place.replace(/[^A-Za-z0-9._-]/g, "_") + "-" + shortHash(place);
 
+// One file for the whole app, outside every place. Leave room for more writes after filling it.
+const ROOM = 256 * 1024;
+function reserve(file: File) {
+  try {
+    if ((file.exists && file.size === ROOM) || !(Paths.availableDiskSpace > 4 * ROOM)) return;
+    file.create({ intermediates: true, overwrite: true });
+    try {
+      file.writeSync(" ".repeat(ROOM));
+    } catch {
+      file.delete();
+    }
+  } catch {
+    // A reserve is optional. A failure here must not hide a note or fail its save.
+  }
+}
+
+function outOfSpace(e: unknown) {
+  return (
+    (e as { code?: string } | null)?.code === "ENOSPC" ||
+    /\bENOSPC\b|no space left on device|NSCocoaErrorDomain Code=640\b/i.test(String(e))
+  );
+}
+
 export function noteDisk(place: string): NoteDisk {
+  const spare = new File(Paths.document, "notes", "reserve");
   const dir = new Directory(Paths.document, "notes", folderOf(place));
   const file = (name: string) => new File(dir, name);
   // A write is: the whole text under "<name>.part", the old file away, the part renamed. Stopped between the last
@@ -18,6 +42,22 @@ export function noteDisk(place: string): NoteDisk {
     const part = file(name + PART);
     if (part.exists && !file(name).exists) part.rename(name);
   };
+  async function save(name: string, text: string) {
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    finish(name);
+    const part = file(name + PART);
+    if (part.exists) part.delete();
+    try {
+      await part.write(text);
+    } catch (e) {
+      // A short write isn't a whole file for finish to recover.
+      if (part.exists) part.delete();
+      throw e;
+    }
+    const dest = file(name);
+    if (dest.exists) dest.delete();
+    part.rename(name);
+  }
   return {
     async read(name) {
       finish(name);
@@ -26,21 +66,27 @@ export function noteDisk(place: string): NoteDisk {
     },
     async write(name, text) {
       await orSay("Couldn't save on this phone. Free up some space and try again.", async () => {
-        if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-        finish(name);
-        const part = file(name + PART);
-        if (part.exists) part.delete();
-        await part.write(text);
-        const dest = file(name);
-        if (dest.exists) dest.delete();
-        part.rename(name);
+        try {
+          await save(name, text);
+        } catch (e) {
+          if (outOfSpace(e) && spare.exists) {
+            spare.delete();
+            await save(name, text);
+          }
+          // Keep the warning even if the emergency copy worked.
+          throw e;
+        }
+        reserve(spare);
       });
     },
     async remove(name) {
+      const part = file(name + PART);
+      if (part.exists) part.delete();
       const f = file(name);
       if (f.exists) f.delete();
     },
     async list() {
+      reserve(spare);
       if (!dir.exists) return [];
       for (const e of dir.list()) if (e instanceof File && e.name.endsWith(PART)) finish(e.name.slice(0, -PART.length));
       return dir
