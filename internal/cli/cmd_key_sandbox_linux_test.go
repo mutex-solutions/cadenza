@@ -14,6 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func init() {
+	asAnAgent = func() { _ = unix.Prctl(unix.PR_SET_DUMPABLE, 1, 0, 0, 0) }
+}
+
 // shutIn shuts this copy in as its environment says, and starts it anew.
 func shutIn() {
 	const name = "CADENZA_TEST_KEY_SHUT"
