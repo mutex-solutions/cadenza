@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { beforeEach, expect, it, vi } from "vitest";
-import { openArtifact, ownView, threadView } from "./setup.tsx";
+import { openArtifact, ownView, question, threadView } from "./setup.tsx";
 
 const picture = (name: string) => ({ sha256: name.padEnd(64, "0"), name, type: "image/png", size: 1000 });
 const view = (extra: Partial<ThreadView> = {}): ThreadView => {
@@ -228,6 +228,37 @@ it("keeps the words begun on one picture away from the others and from the comme
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.keyDown(document.body, { key: "c" });
   expect(box(await screen.findByRole("dialog", { name: "Comment" })).value).toBe("");
+});
+
+it.each([true, false])("waits for a picture comment when a new version closes the review (accepted: %s)", async (accepted) => {
+  const q = question("q_r", { review: true, choices: undefined });
+  const first = view({ questions: [q] });
+  const post = first.posts[0]!;
+  let finish!: () => void;
+  const { update, services, f } = openArtifact(first, {
+    ...withFiles(),
+    "POST /api/v1/replies": () =>
+      new Promise((resolve, reject) => {
+        finish = () => (accepted ? resolve({ body: { reply: "r_1" } }) : reject(new Error("offline")));
+      }),
+  });
+  const dialog = await openPicture("after.png");
+  await loaded(dialog);
+  const words = await writeOn(dialog);
+  fireEvent.change(box(words), { target: { value: "Move it up" } });
+  const add = within(words).getByRole<HTMLButtonElement>("button", { name: "Send" });
+  await waitFor(() => expect(add.disabled).toBe(false));
+  fireEvent.click(add);
+  await waitFor(() => expect(f.of("POST", "/api/v1/replies")).toHaveLength(1));
+  update({ ...first, questions: [{ ...q, status: "replaced" }], posts: [post, { ...post, id: "p_2", seq: 2 }] });
+  await act(async () => void (await services.sync.refreshThread("t1")));
+  expect(screen.queryByText("Not sent")).toBeNull();
+  await act(async () => finish());
+  if (!accepted) {
+    await leave(words);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("What you wrote").value).toBe("after.png: Move it up");
+  } else expect(screen.queryByText("Not sent")).toBeNull();
+  expect(f.of("POST", "/api/v1/replies")).toHaveLength(1);
 });
 
 it("drops the words on a picture that arrived although their answer was lost, and sends them once", async () => {

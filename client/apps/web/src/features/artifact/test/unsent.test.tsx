@@ -7,6 +7,7 @@ import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { makeServices, press, renderWith } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { forgetWords, HOME } from "../../../app/unsentWords.ts";
+import { CommentDialog } from "../CommentDialog.tsx";
 import { useAnswers, type Answers } from "../cards/answers.ts";
 import { key, openArtifact, question, threadView } from "./setup.tsx";
 
@@ -39,6 +40,28 @@ function open(view: ThreadView, routes: Parameters<typeof openArtifact>[1] = {})
 }
 
 describe("a comment", () => {
+  it("keeps the quote and part with the comment when a review is replaced", async () => {
+    const file = { name: "plan.pdf", sha256: "s", size: 1, type: "application/pdf" };
+    const post = { ...p1, attachments: [{ index: 0, file }] };
+    renderWith(
+      <CommentDialog
+        post={post}
+        posts={[post]}
+        agent="Agent"
+        spot={{ attachment: 0, quote: "By Friday" }}
+        access={{ level: 2, requests: [], names: { machines: [], sessions: [] } }}
+        notify={{ done: vi.fn(), changed: vi.fn() }}
+        onClose={vi.fn()}
+      />,
+      makeServices({}).services,
+    );
+    type(screen.getByRole("textbox"), "Thursday instead");
+    cleanup();
+    open(threadView("t1", { posts: [post, p2], questions: [question("q_r", { review: true, status: "replaced" })] }));
+    const copy = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "What you wrote" });
+    expect(copy.value).toBe("“By Friday” in plan.pdf: Thursday instead");
+  });
+
   it("goes to the version it was started on, says so, and then the page moves to the new one", async () => {
     const view = threadView("t1");
     const { f, arrives } = open(view, { "POST /api/v1/replies": sent });

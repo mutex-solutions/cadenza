@@ -12,7 +12,7 @@ import {
   type PostPart,
 } from "@cadenza/app-state";
 import { errorLine, PlainError } from "@cadenza/app-transport";
-import type { FileRef } from "@cadenza/app-transport/api";
+import type { FileRef, Spot } from "@cadenza/app-transport/api";
 import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { Attachments } from "./attach/Attachments.tsx";
 import { useAttached } from "./attach/useAttached.ts";
@@ -29,7 +29,7 @@ export type WithWords = ReturnType<typeof artifactsBody>;
  */
 export function WriteDialog({
   keepAs,
-  pointed = false,
+  pointed,
   title,
   shortTitle,
   field,
@@ -51,7 +51,7 @@ export function WriteDialog({
   /** What the unsent text belongs to: a question or a version. */
   keepAs: string;
   /** It is about one part already, which files alone don't say enough about. */
-  pointed?: boolean;
+  pointed?: Spot;
   title: string;
   shortTitle?: string;
   /** The name of the text box, when the title is not it. */
@@ -91,7 +91,7 @@ export function WriteDialog({
     const { files, artifacts: also } = answers.read(keepAs);
     // Emptied, it was thrown away: the same words written again are a new comment.
     if (!t.trim() && !files) tried.current = {};
-    answers.keep(keepAs, { text: t, part: p?.key, files, artifacts: also, ...tried.current });
+    answers.keep(keepAs, { text: t, part: p?.key, files, artifacts: also, ...tried.current }, pointed);
   };
   const artifacts = computer !== undefined;
   const held = useSyncExternalStore(subscribeAnswers, () => !artifacts && !!answers.read(keepAs).artifacts);

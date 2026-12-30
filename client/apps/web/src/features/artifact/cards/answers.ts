@@ -13,7 +13,7 @@ import {
   type Unsent,
   type Words,
 } from "@cadenza/app-state";
-import type { ThreadView } from "@cadenza/app-transport/api";
+import type { Spot, ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
 import { HOME, OLD_ANSWERS, oldAnswers, markOf, signInAt } from "../../../app/unsentWords.ts";
@@ -106,7 +106,7 @@ export interface Answers {
   /** The words kept under this key; empty when there are none. */
   read: (key: string) => Words;
   /** Keeps the words under this key; with none left the key goes. Nothing is kept once the person has signed out. */
-  keep: (key: string, answer: Words) => void;
+  keep: (key: string, answer: Words, spot?: Spot) => void;
   /** Keeps words while they are sent (sendWords). */
   whileSending: (key: string, sent: Words) => (answer: Words) => void;
 }
@@ -156,7 +156,7 @@ export function useUnsent(view: ThreadView, postId?: string, owner?: Membership[
   );
   const snapshot = useSyncExternalStore(subscribeAnswers, () => {
     const { unsent, arrived } = find();
-    return `${unsent.map((u) => u.key).join()}:${arrived.join()}:${arrivedSpots(view, answers.read).join()}`;
+    return `${unsent.map((u) => u.key + u.text).join()}:${arrived.join()}:${arrivedSpots(view, answers.read).join()}`;
   });
   useEffect(() => {
     for (const key of find().arrived) answers.keep(key, {});

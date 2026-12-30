@@ -56,7 +56,9 @@ export function useUnsent(view: ThreadView | undefined, postId?: string, owner?:
   );
   const snapshot = useSyncExternalStore(unsent.subscribe, () => {
     const kept = read();
-    return view && kept ? `${kept.unsent.map((u) => u.key).join()}:${kept.arrived.join()}:${arrivedSpots(view, store.read).join()}` : "";
+    return view && kept
+      ? `${kept.unsent.map((u) => u.key + u.text).join()}:${kept.arrived.join()}:${arrivedSpots(view, store.read).join()}`
+      : "";
   });
   useEffect(() => {
     for (const key of read()?.arrived ?? []) store.keep(key, {});
