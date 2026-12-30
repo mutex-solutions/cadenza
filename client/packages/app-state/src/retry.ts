@@ -1,4 +1,4 @@
-import { ApiError } from "@cadenza/app-transport";
+import { nextTryIn } from "./nextTry.ts";
 
 const FIRST_MS = 2000;
 const MAX_MS = 30_000;
@@ -7,11 +7,6 @@ const MAX_MS = 30_000;
  *  when its last answer, e, asked for more. */
 export function retryDelay(attempt: number, e?: unknown): number {
   return nextTryIn(e, Math.min(FIRST_MS * 2 ** Math.max(0, attempt), MAX_MS));
-}
-
-/** The wait before asking again by itself: ms, or longer when the server said that it takes no more for a while. */
-export function nextTryIn(e: unknown, ms: number): number {
-  return Math.max(ms, (e instanceof ApiError ? (e.retryAfter ?? 0) : 0) * 1000);
 }
 
 /** When a save goes again: by itself after longer and longer waits, and never before the server takes one again, also

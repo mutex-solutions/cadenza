@@ -1,6 +1,8 @@
 // Only a signed-in browser needs to follow the server's change log.
 import { SyncEngine } from "@cadenza/app-transport";
 
+export { heard } from "./heard.ts";
+
 type Options = ConstructorParameters<typeof SyncEngine>[0];
 
 /** How changes on the server arrive: what a test gives, or the browser's own stream; null where there is none. */

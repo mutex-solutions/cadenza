@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { fakeLibrary, libItem } from "../test/library.ts";
 import { LIBRARY_ROWS, ROWS_NOW } from "../test/libraryRows.ts";
-import { newsIn } from "./days.ts";
+import { newsIn } from "./news.ts";
 import { hasBoxes, NO_FILTERS, type GroupBy } from "./filters.ts";
 import { libraryRows, type SourceLibrary } from "./rows.ts";
 import { buildSections } from "./sections.ts";

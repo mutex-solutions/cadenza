@@ -12,14 +12,7 @@ import { flushSync } from "react-dom";
 
 // The signed-out screens load on use: a signed-in visit never downloads them (bundle budget).
 const signin = () => import("../features/signin/index.ts");
-const AppConsent = lazy(() => signin().then((m) => ({ default: m.AppConsent })));
-const EmailLinkPage = lazy(() => signin().then((m) => ({ default: m.EmailLinkPage })));
-const Login = lazy(() => signin().then((m) => ({ default: m.Login })));
-const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })));
-const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
-// On its own: the pages above come with much that nobody signed in needs.
-const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
-const SigninFailed = lazy(() => signin().then((m) => ({ default: m.SigninFailed })));
+const SignedOutScreens = lazy(() => signin().then((m) => ({ default: m.SignedOutScreens })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 // Files dropped before it is here are kept by start.js.
 const NoFiles = lazy(() => import("../features/artifact/upload/NoFiles.tsx").then((m) => ({ default: m.NoFiles })), byItself());
@@ -128,12 +121,6 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
-}
-
-/** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ dropped, ...page }: { onDone: () => void; back: number; dropped: boolean }) {
-  const [link] = useState(() => location.pathname === "/signin/email");
-  return link && !dropped ? <EmailLinkPage onDone={page.onDone} /> : <SigninPage {...page} dropped={dropped} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -423,21 +410,7 @@ function SignedIn() {
 
   switch (auth) {
     case "setup":
-      return (
-        <BeforeApp>
-          {version?.setup_by_email ? (
-            <OwnerSetup legal={version?.legal} onDone={signedIn} />
-          ) : (
-            <Login
-              setup
-              tokenNeeded={version?.setup_token_needed ?? false}
-              local={version?.mode === "local"}
-              legal={version?.legal}
-              onDone={signedIn}
-            />
-          )}
-        </BeforeApp>
-      );
+    case "login":
     case "app":
     case "other":
     case "failed": {
@@ -447,24 +420,20 @@ function SignedIn() {
       };
       return (
         <BeforeApp>
-          {auth === "app" ? (
-            <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
-          ) : auth === "other" ? (
-            <OtherAccount onSignOut={session.logout} onStay={stay} />
-          ) : (
-            <SigninFailed onStay={stay} />
-          )}
+          <SignedOutScreens
+            screen={auth}
+            dropped={dropped}
+            version={version}
+            back={back}
+            onDone={signedIn}
+            onSignOut={session.logout}
+            onStay={stay}
+          />
         </BeforeApp>
       );
     }
     case "name":
       return <BeforeApp>{nameScreen}</BeforeApp>;
-    case "login":
-      return (
-        <BeforeApp>
-          <AtSignIn onDone={signedIn} back={back} dropped={dropped} />
-        </BeforeApp>
-      );
     case "error":
       return (
         <BeforeApp>
