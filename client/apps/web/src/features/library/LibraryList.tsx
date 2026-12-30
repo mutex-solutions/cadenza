@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { agoText, dayKey, endsRecent, isFiltered, repoName, type GroupBy, type SessionBlock } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { DraftSummary } from "@cadenza/app-transport/api";
@@ -46,7 +46,35 @@ function useLoadMore(state: LibraryState, shut: boolean) {
     io.observe(el);
     return () => io.disconnect();
   }, [more, library]);
-  return end;
+  const done = !next;
+  return useCallback(
+    (el: HTMLDivElement | null) => {
+      end.current = el;
+      if (!el) return;
+      if (done) hideMore(el);
+      else el.classList.remove("gone");
+    },
+    [done],
+  );
+}
+
+/** Keep the following band under the pointer. Hold the page height until the band is back in place: otherwise
+ * the browser clamps the scroll when the footer goes, and a click can miss even at the very end of the page. */
+function hideMore(el: HTMLElement) {
+  const main = el.closest<HTMLElement>(".lib-main");
+  const band = el.closest(".src-sec")?.nextElementSibling;
+  if (main && band?.matches(".src-sec") && scrollY + innerHeight + el.offsetHeight > document.documentElement.scrollHeight) {
+    const top = band.getBoundingClientRect().top;
+    if (top < innerHeight) {
+      const min = main.style.minHeight;
+      main.style.minHeight = `${main.getBoundingClientRect().height}px`;
+      el.classList.add("gone");
+      window.scrollBy({ top: Math.round(band.getBoundingClientRect().top - top), behavior: "instant" });
+      main.style.minHeight = min;
+      return;
+    }
+  }
+  el.classList.add("gone");
 }
 
 /**
@@ -210,7 +238,7 @@ export function LibraryList({ state: latest, compact, currentId, shut: allShut =
         );
       })}
       {more && (
-        <div ref={end} className={state.next ? "lib-more" : "lib-more gone"}>
+        <div ref={end} className="lib-more">
           {more}
         </div>
       )}
