@@ -1,6 +1,6 @@
 /** The services' wiring between the change feed and the library. */
 import { memoryStorage } from "@cadenza/app-transport";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { libItem, libPage, makeServices } from "./test/helpers.tsx";
 import { Stream } from "./test/stream.ts";
 
@@ -88,7 +88,12 @@ describe("a note whose first version comes after the page was loaded again", () 
 });
 
 describe("the library after the server restarts", () => {
-  it("lists what was made while the server was away, without a reload", async () => {
+  it.each([
+    { random: 0, delay: 2001 },
+    { random: 1 - Number.EPSILON, delay: 2400 },
+  ])("lists what was made while the server was away, without a reload, after $delay ms", async ({ random, delay }) => {
+    const spread = vi.spyOn(Math, "random").mockReturnValue(random);
+    onTestFinished(() => spread.mockRestore());
     let down = false;
     let items = [libItem("t1")];
     const up =
@@ -116,15 +121,18 @@ describe("the library after the server restarts", () => {
     // The server stops: the stream gives up and the first poll fails.
     down = true;
     for (let i = 0; i < 3; i++) stream.onerror?.();
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(0);
     expect(services.sync.getState().connection).toBe("offline");
 
     // The next poll waits 2 s plus up to 20% to spread retries across sources.
     down = false;
     items = [libItem("t2"), libItem("t1")];
-    await vi.advanceTimersByTimeAsync(1990);
+    await vi.advanceTimersByTimeAsync(delay - 1);
     expect(services.sync.getState().connection).toBe("offline");
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(services.sync.getState().connection).toBe("polling");
+    expect(services.library.getState().counts?.needs_you).toBe(1);
+    await vi.advanceTimersByTimeAsync(150); // The library debounces its reload.
     // It waits behind the New button; the counts are up to date at once.
     expect(services.library.getState().view.waiting.map((i) => i.id)).toEqual(["t2"]);
     expect(services.library.getState().items.map((i) => i.id)).toEqual(["t1"]);
