@@ -120,7 +120,7 @@ var routeLimits = map[string]routeLimit{
 	"grant-edit":                   {404, 3, 3},
 	"grant-remove":                 {404, 3, 3},
 	"grants":                       {200, 3, 3},
-	"host-key-add":                 {200, 4, 6},
+	"host-key-add":                 {200, 5, 7}, // counts the keys there are: an account has at most 100
 	"host-key-remove":              {200, 3, 3},
 	"host-key-set":                 {404, 3, 3},
 	"host-keys":                    {200, 4, 4},
