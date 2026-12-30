@@ -1,6 +1,6 @@
 // Sends what notifications show, as chosen in this browser. A choice goes out at once, and the request outlasts the page.
 // One to show less is kept here until the server confirms it, and until then this browser's notifications say nothing of
-// what they are about (public/sw.js). One to show more is sent once and never again by itself. Each goes with the number of
+// what they are about (public/sw.js). One to show more stays only in this page. Each goes with the number of
 // the choice it was made on, so the server refuses to show more when somebody chose since, in whatever order they arrive.
 import { showsMore, showsNow, type Shows } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
@@ -13,7 +13,7 @@ const MARK = "cadenza-shows-less";
 /** The saved copy of the app, also named there. */
 const SHELL = "cadenza-shell-v2";
 
-/** A choice to show less that the server hasn't confirmed; rev: the shows_rev it was made on. */
+/** A choice that the server hasn't confirmed; rev: the shows_rev it was made on. */
 interface Kept {
   account: string;
   shows: Shows;
@@ -49,8 +49,8 @@ export class ShowsSending {
   private readonly heard = new Set<() => void>();
   /** Goes up with each choice: only the last one says how it went. */
   private turn = 0;
-  /** The last request on its way. It never rejects. */
-  private flight?: Promise<void>;
+  /** Only a confirmed choice can give the next click a new number. Refusals return none. */
+  private flight?: Promise<NotificationSettings | void>;
   private marking: Promise<unknown> = Promise.resolve();
   /** What the browser had no room to keep. */
   private unwritten?: Kept;
@@ -82,22 +82,24 @@ export class ShowsSending {
     this.set({ trying: undefined, unsaved: undefined });
     if (!more) await this.less(shows, server.shows_rev);
     else {
-      // One at a time: showing more needs the number that what is on its way leaves behind.
-      if (this.flight) await this.flight;
-      if (turn === this.turn && this.kept()) await this.resend();
+      // Only step past our own choice, never one made elsewhere while the page was behind.
+      let confirmed = this.flight && (await this.flight);
+      if (turn === this.turn && this.kept()) confirmed = await this.resend();
+      const base = confirmed && confirmed.shows_rev === (server.shows_rev ?? 0) + 1 ? confirmed : server;
       if (turn !== this.turn) return false;
       if (this.kept()) this.set({ unsaved: "more" });
-      else await this.fly(this.more(this.newest(server), shows, turn));
+      else await this.fly(this.more(base, shows, turn));
     }
     return turn === this.turn && !this.state.unsaved;
   }
 
   /** Sends again what is kept, unless something is on its way. */
-  async resend(): Promise<void> {
+  async resend(): Promise<NotificationSettings | void> {
+    write("cadenza.notify-more", null); // Discard any choice left by an earlier version.
     const k = this.kept();
-    if (this.flight) await this.flight;
-    else if (k) await this.less(k.shows, k.rev);
-    else await this.mark();
+    if (this.flight) return this.flight;
+    if (k) return this.less(k.shows, k.rev);
+    await this.mark();
   }
 
   /** Somebody else uses this browser now. */
@@ -112,7 +114,7 @@ export class ShowsSending {
     this.heard.forEach((f) => f());
   }
 
-  private fly(work: Promise<void>): Promise<void> {
+  private fly(work: Promise<NotificationSettings | void>) {
     const flight = work.finally(() => {
       if (this.flight !== flight) return;
       this.flight = undefined;
@@ -123,32 +125,49 @@ export class ShowsSending {
     return flight;
   }
 
-  private send(shows: Shows, rev?: number) {
-    return this.client.call("notification-settings-change", { body: { shows, shows_rev: rev }, keepalive: true });
+  private send(shows: Shows, rev: number | undefined, noWait: boolean) {
+    return this.client.call("notification-settings-change", { body: { shows, shows_rev: rev }, keepalive: true, noWait });
   }
 
-  private async more(server: NotificationSettings, shows: Shows, turn: number): Promise<void> {
+  private async more(server: NotificationSettings, shows: Shows, turn: number) {
+    const account = accountOf(this.client);
+    // Navigation can interrupt even a keepalive request. Hand off the same request once, only while leaving.
+    const leaving = () => {
+      if (turn !== this.turn || account !== accountOf(this.client) || this.kept()) return;
+      void this.send(shows, server.shows_rev, true).then(
+        (said) => this.set({ said }),
+        (e: unknown) => this.set({ said: refusal(e) }),
+      );
+    };
+    window.addEventListener("pagehide", leaving, { once: true });
     this.set({ trying: shows });
+    let confirmed: NotificationSettings | undefined;
     try {
-      this.set({ said: await this.send(shows, server.shows_rev) });
+      confirmed = await this.send(shows, server.shows_rev, true);
+      this.set({ said: confirmed });
     } catch (e) {
       if (turn !== this.turn) return;
       this.set({ unsaved: "more", said: refusal(e), trying: undefined });
-      // It may still arrive: choosing again what was there before makes it too late, or undoes it.
-      if (unsure(e)) await this.less(showsNow(server), server.shows_rev);
+      // A newer answer already makes this request too late. Otherwise undo only an increase.
+      const before = showsNow(server);
+      if (unsure(e) && this.newest(server) === server && showsMore(shows, before)) await this.less(before, server.shows_rev);
+    } finally {
+      window.removeEventListener("pagehide", leaving);
     }
     if (turn === this.turn) this.set({ trying: undefined });
+    return confirmed;
   }
 
-  private less(shows: Shows, rev = 0): Promise<void> {
+  private less(shows: Shows, rev = 0) {
     const k = { account: accountOf(this.client), shows, rev };
     this.keep(k);
     const settled = (said: NotificationSettings) => {
       if (JSON.stringify(this.kept()) === JSON.stringify(k)) this.keep(undefined);
       this.set({ said, unsaved: this.state.unsaved === "less" ? undefined : this.state.unsaved });
+      return said;
     };
     return this.fly(
-      this.send(shows, rev).then(settled, (e: unknown) => {
+      this.send(shows, rev, false).then(settled, (e: unknown) => {
         // Refused: somebody chose since, and that shows even less.
         const now = refusal(e);
         if (now) settled(now);

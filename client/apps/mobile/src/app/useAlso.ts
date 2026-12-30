@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { connectSources, type Source } from "@cadenza/app-state";
+import { errorText } from "../context";
 import type { SourceConn } from "./connections";
 import { useShell, type Shell } from "./shell";
 import type { Sources } from "./useSources";
@@ -33,9 +34,12 @@ async function apply(source: Source, also: Also, to: SourceConn, d: Deps): Promi
   }
   const sync = d.settingsSync;
   if (!also.sync || !sync || (sync.choice.on && sync.choice.through === source.url)) return;
-  // The source already holds other settings: Settings sync asks whose to keep.
-  if (await sync.turnOn(source.url, sync.choice.categories).catch(() => true))
-    d.nav({ type: "push", screen: { name: "setting", page: "sync" } });
+  try {
+    // The source already holds other settings: Settings sync asks whose to keep.
+    if (await sync.turnOn(source.url, sync.choice.categories)) d.nav({ type: "push", screen: { name: "setting", page: "sync" } });
+  } catch (e) {
+    d.toast(errorText(e));
+  }
 }
 
 /** useAlso answers the function to call with a source just added and what else it is for. */

@@ -21,7 +21,7 @@ export async function somethingWaits(id: string): Promise<boolean> {
 }
 
 /** What leaving a source deletes from this phone, in words; empty when nothing waits. */
-export async function lostHere(id: string, doing: "Signing out" | "Removing it"): Promise<string> {
+export async function lostHere(id: string, doing: Parameters<typeof leavingWords.lost>[1]): Promise<string> {
   const { waiting, whole } = await waitingHere(id);
   return [leavingWords.lost(waiting, doing, "phone"), whole ? "" : S.sources.unreadHere].filter(Boolean).join(" ");
 }

@@ -46,6 +46,23 @@ describe("Settings → Data → Delete account", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("asks again for a drawing saved after the dialog opened", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/account/delete": () => ({ body: {} }) });
+    renderWith(<DeleteAccount me={member} onDeleted={vi.fn()} />, services);
+    const dlg = open();
+    fireEvent.change(within(dlg).getByRole("textbox"), { target: { value: member.email } });
+    words.keep("home", "drawing", "late", "{}");
+    onTestFinished(() => words.drop("home", "drawing", "late"));
+    const remove = within(dlg).getByRole("button", { name: "Delete account" });
+    await act(async () => {
+      fireEvent.click(remove);
+    });
+    expect(f.of("POST", "/api/v1/account/delete")).toHaveLength(0);
+    expect(dlg.textContent).toContain("Not sent yet: 1 drawing.");
+    fireEvent.click(remove);
+    await waitFor(() => expect(f.of("POST", "/api/v1/account/delete")).toHaveLength(1));
+  });
+
   it("names what was not sent yet, which no export has", () => {
     words.keep("home", "drawing", "new", "{}");
     onTestFinished(() => words.drop("home", "drawing", "new"));

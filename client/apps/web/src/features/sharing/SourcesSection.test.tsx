@@ -39,6 +39,7 @@ describe("SourcesSection", () => {
       "GET /api/v1/host-keys": () => ({ body: { keys: [] } }),
     });
     renderWith(<SourcesSection name="Home" />, services);
+    expect(screen.getByText(/^This browser only\./)).toBeTruthy();
     const sync = screen.getByRole("switch", { name: "Keep new public pages up to date" });
     expect(sync.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(sync);

@@ -31,6 +31,7 @@ export function DeleteAccount({
   const want = me.email || me.owner_id;
   const ok = typed.trim().toLowerCase() === want.toLowerCase();
   const remove = useAction(async () => {
+    waiting.check();
     setStale(false);
     try {
       await client.call("account-delete", { body: { confirm: typed.trim() } });
