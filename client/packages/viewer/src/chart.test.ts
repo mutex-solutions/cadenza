@@ -121,6 +121,26 @@ describe("sizedToContainer", () => {
     el.remove();
   });
 
+  it("hides the picture from a screen reader where its values are said beside it, also when it is drawn again", async () => {
+    const { renderChart } = await import("./lazy/chart.ts");
+    const draw = async (said: boolean) => {
+      const el = document.createElement("div");
+      if (said) el.dataset.said = "";
+      for (let i = 0; i < 2; i++) {
+        embed.mockImplementationOnce((async (box: HTMLElement) => {
+          box.innerHTML = "<svg></svg><input>";
+          box.setAttribute("role", "graphics-document");
+          box.setAttribute("aria-label", "Vega visualization");
+          return { finalize };
+        }) as unknown as typeof embed);
+        await renderChart(el, { mark: "bar" });
+      }
+      return [el.getAttribute("role"), el.getAttribute("aria-label"), el.querySelector("svg")!.getAttribute("aria-hidden")];
+    };
+    expect(await draw(true)).toEqual([null, null, "true"]);
+    expect(await draw(false)).toEqual(["graphics-document", "Vega visualization", null]);
+  });
+
   it("takes the old chart down when it is drawn again", async () => {
     const { renderChart } = await import("./lazy/chart.ts");
     const el = document.createElement("div");

@@ -18,7 +18,7 @@ const REGISTERED: Record<string, DeviceRegistration> = {
   b: { deviceId: "db", route: "relay", relayServer: "srv-b" },
 };
 
-type Said = { needs: number; fromKept?: boolean; reachable?: boolean };
+type Said = { needs?: number; fromKept?: boolean; reachable?: boolean };
 
 /** A phone signed in to these servers, with what each last said, and a question of each on its screen. */
 async function phone(said: Record<string, Said>, o: { ids?: string[]; registered?: typeof REGISTERED } = {}) {
@@ -27,7 +27,12 @@ async function phone(said: Record<string, Said>, o: { ids?: string[]; registered
   const listeners = new Set<() => void>();
   const libs = new Map<string, object>();
   const say = (id: string, { needs, fromKept, reachable = true }: Said) =>
-    libs.set(id, { source: { id }, counts: { needs_you: needs }, reachable, ...(fromKept ? { fromKept } : {}) });
+    libs.set(id, {
+      source: { id },
+      ...(needs === undefined ? {} : { counts: { needs_you: needs } }),
+      reachable,
+      ...(fromKept ? { fromKept } : {}),
+    });
   for (const [id, s] of Object.entries(said)) say(id, s);
   const library = {
     getState: () => ({ allLibs: [...libs.values()] }),
@@ -36,11 +41,19 @@ async function phone(said: Record<string, Said>, o: { ids?: string[]; registered
       return () => void listeners.delete(f);
     },
   } as unknown as SourcesLibraryStore;
-  const conns = Object.fromEntries(ids.map((id) => [id, { source: { id }, signedIn: true } as unknown as SourceConn]));
+  const signedIn = (list: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, { source: { id }, signedIn: list.includes(id) } as unknown as SourceConn]));
   const store = { getDevice: async (id: string) => registered[id] ?? null };
-  const { result } = await renderHook(() => useAppBadge(conns, library, store));
+  const { result, rerender } = await renderHook((conns: Record<string, SourceConn>) => useAppBadge(conns, library, store), {
+    initialProps: signedIn(ids),
+  });
   await act(async () => undefined);
   return {
+    /** Signs out of a server; what the library has of those that stay is asked for again. */
+    leaves: async (id: string) => {
+      libs.clear();
+      await rerender(signedIn(ids.filter((x) => x !== id)));
+    },
     pushed: (n: number, server?: string) => act(async () => result.current(n, server)),
     says: (id: string, s: Said) =>
       act(async () => {
@@ -102,6 +115,22 @@ it("a total of 0 leaves the question of a server that has not answered yet, unti
   expect(gone()).toContain("srv-b");
 });
 
+it.each(["srv-b", "new-b"])("a zero from %s clears that server's question across a rename", async (sender) => {
+  const registered = { ...REGISTERED, b: { deviceId: "db", relayServer: "new-b", previousRelayServers: ["srv-b"] } };
+  const p = await phone({ a: { needs: 2 }, b: { needs: 1 } }, { registered });
+  await p.pushed(0, sender);
+  expect(numbers()).toEqual([3, 2]);
+  expect(gone()).toEqual(["srv-b", "unnamed"]);
+});
+
+it("a remaining server keeps its earlier question until it answers after a rename", async () => {
+  const registered = { ...REGISTERED, b: { deviceId: "db", relayServer: "new-b", previousRelayServers: ["srv-b"] } };
+  const p = await phone({ a: { needs: 0 }, b: { reachable: false } }, { registered });
+  expect(gone()).toEqual(["srv-a", "unnamed"]);
+  await p.says("b", { needs: 0 });
+  expect(gone()).toContain("srv-b");
+});
+
 it("a server whose name on the relay is not known yet may have sent a question whose server nobody knows", async () => {
   const registered = { ...REGISTERED, b: { deviceId: "db" } };
   await phone({ a: { needs: 0 }, b: { needs: 0, reachable: false } }, { registered });
@@ -118,4 +147,37 @@ it("another count with the same total sets the number again and takes no questio
   jest.mocked(Notifications.dismissNotificationAsync).mockClear();
   await p.says("a", { needs: 0 });
   expect(gone()).toEqual([]);
+});
+
+it("the number of a server you signed out of goes also when the other can't say what it has", async () => {
+  Platform.OS = "ios";
+  const p = await phone({ a: { needs: 2 }, b: { reachable: false } });
+  expect(numbers()).toEqual([2]);
+  await p.leaves("a");
+  await p.says("a", {});
+  // The other server is still being asked.
+  expect(numbers()).toEqual([2]);
+  await p.says("b", { reachable: false });
+  expect(numbers()).toEqual([2, 0]);
+  await p.pushed(1, "srv-b");
+  await p.says("b", { reachable: false });
+  expect(numbers()).toEqual([2, 0, 1]);
+});
+
+it("signing out leaves the other server's question on the screen while that server can't be reached", async () => {
+  const p = await phone({ a: { needs: 2 }, b: { reachable: false } });
+  await p.leaves("a");
+  await p.says("b", { reachable: false });
+  expect(gone()).toEqual([]);
+});
+
+it.each<[string, Record<string, DeviceRegistration>, number[]]>([
+  ["neither server is known by name", { a: { deviceId: "da" }, b: { deviceId: "db" } }, [2, 2]],
+  ["only the sender is not", { ...REGISTERED, a: { deviceId: "da" } }, [2, 2]],
+  ["the sender is none of them", REGISTERED, [2, 0]],
+])("a push with 0 keeps what needs you elsewhere when %s", async (_, registered, want) => {
+  Platform.OS = "ios";
+  const p = await phone({ a: { needs: 0 }, b: { needs: 2 } }, { registered });
+  await p.pushed(0, _ === "the sender is none of them" ? "srv-x" : "srv-a");
+  expect(numbers()).toEqual(want);
 });

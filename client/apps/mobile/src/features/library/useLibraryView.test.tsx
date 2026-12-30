@@ -70,4 +70,16 @@ describe("useLibraryView rows", () => {
     expect(view.result.current.now).toBe(now + 60_000);
     expect(view.result.current.rows).not.toBe(rows);
   });
+
+  it("is one list while something is searched, whatever Group by says", async () => {
+    const item = { id: "a1", title: "Plan", updated_at: 1, groups: { client: "m:m1", author: "agents" }, session_id: "s1" };
+    const lib = { source: { id: "home", name: "Home", host: "home" }, signedIn: true, reachable: true, items: [item], machines: [] };
+    const state = (q: string) => ({ ...stateWith(q), libs: [lib] }) as unknown as SourcesLibraryState;
+    const kinds = async (q: string) => {
+      const view = await renderHook(() => useLibraryView(state(q), CLIENT, jest.fn()));
+      return view.result.current.rows.map((r) => r.kind);
+    };
+    expect(await kinds("")).toEqual(["group", "session", "item"]);
+    expect(await kinds("plan")).toEqual(["item"]);
+  });
 });

@@ -19,6 +19,11 @@ function isView(v: unknown): v is View {
   return typeof v === "object" && v !== null && Array.isArray((v as View).slots);
 }
 
+/** The letter of the nth part, from 0: A to Z, then AA. */
+function letter(n: number): string {
+  return (n < 26 ? "" : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
+}
+
 function drawAttachment(ctx: Ctx, att: AttachmentView, paged?: PagedSection[]): HTMLElement {
   const d = ctx.doc;
   const section = h(d, "section", { class: "cz-attachment", attrs: { "data-index": String(att.index ?? ctx.index) } });
@@ -33,10 +38,10 @@ function drawAttachment(ctx: Ctx, att: AttachmentView, paged?: PagedSection[]): 
     return section;
   }
   section.dataset.template = view.template;
-  for (const slot of view.slots as ViewSlot[]) {
+  for (const [n, slot] of (view.slots as ViewSlot[]).entries()) {
     const el = h(d, "div", { class: "cz-slot", attrs: { "data-slot": slot.name, "data-block": String(slot.block) } });
     const label = partName(slot);
-    el.append(h(d, "h3", { text: label }), renderBlock(ctx, slot));
+    el.append(h(d, "h3", { text: label, attrs: { "data-letter": letter(n) } }), renderBlock(ctx, slot));
     const cleanup = prepareMarkdownTables(el, label);
     if (cleanup) ctx.cleanups.push(cleanup);
     section.append(el);
@@ -63,6 +68,8 @@ function drawSections(track: HTMLElement, attachments: AttachmentView[], base: O
     track.append(s);
     return s;
   });
+  // The phone counts through all of a post's attachments.
+  track.querySelectorAll<HTMLElement>(".cz-slot > h3").forEach((el, n) => (el.dataset.postLetter = letter(n)));
   if (sections.length > 1) base.cleanups.push(watchTableScroll(track, "Attachments"));
   return { sections, paged };
 }

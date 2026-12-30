@@ -80,9 +80,9 @@ describe("FilterSheet", () => {
     expect(say.mock.calls).toEqual([["Agents can read and Public are off."]]);
     say.mockRestore();
   });
-  it("Clear keeps the search", async () => {
-    const onChange = await setup({ ...EMPTY_FILTER, q: "check", need: true, who: "shared" });
+  it("Clear keeps the search, Needs you and Starred, which have their own buttons", async () => {
+    const onChange = await setup({ ...EMPTY_FILTER, q: "check", need: true, star: true, who: "shared", also: ["public"] });
     await fireEvent.press(screen.getByRole("button", { name: "Clear" }));
-    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTER, q: "check" });
+    expect(onChange).toHaveBeenCalledWith({ ...EMPTY_FILTER, q: "check", need: true, star: true });
   });
 });

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../ui/Text";
-import { GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
+import { clipSearch, GROUP_OPTIONS, looksLikeLink, type GroupBy } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { useShape } from "../../ui/shape";
@@ -44,7 +44,8 @@ export function SearchBox(props: {
           <TextInput
             testID="search"
             value={props.value}
-            onChangeText={props.onChange}
+            // A link is opened whole.
+            onChangeText={(text) => props.onChange(looksLikeLink(text) ? text : clipSearch(text))}
             placeholder={S.library.searchHint}
             placeholderTextColor={colors.muted}
             accessibilityLabel={S.library.search}

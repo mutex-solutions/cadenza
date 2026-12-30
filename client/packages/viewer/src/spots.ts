@@ -80,10 +80,10 @@ export function onPicture(el: HTMLElement | undefined, s: Spot): MediaPlace {
   return s.w === undefined || s.h === undefined ? { x, y } : { x, y, w: round4(s.w / f.w), h: round4(s.h / f.h) };
 }
 
-/** The words of an element as the author wrote them, without the pins and comment buttons the viewer put among them. */
+/** The words of an element as the author wrote them, without the pins, comment buttons and a chart's table the viewer put among them. */
 function ownWords(el: Element | null): string {
   const copy = el?.cloneNode(true) as Element | undefined;
-  for (const added of Array.from(copy?.querySelectorAll(".cz-marker,.cz-comment") ?? [])) added.remove();
+  for (const added of Array.from(copy?.querySelectorAll(".cz-marker,.cz-comment,.cz-chart-words") ?? [])) added.remove();
   return copy?.textContent ?? "";
 }
 

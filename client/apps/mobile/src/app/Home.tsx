@@ -47,6 +47,8 @@ export function Home(props: {
   open: { source: string; id: string; at?: AddressPlace; version?: number; place?: ReadingPlace } | null;
   upload: PendingUpload | null;
   setUpload: (u: PendingUpload | null) => void;
+  /** Takes an upload that arrived out of the sheet; false when other files wait in it by now. */
+  endUpload: (u: PendingUpload) => boolean;
 }) {
   const { colors } = useTheme();
   const shell = useShell();
@@ -223,9 +225,10 @@ export function Home(props: {
         pending={props.upload}
         onClose={() => props.setUpload(null)}
         onDone={(source, id) => {
-          props.setUpload(null);
+          const free = !props.upload || props.endUpload(props.upload);
           sources.library.returned(source, id);
-          nav({ type: "open", source, id });
+          // Other files wait in the sheet: it stays where it is.
+          if (free) nav({ type: "open", source, id });
         }}
       />
       <PlaceSheet

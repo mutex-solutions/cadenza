@@ -4,6 +4,7 @@ import { sharedAction } from "../features/upload/shared";
 import type { PendingFile } from "../features/upload/uploads";
 import { notificationTarget, type NotificationTarget } from "../lib/nav";
 import { onNotificationTap, onRelayPush } from "../native/notifications";
+import { sharedFiles } from "../native/sharedFiles";
 import { useSharedIn } from "../native/sharedIn";
 
 /** What arrives from outside the app. */
@@ -63,6 +64,11 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
     });
     return () => sub.remove();
   }, []);
+
+  // Also while it waits for the first source.
+  useEffect(() => {
+    if (shared) void sharedFiles.arrived();
+  }, [shared]);
 
   useEffect(() => {
     if (!links || !shared) return;

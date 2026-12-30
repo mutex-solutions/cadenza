@@ -421,6 +421,8 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",
     `#posts .cz-slot>h3{font:600 ${px(15, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text};margin:0 0 12px;gap:10px}`,
     `#posts .cz-slot>h3::before{content:"[" counter(blk,upper-alpha) "]";content:"[" counter(blk,upper-alpha) "]" / "";font:600 ${px(12, t.scale)}/${px(24, t.scale)} ${mono}ui-monospace,Menlo,monospace;color:${c.text2};margin-right:2px}`,
+    // Safari reads the letter of a counter out although it is told not to; a viewer from before the attribute has only that.
+    '#posts .cz-slot>h3[data-post-letter]::before{content:"[" attr(data-post-letter) "]";content:"[" attr(data-post-letter) "]" / ""}',
     // A paged post names its parts by heading alone, and a folded heading is a button as wide as the line.
     "#posts .cz-paged .cz-slot>h3::before{display:none}",
     "#posts .cz-fold{font:inherit;color:inherit}",

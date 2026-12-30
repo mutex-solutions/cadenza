@@ -97,6 +97,8 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     const registration: DeviceRegistration = { deviceId: saved.deviceId };
     if (saved.route && ROUTES.includes(saved.route)) registration.route = saved.route;
     if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
+    if (Array.isArray(saved.previousRelayServers))
+      registration.previousRelayServers = saved.previousRelayServers.filter((name) => typeof name === "string" && name);
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
     if (typeof saved.tokenHash === "string" && saved.tokenHash) registration.tokenHash = saved.tokenHash;
@@ -254,13 +256,20 @@ async function readTokens(store: SecureStoreLike, text: string): Promise<SavedSo
 }
 
 /** Notifications from each source on this phone: its registration and the person's answer. What they mean together: notifyState. */
-function notifyRecords(store: SecureStoreLike) {
+function notifyRecords(store: SecureStoreLike, signInOf: (id: string) => number) {
   return {
     getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
     /** Whether notifications were on here when this person's sign-in ended. */
     wantsDevice: (id: string) => store.getItemAsync(deviceKey(id)).then((d) => d === WANTED),
     async setDevice(id: string, registration: DeviceRegistration): Promise<void> {
-      await store.setItemAsync(deviceKey(id), JSON.stringify(registration));
+      const turn = signInOf(id);
+      const old = parseDevice(await store.getItemAsync(deviceKey(id)));
+      if (turn !== signInOf(id)) return;
+      const names = new Set(old?.previousRelayServers);
+      if (old?.relayServer) names.add(old.relayServer);
+      if (registration.relayServer) names.delete(registration.relayServer);
+      const saved = names.size ? { ...registration, previousRelayServers: [...names] } : registration;
+      await store.setItemAsync(deviceKey(id), JSON.stringify(saved));
       // On again: an earlier Not now or Off is over.
       await store.deleteItemAsync(notifyKey(id)).catch(() => undefined);
     },
@@ -383,6 +392,11 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     },
     /** Whether account is the one last signed in to the source. */
     isAccount: (id: string, account: string) => samePerson(store, id, account),
+    /** Whether both sources are one account, so two addresses of one server. */
+    async sameAccount(id: string, other: string): Promise<boolean> {
+      const account = await store.getItemAsync(accountKey(id));
+      return !!account && (await samePerson(store, other, account));
+    },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
      * the source here before (listed: it was in the list already): how they shared is forgotten, and onLeft hears.
@@ -426,7 +440,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       return () => void leftListeners.delete(f);
     },
     ...owedList(store),
-    ...notifyRecords(store),
+    ...notifyRecords(store, signInOf),
     ...settings.records,
     /** Changes with every sign-in and sign-out of a source. */
     signInOf,

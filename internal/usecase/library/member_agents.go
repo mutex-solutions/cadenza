@@ -56,7 +56,7 @@ func (s *Service) withOriginals(ctx context.Context, a Actor, rows []ThreadRow) 
 		}
 	}
 	slices.SortStableFunc(out.Artifacts, func(a, b ArtifactEntry) int {
-		return cmp.Or(cmp.Compare(b.UpdatedAt, a.UpdatedAt), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(b.UpdatedAt, a.UpdatedAt), cmp.Compare(b.ID, a.ID))
 	})
 	out.Artifacts = out.Artifacts[:min(maxListed, len(out.Artifacts))]
 	return out, nil

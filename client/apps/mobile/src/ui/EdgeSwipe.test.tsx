@@ -2,12 +2,17 @@ import { describe, expect, it, jest } from "@jest/globals";
 import {
   PanResponder,
   Pressable,
+  View,
   type GestureResponderEvent,
   type PanResponderCallbacks,
   type PanResponderGestureState,
 } from "react-native";
 import { render, screen } from "@testing-library/react-native";
+import { swipe } from "../test/finger";
+import { SafeArea } from "../test/safeArea";
+import { withClock } from "../test/tap";
 import { EDGE_SWIPE_DISTANCE, EDGE_SWIPE_WIDE_WIDTH, EdgeSwipe, SwipeBack, useWideSwipe } from "./EdgeSwipe";
+import { Sheet } from "./Sheet";
 
 const gesture = (dx: number, dy = 0) => ({ dx, dy }) as PanResponderGestureState;
 const event = {} as GestureResponderEvent;
@@ -82,5 +87,22 @@ describe("SwipeBack", () => {
     expect(c?.onMoveShouldSetPanResponderCapture?.(event, from(15, 20, 40))).toBe(false);
     c?.onPanResponderRelease?.(event, gesture(EDGE_SWIPE_DISTANCE + 1));
     expect(back).toHaveBeenCalledTimes(1);
+  });
+  it.each([true, false])("a swipe from the edge is the sheet's own while one is open: %s", async (open) => {
+    const back = jest.fn();
+    await withClock(async (later) => {
+      await render(
+        <SwipeBack onSwipe={back}>
+          <Pressable testID="button" />
+          <Sheet visible={open} title="Reply" onClose={() => undefined}>
+            <View testID="in-sheet" />
+          </Sheet>
+        </SwipeBack>,
+        { wrapper: SafeArea },
+      );
+      later(1000); // past the moment in which a sheet takes no tap
+      expect(await swipe(screen.getByTestId(open ? "in-sheet" : "button"), 15, 200)).toBe(!open);
+    });
+    expect(back).toHaveBeenCalledTimes(open ? 0 : 1);
   });
 });

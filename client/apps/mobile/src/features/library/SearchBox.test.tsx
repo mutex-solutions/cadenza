@@ -19,6 +19,16 @@ describe("SearchBox", () => {
     expect(fns.onChange).toHaveBeenCalledWith("check");
     expect(screenReaderProblems()).toEqual([]);
   });
+  it("stops at 256 letters, an emoji being one, but keeps a pasted link whole", async () => {
+    const { fns, ui } = setup("");
+    await render(ui);
+    const field = screen.getByLabelText("Find an artifact");
+    await fireEvent.changeText(field, "🔥".repeat(300));
+    expect(fns.onChange).toHaveBeenLastCalledWith("🔥".repeat(256));
+    const link = `https://home.example/a/t_1?${"x".repeat(300)}`;
+    await fireEvent.changeText(field, link);
+    expect(fns.onChange).toHaveBeenLastCalledWith(link);
+  });
   it("grows with large text instead of cutting it", async () => {
     await render(setup("").ui);
     const field = StyleSheet.flatten(screen.getByLabelText("Find an artifact").props.style);

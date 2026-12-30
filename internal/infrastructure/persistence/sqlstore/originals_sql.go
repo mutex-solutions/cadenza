@@ -217,5 +217,5 @@ WHERE ` + b.opensFor(person) + letIn + `
 	if id != "" {
 		sql += " AND t.id = " + b.arg(id)
 	}
-	return sql + " ORDER BY t.updated_at DESC, " + b.byteOrder("t.id") + " LIMIT " + b.arg(limit)
+	return sql + " ORDER BY " + b.newestFirst() + " LIMIT " + b.arg(limit)
 }

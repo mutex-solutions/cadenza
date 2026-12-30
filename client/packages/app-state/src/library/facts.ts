@@ -78,7 +78,7 @@ function typeOf(it: RowItem): string {
 }
 
 /** The row's access is what it would be if nobody had chosen. A server before 0.3.17 doesn't say: then the common level counts. */
-function isUsual(it: RowItem): boolean {
+export function isUsual(it: RowItem): boolean {
   const a = it.access;
   if (!a) return true;
   if (a.usual !== undefined) return a.usual;

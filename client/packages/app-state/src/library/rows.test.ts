@@ -193,6 +193,18 @@ describe("libraryRows with several sources", () => {
     expect(rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : []))).toEqual(["x1", "x2"]);
     expect(rows.find((r) => r.kind === "item")?.item.starred).toBe(true);
   });
+  it.each(["client", "author", "date", "none"] as const)("is one list per source in a search, also grouped by %s", (by) => {
+    const libs = [lib("home", [libItem("a1"), yourItem("y1"), libItem("a2", { starred: true })]), mutex];
+    expect(show(libraryRows(libs, by, { now: NOW, limited: false, searching: true }))).toEqual([
+      "# Home — home.example · Local",
+      "a1",
+      "y1",
+      "a2",
+      "# Mutex — cadenza.mutex.solutions · Hosted · 1 needs you",
+      "x1",
+      "x2",
+    ]);
+  });
   it("shows a signed-out source as a band with nothing under it", () => {
     const rows = show(libraryRows([lib("home", [libItem("a1")]), { ...mutex, signedIn: false }], "none", { now: NOW }));
     expect(rows).toEqual(["# Home — home.example · Local", "a1", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
