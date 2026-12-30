@@ -24,9 +24,10 @@ func (q *Queries) CloseMailedLink(ctx context.Context, arg CloseMailedLinkParams
 }
 
 const createMailedLink = `-- name: CreateMailedLink :exec
-INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES (?1, ?2, ?3, ?4, 1, ?5, ?6,
-  ?7, ?8, ?9)
+  ?7, ?8, ?9,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = ?2), ''))
 `
 
 type CreateMailedLinkParams struct {
@@ -57,7 +58,7 @@ func (q *Queries) CreateMailedLink(ctx context.Context, arg CreateMailedLinkPara
 }
 
 const getMailedLink = `-- name: GetMailedLink :one
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE id = ?1 AND sent_to_sealed <> ''
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE id = ?1 AND sent_to_sealed <> ''
 `
 
 func (q *Queries) GetMailedLink(ctx context.Context, id string) (ShareLink, error) {
@@ -79,6 +80,7 @@ func (q *Queries) GetMailedLink(ctx context.Context, id string) (ShareLink, erro
 		&i.UsedBy,
 		&i.UsedAt,
 		&i.CreatedAt,
+		&i.SenderName,
 	)
 	return i, err
 }
@@ -119,7 +121,7 @@ func (q *Queries) GetSharePerson(ctx context.Context, arg GetSharePersonParams) 
 }
 
 const listMailedLinks = `-- name: ListMailedLinks :many
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links
 WHERE owner_id = ?1 AND artifact_id = ?2 AND sent_to_sealed <> '' AND deleted_at = 0
 ORDER BY created_at, id
 `
@@ -154,6 +156,7 @@ func (q *Queries) ListMailedLinks(ctx context.Context, arg ListMailedLinksParams
 			&i.UsedBy,
 			&i.UsedAt,
 			&i.CreatedAt,
+			&i.SenderName,
 		); err != nil {
 			return nil, err
 		}

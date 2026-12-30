@@ -30,7 +30,7 @@ func (s *Service) reportedLink(ctx context.Context, id string) (legal.Shown, err
 	if !l.DeletedAt.IsZero() {
 		return legal.Shown{}, noSuchLink()
 	}
-	return legal.Shown{At: l.CreatedAt}, nil
+	return legal.Shown{Owner: l.Owner, At: l.CreatedAt}, nil
 }
 
 // linkAt is the link a report names, nil when path is of something else.

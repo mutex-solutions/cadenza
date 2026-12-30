@@ -101,6 +101,18 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		}
 		return ReportOutput{}, err
 	}
+	if shown.Owner != "" {
+		r.PageOwner = new(shown.Owner)
+		shown.Owner = ""
+	} else if s.d.PageOwner != nil {
+		owner, err := s.d.PageOwner(ctx, r.Path)
+		if kernel.Is(err, kernel.KindNotFound) {
+			owner = ""
+		} else if err != nil {
+			return ReportOutput{}, err
+		}
+		r.PageOwner = &owner
+	}
 	r.keepShown(shown, in.Version)
 	on, err := s.keep(ctx, r, missing)
 	if err != nil {
@@ -183,7 +195,7 @@ func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string,
 		return OperatorReport{}, err
 	}
 	if other {
-		own, err := s.ownPage(ctx, admin, r.Path)
+		own, err := s.ownPage(ctx, admin, r)
 		if err != nil {
 			return OperatorReport{}, err
 		}
@@ -196,15 +208,21 @@ func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string,
 
 // otherAdmin reports whether an admin besides this one can decide.
 func (s *Service) otherAdmin(ctx context.Context, admin kernel.OwnerID) (bool, error) {
-	if s.d.PageOwner == nil || s.d.OtherAdmin == nil {
+	if s.d.OtherAdmin == nil {
 		return false, nil
 	}
 	return s.d.OtherAdmin(ctx, admin)
 }
 
-// ownPage reports whether the page at path belongs to admin.
-func (s *Service) ownPage(ctx context.Context, admin kernel.OwnerID, path string) (bool, error) {
-	owner, err := s.d.PageOwner(ctx, path)
+// Only older reports need a lookup by address.
+func (s *Service) ownPage(ctx context.Context, admin kernel.OwnerID, r *Report) (bool, error) {
+	if r.PageOwner != nil {
+		return *r.PageOwner == admin, nil
+	}
+	if s.d.PageOwner == nil {
+		return false, nil
+	}
+	owner, err := s.d.PageOwner(ctx, r.Path)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
 	}
@@ -318,96 +336,6 @@ func (s *Service) Down(link string) bool {
 	}
 	_, down := s.Disabled(p)
 	return down
-}
-
-// List is one page of reports for the operator, the ones to decide first. Of
-// a long page it has only the beginning.
-func (s *Service) List(ctx context.Context, q ReportsQuery) (ReportList, error) {
-	after, err := parseReportCursor(q.Cursor)
-	if err != nil {
-		return ReportList{}, err
-	}
-	limit, err := listed(q.Limit)
-	if err != nil {
-		return ReportList{}, err
-	}
-	page, err := s.d.Store.ListReports(ctx, after, limit)
-	if err != nil {
-		return ReportList{}, err
-	}
-	out := ReportList{Reports: make([]OperatorReport, 0, len(page.Reports)), Pending: page.Pending, Decided: page.Decided}
-	if page.Next != nil {
-		out.Next = page.Next.String()
-	}
-	for _, r := range page.Reports {
-		whole := r.Shown.Summary
-		r.Shown.Summary = kernel.ClipChars(whole, ListedText)
-		listed := toSpec(r)
-		if listed.Shown != nil {
-			listed.Shown.Cut = r.Shown.Summary != whole
-		}
-		out.Reports = append(out.Reports, listed)
-	}
-	return out, nil
-}
-
-// ListAs is List for one admin. Of a report about that admin's own page,
-// while another admin can decide it, it leaves out who sent it and their
-// words, which can say it too.
-func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQuery) (ReportList, error) {
-	out, err := s.List(ctx, q)
-	if err != nil {
-		return ReportList{}, err
-	}
-	other, err := s.otherAdmin(ctx, admin)
-	if err != nil || !other {
-		return out, err
-	}
-	own := map[string]bool{} // by path: a page is often reported more than once
-	for i := range out.Reports {
-		r := &out.Reports[i]
-		mine, known := own[r.Path]
-		if !known {
-			if mine, err = s.ownPage(ctx, admin, r.Path); err != nil {
-				return ReportList{}, err
-			}
-			own[r.Path] = mine
-		}
-		if mine {
-			hideReporter(r)
-		}
-	}
-	return out, nil
-}
-
-// hideReporter leaves out of a report about an admin's own page who sent it,
-// and their words and the deciding admin's note, which can say it too. The
-// counter-notice, with its sender's address, is for the admins who decide.
-func hideReporter(r *OperatorReport) {
-	r.Counter = nil
-	r.Own, r.Name, r.Email, r.Details, r.Signature, r.Note = true, "", "", "", "", ""
-}
-
-// ViewAs is one report for one admin, with all of the page's text. It hides
-// what ListAs hides.
-func (s *Service) ViewAs(ctx context.Context, admin kernel.OwnerID, id string) (OperatorReport, error) {
-	r, err := s.get(ctx, id)
-	if err != nil {
-		return OperatorReport{}, err
-	}
-	out := toSpec(*r)
-	other, err := s.otherAdmin(ctx, admin)
-	if err != nil || !other {
-		return out, err
-	}
-	own, err := s.ownPage(ctx, admin, r.Path)
-	if err != nil {
-		return OperatorReport{}, err
-	}
-	if own {
-		hideReporter(&out)
-	}
-	return out, nil
 }
 
 // Counts are the reports waiting for a decision and the countered takedowns

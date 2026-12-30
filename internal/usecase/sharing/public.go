@@ -148,7 +148,7 @@ func (s *Service) CheckReportTarget(ctx context.Context, path string) (legal.Sho
 	if len(parts) == 4 && (parts[2] != "files" || !c.HasFile(parts[3])) {
 		return legal.Shown{}, kernel.NotFound("no such page")
 	}
-	shown := legal.Shown{Version: c.Content.Version, At: c.UpdatedAt}
+	shown := legal.Shown{Owner: c.Owner, Version: c.Content.Version, At: c.UpdatedAt}
 	if c.Audience == sharingdomain.AudienceLink {
 		// A takedown is of the copy, and a new link must not get around it.
 		shown.Path = c.path() + strings.TrimPrefix(path, "/s/"+parts[1])

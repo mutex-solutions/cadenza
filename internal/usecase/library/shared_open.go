@@ -74,6 +74,9 @@ func (s *Service) opens(ctx context.Context, person kernel.OwnerID, replies []Re
 	out := map[string]bool{}
 	for i := range replies {
 		for _, id := range replies[i].Artifacts[:min(len(replies[i].Artifacts), MaxReplyArtifacts)] {
+			if len(out) == 1000 {
+				return out, nil
+			}
 			if _, asked := out[id]; asked {
 				continue
 			}

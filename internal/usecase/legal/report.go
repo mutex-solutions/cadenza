@@ -44,6 +44,8 @@ const WaitBusinessDays = 10
 
 // Report is one takedown notice or abuse report and its state.
 type Report struct {
+	// PageOwner is nil for older reports and empty for an unknown address.
+	PageOwner *kernel.OwnerID
 	ID        string
 	Reason    string
 	Path      string // the reported address on this server, cleaned (see TargetPath)
@@ -71,6 +73,8 @@ type Report struct {
 // with the report. Title and Summary are empty for a copy sent to a person,
 // which only its recipient may show to the admins.
 type Shown struct {
+	// Owner comes from the same page as the version, before any removal.
+	Owner          kernel.OwnerID
 	Title, Summary string
 	Version        int
 	// At is since when it showed that version. With no version it only says that

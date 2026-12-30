@@ -24,7 +24,7 @@ func (l *grantLog) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-// A running server deletes the upload grants nobody can use any more, also of
+// A running server deletes the upload grants no longer counted, also of
 // an account that uploads nothing more, and keeps the others.
 func TestRunDeletesExpiredUploadGrants(t *testing.T) {
 	s := newServer(t)
@@ -33,7 +33,7 @@ func TestRunDeletesExpiredUploadGrants(t *testing.T) {
 	defer cancel()
 	const sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 	repo, now := s.store.Files(), time.Now()
-	for id, at := range map[string]time.Time{"u_old": now.Add(-files.UploadGrantTTL - time.Hour), "u_new": now} {
+	for id, at := range map[string]time.Time{"u_old": now.Add(-31 * 24 * time.Hour), "u_new": now.Add(-2 * 24 * time.Hour)} {
 		if err := repo.GrantUpload(ctx, "o_1", sha, files.Grant{Size: 1, UploadID: id}, at, time.Time{}); err != nil {
 			t.Fatal(err)
 		}

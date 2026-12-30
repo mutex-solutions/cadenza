@@ -73,7 +73,7 @@ func testMentionTurns(t *testing.T, s Store) {
 }
 
 // testMentionsLeftOut asks for the words without those of agents and people who
-// have to wait, and counts what waits for each owner.
+// have to wait, and counts what waits for each writer.
 func testMentionsLeftOut(t *testing.T, s Store) {
 	t.Helper()
 	r := s.Sharing()
@@ -83,7 +83,7 @@ func testMentionsLeftOut(t *testing.T, s Store) {
 	if jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{WaitingAgents: []kernel.OwnerID{"o_x"}, Waiting: []kernel.OwnerID{"o_x"}}); err != nil || len(jobs) != 4 {
 		t.Errorf("the agents of o_x wrote nothing here: %+v %v", jobs, err)
 	}
-	for o, want := range map[kernel.OwnerID]int{"o_a": 101, "o_b": 2, "o_x": 0} {
+	for o, want := range map[kernel.OwnerID]int{"o_a": 1, "o_b": 2, "o_x": 100} {
 		if n, err := s.Library().MentionsWaiting(ctx, o); err != nil || n != want {
 			t.Errorf("%d names of %s wait, want %d (%v)", n, o, want, err)
 		}

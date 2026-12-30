@@ -194,6 +194,9 @@ func (s *Service) linkItem(ctx context.Context, l *OpenLink, row SharePerson) (S
 	if err != nil {
 		return SharedItem{}, err
 	}
+	if row.Person == "" {
+		from.Name = kernel.CleanName(l.SenderName)
+	}
 	it := SharedItem{What: sharingdomain.ItemOriginal, From: from, State: sharingdomain.ShareRequest, Kind: l.Kind, Role: row.Role}
 	if row.State == librarydomain.ShareIn {
 		it.ID, it.Title, it.State = l.ArtifactID, l.Title, sharingdomain.ShareAccepted

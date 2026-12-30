@@ -35,3 +35,15 @@ func TestACommentCostsAtMostTheArtifactsItCanAttach(t *testing.T) {
 		t.Fatalf("%d artifacts were looked up, want %d", store.n, MaxReplyArtifacts)
 	}
 }
+
+func TestOpeningRepliesLooksUpOneThousandDistinctArtifactsAtMost(t *testing.T) {
+	var replies []ReplyView
+	for i := range 1002 {
+		replies = append(replies, ReplyView{Response: Response{Artifacts: []string{"first", fmt.Sprint(i)}}})
+	}
+	store := &lookedUp{}
+	got, err := (&Service{store: store}).opens(t.Context(), "o_1", replies)
+	if err != nil || store.n != 1000 || !got["998"] || got["999"] {
+		t.Fatalf("lookups %d: %v", store.n, err)
+	}
+}

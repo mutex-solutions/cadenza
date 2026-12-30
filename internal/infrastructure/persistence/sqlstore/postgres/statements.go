@@ -785,9 +785,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 	case "CreateMailedLink":
 		return `-- name: CreateMailedLink :exec
-INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES ($1, $2, $3, $4, 1, $5, $6,
-  $7, $8, $9)
+  $7, $8, $9,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = $2), ''))
 `
 	case "CreateMute":
 		return `-- name: CreateMute :exec
@@ -871,10 +872,10 @@ VALUES ($1, $2, $3, $4, $5, $6,
 	case "CreateReport":
 		return `-- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from, page_owner)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9,
-  $10, $11, $12, $13, $14, $15)
+  $10, $11, $12, $13, $14, $15, $16)
 `
 	case "CreateSSOIdentity":
 		return `-- name: CreateSSOIdentity :exec
@@ -898,16 +899,18 @@ VALUES ($1, $2, $3, $4, $5, $6,
 `
 	case "CreateShareInvite":
 		return `-- name: CreateShareInvite :exec
-INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only)
+INSERT INTO share_invites (id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9)
+  $7, $8, $9,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = $2), ''))
 `
 	case "CreateShareLink":
 		return `-- name: CreateShareLink :exec
 
-INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-  $8, $9, $10, $11)
+  $8, $9, $10, $11,
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = $2), ''))
 `
 	case "CreateSigninStep":
 		return `-- name: CreateSigninStep :exec
@@ -1272,7 +1275,7 @@ FROM files f WHERE f.owner_id = $2 AND f.sha256 = $3
 `
 	case "FindShareLink":
 		return `-- name: FindShareLink :one
-SELECT l.id, l.owner_id, l.artifact_id, l.name, l.role, l.one_person, l.token_hash, l.address_sealed, l.sent_to_sealed, l.ends_at, l.off_at, l.deleted_at, l.used_by, l.used_at, l.created_at, t.title, t.kind, t.updated_at FROM share_links l
+SELECT l.id, l.owner_id, l.artifact_id, l.name, l.role, l.one_person, l.token_hash, l.address_sealed, l.sent_to_sealed, l.ends_at, l.off_at, l.deleted_at, l.used_by, l.used_at, l.created_at, l.sender_name, t.title, t.kind, t.updated_at FROM share_links l
 JOIN threads t ON t.id = l.artifact_id AND t.owner_id = l.owner_id
 JOIN accounts o ON o.id = l.owner_id AND o.suspended_at IS NULL
 WHERE l.token_hash = $1 AND l.deleted_at = 0
@@ -1466,7 +1469,7 @@ SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM m
 `
 	case "GetMailedLink":
 		return `-- name: GetMailedLink :one
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE id = $1 AND sent_to_sealed <> ''
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE id = $1 AND sent_to_sealed <> ''
 `
 	case "GetMemberMarks":
 		return `-- name: GetMemberMarks :one
@@ -1558,7 +1561,7 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
 FROM reports r WHERE r.id = $1
 `
 	case "GetRetention":
@@ -1583,7 +1586,7 @@ SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created
 `
 	case "GetShareLink":
 		return `-- name: GetShareLink :one
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE id = $1
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE id = $1
 `
 	case "GetSharePerson":
 		return `-- name: GetSharePerson :one
@@ -1962,7 +1965,7 @@ ORDER BY m.name
 `
 	case "ListMailedLinks":
 		return `-- name: ListMailedLinks :many
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links
 WHERE owner_id = $1 AND artifact_id = $2 AND sent_to_sealed <> '' AND deleted_at = 0
 ORDER BY created_at, id
 `
@@ -2014,7 +2017,7 @@ ORDER BY created_at, id
 `
 	case "ListOpenShareInvitesTo":
 		return `-- name: ListOpenShareInvitesTo :many
-SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE email = $1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > $2
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name FROM share_invites WHERE email = $1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > $2
 ORDER BY created_at, id
 `
 	case "ListPageReaders":
@@ -2096,7 +2099,7 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 		return `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.page_owner, r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -2140,7 +2143,7 @@ LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
 	case "ListShareLinks":
 		return `-- name: ListShareLinks :many
-SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at FROM share_links WHERE owner_id = $1 AND artifact_id = $2 AND sent_to_sealed = '' AND deleted_at = 0
+SELECT id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, off_at, deleted_at, used_by, used_at, created_at, sender_name FROM share_links WHERE owner_id = $1 AND artifact_id = $2 AND sent_to_sealed = '' AND deleted_at = 0
 ORDER BY created_at DESC, id DESC
 `
 	case "ListSharePeople":
@@ -2438,7 +2441,8 @@ SELECT CAST(COALESCE((
 `
 	case "MentionsWaiting":
 		return `-- name: MentionsWaiting :one
-SELECT COUNT(*) FROM mention_asks WHERE owner_id = $1 AND pending
+SELECT COUNT(*) FROM mention_asks WHERE pending
+  AND CASE WHEN by_kind = 'person' THEN by_id ELSE owner_id END = CAST($1 AS TEXT)
 `
 	case "MissingReports":
 		return `-- name: MissingReports :many
@@ -3201,7 +3205,7 @@ WHERE owner_id = $2 AND name = $3 AND version = $4
 `
 	case "ShareInviteByHash":
 		return `-- name: ShareInviteByHash :one
-SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE token_hash = $1
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only, sender_name FROM share_invites WHERE token_hash = $1
 `
 	case "ShareRequestWaits":
 		return `-- name: ShareRequestWaits :one

@@ -97,14 +97,18 @@ func (t *syncTurns) next(waiting []SyncLane) int {
 	if len(t.running) >= syncSlots {
 		return -1
 	}
+	slowOwner := map[kernel.OwnerID]bool{}
 	busy, slow, now := map[kernel.OwnerID]int{}, 0, t.clock.Now()
 	for l, since := range t.running {
 		busy[l.Owner]++
 		if t.slow[l] || now.Sub(since) >= slowTurn {
 			slow++
+			slowOwner[l.Owner] = true
 		}
 	}
-	return slices.IndexFunc(waiting, func(l SyncLane) bool { return busy[l.Owner] < laneSlots && (slow < slowSlots || !t.slow[l]) })
+	return slices.IndexFunc(waiting, func(l SyncLane) bool {
+		return busy[l.Owner] < laneSlots && (!t.slow[l] || slow < slowSlots && !slowOwner[l.Owner])
+	})
 }
 
 // run gives lane its turn in the background. How many copies it updated goes

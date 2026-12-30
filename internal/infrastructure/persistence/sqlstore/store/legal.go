@@ -32,7 +32,11 @@ func (r *repo) CreateReport(ctx context.Context, x *legal.Report) error {
 			text, from = "", first[0]
 		}
 	}
-	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name,
+	var owner sql.NullString
+	if x.PageOwner != nil {
+		owner = sql.NullString{String: string(*x.PageOwner), Valid: true}
+	}
+	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{PageOwner: owner, ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name,
 		Email: x.Email, Details: x.Details, Signature: x.Signature, Status: x.Status, CreatedAt: ms(x.CreatedAt),
 		ShownTitle: x.Shown.Title, ShownSummary: text, ShownVersion: int64(x.Shown.Version), ShownAt: msOrZero(x.Shown.At),
 		SeenVersion: int64(x.SeenVersion), TextFrom: from}), "create report")
@@ -137,7 +141,7 @@ func (r *repo) ListReports(ctx context.Context, after legal.ReportCursor, limit 
 		out.Next = &legal.ReportCursor{Place: int(last.Place), CreatedAt: last.CreatedAt, ID: last.ID}
 	}
 	for _, x := range rs {
-		out.Reports = append(out.Reports, toReport(db.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email,
+		out.Reports = append(out.Reports, toReport(db.Report{PageOwner: x.PageOwner, ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email,
 			Details: x.Details, Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: x.CreatedAt, DecidedAt: x.DecidedAt,
 			CounterName: x.CounterName, CounterEmail: x.CounterEmail, CounterAddress: x.CounterAddress, CounterDetails: x.CounterDetails,
 			CounterSignature: x.CounterSignature, CounterAt: x.CounterAt, RestoreAfter: x.RestoreAfter, ShownTitle: x.ShownTitle,
@@ -198,6 +202,9 @@ func toReport(x db.Report) legal.Report {
 	out := legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email, Details: x.Details,
 		Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: tm(x.CreatedAt),
 		Shown: legal.Shown{Title: x.ShownTitle, Summary: x.ShownSummary, Version: int(x.ShownVersion), At: tmOrZero(x.ShownAt)}, SeenVersion: int(x.SeenVersion)}
+	if x.PageOwner.Valid {
+		out.PageOwner = new(kernel.OwnerID(x.PageOwner.String))
+	}
 	if x.Status == legal.ReportReceived { // its note is a number, see CountOnReport
 		out.Note = ""
 		out.More, _ = strconv.Atoi(x.Note)
