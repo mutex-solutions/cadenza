@@ -132,6 +132,9 @@ func (s *Service) Archive(ctx context.Context, a Actor, id string) error {
 	now := s.clock.Now()
 	return s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
+			if err := holdSession(ctx, r, a, false); err != nil {
+				return err
+			}
 			t, err := getThreadForUpdate(ctx, r, a, id)
 			if err != nil {
 				return err

@@ -48,10 +48,10 @@ func notANote(t *Thread) error {
 	return err.WithFix("add a version with `cadenza post --artifact %s`", t.ID)
 }
 
-// placeOwnNote locks the note x reaches and asks again whether the session may
+// placeOwnNote holds the session, locks the note x reaches and asks again whether the session may
 // edit it. When it may not any more, the note is missing, as in ownNote.
 func (s *Service) placeOwnNote(ctx context.Context, r Repo, x Reach, g *gate) (placed, error) {
-	to, err := s.place(ctx, r, x.agent, target{id: x.id, gate: g})
+	to, err := s.postThread(ctx, r, x.agent, target{id: x.id, gate: g})
 	if kernel.Is(err, kernel.KindForbidden) {
 		return placed{}, permission.NotFound(x.id)
 	}

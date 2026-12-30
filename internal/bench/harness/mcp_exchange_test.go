@@ -323,7 +323,7 @@ var toolLimits = map[string]struct {
 	"ask":          {22, 5900},
 	"withdraw":     {13, 5000},
 	"templates":    {4, 4500},
-	"add-template": {6, 5000},
+	"add-template": {8, 5000}, // two hold the session: a lock and a look
 	"upload":       {7, 4800},
 	"hosts":        {5, 4100},
 	"share":        {20, 6500},

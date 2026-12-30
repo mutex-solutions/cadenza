@@ -61,6 +61,9 @@ type Thread struct{ ID, Title string }
 // Writer changes the catalog under the account lock.
 type Writer interface {
 	CatalogReader
+	// SubjectLive locks the computer of an agent's session, so that it can't
+	// end meanwhile, and says whether the session is live.
+	SubjectLive(ctx context.Context, owner kernel.OwnerID, scope, id string) (bool, error)
 	PutHead(context.Context, kernel.OwnerID, Head) error
 	// StartTemplate saves version one and selects it for a new name. False
 	// means an older template exists even though it has no catalog head.

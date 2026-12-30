@@ -20,6 +20,12 @@ func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach, maker *T
 	if err := LockBoth(ctx, r, x.owner, x.caller); err != nil {
 		return held{}, err
 	}
+	// Two computers of two accounts, the agent's and then the maker's: who
+	// takes both has both accounts, so no two do it at once, and an end of
+	// the session takes no lock of the maker's.
+	if err := holdSession(ctx, r, Actor{Owner: x.caller, SessionID: x.session}, false); err != nil {
+		return held{}, err
+	}
 	w, err := hold(ctx, r, x.owner, holding{id: x.id, maker: maker})
 	if err != nil {
 		return held{}, err
