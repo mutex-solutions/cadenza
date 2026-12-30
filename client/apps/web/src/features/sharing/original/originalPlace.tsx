@@ -62,11 +62,13 @@ function personPlace(person: SharedWith, { key, link }: { key: string; link?: st
         links={data.links}
         onPut={(now) => sharing.putPerson(key, now)}
         onChanged={sharing.reload}
-        onGone={(renewed) => {
+        onGone={(renewed, toCopy) => {
           sharing.dropPerson(key);
           if (renewed) sharing.put(renewed);
           sharing.reload();
-          back();
+          // The page of the link shows its address.
+          if (renewed && toCopy) go({ at: "link", id: renewed.id });
+          else back();
         }}
       />
     ),

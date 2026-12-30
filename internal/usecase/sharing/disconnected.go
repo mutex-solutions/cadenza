@@ -147,10 +147,11 @@ func (l listening) Remove(ctx context.Context, c Conn, id string) error {
 	return err
 }
 
-// hosts lists the owner's sources, the disconnected ones last. Two at one
-// address stay two: they may be two accounts there.
+// hosts lists the owner's sources, a Public server itself among them, the
+// disconnected ones last. Two at one address stay two: they may be two
+// accounts there.
 func (s *Service) hosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error) {
-	hosts, err := s.d.Store.ListShareHosts(ctx, owner)
+	hosts, err := s.withHere(ctx, owner)
 	if err != nil {
 		return nil, err
 	}

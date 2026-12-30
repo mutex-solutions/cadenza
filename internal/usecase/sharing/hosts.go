@@ -55,12 +55,24 @@ func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, 
 }
 
 // RemoveHost forgets a host. The copies on it stay: they are the
-// host's now, removed only by their own action.
+// host's now, removed only by their own action. This server itself stays
+// forgotten until the owner publishes on it again.
 func (s *Service) RemoveHost(ctx context.Context, owner kernel.OwnerID, id string) error {
-	if _, err := s.host(ctx, s.d.Store, owner, id); err != nil {
-		return err
-	}
-	return s.d.Store.DeleteShareHost(ctx, owner, id)
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		h, err := s.host(ctx, r, owner, id)
+		if err != nil {
+			return err
+		}
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		if s.isHere(h.URL) {
+			if err := r.SetSetting(ctx, hereRemovedKey(owner), "1"); err != nil {
+				return err
+			}
+		}
+		return r.DeleteShareHost(ctx, owner, id)
+	})
 }
 
 // Hosts lists the share hosts with the copies sent to each.
