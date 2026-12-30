@@ -1,6 +1,7 @@
 // The phone's page, opened from its file as the app's WebView opens it: it needs no network and can reach
 // none, and the app's copy of the text follows it through the messages alone.
 import { type Page, expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { TextCopy, type ToHost, type ToPage } from "../src/phone/bridge.ts";
 import { PICTURE_NAME, pictureUrl } from "../src/test/sample.ts";
@@ -317,39 +318,54 @@ test("the match stays in sight when the keyboard leaves and the page grows, or c
   }
 });
 
-test("the first Next after the phone was turned brings its match into sight, though the lines there had other heights", async ({
-  page,
-}) => {
-  const { send } = await app(page);
-  await page.setViewportSize({ width: 402, height: 481 });
-  await send({ type: "look", look: { mode: "light", scale: 1 } });
-  await send({ type: "open", text: "", titleLine: true });
-  await page.locator(".cm-content").click();
-  const lines = Array.from({ length: 16 }, (_, i) => ([3, 9, 14].includes(i) ? "a whale swims" : "blue boats"));
-  await page.keyboard.type(["Bay", ...lines].join("\n"));
-  /** The page has drawn itself at its new size and measured its lines, as it has long before a finger is there. */
-  const drawn = () =>
-    page.evaluate(async () => {
-      for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
-    });
-  // The largest text: upright each of these lines takes two rows, on its side one.
-  await send({ type: "look", look: { mode: "light", scale: 3.57 } });
-  await drawn();
-  await send({ type: "do", action: "find" });
-  await expect(page.getByRole("textbox", { name: "Find" })).toBeFocused();
-  await page.setViewportSize({ width: 402, height: 248 });
-  await drawn();
-  await page.setViewportSize({ width: 750, height: 33 });
-  await drawn();
-  await page.keyboard.type("whale");
-  await page.setViewportSize({ width: 750, height: 173 });
-  await drawn();
-  await page.locator(".cm-search [name=next]").evaluate((el: HTMLButtonElement) => el.click());
-  const match = page.locator(".cm-searchMatch-selected");
-  await expect
-    .poll(async () => {
-      const [box, room] = [await match.boundingBox(), (await page.locator(".cm-scroller").boundingBox())!];
-      return !!box && box.y >= room.y - 1 && box.y + box.height <= room.y + room.height + 1;
-    })
-    .toBe(true);
-});
+for (const height of [173, 105]) {
+  const fits = height === 173;
+  test(`the first Next after the phone was turned shows ${fits ? "the whole match" : "the top of a tall match"}`, async ({ page }) => {
+    const { send, copy } = await app(page);
+    const data = readFileSync(new URL("../../../apps/mobile/assets/fonts/Geist_400Regular.ttf", import.meta.url), "base64");
+    await send({ type: "fonts", fonts: [{ family: "Geist", weight: 400, data }] });
+    expect(await page.evaluate(async () => (await document.fonts.load('16px "Geist Variable"')).length)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 402, height: 481 });
+    await send({ type: "look", look: { mode: "light", scale: 1 } });
+    await send({ type: "open", text: "", titleLine: true });
+    await page.locator(".cm-content").click();
+    const lines = Array.from({ length: 16 }, (_, i) => ([3, 9, 14].includes(i) ? "a whale swims" : "blue boats"));
+    const text = ["Bay", ...lines].join("\n");
+    // Send the lines together: Android Chrome can drop Return when the next letter follows at once.
+    await page.keyboard.insertText(text);
+    await expect.poll(() => copy.text).toBe(text);
+    /** The page has drawn itself at its new size and measured its lines, as it has long before a finger is there. */
+    const drawn = () =>
+      page.evaluate(async () => {
+        for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+      });
+    // The largest text: upright each of these lines takes two rows, on its side one.
+    await send({ type: "look", look: { mode: "light", scale: 3.57 } });
+    await drawn();
+    await send({ type: "do", action: "find" });
+    await expect(page.getByRole("textbox", { name: "Find" })).toBeFocused();
+    await page.setViewportSize({ width: 402, height: 248 });
+    await drawn();
+    await page.setViewportSize({ width: 750, height: 33 });
+    await drawn();
+    await page.keyboard.type("whale");
+    await page.setViewportSize({ width: 750, height });
+    await drawn();
+    await page.locator(".cm-search [name=next]").evaluate((el: HTMLButtonElement) => el.click());
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const box = document.querySelector(".cm-searchMatch-selected")?.getBoundingClientRect();
+          const room = document.querySelector(".cm-scroller")!.getBoundingClientRect();
+          if (!box) return null;
+          return {
+            fits: box.height <= room.height,
+            whole: box.top >= room.top - 1 && box.bottom <= room.bottom + 1,
+            atTop: Math.abs(box.top - room.top) <= 1,
+            scrollY,
+          };
+        }),
+      )
+      .toMatchObject(fits ? { fits, whole: true, scrollY: 0 } : { fits, atTop: true, scrollY: 0 });
+  });
+}
