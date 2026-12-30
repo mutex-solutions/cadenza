@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,7 +43,7 @@ func takenAsInstructions(name string) bool {
 // it: a file somebody sent is there to be looked at. used holds the names
 // taken, each with the next number to try for another file of that name.
 func uniqueName(name string, used map[string]int) string {
-	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	base := path.Base(strings.ReplaceAll(name, "\\", "/"))
 	if base == "." || base == ".." || base == "/" || base == "" {
 		base = "file"
 	}

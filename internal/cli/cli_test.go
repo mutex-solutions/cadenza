@@ -154,10 +154,7 @@ func TestLoginStoresKeysPrivately(t *testing.T) {
 		t.Fatal("login must show the code")
 	}
 	for _, f := range []string{"config.json", "machine.key"} {
-		st, err := os.Stat(filepath.Join(w.dir, "config", f))
-		if err != nil || st.Mode().Perm() != 0o600 {
-			t.Fatalf("%s: %v mode %v", f, err, st.Mode())
-		}
+		onlyMine(t, filepath.Join(w.dir, "config", f))
 	}
 	st := w.mustRun("status")
 	if st["machine"] != "vm-03" || st["agent"] != "claude-code" || st["agent_session"] != "sess-1" {

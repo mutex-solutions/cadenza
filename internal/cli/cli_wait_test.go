@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -301,7 +302,15 @@ func TestConnectingCountsAgainstTheTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	const limit = 10 * time.Minute
-	if _, left, err := h.app(io.Discard, io.Discard).waitClient(context.Background(), flags, limit, false); err != nil || left >= limit || left <= 0 {
+	a := h.app(io.Discard, io.Discard)
+	a.Getenv = func(k string) string {
+		// Connecting takes as long as the clock can tell; Windows's has long steps.
+		for start := time.Now(); !time.Now().After(start); {
+			runtime.Gosched()
+		}
+		return h.env[k]
+	}
+	if _, left, err := a.waitClient(context.Background(), flags, limit, false); err != nil || left >= limit || left <= 0 {
 		t.Fatalf("%v is left of %v: %v", left, limit, err)
 	}
 	h = newCLIHarness(t)

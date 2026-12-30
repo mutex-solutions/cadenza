@@ -217,6 +217,10 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   dependencies) or touches the phone app's native side. A failed nightly run opens an issue, which the next one
   that passes closes; a night without a free runner starts again, up to three times. A release needs a run that
   passed on the tagged commit.
+- **Windows** (`windows-cli.yml`: the CLI's Go tests, the CLI with a real server, and the published program installed and
+  upgraded in place) runs on demand, not on pull requests or pushes. Run it before a release, and on your branch
+  (`gh workflow run windows-cli.yml --ref <branch>`) when a change to the CLI touches files, paths, processes or
+  commands shown to people.
 - **Release branches** (`release/vX.Y`) get the full run on every push. A pull request to one also runs
   `cadenza-check patch`: a patch release is a native build of its own when the phone app's native side changed, and only
   then ([RELEASING.md](RELEASING.md)).
