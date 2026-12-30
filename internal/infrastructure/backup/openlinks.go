@@ -29,7 +29,8 @@ import (
 const openFormat = 1
 
 // openFile is what SaveOpen writes: ids and checksums, no link and no address,
-// but for the addresses of what is taken down.
+// but for the addresses of what is taken down and the email addresses that
+// want no invitations.
 type openFile struct {
 	checksum string          // identifies a retry of this exact list
 	Access   map[string]bool `json:"access"`
@@ -40,6 +41,10 @@ type openFile struct {
 	Links    map[string]savedLink `json:"links"` // by the copy's id
 	Accounts []string             `json:"accounts"`
 	Shares   []sqlstore.OpenShare `json:"shares"` // nil if the list predates Share; [] means nobody
+	// Kinds are what Access covers. This and what follows is nil in a list from before v0.3.26.
+	Kinds   []string              `json:"access_kinds"`
+	Stops   []sqlstore.InviteStop `json:"invite_stops"`
+	Answers []sqlstore.CopyAnswer `json:"library"` // only of who doesn't have the copy any more
 }
 
 type savedLink struct {
@@ -83,8 +88,11 @@ type Reopened struct {
 	Older         []ReopenedLink `json:"older"`
 	Shares        []ShareChange  `json:"shares"`
 	MissingShares []ShareChange  `json:"missing_shares"`
-	Warning       string         `json:"warning,omitempty"`
-	PeopleRemoved int            `json:"people_removed"`
+	// Library is what people had turned down, taken out or lost.
+	Library       []LibraryChange `json:"library"`
+	InviteStops   StopChanges     `json:"invite_stops"`
+	Warning       string          `json:"warning,omitempty"`
+	PeopleRemoved int             `json:"people_removed"`
 }
 
 // ReopenedLink is one link. Path is left out for a copy sent to a person,
@@ -136,6 +144,7 @@ func SaveOpen(ctx context.Context, t Target, out string, now time.Time) (links, 
 		saved.Accounts = append(saved.Accounts, a.ID)
 	}
 	links += saved.saveShares(open.Shares)
+	saved.saveAnswers(open)
 	b, err := json.Marshal(saved)
 	if err != nil {
 		return 0, 0, err
@@ -197,6 +206,7 @@ func (f openFile) against(open sqlstore.OpenThings, withOlder bool) (closed sqls
 	out = f.reopened(closed, older)
 	closed.Shares = f.compareShares(open.Shares, &out)
 	f.compareAccess(open, &closed, &out)
+	f.compareAnswers(open, &closed, &out)
 	if withOlder {
 		closed.Links = append(closed.Links, older...)
 	}
@@ -293,7 +303,7 @@ func (f openFile) compareAccess(open sqlstore.OpenThings, closed *sqlstore.OpenT
 	since := f.SavedAt.UnixMilli()
 	out.Access = map[string]int{}
 	for _, a := range open.Access {
-		if a.CreatedAt > since || f.Access[a.Stamp] {
+		if a.CreatedAt > since || f.Access[a.Stamp] || !f.covers(a.Kind) {
 			continue
 		}
 		if a.Kind == "owner_password" {

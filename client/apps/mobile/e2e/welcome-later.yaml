@@ -1,7 +1,7 @@
 # Not now (onboarding, 2026-12-17): the Welcome's quiet link lands on an
 # empty library that says so and offers Connect a server; the choice is kept,
-# so a relaunch opens the library, not the Welcome; Settings → Show the
-# welcome again brings it back. Inputs: none.
+# so a relaunch opens the library, not the Welcome; Settings → About →
+# Welcome screen brings it back. Inputs: none.
 appId: solutions.mutex.cadenza
 ---
 - launchApp:
@@ -38,6 +38,12 @@ appId: solutions.mutex.cadenza
     id: "library-more"
 - tapOn:
     id: "menu-settings"
+- scrollUntilVisible:
+    element:
+      id: "row-about"
+    direction: DOWN
+- tapOn:
+    id: "row-about"
 - scrollUntilVisible:
     element:
       id: "show-welcome"

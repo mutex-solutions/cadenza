@@ -9,6 +9,21 @@ import { byItself, untilLoaded } from "./staleChunks.ts";
 
 type Late = typeof import("./lateKeys.ts");
 let late: Late | undefined;
+const waiting = new Set<(keys: Late) => void>();
+
+/** Starts a list's focus listener with its keys, unless that list has already gone. */
+export function whenKeys(start: (keys: Late) => () => void): () => void {
+  if (late) return start(late);
+  let stop: (() => void) | undefined;
+  const begin = (keys: Late) => {
+    stop = start(keys);
+  };
+  waiting.add(begin);
+  return () => {
+    waiting.delete(begin);
+    stop?.();
+  };
+}
 
 /**
  * Loads the key list and what runs with it. They come right after the first screen: showing it needs neither.
@@ -18,6 +33,8 @@ let late: Late | undefined;
 export function loadKeys(): Promise<void> {
   return import("./lateKeys.ts").then((m) => {
     late = m;
+    waiting.forEach((start) => start(m));
+    waiting.clear();
   });
 }
 

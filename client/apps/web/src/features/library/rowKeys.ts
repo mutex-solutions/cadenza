@@ -1,4 +1,5 @@
 /** What the keys do in the library's list: useListKeys.ts says which. It loads with the key list, after the rows. */
+import type { RefObject } from "react";
 import { rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -7,7 +8,14 @@ import type { KeyHandlers } from "../../app/keyHandlers.ts";
 import { navigate } from "../../app/router.tsx";
 import type { Services } from "../../app/services.tsx";
 import { copyRowLink } from "./copyRowLink.ts";
-import { rowEl } from "./rowEl.ts";
+import { focusBack, rowEl } from "./rowEl.ts";
+import { starRow } from "./starRow.ts";
+
+export interface Starred {
+  row: LibraryItem;
+  until: number;
+  heir?: string;
+}
 
 const PAGE_ROWS = 10;
 
@@ -19,11 +27,19 @@ interface RowKeysFor {
   tabbable: string | undefined;
   /** Where the list's artifacts open. */
   base: string;
-  star(row: LibraryItem): void;
+  starred: RefObject<Starred | undefined>;
   services: Services;
 }
 
-export function rowKeys({ list, rows, tabbable, base, star, services }: RowKeysFor): KeyHandlers {
+export function rowKeys({ list, rows, tabbable, base, starred, services }: RowKeysFor): KeyHandlers {
+  // Pressed again right away, s takes the star back, also when another row has focus since.
+  const star = (row: LibraryItem) => {
+    const was = starred.current;
+    const again = was?.heir === row.id && performance.now() < was.until ? was.row : row;
+    starred.current = { row: { ...again, starred: !again.starred }, until: performance.now() + 1500 };
+    starRow(services, again);
+    if (again !== row) focusBack(list, again.id);
+  };
   const inList = () => !!list?.contains(document.activeElement);
   const at = () => rows.findIndex((r) => r.id === tabbable);
   // Moving goes by the rows the list shows, so a draft (a row that is no artifact) is reached like any other.

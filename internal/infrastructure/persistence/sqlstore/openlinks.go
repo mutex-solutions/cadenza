@@ -55,6 +55,9 @@ type OpenThings struct {
 	Links             []OpenLink
 	Accounts          []OpenAccount
 	Shares            []OpenShare // nil before 0070
+	Answers           []CopyAnswer
+	Stops             []InviteStop
+	StopsClosedFor    string // checksum of the list whose stops are in force
 }
 
 // ReadOpen reads what is open in db at one moment, changing nothing.
@@ -122,8 +125,14 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 	if err != nil {
 		return out, Fault(err, "read the accounts")
 	}
-	if err = readAccess(ctx, q, &out); err != nil {
+	if err = readAccess(ctx, q, d, &out); err != nil {
 		return out, Fault(err, "read sign-ins and machines")
+	}
+	if err = readAnswers(ctx, q, d, &out); err != nil {
+		return out, err
+	}
+	if err = readStops(ctx, q, &out); err != nil {
+		return out, err
 	}
 	err = openShares(ctx, q, d, down, &out)
 	if err == nil && out.Shares != nil {
@@ -186,6 +195,14 @@ func closePicked(picked OpenThings, now int64, d Dialect, p func(int) string, ru
 	if picked.PasswordClosedFor != "" {
 		if err := run(`INSERT INTO settings(key,value) VALUES ('password_closed_for',$1)
 			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, picked.PasswordClosedFor); err != nil {
+			return err
+		}
+	}
+	if err := closeStops(picked, run); err != nil {
+		return err
+	}
+	for _, a := range picked.Answers {
+		if err := closeAnswer(a, now, d, run); err != nil {
 			return err
 		}
 	}

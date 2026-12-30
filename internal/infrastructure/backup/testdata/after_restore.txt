@@ -1,0 +1,107 @@
+# What becomes of the things people close, stop, take back, remove, block or sign
+# out of, when an older backup is restored (afterrestore_test.go reads this).
+#
+#   table | decisions, with "; " between them | its columns
+#
+# closed: what      open-links saves it and closes it again
+# by hand: words    the docs' list "What to do by hand afterwards" has a point that starts so
+# runs out: why     it ends by itself, or asks somebody again
+# nothing: why      nobody can close anything in it
+#
+# A new column or table needs a decision too: can somebody close something with it?
+access_levels | by hand: Check agent permissions and blocks | agents_edit level owner_id updated_at
+access_requests | runs out: within minutes or days | artifact_id created_at decided_at expires_at id machine_id owner_id reason session_id status wants
+account_reports | by hand: Pages and artifacts that were taken down | account_id closed_at created_at handled_by id kind note reason reporter reporter_id seen_version shown_at snapshot status target_ref title
+accounts | closed: suspended or deleted; by hand: Account roles and email addresses; by hand: Deleted accounts are disabled | created_at email id name pending_email role role_from_sso suspended_at
+admin_log | nothing: a record of what happened | action actor at detail id target
+agent_archives | by hand: Check agent permissions and blocks | agent archived_at artifact_id owner_id seen_at was_status
+agent_sessions | closed: removed or ended | agent created_at cwd external_id id key_hash last_used_at machine_id owner_id repo revoked_at
+answer_receipts | nothing: a record of what happened | author_id created_at fingerprint owner_id result send_id thread_id
+artifact_access | by hand: Check agent permissions and blocks | artifact_id hidden machine_id owner_id rule updated_at
+artifact_files | nothing: worked out from other rows | owner_id sha256 thread_id
+artifact_reads | nothing: how far a reader is | artifact_id owner_id session_id updated_at version
+artifact_takedowns | closed: its people and links; by hand: Pages and artifacts that were taken down | artifact_id at owner_id
+attachments | nothing: somebody's own content or order, and a restore undoes their later changes | data file idx post_id template version view
+blocks | nothing: somebody's own content or order, and a restore undoes their later changes | created_at definition name owner_id source version
+catalog_heads | nothing: somebody's own content or order, and a restore undoes their later changes | created_at deleted_at kind name owner_id use_version used_at waiting_version
+catalog_uses | nothing: worked out from other rows | name owner_id thread_id used_at
+copies | closed: removed, taken down, switched off, ended or reset; by hand: Copies and pages on other servers | address_sealed audience content created_at ends_at id key_id off_at one_person origin owner_id removed_at sent_by slug token_hash updated_at used_at used_by
+copy_heads | nothing: worked out from other rows | artifact_id copy_id created_at key_id kind owner_id posts removed_at slug source title updated_at version
+copy_recipients | closed: taken out, turned down, blocked or taken back | accepted_at copy_id created_at delivered mention_seq opened_at person_id prev_state state updated_at
+deleted_artifacts | by hand: Deleted artifacts are back | artifact_id deleted_at kind owner_id snapshot
+device_requests | runs out: within minutes or days | approved_by code created_at device_id expires_at id install_hash kind location name owner_id secret_hash status
+devices | by hand: Notifications | badge_others created_at disabled_at id keys last_ok_at name owner_id provider signin_ref token
+drafts | by hand: Deleted artifacts are back | artifact_id base_version body client_id client_name created_at files id kept_revision live mention_seq only_owner owner_id revision title updated_at
+email_code_guards | nothing: the counters of a limit | email failed_since failures locked_until lockouts purpose sent sent_since
+email_codes | runs out: within minutes or days | attempt_hash binding_hash code_hash created_at data email expires_at link_hash owner_id purpose tries used_at
+events | nothing: a record of what happened | at kind owner_id ref_id seq session_id thread_id
+file_uploads | nothing: which files are stored | created_at owner_id session_id sha256
+files | nothing: which files are stored | created_at name owner_id sha256 size type
+grants | by hand: Check agent permissions and blocks | artifact_id can_edit created_at id origin owner_id reply_id request_id scope subject_id
+host_keys | closed: removed or ended | created_at id key_hash label last_used_at owner_id
+invite_joins | nothing: a record of who joined by a link | link_id member_id place
+invite_links | closed: ended or full; by hand: Partly used invite links | created_at ended expires_at id invited_by people token_hash used
+invite_stops | closed: stopped, or allowed again | created_at email
+invites | closed: taken back, used or stopped | accepted_by closed_at created_at email expires_at id invited_by role token_hash
+key_helpers | by hand: Check agent permissions and blocks | approved_by changed_at created_at helper_id machine_id owner_id retry_at round signature state statement unanswered verify_key warned
+key_requests | runs out: a restore closes the open ones itself | answered_by asked_at closed_at deadline_at helper_id id last_report_missing machine_id owner_id request result sealed session_id signature state status uses verify_key warned
+machines | closed: removed or ended | created_at id key_hash last_seen_at name owner_id removed_at
+member_marks | nothing: somebody's own content or order, and a restore undoes their later changes | artifact_id owner_id person_id read_at starred_at
+member_usage | nothing: the counters of a limit | bytes day owner_id person_id versions
+mention_asks | runs out: it only asks, and a person says yes or no again | already_in artifact_id by_id by_kind created_at excerpt first_place handle_text level_at_save name_seq owner_id pending seq
+mention_clock | nothing: worked out from other rows | id seq
+mention_names | nothing: worked out from other rows | handle_text owner_id seq
+mention_permissions | by hand: Who may share with somebody | allowed mention_seq owner_id person_id
+mention_settings | by hand: Who may share with somebody | level owner_id updated_at
+mentions | runs out: it only asks, and a person says yes or no again | artifact_id by_id by_kind created_at excerpt first_place handle_text invited_at owner_id person_id state
+mutes | by hand: Check agent permissions and blocks | created_at id owner_id scope subject_id
+notifications | nothing: a record of what happened | body created_at device_id due_at error id kind owner_id provider status thread_id title
+notified_events | nothing: a record of what happened | created_at event_seq owner_id
+notify_settings | by hand: Notifications | owner_id settings updated_at
+owners | closed: changed | created_at email_setup id password_hash
+pairings | runs out: within minutes or days | code created_at expires_at hostname id machine_id machine_name owner_id private_origin secret_hash source status
+passkeys | closed: removed or ended | aaguid backup_eligible backup_state created_at id last_used_at name owner_id public_key sign_count transports
+pending_file_deletions | nothing: which files are stored | sha256
+picture_settings | nothing: somebody's own content or order, and a restore undoes their later changes | owner_id sharp updated_at
+posts | by hand: Deleted artifacts are back | author_agent author_id base_seq by_agent by_grant by_machine created_at id lang owner_id question restored_from retry_id seq session_id summary summary_html thread_id title
+publish_requests | runs out: it only asks, and a person says yes or no again | agent artifact_id created_at decided_at dest host_id id machine_id owner_id reason session_id status sync to_person version
+questions | nothing: somebody's own content or order, and a restore undoes their later changes | by_grant choices closed_at created_at details id notify_title ordinal owner_id post_id replaced_by retry_id review session_id status text text_html thread_id waiting
+quotas | by hand: Server settings | max_artifacts max_bytes owner_id updated_at
+recovery_codes | closed: used | code_hash created_at owner_id used_at
+refresh_tokens | closed: signed out | created_at device_id expires_at owner_id token_hash used_at
+replies | nothing: somebody's own content or order, and a restore undoes their later changes | agent_reply agent_reply_at artifacts author_agent author_id choice created_at decision delivered_at extra files id kind note owner_id post_id question_id send_id seq session_id skipped spot text thread_id verdict
+reply_grants | by hand: Check agent permissions and blocks | grant_id owner_id reply_id
+reports | closed: the page it took down; by hand: Pages and artifacts that were taken down | counter_address counter_at counter_details counter_email counter_name counter_signature created_at decided_at details email id name note page_owner path reason restore_after seen_version shown_at shown_summary shown_title shown_version signature status text_from
+request_locks | nothing: a lock | machine_id owner_id
+retention_settings | by hand: Server settings | agents_archive_others archived_days owner_id updated_at
+search_keys | nothing: worked out from other rows | key thread_id
+search_parts | nothing: worked out from other rows | key kind owner_id page_id page_title pos ref thread_id words
+search_read | nothing: worked out from other rows | thread_id
+security_log | nothing: a record of what happened | at detail device id kind location method owner_id
+sent_copies | closed: a copy that is closed closes here too; by hand: Keep up to date; by hand: Copies and pages on other servers | accepted_at artifact_id audience copy_id created_at ends_at host_id id link machine_id name off_at owner_id recipient_id remote_id removed_at sent_by sync sync_paused sync_set taken_down title to_person updated_at version
+sent_took_up | nothing: a record of what happened | owner_id send_id sent_id
+session_cursors | nothing: how far a reader is | acked_seq session_id
+settings | by hand: Server settings | key value
+share_blocks | by hand: Check agent permissions and blocks | created_at handle name owner_id person_id
+share_contacts | by hand: Who may share with somebody | created_at owner_id person_id
+share_hosts | by hand: Disconnected share hosts | agents_may_publish created_at host_key id name owner_id publish_notice publishes url
+share_invites | closed: taken back, used or stopped | claimed_at copy_id created_at email email_only expires_at id sender_id sender_name token_hash
+share_links | closed: switched off, deleted, ended, renewed or used | address_sealed artifact_id created_at deleted_at ends_at id name off_at one_person owner_id role sender_name sent_to_sealed token_hash used_at used_by
+share_old_handles | nothing: a handle somebody gave up stays theirs for a while | ended_at handle held_until id key_hash owner_id why
+share_people | closed: left, removed or lowered to Can view; by hand: Check agent permissions and blocks | accepted_at agents_off artifact_id came_by created_at ends_at link_id mention_seq owner_id owner_set person_id role sent_to_sealed state
+share_profiles | by hand: Who may share with somebody | asked changed_at email handle handle_key kept kept_from name owner_id search_words taken who_can_send
+shared_pages | closed: taken out, turned down, blocked or taken back | copy_id created_at from_id person_id prev_state state told_at updated_at
+shared_revision | nothing: worked out from other rows | id revision
+signin_devices | closed: signed out | approved_by created_at ended_at expires_at id idle_ms kind last_used_at location method name owner_id parent_id token_expires_at token_hash
+signin_settings | by hand: Server settings | data id updated_at
+signin_steps | runs out: within minutes or days | binding_hash created_at data expires_at id_hash kind owner_id
+sso_identities | nothing: a sign-in name, removed only with its account | created_at issuer owner_id subject
+stars | nothing: somebody's own content or order, and a restore undoes their later changes | artifact_id created_at owner_id
+templates | nothing: somebody's own content or order, and a restore undoes their later changes | blocks created_at definition name owner_id source version
+terms_acceptances | nothing: terms are accepted, never withdrawn | accepted_at subject version
+threads | by hand: Deleted artifacts are back; by hand: Check agent permissions and blocks | agents_hidden author block_names block_words client_id client_name created_at id kind machine_id next_seq open_questions owner_id post_count question_posts read_at search_key session_id status summary title title_words unpublished updated_at
+trace | nothing: a record of what happened | action actor_id actor_kind artifact_id at for_person link_id owner_id question_no role_from role_to seq subject_id subject_kind version
+trusted_devices | closed: signed out | created_at id install_hash kind last_seen_at name owner_id removed_at
+unsent_marks | nothing: how far a reader is | artifact_id client_id marked_at owner_id
+upload_grants | runs out: within minutes or days | created_at owner_id session_id sha256 size upload_id
+web_sessions | closed: signed out | created_at device_id expires_at owner_id token_hash

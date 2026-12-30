@@ -120,9 +120,11 @@ test("a group expanded offline stays open while new work waits for Show", async 
     await expect(row(page)).toBeVisible();
     await context.setOffline(true);
   });
+  const saved = (await row(page).elementHandle())!;
   await publish("Trở lại");
   await context.setOffline(false);
   await expect(notice(page)).toBeHidden({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /1 new (or changed )?artifact\. Show/ })).toBeVisible();
   await expect(row(page)).toBeVisible();
+  expect(await row(page).evaluate((el, old) => el === old, saved)).toBe(true);
 });

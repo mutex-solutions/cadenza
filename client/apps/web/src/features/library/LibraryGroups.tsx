@@ -1,7 +1,6 @@
 // The parts of the library's list: a group's heading, a session with its rows and Show more.
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { agentLabel, BOX_ROWS, repoName, type Section, type SessionBlock } from "@cadenza/app-state";
-import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { StartIcon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -130,27 +129,21 @@ export function More({ box, shown, more, fewer, all, where, currentId, list, row
 export interface PartProps {
   /** The group's title. */
   where: string;
-  /** `said`: what the headings above the row say. */
-  row: (item: LibraryItem, said: string) => ReactNode;
+  children: ReactNode;
   currentId?: string;
   now: number;
 }
 
 /** One session, or a group's plain rows. */
-export function Block({ block: b, where, row, currentId, now }: PartProps & { block: SessionBlock }) {
-  const list = useRef<HTMLUListElement>(null);
+export function Block({ block: b, where, children, currentId, now }: PartProps & { block: SessionBlock }) {
+  const list = useRef<HTMLDivElement>(null);
   const repo = b.head?.repo && repoName(b.head.repo);
   const name = b.head ? [agentLabel(b.head.agent), repo].filter(Boolean).join(" ") : where;
   const shut = b.old && !b.open;
-  const rows = [...b.items, ...(b.pins ?? [])];
   return (
-    <div className="sess">
+    <div ref={list} className="sess">
       {b.head && <SessionHead block={b} head={b.head} now={now} />}
-      {rows.length > 0 && (
-        <ul ref={list} className="group">
-          {rows.map((it) => row(it, `${where}\n${repo ?? ""}`))}
-        </ul>
-      )}
+      {children}
       {!shut && (
         <More
           box={b.key}

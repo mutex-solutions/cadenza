@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from "react";
-import { buildSections, hasBoxes, isFiltered, isOriginal, noAnswerText, rowOrder, type Section } from "@cadenza/app-state";
+import { buildSections, hasBoxes, isFiltered, rowOrder, type Section } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
-import { focusBack } from "./rowEl.ts";
 import { useSources } from "../sources/useSources.ts";
 
 /** The library's state; re-renders on every change. Fetches the first page once. */
@@ -72,22 +70,4 @@ export function useSections(state: LibraryState, also = "", currentId?: string):
 /** A CLI's name for filter tags, from the counts the server sent. */
 export function useMachineName(state: LibraryState): (id: string) => string {
   return useCallback((id: string) => state.counts?.clients.find((m) => m.key === `m:${id}`)?.name ?? id, [state.counts]);
-}
-
-/** Stars or unstars with a message and Undo; says so when the server refuses. */
-export function useStar(): (item: LibraryItem) => void {
-  const { library, toaster } = useServices();
-  return useCallback(
-    (item: LibraryItem) => {
-      if ((item.author === "shared" && !isOriginal(item)) || item.shared_url) return;
-      const on = !item.starred;
-      const run = (v: boolean) => library.setStar(item.id, v).catch((e: unknown) => toaster.show(noAnswerText(e) ?? S.toast.starFailed));
-      void run(on);
-      toaster.show(on ? S.toast.starred : S.toast.unstarred, () => {
-        void run(!on);
-        focusBack(document.querySelector(".lib-main"), item.id);
-      });
-    },
-    [library, toaster],
-  );
 }
