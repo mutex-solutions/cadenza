@@ -32,24 +32,6 @@ func (q *Queries) CancelDeviceRequestsFrom(ctx context.Context, installHash stri
 	return err
 }
 
-const cancelRequestsApprovedBy = `-- name: CancelRequestsApprovedBy :exec
-UPDATE device_requests SET status = 'cancelled'
-WHERE device_requests.owner_id = ?1 AND device_requests.status = 'approved'
-  AND (device_requests.approved_by = ?2 OR device_requests.device_id IN (
-    SELECT l.device_id FROM device_requests l WHERE l.owner_id = ?1
-      AND l.status = 'linked' AND l.approved_by = ?2))
-`
-
-type CancelRequestsApprovedByParams struct {
-	OwnerID    string
-	ApprovedBy string
-}
-
-func (q *Queries) CancelRequestsApprovedBy(ctx context.Context, arg CancelRequestsApprovedByParams) error {
-	_, err := q.db.ExecContext(ctx, cancelRequestsApprovedBy, arg.OwnerID, arg.ApprovedBy)
-	return err
-}
-
 const countWaitingDeviceRequests = `-- name: CountWaitingDeviceRequests :one
 SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND expires_at > ?1
 `
@@ -376,6 +358,18 @@ func (q *Queries) ListTrustedDevices(ctx context.Context, ownerID string) ([]Tru
 	return items, nil
 }
 
+const localApprover = `-- name: LocalApprover :one
+SELECT approved_by FROM device_requests WHERE id = ?1 AND status = 'linked'
+`
+
+// A link has the id of the device that was approved.
+func (q *Queries) LocalApprover(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, localApprover, id)
+	var approved_by string
+	err := row.Scan(&approved_by)
+	return approved_by, err
+}
+
 const removeTrustedDevice = `-- name: RemoveTrustedDevice :execrows
 UPDATE trusted_devices SET removed_at = ?1
 WHERE owner_id = ?2 AND id = ?3 AND removed_at IS NULL
@@ -408,6 +402,25 @@ type TouchTrustedDeviceParams struct {
 func (q *Queries) TouchTrustedDevice(ctx context.Context, arg TouchTrustedDeviceParams) error {
 	_, err := q.db.ExecContext(ctx, touchTrustedDevice, arg.LastSeenAt, arg.ID)
 	return err
+}
+
+const trustedDeviceSignedIn = `-- name: TrustedDeviceSignedIn :one
+SELECT COUNT(*) FROM trusted_devices d JOIN web_sessions w ON w.device_id = d.id
+WHERE d.id = ?1 AND d.owner_id = ?2 AND d.removed_at IS NULL
+  AND w.owner_id = d.owner_id AND w.expires_at > ?3
+`
+
+type TrustedDeviceSignedInParams struct {
+	ID      string
+	OwnerID string
+	Now     int64
+}
+
+func (q *Queries) TrustedDeviceSignedIn(ctx context.Context, arg TrustedDeviceSignedInParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, trustedDeviceSignedIn, arg.ID, arg.OwnerID, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const updateDeviceRequest = `-- name: UpdateDeviceRequest :execrows

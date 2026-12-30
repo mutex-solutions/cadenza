@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // SecurityChange guards changing how the account signs in or is recovered
@@ -21,28 +20,6 @@ func (s *Signin) SecurityChange(ctx context.Context, p *accessdomain.Principal) 
 		return nil
 	}
 	return s.RecentSignIn(ctx, p)
-}
-
-// approvedByCode reports whether a device, or a sign-in it was handed from,
-// was approved by code.
-func approvedByCode(ctx context.Context, r parentReader, id string) (bool, error) {
-	for hops := 0; id != "" && hops < 4; hops++ {
-		if strings.HasPrefix(id, accessdomain.ParentWebSession) {
-			return false, nil
-		}
-		d, err := r.GetSigninDevice(ctx, id)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		if d.ApprovedBy != "" {
-			return true, nil
-		}
-		id = d.Parent
-	}
-	return false, nil
 }
 
 // noticeWindow is how long an emailed notice may wait in the outbox.

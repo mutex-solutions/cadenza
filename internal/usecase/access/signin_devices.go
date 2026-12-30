@@ -21,8 +21,12 @@ const securityLogLength = 200
 // caller's, and "another device" for one with no name of its own.
 func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (SigninDeviceList, error) {
 	now := s.d.Clock.Now()
+	may, err := rightsFor(ctx, s.d.Store, p)
+	if err != nil {
+		return SigninDeviceList{}, err
+	}
 	ds, err := s.d.Store.ListSigninDevices(ctx, p.Owner, now)
-	out := SigninDeviceList{Devices: make([]SigninDevice, 0, len(ds))}
+	out := SigninDeviceList{Devices: make([]SigninDevice, 0, len(ds)), EndOthersRefused: !may.all}
 	names := make(map[string]string, len(ds))
 	for _, d := range ds {
 		if d.Name != accessdomain.UnnamedDevice {
@@ -36,6 +40,7 @@ func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (Signin
 		}
 		v := SigninDevice{ID: d.ID, Name: d.Name, Kind: d.Kind, Where: d.Where, Method: d.Method,
 			CreatedAt: kernel.Millis(d.CreatedAt), LastUsedAt: kernel.Millis(d.LastUsedAt), Current: d.ID == p.DeviceID}
+		v.EndRefused = !v.Current && !may.allows(d.ApprovedBy)
 		if d.ApprovedBy != "" {
 			v.ApprovedBy = cmp.Or(names[d.ApprovedBy], "another device")
 		}
@@ -44,7 +49,8 @@ func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (Signin
 	return out, err
 }
 
-// EndDevice signs one of the account's devices out.
+// EndDevice signs one of the account's devices out: the caller's own, or
+// another that it may sign out (mayEnd).
 func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		if err := r.LockOwner(ctx, p.Owner); err != nil {
@@ -65,7 +71,7 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if id == p.DeviceID {
 			kind = LogSignout
 			_, err = r.EndSigninDevice(ctx, p.Owner, id, now)
-		} else {
+		} else if err = mayEnd(ctx, r, p, d.ApprovedBy, s.localMode(), now); err == nil {
 			err = endDeviceTree(ctx, r, p, id, now)
 		}
 		if err != nil {
@@ -90,24 +96,8 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 			return err
 		}
 		now := s.d.Clock.Now()
-		callers := &readOnce{parentReader: r}
-		// Otherwise someone handed a device by mistake could sign the account's
-		// owner out of every device they could notice it from.
-		byCode, err := approvedByCode(ctx, callers, p.DeviceID)
-		if err != nil {
+		if err := mayEnd(ctx, r, p, "", s.localMode(), now); err != nil {
 			return err
-		}
-		if byCode {
-			return kernel.Forbidden("a device approved by code can't sign out your other devices").
-				WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
-		}
-		// The caller may have been signed out since the call came in: then it stays so, and ends nobody else.
-		holds, err := signInHolds(ctx, callers, p.SignIn(), now)
-		if err != nil {
-			return err
-		}
-		if !holds {
-			return kernel.Unauthorized("signed out").WithFix("sign in again")
 		}
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
@@ -172,23 +162,29 @@ func (s *Signin) Signout(ctx context.Context, token string) error {
 	if kernel.Is(err, kernel.KindNotFound) {
 		// A Local-mode device's web session: logging out ends it here too.
 		return s.d.Store.InTx(ctx, func(r Repo) error {
-			ws, err := r.GetWebSession(ctx, kernel.HashSecret(token))
-			if kernel.Is(err, kernel.KindNotFound) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if err := r.LockOwner(ctx, ws.Owner); err != nil {
-				return err
-			}
-			return r.DeleteWebSession(ctx, ws.TokenHash, s.d.Clock.Now())
+			return s.endWebSession(ctx, r, kernel.HashSecret(token))
 		})
 	}
 	if err != nil {
 		return err
 	}
 	return s.EndDevice(ctx, &accessdomain.Principal{Owner: d.Account, DeviceID: d.ID}, d.ID)
+}
+
+// endWebSession ends a Local browser's session on sign-out or when a new
+// sign-in replaces it. An unknown token has nothing left to end.
+func (s *Signin) endWebSession(ctx context.Context, r Repo, hash string) error {
+	ws, err := r.GetWebSession(ctx, hash)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := r.LockOwner(ctx, ws.Owner); err != nil {
+		return err
+	}
+	return r.DeleteWebSession(ctx, hash, s.d.Clock.Now())
 }
 
 // SecurityLog is the account's security log, newest first.

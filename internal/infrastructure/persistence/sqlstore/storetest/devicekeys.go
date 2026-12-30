@@ -24,11 +24,11 @@ func deviceKeyTests() map[string]func(*testing.T, Store) {
 		{"Own", []string{"d_root"}},
 		{"Another", []string{"d_root", "d_phone", "d_next", "dv_leaf"}},
 		{"RemovedApprover", []string{"d_root", "d_phone", "d_next", "dv_leaf"}},
-		{"KeepCaller", []string{"d_root", "dv_leaf"}},
+		{"KeepCaller", nil},
 		{"Admin", []string{"dv_leaf"}},
 		{"Disable", []string{"d_root", "d_phone", "d_next", "d_other", "dv_leaf", "dv_keep"}},
 		{"Elsewhere", []string{"d_root", "d_phone", "d_next", "dv_leaf", "dv_keep"}},
-		{"ElsewhereLocal", []string{"d_root", "d_phone", "d_next", "d_other", "dv_leaf"}},
+		{"ElsewhereLocal", nil},
 		{"LocalSignout", []string{"dv_leaf"}},
 		{"LocalReset", []string{"dv_leaf", "dv_keep"}},
 		{"Rollback", nil},
@@ -69,7 +69,7 @@ func endForDeviceTest(t *testing.T, a access.Store, sg *access.Signin, keys keyu
 		checkDeviceAnswers(t, keys, owner, "d_next", false)
 		must(t, sg.EndDevice(ctx, other, "d_root"))
 	case "KeepCaller":
-		must(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_phone"}, "d_root"))
+		wantEndRefused(t, sg.EndDevice(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_phone"}, "d_root"))
 	case "Admin":
 		svc := access.NewService(a, kernel.NewFakeClock(t0), eventlog.NewBus(0))
 		must(t, svc.RemoveDevice(ctx, &accessdomain.Principal{Owner: owner, Role: accessdomain.RoleAdmin}, "dv_leaf"))
@@ -78,7 +78,7 @@ func endForDeviceTest(t *testing.T, a access.Store, sg *access.Signin, keys keyu
 	case "Elsewhere":
 		must(t, sg.EndOtherDevices(ctx, other))
 	case "ElsewhereLocal":
-		must(t, sg.EndOtherDevices(ctx, &accessdomain.Principal{Owner: owner, WebDevice: "dv_keep"}))
+		wantEndRefused(t, sg.EndOtherDevices(ctx, &accessdomain.Principal{Owner: owner, WebDevice: "dv_keep"}))
 	case "LocalSignout":
 		must(t, a.InTx(ctx, func(r access.Repo) error { return r.DeleteWebSession(ctx, "fixture_dv_leaf", t0) }))
 	case "LocalReset":

@@ -195,7 +195,8 @@ func SigninDeviceToSpec(v access.SigninDevice) spec.SigninDevice {
 // SigninDeviceListToSpec converts the use case's SigninDeviceList to the contract's.
 func SigninDeviceListToSpec(v access.SigninDeviceList) spec.SigninDeviceList {
 	return spec.SigninDeviceList{
-		Devices: mapSlice(v.Devices, SigninDeviceToSpec),
+		Devices:          mapSlice(v.Devices, SigninDeviceToSpec),
+		EndOthersRefused: v.EndOthersRefused,
 	}
 }
 

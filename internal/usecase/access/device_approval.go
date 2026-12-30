@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -178,13 +179,20 @@ func (s *Service) decideDevice(ctx context.Context, p *accessdomain.Principal, c
 		if err := r.LockOwner(ctx, p.Owner); err != nil {
 			return err
 		}
+		// Whoever decides may have been signed out since the call came in.
+		by, _ := p.Client()
+		if by != "" {
+			if _, err := approverSignedIn(ctx, r, p.Owner, by, s.clock.Now()); err != nil {
+				return err
+			}
+		}
 		d, err := s.pendingByCode(ctx, r, code)
 		if err != nil {
 			return err
 		}
 		decide(d)
-		if d.Status == DeviceRequestApproved && d.ApprovedBy == "" {
-			if err := recordLocalApproval(ctx, r, p, d); err != nil {
+		if d.Status == DeviceRequestApproved && d.ApprovedBy == "" && by != "" {
+			if err := r.RecordLocalApproval(ctx, d, by); err != nil {
 				return err
 			}
 		}
@@ -250,6 +258,17 @@ func (s *Service) PollDevice(ctx context.Context, id, secret string) (DevicePoll
 // claimDevice answers a poll on d, signing the device in the first time it
 // is collected after approval.
 func (s *Service) claimDevice(ctx context.Context, r Repo, b *eventlog.Batch, d *DeviceRequest) (DevicePoll, error) {
+	if d.Status == DeviceRequestApproved {
+		// The account's lock first, as everything that ends a sign-in takes it;
+		// then the request again: its approver may have signed out meanwhile.
+		if err := r.LockOwner(ctx, d.Owner); err != nil {
+			return DevicePoll{}, err
+		}
+		var err error
+		if d, err = r.GetDeviceRequest(ctx, d.ID); err != nil {
+			return DevicePoll{}, err
+		}
+	}
 	now := s.clock.Now()
 	switch {
 	case d.Status == DeviceRequestClaimed:
@@ -262,17 +281,23 @@ func (s *Service) claimDevice(ctx context.Context, r Repo, b *eventlog.Batch, d 
 		return pollStatus(DevicePending), nil
 	}
 	local := s.isLocal()
-	if err := r.LockOwner(ctx, d.Owner); err != nil {
+	by, err := s.mayCollect(ctx, r, d, local, now)
+	if kernel.Is(err, kernel.KindUnauthorized) {
+		d.Status = DeviceRequestDenied
+		return pollStatus(DeviceDenied), r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved)
+	}
+	if err != nil {
 		return DevicePoll{}, err
 	}
-	if local == (d.ApprovedBy != "") {
-		// Approved in the other mode, before the server switched.
-		return refuseClaim(ctx, r, d)
+	// Claimed before anything else: the device it replaces may have approved it.
+	d.Status = DeviceRequestClaimed
+	if err := r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved); err != nil {
+		return DevicePoll{}, err
 	}
 	if local {
 		return s.claimTrusted(ctx, r, b, d, now)
 	}
-	return s.claimSignin(ctx, r, b, d, now)
+	return s.claimSignin(ctx, r, b, d, by, now)
 }
 
 // claimTrusted makes d a trusted device with its long web session (Local
@@ -304,10 +329,6 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, b *eventlog.Batch, d
 	if err := r.CreateWebSession(ctx, ws); err != nil {
 		return DevicePoll{}, err
 	}
-	d.Status = DeviceRequestClaimed
-	if err := r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved); err != nil {
-		return DevicePoll{}, err
-	}
 	changed := eventlogdomain.Event{Owner: d.Owner, Kind: eventlogdomain.EventDeviceChanged, RefID: d.DeviceID, At: now}
 	if _, err := b.Append(ctx, r, changed); err != nil {
 		return DevicePoll{}, err
@@ -318,25 +339,11 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, b *eventlog.Batch, d
 }
 
 // claimSignin signs d in to the account that approved it (Public mode): a
-// browser gets a session, a phone its access and refresh tokens. The device
-// that approved must still be signed in. The new one is its own client, but
-// it ends no later than that sign-in would and never renews past it, so
-// approving a device can't stretch a sign-in, a stolen one included.
-func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d *DeviceRequest, now time.Time) (DevicePoll, error) {
-	by, err := r.GetSigninDevice(ctx, d.ApprovedBy)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return refuseClaim(ctx, r, d)
-	}
-	if err != nil {
-		return DevicePoll{}, err
-	}
-	err = parentSignedIn(ctx, r, by, now)
-	if err != nil && !kernel.Is(err, kernel.KindUnauthorized) {
-		return DevicePoll{}, err
-	}
-	if err != nil || by.Account != d.Owner || !by.SignedIn(now) || s.checkGate(d.Owner) != nil {
-		return refuseClaim(ctx, r, d)
-	}
+// browser gets a session, a phone its access and refresh tokens. The new one
+// is its own client, but it ends no later than the sign-in of by, which
+// approved it, and never renews past it, so approving a device can't stretch
+// a sign-in, a stolen one included.
+func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d *DeviceRequest, by *accessdomain.Device, now time.Time) (DevicePoll, error) {
 	acct, err := r.Account(ctx, d.Owner)
 	if err != nil {
 		return DevicePoll{}, err
@@ -364,10 +371,6 @@ func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d 
 	dev.TokenHash = kernel.HashSecret(out.Out.Token)
 	out.Out.Expires, out.Out.ExpiresIn = kernel.Millis(dev.TokenExpiresAt), int(dev.TokenExpiresAt.Sub(now)/time.Second)
 	if err := s.addApproved(ctx, r, b, dev, by, refresh); err != nil {
-		return DevicePoll{}, err
-	}
-	d.Status = DeviceRequestClaimed
-	if err := r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved); err != nil {
 		return DevicePoll{}, err
 	}
 	return out, nil
@@ -410,15 +413,6 @@ func (s *Service) addApproved(ctx context.Context, r Repo, b *eventlog.Batch, de
 	return err
 }
 
-// refuseClaim drops an approval that can no longer sign the device in.
-func refuseClaim(ctx context.Context, r Repo, d *DeviceRequest) (DevicePoll, error) {
-	d.Status = DeviceRequestDenied
-	if err := r.UpdateDeviceRequest(ctx, d, DeviceRequestApproved); err != nil {
-		return DevicePoll{}, err
-	}
-	return pollStatus(DeviceDenied), nil
-}
-
 func pollStatus(status string) DevicePoll { return DevicePoll{Out: DevicePollOutput{Status: status}} }
 
 func pendingDevice(d *DeviceRequest) PendingDevice {
@@ -427,15 +421,27 @@ func pendingDevice(d *DeviceRequest) PendingDevice {
 }
 
 // Devices lists the approved devices.
-func (s *Service) Devices(ctx context.Context, owner kernel.OwnerID) (TrustedDeviceList, error) {
-	rows, err := s.store.ListTrustedDevices(ctx, owner)
+func (s *Service) Devices(ctx context.Context, p *accessdomain.Principal) (TrustedDeviceList, error) {
+	may, err := rightsFor(ctx, s.store, p)
+	if err != nil {
+		return TrustedDeviceList{}, err
+	}
+	var own []string
+	if !may.all {
+		approvals, err := s.store.ListDeviceApprovals(ctx, p.Owner)
+		if err != nil {
+			return TrustedDeviceList{}, err
+		}
+		own = approvals[may.caller]
+	}
+	rows, err := s.store.ListTrustedDevices(ctx, p.Owner)
 	if err != nil {
 		return TrustedDeviceList{}, err
 	}
 	out := TrustedDeviceList{Devices: []TrustedDeviceView{}}
 	for _, d := range rows {
 		out.Devices = append(out.Devices, TrustedDeviceView{ID: d.ID, Name: d.Name, Kind: d.Kind, CreatedAt: kernel.Millis(d.CreatedAt),
-			LastSeenAt: kernel.Millis(d.LastSeenAt)})
+			LastSeenAt: kernel.Millis(d.LastSeenAt), EndRefused: d.ID != p.WebDevice && !may.all && !slices.Contains(own, d.ID)})
 	}
 	return out, nil
 }
