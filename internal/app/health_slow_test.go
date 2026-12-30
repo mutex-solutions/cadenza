@@ -212,7 +212,7 @@ func TestHealthOfABrokenDatabaseFailsAtOnce(t *testing.T) {
 
 // The databases' own words for "not your turn yet" are a late check too.
 func TestHealthOfALockedDatabaseIsSlow(t *testing.T) {
-	for name, err := range map[string]error{"sqlite busy": sqliteCode(5), "sqlite interrupted": sqliteCode(9), "postgres canceled": pgState("57014")} {
+	for name, err := range map[string]error{"sqlite busy": sqliteCode(5), "sqlite interrupted": sqliteCode(9), "postgres canceled": pgState("57014"), "postgres locked": pgState("55P03")} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) { probing(t, &busyStore{write: fails(err)}).want("locked", bodySlow) })
 		})

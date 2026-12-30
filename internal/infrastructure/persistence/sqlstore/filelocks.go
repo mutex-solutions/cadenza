@@ -24,7 +24,7 @@ const lockBatch = 1000
 // KeepFiles holds the owner's records of the files until tx ends, together
 // with any other transaction that keeps them, and returns the files the owner
 // has no record of. SQLite runs one writer at a time, so reading is enough.
-func KeepFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, sha256s []string) (missing []string, err error) {
+func KeepFiles(ctx context.Context, tx Querier, d Dialect, owner kernel.OwnerID, sha256s []string) (missing []string, err error) {
 	held, err := lockFiles(ctx, tx, d, owner, sha256s, " FOR KEY SHARE")
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func KeepFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID,
 // can't be part of a deadlock over files. It returns the files it holds: a
 // file without a record can't be held, and may get one at any moment, so the
 // caller must leave it alone.
-func ClaimFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, sha256s []string) (held []string, err error) {
+func ClaimFiles(ctx context.Context, tx Querier, d Dialect, owner kernel.OwnerID, sha256s []string) (held []string, err error) {
 	held, err = lockFiles(ctx, tx, d, owner, sha256s, " FOR UPDATE NOWAIT")
 	var pg interface{ SQLState() string }
 	if errors.As(err, &pg) && pg.SQLState() == pgLockNotAvailable {
@@ -58,7 +58,7 @@ func ClaimFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 
 // lockFiles locks the records there are, always in the order of their hashes,
 // and returns them in that order.
-func lockFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID, sha256s []string, lock string) ([]string, error) {
+func lockFiles(ctx context.Context, tx Querier, d Dialect, owner kernel.OwnerID, sha256s []string, lock string) ([]string, error) {
 	if len(sha256s) == 0 {
 		return nil, nil
 	}

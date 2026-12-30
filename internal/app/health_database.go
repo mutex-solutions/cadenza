@@ -26,20 +26,26 @@ type databaseHealth struct {
 	failingAt time.Time
 	// running is the check that didn't come back in its time, if any: it may
 	// hold the database's only right to write, so no other starts beside it.
-	running chan error
+	running chan probeResult
 }
 
-// check runs one check until ctx ends. slow says that err is only a late
-// check of a database that still works.
+type probeResult struct {
+	err error
+	at  time.Time
+}
+
+// check runs one check until ctx ends. A slow check alone doesn't tell us
+// whether a write can still get through.
 func (d *databaseHealth) check(ctx context.Context, store infrastructure.Store) (slow bool, err error) {
 	start := time.Now()
-	err = d.probe(ctx, store)
+	result := d.probe(ctx, store)
+	err = result.err
 	switch {
 	case err == nil:
 		*d = databaseHealth{}
 		return false, nil
 	case !sqlstore.IsLate(err):
-		d.fail()
+		d.fail(result.at)
 		return false, err
 	}
 	if d.misses == 0 {
@@ -48,49 +54,59 @@ func (d *databaseHealth) check(ctx context.Context, store infrastructure.Store) 
 	d.misses++
 	wrote := store.LastWrite()
 	if d.failing {
-		d.failing = !wrote.After(d.failingAt)
-		return !d.failing, err
+		if !wrote.After(d.failingAt) {
+			return false, err
+		}
+		// The write cleared that failure, but may itself be too long ago.
+		d.failing = false
 	}
 	quiet := d.since
 	if wrote.After(quiet) {
 		quiet = wrote
 	}
 	if d.misses > 1 && time.Since(quiet) >= healthSilence {
-		d.fail()
+		d.fail(time.Now())
 	}
 	return !d.failing, err
 }
 
-func (d *databaseHealth) fail() {
-	if !d.failing {
-		d.failing, d.failingAt = true, time.Now()
-	}
+func (d *databaseHealth) fail(at time.Time) {
+	d.failing, d.failingAt = true, at
 }
 
 // probe reads and writes once, and answers when ctx ends even if the database
 // doesn't: a write to a disk that hangs can't be interrupted.
-func (d *databaseHealth) probe(ctx context.Context, store infrastructure.Store) error {
-	if len(d.running) > 0 { // the last one ended after its time; ask anew
+func (d *databaseHealth) probe(ctx context.Context, store infrastructure.Store) probeResult {
+	// A previous check may have finished after its deadline. Ask anew, but
+	// keep a hard failure until a check or write succeeds after it.
+	select {
+	case last := <-d.running:
 		d.running = nil
+		if last.err != nil && !sqlstore.IsLate(last.err) {
+			d.fail(last.at)
+		}
+	default:
 	}
 	if d.running == nil {
-		done := make(chan error, 1)
+		done := make(chan probeResult, 1)
 		d.running = done
 		go func() {
+			var err error
 			defer func() {
 				if v := recover(); v != nil {
-					done <- fmt.Errorf("the database check panicked: %v", v)
+					err = fmt.Errorf("the database check panicked: %v", v)
 				}
+				done <- probeResult{err, time.Now()}
 			}()
-			done <- readAndWrite(ctx, store)
+			err = readAndWrite(ctx, store)
 		}()
 	}
 	select {
-	case err := <-d.running:
+	case result := <-d.running:
 		d.running = nil
-		return err
+		return result
 	case <-ctx.Done():
-		return fmt.Errorf("the database check has no answer yet: %w", ctx.Err())
+		return probeResult{err: fmt.Errorf("the database check has no answer yet: %w", ctx.Err())}
 	}
 }
 

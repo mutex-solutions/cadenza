@@ -38,7 +38,7 @@ func exportOrigins(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 }
 
 func importOrigins(ctx context.Context, in importTarget, rows []account.Row) error {
-	q := "INSERT INTO settings (key, value) VALUES (" + placeholder(in.d, 1) + ", " + placeholder(in.d, 2) + ")" + //nolint:gosec // only placeholders are concatenated
+	q := "INSERT INTO settings (key, value) VALUES (" + placeholder(in.d, 1) + ", " + placeholder(in.d, 2) + ")" + // only placeholders are concatenated
 		" ON CONFLICT (key) DO UPDATE SET value = excluded.value"
 	for _, r := range rows {
 		if _, err := in.tx.ExecContext(ctx, q, originPrefix+string(in.owner)+":"+text(r, "artifact_id"), text(r, "origin")); err != nil {

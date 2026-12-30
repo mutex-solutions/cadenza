@@ -5,7 +5,6 @@ package storetest
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -73,7 +72,7 @@ func (w *fillWorld) forget() {
 // of each, from 0; its error stops the fill there.
 func (w *fillWorld) fill(before func(n int) error) error {
 	n := 0
-	f := sqlstore.NewSearchFill(w.d, 0, w.p, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	f := sqlstore.NewSearchFill(w.d, 0, w.p, func(ctx context.Context, fn func(sqlstore.Execer) error) error {
 		if err := before(n); err != nil {
 			return err
 		}
@@ -322,7 +321,7 @@ func fillWoken(t *testing.T, w *fillWorld) {
 // no search says forever that it is still to come.
 func fillOneFails(t *testing.T, w *fillWorld) {
 	bad := w.old[3].th.ID
-	f := sqlstore.NewSearchFill(w.d, 0, w.p, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	f := sqlstore.NewSearchFill(w.d, 0, w.p, func(ctx context.Context, fn func(sqlstore.Execer) error) error {
 		tx, done, err := w.p.Begin(ctx)
 		if err != nil {
 			return err

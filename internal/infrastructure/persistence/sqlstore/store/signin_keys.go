@@ -91,6 +91,7 @@ func (r *repo) ReplaceRecoveryCodes(ctx context.Context, account kernel.OwnerID,
 
 func (r *repo) UseRecoveryCode(ctx context.Context, hash string, at time.Time) (kernel.OwnerID, error) {
 	owner, err := r.q.UseRecoveryCode(ctx, db.UseRecoveryCodeParams{CodeHash: hash, UsedAt: nullMS(&at)})
+	r.returned(err, 1)
 	if err := notFound(r.ended(err), "recovery code"); err != nil {
 		return "", err
 	}
@@ -104,6 +105,7 @@ func (r *repo) CreateStep(ctx context.Context, s *access.Step) error {
 
 func (r *repo) TakeStep(ctx context.Context, kind, idHash string) (*access.Step, error) {
 	s, err := r.q.TakeSigninStep(ctx, db.TakeSigninStepParams{IDHash: idHash, Kind: kind})
+	r.returned(err, 1)
 	if err := notFound(r.ended(err), "sign-in step"); err != nil {
 		return nil, err
 	}

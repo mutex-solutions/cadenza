@@ -79,7 +79,7 @@ var secretColumns = []secretColumn{
 
 // Rewrap verifies every existing envelope before committing. The fingerprint
 // and values are always from the same transaction, even after a power loss.
-func Rewrap(ctx context.Context, tx *sql.Tx, d Dialect, old, next *Vault) error {
+func Rewrap(ctx context.Context, tx Transaction, d Dialect, old, next *Vault) error {
 	var mark string
 	err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='secret_key_fingerprint'`).Scan(&mark)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -105,7 +105,7 @@ func Rewrap(ctx context.Context, tx *sql.Tx, d Dialect, old, next *Vault) error 
 	return nil
 }
 
-func (c secretColumn) rewrap(ctx context.Context, tx *sql.Tx, d Dialect, old, next *Vault) error {
+func (c secretColumn) rewrap(ctx context.Context, tx Execer, d Dialect, old, next *Vault) error {
 	// Close the cursor before updating: Postgres uses one connection per transaction.
 	changed := map[string]string{}
 	query := "SELECT " + c.id + "," + c.col + " FROM " + c.table + c.filter
@@ -136,7 +136,7 @@ func (c secretColumn) rewrap(ctx context.Context, tx *sql.Tx, d Dialect, old, ne
 	if err != nil {
 		return err
 	}
-	update := "UPDATE " + c.table + " SET " + c.col + "=" + placeholder(d, 1) + " WHERE " + c.id + "=" + placeholder(d, 2) //nolint:gosec // fixed schema names above
+	update := "UPDATE " + c.table + " SET " + c.col + "=" + placeholder(d, 1) + " WHERE " + c.id + "=" + placeholder(d, 2) // fixed schema names above
 	for id, value := range changed {
 		if _, err := tx.ExecContext(ctx, update, value, id); err != nil {
 			return err
