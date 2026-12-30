@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
+import { leavingWords } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -10,6 +11,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { SettingSheet } from "../../ui/SettingSheet";
+import { lostHere } from "../sources/waitingHere";
 import { useSignInAgain } from "./useSignInAgain";
 
 /**
@@ -30,6 +32,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
   const { sources, nav } = useShell();
   const signInAgain = useSignInAgain();
   const [email, setEmail] = useState<string | null>(null);
+  const [lost, setLost] = useState<string>();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,14 +40,24 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
 
   useEffect(() => {
     if (!props.visible) return;
+    let open = true;
+    setEmail(null);
+    setLost(undefined);
     setTyped("");
     setError("");
     setStale(false);
-    client.call("me").then(
-      (m) => setEmail(m.email || m.owner_id),
-      (e: unknown) => setError(errorText(e)),
+    Promise.all([client.call("me"), lostHere(sourceId, "Deleting your account")]).then(
+      ([m, words]) => {
+        if (!open) return;
+        setEmail(m.email || m.owner_id);
+        setLost(words);
+      },
+      (e: unknown) => open && setError(errorText(e)),
     );
-  }, [client, props.visible]);
+    return () => {
+      open = false;
+    };
+  }, [client, sourceId, props.visible]);
 
   const want = (email ?? "").trim().toLowerCase();
   const ok = !!want && typed.trim().toLowerCase() === want;
@@ -53,6 +66,11 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
     setBusy(true);
     setError("");
     try {
+      const waits = await lostHere(sourceId, "Deleting your account");
+      if (waits && waits !== lost) {
+        setLost(waits);
+        return setError(leavingWords.changed);
+      }
       await client.call("account-delete", { body: { confirm: typed.trim() } });
       props.onClose();
       await sources.remove(sourceId);
@@ -82,6 +100,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
       <Text style={[styles.hint, { color: colors.text2 }]}>
         This deletes everything in your account: artifacts, files, devices, access you gave and contacts. Agents lose access right away.
       </Text>
+      {lost ? <Note>{lost}</Note> : null}
       <Button title="Open export in browser" onPress={props.onExport} testID="delete-export" />
       <Text style={[styles.hint, { color: colors.text2 }]}>Export first. Notes saved only on this phone aren&apos;t included.</Text>
       <Field

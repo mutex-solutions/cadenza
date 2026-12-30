@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationSettings, NotificationSettingsChange } from "@cadenza/app-transport/api";
 import { sendKeptShows, showsSending } from "../../../app/notificationShows.ts";
@@ -87,11 +87,134 @@ describe("Settings → Notifications: a choice of what shows, on a server that n
     await open(server, own);
     call.mockClear();
     fireEvent.click(radio("Everything"));
-    expect(call.mock.calls).toEqual([["notification-settings-change", { body: { shows: "everything", shows_rev: 5 }, keepalive: true }]]);
+    expect(call.mock.calls).toEqual([
+      ["notification-settings-change", { body: { shows: "everything", shows_rev: 5 }, keepalive: true, noWait: true }],
+    ]);
     expect(radio("Everything").checked).toBe(true);
     expect(await screen.findByText("Notifications show everything")).toBeTruthy();
     expect(localStorage.getItem(KEPT)).toBeNull();
   });
+
+  it("does not send Everything again after a 429, even on leaving or restarting, but retries No names", async () => {
+    const server = aServer("who");
+    const sending = showsSending(services(server).client);
+    const wait = () => ({ status: 429, body: { error: { kind: "rate_limited", message: "wait", reason: "wait", retry_after: 1 } } });
+    vi.useFakeTimers();
+    try {
+      server.next = [wait];
+      const more = sending.choose(server.now, "everything");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(server.sent).toEqual([{ shows: "everything", shows_rev: 5 }]);
+      expect(await more).toBe(false);
+      window.dispatchEvent(new Event("pagehide"));
+      await showsSending(services(server).client).resend();
+      expect(localStorage.getItem("cadenza.notify-more")).toBeNull();
+      expect(localStorage.getItem(KEPT)).toBeNull();
+      server.next = [wait];
+      const less = sending.choose(server.now, "nothing");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await less).toBe(true);
+      expect(server.sent.map((c) => c.shows)).toEqual(["everything", "nothing", "nothing"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hands an unanswered Everything to the browser again when leaving, on its original number", async () => {
+    const server = aServer("who");
+    const first = held();
+    server.next = [first.late];
+    const page = await open(server);
+    const call = vi.spyOn(page.services.client, "call");
+    fireEvent.click(radio("Everything"));
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(server.now.shows).toBe("everything");
+    expect(server.sent[1]).toEqual({ shows: "everything", shows_rev: 5 });
+    const requests = call.mock.calls.filter(([name]) => name === "notification-settings-change");
+    await act(async () => first.release());
+    expect(requests).toEqual([requests[0], requests[0]]);
+    expect(requests[0]?.[1]).toMatchObject({ keepalive: true });
+  });
+
+  it("never stores an unanswered Everything or sends it on restart", async () => {
+    const server = aServer("who");
+    const first = held();
+    server.next = [first.late];
+    const page = await open(server);
+    fireEvent.click(radio("Everything"));
+    expect.soft(localStorage.getItem("cadenza.notify-more")).toBeNull();
+    page.unmount();
+    const next = services(server);
+    await showsSending(next.client).resend();
+    await open(server, next);
+    expect.soft(radio("Who and where").checked).toBe(true);
+    server.take({ shows: "nothing" });
+    await act(async () => first.release());
+    expect(server.sent).toHaveLength(1);
+    expect(server.now.shows).toBe("nothing");
+  });
+
+  it("discards an older browser's pending Everything on restart", async () => {
+    const server = aServer("who");
+    localStorage.setItem("cadenza.notify-more", JSON.stringify({ account: "o_1", shows: "everything", rev: 5 }));
+    const next = services(server);
+    await showsSending(next.client).resend();
+    expect(server.sent).toHaveLength(0);
+    expect(localStorage.getItem("cadenza.notify-more")).toBeNull();
+    await open(server, next);
+    expect(radio("Who and where").checked).toBe(true);
+  });
+
+  it("keeps the number on screen when Who and where is refused after a newer No names", async () => {
+    const server = aServer("everything");
+    const first = held();
+    server.next = [first.late];
+    await open(server);
+    fireEvent.click(radio("Who and where"));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    server.take({ shows: "nothing" });
+    expect(radio("Who and where").checked).toBe(true);
+    fireEvent.click(radio("Everything"));
+    await act(async () => first.release());
+    expect(server.sent.map((s) => s.shows_rev)).toEqual([5, 5]);
+    expect(server.now.shows).toBe("nothing");
+    expect(radio("No names").checked).toBe(true);
+  });
+
+  it("steps past No names when the new click itself gets that choice confirmed", async () => {
+    const server = aServer("everything");
+    server.next = [noAnswer];
+    await open(server);
+    fireEvent.click(radio("No names"));
+    await screen.findByText(/^Not saved on the server yet/);
+    fireEvent.click(radio("Everything"));
+    await waitFor(() => expect(server.sent).toHaveLength(3));
+    expect(server.sent.map((s) => s.shows_rev)).toEqual([5, 5, 6]);
+    expect(server.now.shows).toBe("everything");
+  });
+
+  for (const [start, less, label] of [
+    ["everything", "who", "Who and where"],
+    ["who", "nothing", "No names"],
+  ] as const) {
+    it(`never keeps ${start} as a rollback after another device chose No names`, async () => {
+      const server = aServer(start);
+      const first = held();
+      server.next = [first.late, noAnswer, noAnswer];
+      await open(server);
+      fireEvent.click(radio(label));
+      await waitFor(() => expect(server.sent).toHaveLength(1));
+      server.take({ shows: "nothing" });
+      fireEvent.click(radio("Everything"));
+      await act(async () => first.release());
+      expect.soft(server.sent.map((s) => s.shows)).toEqual([less, "everything"]);
+      expect.soft(localStorage.getItem(KEPT)).toBeNull();
+      expect(radio("No names").checked).toBe(true);
+    });
+  }
 
   it("a late Everything loses to No names, also where No names was there before", async () => {
     for (const start of ["who", "nothing"]) {

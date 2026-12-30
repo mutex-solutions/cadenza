@@ -43,6 +43,8 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
     signal?: AbortSignal;
     /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
     keepalive?: boolean;
+    /** Send immediately and return a rate limit instead of waiting to retry. */
+    noWait?: boolean;
     /** Only for the session with this CSRF value: the server refuses the change when the browser has another one by then. */
     session?: string;
     /**
@@ -243,6 +245,7 @@ interface CallParts {
   query?: object;
   signal?: AbortSignal;
   keepalive?: boolean;
+  noWait?: boolean;
   session?: string;
   last?: () => object | undefined;
 }
@@ -389,6 +392,10 @@ function initOf(name: EndpointName, o: RequestParts, headers: Record<string, str
 /** Whether a change asks if the server is there when the device says it is offline. A page that goes away has no time to. */
 const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && changes(name);
 
+function checkSession(sent: SentParts) {
+  if (!sent.same(true)) throw someoneElse();
+}
+
 /** A client for the calls known here. The web app starts with it; everything else takes the one with every call (everyCall.ts). */
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
@@ -420,10 +427,11 @@ export function createClient(opts: ClientOptions = {}): Client {
     if (o.unlimited) return exchange(name, sent, headers);
     const once = () => inTime(name, (signal) => exchange(name, { ...sent, signal }, headers), o.signal);
     if (!changes(name)) return once();
-    const may = () => {
-      if (!sent.same(true)) throw someoneElse();
-    };
-    return inTurn(o.params?.id ?? name, once, may, o.signal);
+    if (o.noWait) {
+      checkSession(sent);
+      return once();
+    }
+    return inTurn(o.params?.id ?? name, once, () => checkSession(sent), o.signal);
   }
 
   /** Sends one request and reads its answer. */

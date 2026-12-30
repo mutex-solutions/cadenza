@@ -48,9 +48,10 @@ describe("Sharing", () => {
 
   it("keeps new public pages up to date, or not", async () => {
     await show([]);
+    expect(screen.getByText("This phone only")).toBeTruthy();
     const on = () => screen.getByTestId("sync-new-copies").props.accessibilityState.checked as boolean;
     const before = on();
-    await fireEvent.press(screen.getByRole("switch", { name: "Auto-update new pages" }));
+    await fireEvent.press(screen.getByRole("switch", { name: "Auto-update new pages. This phone only" }));
     expect(on()).toBe(!before);
   });
 
