@@ -58,11 +58,14 @@ export async function claim(editor: string, wait = 0): Promise<(() => void) | nu
 }
 
 /** Check this page, not the server another tab may already have recorded. */
-export async function stillHere(client: Client, scope: string): Promise<boolean> {
+export async function stillHere(client: Client, scope: string, note = false): Promise<boolean> {
   const owner = scope === HOME && cameIn.get(client);
   const me = owner ? await client.call("me") : undefined;
   if (me && me.owner_id !== owner) return false;
-  const id = (me ?? (await readVersion(client))).server_id;
+  const version = me ? undefined : await readVersion(client);
+  // An older source would publish instead of keeping: also when it became that one while the note was open.
+  if (note && scope !== HOME && !version?.features?.includes("notes")) return false;
+  const id = (me ?? version)?.server_id;
   if (behind(scope, id)) return false;
   if (!servers.get(scope)) noteServer(scope, id);
   return true;
@@ -84,7 +87,7 @@ export function untilForgotten(client: Client, scope: string, mark = forgottenMa
       if (!isAnother(scope, id) && query?.keep && params.id === created.id && query.revision === created.revision) return own.call(...args);
     }
     if (name === "draft-save" || name === "note-save" || name === "draft-publish") {
-      if (forgottenMark(scope) !== mark || !(await stillHere(client, scope))) throw new PlainError("What you typed isn't saved yet.");
+      if (forgottenMark(scope) !== mark || !(await stillHere(client, scope, true))) throw new PlainError("What you typed isn't saved yet.");
     }
     // Check the editor's own mark after waiting: the page could have changed servers in the meantime.
     const result = await own.call(...args);

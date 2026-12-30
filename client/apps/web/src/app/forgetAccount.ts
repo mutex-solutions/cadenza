@@ -16,13 +16,13 @@ import { endSearches } from "./searchAddress.ts";
 import { forgetSync } from "./settingsSync.ts";
 import { dropTraces } from "./signedOut.ts";
 import { OLD_SERVER_NOTICE } from "./unsentStore.ts";
-import { HOME, kept, placeOf, readOwn } from "./unsentWords.ts";
+import { forgetWords, HOME, kept, placeOf, readOwn } from "./unsentWords.ts";
 
 /** How long it says that words wait for another server: another screen may come first. */
 const SAID_MS = 15_000;
 
-/** wordsStay: another server is at this address, and what was not sent to the one before waits here for it. */
-export async function forgetAccount(services: Services, wordsStay = false): Promise<void> {
+/** A replacement home keeps the other servers signed out. Only the same account keeps the old home's words. */
+export async function forgetAccount(services: Services, replacement?: string, wordsStay = false): Promise<void> {
   const waits = wordsStay && kept(placeOf(HOME)).some((k) => readOwn(HOME, k) !== null);
   const { client, library, recent, sources, sync } = services;
   // Signed in over the one before, as an emailed link does, nobody signed out.
@@ -31,7 +31,8 @@ export async function forgetAccount(services: Services, wordsStay = false): Prom
   forgetAgentPublishing(client);
   recent.show(false);
   recent.clear();
-  forgetUnsavedDrafts(wordsStay);
+  forgetUnsavedDrafts(!!replacement);
+  if (replacement && !wordsStay) forgetWords(HOME);
   write(SAVES_KEY, null);
   // The next person hasn't seen that agents can read along, nor chosen that they see new notes.
   everythingSeenPref.set(false);
@@ -44,10 +45,10 @@ export async function forgetAccount(services: Services, wordsStay = false): Prom
   foldedPref.set("");
   shareDestPref.set("");
   syncNewCopiesPref.set(false);
-  sources.forgetDevice();
+  sources.forgetDevice(replacement);
   library.stop();
   // A server that is not set up yet turned nobody away, so nothing of the one before has gone.
-  if (wordsStay) void dropTraces(true);
+  if (replacement) void dropTraces(true);
   await sync.clear();
   // Last, as emptying takes messages down.
   if (waits) services.toaster.show(OLD_SERVER_NOTICE, undefined, SAID_MS);

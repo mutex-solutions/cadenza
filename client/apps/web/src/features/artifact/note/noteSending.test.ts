@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { enterSource } from "../../../app/unsentStore.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { sendAllUnsentNotes, sendUnsentNotes, untilForgotten, type KeptNote } from "./noteSending.ts";
+import { sendAllUnsentNotes, sendUnsentNotes, stillHere, untilForgotten, type KeptNote } from "./noteSending.ts";
 import { NoteSession, SAVE_AFTER_MS } from "./noteSession.ts";
 import { startNote } from "./noteStart.ts";
 import { paper } from "./test/paper.ts";
@@ -52,6 +52,11 @@ function storageWith(step: { setItem?: (real: Storage, k: string, v: string) => 
   };
   vi.stubGlobal("localStorage", new Proxy(real, { get }));
 }
+
+it("still lets the older editor save drafts to a source without notes", async () => {
+  const server = noteServer(({ path }) => (path === "/api/v1/version" ? { body: { features: ["editing"] } } : undefined));
+  expect(await stillHere(createClient({ fetch: server.fetch }), "older")).toBe(true);
+});
 
 it("leaves the words of a note that was closed to the person for them, also once they may edit it again", async () => {
   const server = noteServer();
