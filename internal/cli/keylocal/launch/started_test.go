@@ -106,15 +106,18 @@ func TestWhatIsPassedOnIsJudgedStrictly(t *testing.T) {
 	dir, bin := tools(t)
 	passer := func(name string) string { return file(t, bin, name, "fixture") }
 	timeout, env := passer("timeout"), passer("nice")
+	// Names of their own: a system folder may have an npm, and it comes first.
+	file(t, bin, "own-tool", "#!/usr/bin/env own-node\none")
+	file(t, bin, "own-odd", "#!/usr/bin/env -S own-node --flag\n")
 	odd := file(t, dir, "odd", "#!/usr/bin/env -S no-such -e\n")
-	for _, argv := range [][]string{{timeout, "60", "./odd"}, {env, "-n", "5", timeout, "60", odd}, {timeout, "60", "brew"}} {
+	for _, argv := range [][]string{{timeout, "60", "./odd"}, {env, "-n", "5", timeout, "60", odd}, {timeout, "60", "own-odd"}} {
 		var unclear *UnclearError
 		if files, err := Look(keywire.Request{Program: argv[0], Argv: argv, Folder: dir}); !errors.As(err, &unclear) {
 			t.Errorf("%q: %v", argv, err)
 			files.Close()
 		}
 	}
-	files := looked(t, keywire.Request{Program: timeout, Argv: []string{"timeout", "60", "npm", "publish"}, Folder: dir})
+	files := looked(t, keywire.Request{Program: timeout, Argv: []string{"timeout", "60", "own-tool", "publish"}, Folder: dir})
 	if file(t, bin, "own-node", "two"); files.Same() {
 		t.Error("nobody noticed another interpreter of what is passed on")
 	}
