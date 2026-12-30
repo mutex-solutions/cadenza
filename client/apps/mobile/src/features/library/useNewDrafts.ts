@@ -33,10 +33,13 @@ function rowsOf(sourceId: string, drafts: KeptDraft[], unsaved: UnsavedCanvas[])
  * asks again when `again` changes, a canvas was saved in the background, one changed on another device, or a source can
  * be reached again; one that can't be reached keeps the rows it had.
  */
-export function useNewDrafts(again: number): NewDraft[] {
+export function useNewDrafts(again: number, phoneOnly = false): NewDraft[] {
   const { sources } = useShell();
   const { libs } = useLibrary();
-  const signedIn = useMemo(() => Object.entries(sources.conns ?? {}).filter(([, c]) => c.signedIn), [sources.conns]);
+  const signedIn = useMemo(
+    () => (phoneOnly ? [] : Object.entries(sources.conns ?? {}).filter(([, c]) => c.signedIn)),
+    [sources.conns, phoneOnly],
+  );
   const away = libs
     .filter((l) => l.signedIn && !l.reachable)
     .map((l) => l.source.id)
