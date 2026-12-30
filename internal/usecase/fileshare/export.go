@@ -38,6 +38,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
+	blocks.addPictures(ex.Files)
 	m := cadenzafile.Manifest{CreatedAt: kernel.Millis(s.d.Clock.Now()), Sender: cadenzafile.Sender{Name: name},
 		Artifact: cadenzafile.Artifact{Lang: ex.Lang, ID: ex.ID, Title: ex.Title, Kind: ex.Kind, Version: ex.Version, Files: ex.Files,
 			Blocks: blocks.refs, BlockFiles: blocks.files}}
@@ -147,6 +148,26 @@ type blocks struct {
 	files []media.FileRef
 	text  string
 	bytes map[string][]byte
+}
+
+// addPictures carries a filled block's pictures without adding attachments.
+func (b *blocks) addPictures(files []media.FileRef) {
+	refs := slices.Concat(files, b.files)
+	listed := map[string]bool{"": true}
+	for _, f := range refs {
+		listed[f.SHA256], listed[f.PreviewSHA256] = true, true
+	}
+	for _, f := range refs {
+		if f.Block == nil {
+			continue
+		}
+		for _, p := range f.Block.Pictures {
+			if !listed[p.SHA256] || !listed[p.PreviewSHA256] {
+				b.files = append(b.files, p.Ref())
+				listed[p.SHA256], listed[p.PreviewSHA256] = true, true
+			}
+		}
+	}
 }
 
 // blockFile is how the file holds one filled template: its data as sent
