@@ -64,12 +64,15 @@ func (a *App) cmdKey(ctx context.Context, args []string) error {
 		return err
 	}
 	what, rest := f.pos[0], f.pos[1:]
+	run, ok := map[string]func(context.Context, *flags) error{"pair": a.keyPair, "status": a.keyStatus}[what]
+	if !ok && what != "use" {
+		return kernel.Invalid("cadenza key has no %q", what).WithFix("run `cadenza key --help`")
+	}
+	if keySocketPath == "" { // as on Windows
+		return kernel.Unavailable("cadenza key doesn't work on this system: there is no key helper for it").WithFix("carry on without the key")
+	}
 	if what == "use" {
 		return a.keyUse(ctx, f, rest, program)
-	}
-	run, ok := map[string]func(context.Context, *flags) error{"pair": a.keyPair, "status": a.keyStatus}[what]
-	if !ok {
-		return kernel.Invalid("cadenza key has no %q", what).WithFix("run `cadenza key --help`")
 	}
 	if len(rest) > 0 || end >= 0 {
 		return kernel.Invalid("cadenza key %s takes no arguments", what).WithFix("run `cadenza key %s` alone", what)

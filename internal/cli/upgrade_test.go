@@ -237,7 +237,8 @@ func TestTheOlderReleaseReplacesThisCadenza(t *testing.T) {
 			`curl() { echo 'echo "$CADENZA_VERSION|$CADENZA_INSTALL_DIR"'; }; CADENZA_INSTALL_DIR=/elsewhere; `, "v0.2.0|" + dir + "\n"},
 		{"windows", "pwsh", "cadenza.exe", `& { $v, $d = $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR; try { $env:CADENZA_VERSION = 'v0.2.0'; $env:CADENZA_INSTALL_DIR = '` +
 			filepath.Join(folder, "it''s Mai\u2019\u2019s tools") + "'; irm " + repo + "install.ps1 | iex } finally { $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR = $v, $d } }",
-			`function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,
+			// Without the first word Windows gives the output in the console's old letters.
+			`[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,
 			"v0.2.0|" + dir + "\nv9|\n"},
 	} {
 		t.Run(c.shell, func(t *testing.T) {

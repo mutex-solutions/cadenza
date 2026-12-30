@@ -131,6 +131,9 @@ func openHeld(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log
 // made where that will put one, and keeps the file private. The restore itself
 // has claimed the database.
 func makeReady(path string, claimed bool) error {
+	if path == ":memory:" { // no file, and on Windows not even a file's name
+		return nil
+	}
 	if !claimed && checkRestoreFinished(path) != nil {
 		lock, err := lockFinished(path)
 		if err != nil {

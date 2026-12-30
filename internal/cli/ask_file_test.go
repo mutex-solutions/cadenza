@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +18,13 @@ func TestAskNamesAFileItCannotRead(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(`[{"text":"Go?",}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for ask, want := range map[string]string{"@missing.json": "missing.json: no such file or directory", "@" + bad: "--ask is not valid JSON", "[{": "--ask is not valid JSON"} {
+	// What the system says of it: a run's folder isn't there either.
+	_, err := os.ReadFile(filepath.Join(t.TempDir(), "work", "missing.json"))
+	gone, ok := errors.AsType[*fs.PathError](err)
+	if !ok {
+		t.Fatal(err)
+	}
+	for ask, want := range map[string]string{"@missing.json": "missing.json: " + gone.Err.Error(), "@" + bad: "--ask is not valid JSON", "[{": "--ask is not valid JSON"} {
 		r := f.run("", "post", "--title", "T", "--template", "note", "--data", goodNote, "--ask", ask)
 		s := r.errOut.String()
 		if r.code != spec.ExitError || !strings.Contains(s, want) || !strings.Contains(s, "reading --ask") == strings.HasPrefix(ask, "@missing") || !strings.Contains(s, `"fix"`) {
