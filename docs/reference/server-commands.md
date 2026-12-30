@@ -25,7 +25,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]` | Saves an artifact as a signed `.cadenza` file. If it fails, a file already at that path stays as it was. Stop the server first: the command refuses while it runs. |
 | `cadenza-server open <file.cadenza> [--accept] [--again]` | Opens a `.cadenza` file read-only. One you already have is named instead of added; `--again` adds another copy. Stop the server first: the command refuses while it runs. |
 | `cadenza-server unused-files` | Lists the stored files nothing uses, and why, as JSON. It only reads and deletes nothing; safe while the server runs. |
-| `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
+| `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz` with `200`, also while it says `"slow":"database"`: busy, but people's saves still go through. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
 | `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
 | `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. With `--schema`, the database schemas this version has: the same ones in two versions mean that going from one to the other changes nothing in the database. |

@@ -55,6 +55,9 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))
 	}
+	if kernel.DatabaseAway(ke) {
+		log.Warn("the database is away", "error", err, "request_id", id)
+	}
 	if ke.Kind == kernel.KindInternal {
 		log.Error("internal error", "error", err, "request_id", id)
 		body.Error.Message = "something went wrong on the server"

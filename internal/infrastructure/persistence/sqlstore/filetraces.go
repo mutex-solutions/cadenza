@@ -47,7 +47,7 @@ func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files
 		return err
 	})
 	if err != nil {
-		return files.Traces{}, kernel.Internal(err, "read the file records")
+		return files.Traces{}, Fault(err, "read the file records")
 	}
 	err = eachRow(ctx, q, `SELECT sha256, MAX(created_at) FROM file_uploads GROUP BY sha256`, nil, func(rows *sql.Rows) error {
 		var sha string
@@ -57,7 +57,7 @@ func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files
 		return err
 	})
 	if err != nil {
-		return files.Traces{}, kernel.Internal(err, "read when files were posted")
+		return files.Traces{}, Fault(err, "read when files were posted")
 	}
 	err = eachRow(ctx, q, `SELECT owner_id, sha256, upload_id, created_at FROM upload_grants ORDER BY sha256, owner_id`, nil,
 		func(rows *sql.Rows) error {
@@ -70,7 +70,7 @@ func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files
 			return err
 		})
 	if err != nil {
-		return files.Traces{}, kernel.Internal(err, "read the upload grants")
+		return files.Traces{}, Fault(err, "read the upload grants")
 	}
 	err = eachRow(ctx, q, `SELECT sha256 FROM pending_file_deletions ORDER BY sha256`, nil, func(rows *sql.Rows) error {
 		var sha string
@@ -79,7 +79,7 @@ func FileTraces(ctx context.Context, q Querier, d Dialect, also []string) (files
 		return err
 	})
 	if err != nil {
-		return files.Traces{}, kernel.Internal(err, "read the pending file deletions")
+		return files.Traces{}, Fault(err, "read the pending file deletions")
 	}
 	t.Named, err = filesNamed(ctx, q, d, want)
 	if err != nil {
@@ -113,7 +113,7 @@ func refuseHiddenRows(ctx context.Context, q Querier, d Dialect) error {
 	}
 	err := eachRow(ctx, q, `SELECT set_config('row_security', 'off', true)`, nil, func(*sql.Rows) error { return nil })
 	if err != nil {
-		return kernel.Internal(err, "begin reading")
+		return Fault(err, "begin reading")
 	}
 	return nil
 }
@@ -124,7 +124,7 @@ func filesNamed(ctx context.Context, q Querier, d Dialect, want map[string]bool)
 	named := map[string]bool{}
 	tables, err := tableNames(ctx, q, d)
 	if err != nil {
-		return nil, kernel.Internal(err, "list the tables")
+		return nil, Fault(err, "list the tables")
 	}
 	found := func(sha string) {
 		if want[sha] {
@@ -136,7 +136,7 @@ func filesNamed(ctx context.Context, q Querier, d Dialect, want map[string]bool)
 			continue
 		}
 		if err := scanTable(ctx, q, table, found); err != nil {
-			return nil, kernel.Internal(err, "look for files in %s", table)
+			return nil, Fault(err, "look for files in %s", table)
 		}
 	}
 	return named, nil
@@ -294,7 +294,7 @@ func Snapshot(ctx context.Context, db *sql.DB, d Dialect, engine string, read fu
 	}
 	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
-		return kernel.Internal(err, "begin reading")
+		return Fault(err, "begin reading")
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := refuseHiddenRows(ctx, tx, d); err != nil {
@@ -303,11 +303,11 @@ func Snapshot(ctx context.Context, db *sql.DB, d Dialect, engine string, read fu
 	// The first read fixes the moment.
 	have, err := SchemaVersion(ctx, tx)
 	if err != nil {
-		return kernel.Internal(err, "read the schema version")
+		return Fault(err, "read the schema version")
 	}
 	want, err := LatestVersion(engine)
 	if err != nil {
-		return kernel.Internal(err, "read the schema version")
+		return Fault(err, "read the schema version")
 	}
 	if have != want {
 		return kernel.Conflict("the database is at schema version %d and this cadenza-server at %d", have, want).

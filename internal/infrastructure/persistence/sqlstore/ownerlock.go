@@ -24,7 +24,7 @@ func LockAccount(ctx context.Context, tx *sql.Tx, d Dialect, id kernel.OwnerID) 
 	_, _ = h.Write([]byte(id))
 	key := ownerLockClass<<32 | int64(h.Sum32())
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", key); err != nil {
-		return kernel.Internal(err, "lock account %s", id)
+		return Fault(err, "lock account %s", id)
 	}
 	return nil
 }

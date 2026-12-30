@@ -107,7 +107,7 @@ func artifactsOf(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID
 			return err
 		})
 	if err != nil {
-		return nil, kernel.Internal(err, "list artifacts")
+		return nil, Fault(err, "list artifacts")
 	}
 	return out, nil
 }
@@ -146,7 +146,7 @@ WHERE r.files <> '' OR ` + mayName(d, "r.extra"),
 			return nil
 		})
 		if err != nil {
-			return kernel.Internal(err, "look for files in stored content")
+			return Fault(err, "look for files in stored content")
 		}
 	}
 	return nil
@@ -181,7 +181,7 @@ func searchCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerI
 		return nil
 	})
 	if err != nil {
-		return kernel.Internal(err, "look for files in copies")
+		return Fault(err, "look for files in copies")
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ AND EXISTS (SELECT 1 FROM copies c WHERE c.owner_id = f.owner_id AND c.content L
 			return err
 		})
 		if err != nil {
-			return kernel.Internal(err, "look for files in copies")
+			return Fault(err, "look for files in copies")
 		}
 	}
 	copies := `SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "content") + `)`
@@ -216,7 +216,7 @@ func searchEscaped(ctx context.Context, q Querier, owner kernel.OwnerID, query s
 		return nil
 	})
 	if err != nil {
-		return kernel.Internal(err, "look for files in drafts and copies")
+		return Fault(err, "look for files in drafts and copies")
 	}
 	return nil
 }
@@ -260,7 +260,7 @@ func ArtifactFiles(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 		})
 	}
 	if err != nil {
-		return nil, kernel.Internal(err, "list the files an artifact uses")
+		return nil, Fault(err, "list the files an artifact uses")
 	}
 	return out, nil
 }
@@ -297,7 +297,7 @@ func SentToOthers(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerI
 		})
 	}
 	if err != nil {
-		return false, kernel.Internal(err, "look for whom a file was sent to")
+		return false, Fault(err, "look for whom a file was sent to")
 	}
 	return !mine && !posted, nil
 }

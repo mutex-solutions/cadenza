@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // writerLockHeldQuery reports whether the advisory lock for the writer key is
@@ -64,7 +63,7 @@ func (f *writerFence) VerifyTx(ctx context.Context, tx *sql.Tx) error {
 	}
 	var held bool
 	if err := tx.QueryRowContext(ctx, writerLockHeldQuery, pid, writerLockKey).Scan(&held); err != nil {
-		return kernel.Internal(err, "check the database writer lock")
+		return sqlstore.Fault(err, "check the database writer lock")
 	}
 	if !held {
 		return sqlstore.WriterLostError()

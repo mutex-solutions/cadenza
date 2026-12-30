@@ -251,6 +251,5 @@ func (p *Pages) file(w http.ResponseWriter, r *http.Request, c *sharing.Copy, er
 		http.NotFound(w, r)
 		return
 	}
-	p.logger(w).Error("public page file", "error", err)
-	http.Error(w, "something went wrong", http.StatusInternalServerError)
+	http.Error(w, "something went wrong", p.failed(w, "public page file", err))
 }

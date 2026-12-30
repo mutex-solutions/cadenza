@@ -62,7 +62,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 	// Then the machines' request locks, in the order minting a session
 	// key takes them before the session's row, so the two can't deadlock.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM request_locks WHERE owner_id = "+p, id); err != nil { //nolint:gosec // p is a placeholder
-		return nil, kernel.Internal(err, "delete account rows")
+		return nil, Fault(err, "delete account rows")
 	}
 	if err := lockArtifacts(ctx, tx, d, id); err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		"UPDATE account_reports SET reporter_id = '' WHERE reporter_id = " + p,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
-			return nil, kernel.Internal(err, "delete account rows")
+			return nil, Fault(err, "delete account rows")
 		}
 	}
 	files, err := deleteOwnerRows(ctx, tx, d, p, id)
@@ -102,7 +102,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		table, col := splitColumn(tc)
 		del := "DELETE FROM " + table + " WHERE " + col + " = " + p //nolint:gosec // table and column come from the fixed list
 		if _, err := tx.ExecContext(ctx, del, id); err != nil {
-			return nil, kernel.Internal(err, "delete account rows in %s", table)
+			return nil, Fault(err, "delete account rows in %s", table)
 		}
 	}
 	if err := markForDeletion(ctx, tx, d, files); err != nil {
@@ -133,7 +133,7 @@ func endMemberRequests(ctx context.Context, tx *sql.Tx, p string, del account.De
 		return nil
 	})
 	if err != nil {
-		return kernel.Internal(err, "list member requests")
+		return Fault(err, "list member requests")
 	}
 	for _, id := range ids {
 		members := library.MemberAccess{Owner: del.Owner, ArtifactID: id}
@@ -168,7 +168,7 @@ func deleteOwnerRows(ctx context.Context, tx *sql.Tx, d Dialect, p, id string) (
 		}
 		del := "DELETE FROM " + table + " WHERE owner_id = " + p //nolint:gosec // table comes from the fixed table lists
 		if _, err := tx.ExecContext(ctx, del, id); err != nil {
-			return nil, kernel.Internal(err, "delete account rows in %s", table)
+			return nil, Fault(err, "delete account rows in %s", table)
 		}
 	}
 	return files, nil
@@ -183,7 +183,7 @@ func lockArtifacts(ctx context.Context, tx *sql.Tx, d Dialect, id string) error 
 	}
 	_, err := tx.ExecContext(ctx, "SELECT id FROM threads WHERE owner_id = $1 ORDER BY id FOR UPDATE", id)
 	if err != nil {
-		return kernel.Internal(err, "lock the account's artifacts")
+		return Fault(err, "lock the account's artifacts")
 	}
 	return nil
 }
@@ -194,7 +194,7 @@ func markForDeletion(ctx context.Context, tx *sql.Tx, d Dialect, files []string)
 	q := "INSERT INTO pending_file_deletions (sha256) VALUES (" + placeholder(d, 1) + ") ON CONFLICT (sha256) DO NOTHING" //nolint:gosec // only a placeholder is joined
 	for _, sha := range files {
 		if _, err := tx.ExecContext(ctx, q, sha); err != nil {
-			return kernel.Internal(err, "record a pending file deletion")
+			return Fault(err, "record a pending file deletion")
 		}
 	}
 	return nil
@@ -214,18 +214,18 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 		// lockouts stay until they run out: deleting an account must not
 		// reset them.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM email_codes WHERE email = "+p, del.Email); err != nil { //nolint:gosec // p is a placeholder
-			return kernel.Internal(err, "end the address's sign-ins")
+			return Fault(err, "end the address's sign-ins")
 		}
 		// The stop links in emails to it go too; an address somebody typed
 		// stays with them.
 		q := "DELETE FROM share_invites WHERE email_only = 0 AND expires_at = created_at AND email = " + p //nolint:gosec // p is a placeholder
 		if _, err := tx.ExecContext(ctx, q, del.Email); err != nil {
-			return kernel.Internal(err, "delete the address's stop links")
+			return Fault(err, "delete the address's stop links")
 		}
 	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = "+p, id) //nolint:gosec // p is a placeholder
 	if err != nil {
-		return kernel.Internal(err, "delete account")
+		return Fault(err, "delete account")
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return kernel.NotFound("account %s was deleted already", id)
@@ -233,14 +233,14 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 	// Invites it sent stop working. After the account, as accepting one locks
 	// them, so the two can't deadlock.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM invites WHERE invited_by = "+p, id); err != nil { //nolint:gosec // p is a placeholder
-		return kernel.Internal(err, "delete the account's invites")
+		return Fault(err, "delete the account's invites")
 	}
 	l := del.Log
 	//nolint:gosec // only placeholders are concatenated
 	q := "INSERT INTO admin_log (id, at, actor, action, target, detail) VALUES (" + placeholder(d, 1) + ", " + placeholder(d, 2) + ", " +
 		placeholder(d, 3) + ", " + placeholder(d, 4) + ", " + placeholder(d, 5) + ", " + placeholder(d, 6) + ")"
 	if _, err := tx.ExecContext(ctx, q, l.ID, l.At.UnixMilli(), string(l.Actor), l.Action, l.Target, l.Detail); err != nil {
-		return kernel.Internal(err, "log the deletion")
+		return Fault(err, "log the deletion")
 	}
 	return nil
 }
@@ -257,7 +257,7 @@ func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deleti
 		return kernel.NotFound("account %s was deleted already", del.Owner)
 	}
 	if err != nil {
-		return kernel.Internal(err, "read the account")
+		return Fault(err, "read the account")
 	}
 	if email != del.Email || role != del.Role {
 		return kernel.Conflict("the account changed while it was being deleted").WithFix("check it and try again")
@@ -288,7 +288,7 @@ func deleteFiles(ctx context.Context, tx *sql.Tx, p, id string) ([]string, error
 		return err
 	})
 	if err != nil {
-		return nil, kernel.Internal(err, "delete account files")
+		return nil, Fault(err, "delete account files")
 	}
 	slices.Sort(out)
 	return out, nil

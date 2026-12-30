@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/diskfull"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
@@ -21,11 +22,14 @@ import (
 // upload may take is the listener's rule (connlimit).
 const cutOff = "The connection was too slow or was lost. Try again."
 
+// diskIsFull is what it reads when there was no room for the file.
+const diskIsFull = "The server's disk is full."
+
 // Handler serves signed links: PUT stores a file, GET and HEAD read one
 // (with Range support). Mount it at PathPrefix, e.g.
 // mux.Handle(diskblob.PathPrefix, store.Handler()). It answers 403 for a bad
 // or expired signature, 400 for bytes that do not match the link, 413 for
-// too many bytes and 404 for a missing file.
+// too many bytes, 507 when the disk is full and 404 for a missing file.
 func (s *Store) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dir, sha := path.Split(r.URL.Path)
@@ -83,7 +87,7 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (int, string) {
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "tmp"), "put-*")
 	if err != nil {
-		return http.StatusInternalServerError, "cannot create temp file"
+		return notWritten(err, "cannot create temp file")
 	}
 	defer os.Remove(tmp.Name()) // no-op after a successful rename
 	h := sha256.New()
@@ -94,9 +98,9 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 	case errors.As(err, &tooBig):
 		tmp.Close()
 		return http.StatusRequestEntityTooLarge, "file is larger than the link allows"
-	case dst.failed:
+	case dst.failed != nil:
 		tmp.Close()
-		return http.StatusInternalServerError, "writing file failed"
+		return notWritten(dst.failed, "writing file failed")
 	case err != nil:
 		tmp.Close()
 		return http.StatusBadRequest, cutOff
@@ -109,38 +113,48 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return http.StatusInternalServerError, "writing file failed"
+		return notWritten(err, "writing file failed")
 	}
 	if err := tmp.Close(); err != nil {
-		return http.StatusInternalServerError, "writing file failed"
+		return notWritten(err, "writing file failed")
 	}
 	final := s.path(sha)
 	if err := os.MkdirAll(filepath.Dir(final), 0o750); err != nil {
-		return http.StatusInternalServerError, "cannot create folder"
+		return notWritten(err, "cannot create folder")
 	}
 	if err := os.Rename(tmp.Name(), final); err != nil {
-		return http.StatusInternalServerError, "storing file failed"
+		return notWritten(err, "storing file failed")
 	}
 	if uploadID == "" {
 		if err := s.removeProof(sha); err != nil {
-			return http.StatusInternalServerError, "recording upload proof failed"
+			return notWritten(err, "recording upload proof failed")
 		}
 	} else if err := s.writeProof(sha, uploadID); err != nil {
-		return http.StatusInternalServerError, "recording upload proof failed"
+		return notWritten(err, "recording upload proof failed")
 	}
 	return http.StatusOK, ""
 }
 
-// fileWriter notes that the file couldn't be written, such as on a full disk:
+// notWritten is the answer when the server couldn't write the file for err.
+func notWritten(err error, msg string) (int, string) {
+	if diskfull.Is(err) {
+		return http.StatusInsufficientStorage, diskIsFull
+	}
+	return http.StatusInternalServerError, msg
+}
+
+// fileWriter keeps why the file couldn't be written, such as on a full disk:
 // that isn't the client's connection.
 type fileWriter struct {
 	w      io.Writer
-	failed bool
+	failed error
 }
 
 func (f *fileWriter) Write(p []byte) (int, error) {
 	n, err := f.w.Write(p)
-	f.failed = f.failed || err != nil
+	if err != nil {
+		f.failed = err
+	}
 	return n, err
 }
 

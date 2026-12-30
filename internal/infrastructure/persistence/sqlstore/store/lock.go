@@ -18,7 +18,7 @@ func (r *repo) LockHandles(ctx context.Context) error {
 		return kernel.Internal(nil, "lock the handles outside a transaction")
 	}
 	if _, err := r.tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", sqlstore.HandlesLock); err != nil {
-		return kernel.Internal(err, "lock the handles")
+		return sqlstore.Fault(err, "lock the handles")
 	}
 	return nil
 }

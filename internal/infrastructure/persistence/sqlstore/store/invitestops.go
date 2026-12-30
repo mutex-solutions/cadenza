@@ -11,15 +11,15 @@ import (
 
 func (r *repo) EndMailedShares(ctx context.Context, email string, at time.Time) ([]account.EndedShare, error) {
 	people, err := r.q.EndMailedPeople(ctx, db.EndMailedPeopleParams{Now: ms(at), Email: email})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "end invitations to artifacts")
 	}
 	copies, err := r.q.EndMailedCopies(ctx, db.EndMailedCopiesParams{Now: ms(at), Email: email})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "end invitations to copies")
 	}
 	pages, err := r.q.EndMailedPages(ctx, db.EndMailedPagesParams{Now: ms(at), Email: email})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "end invitations to pages")
 	}
 	out := make([]account.EndedShare, 0, len(people)+len(copies)+len(pages))

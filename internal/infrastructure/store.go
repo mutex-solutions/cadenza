@@ -48,6 +48,9 @@ type Store interface {
 	// server runs.
 	SearchFill() *sqlstore.SearchFill
 	Ping(ctx context.Context) error
+	// LastWrite is when a write last succeeded in this process, whoever made
+	// it; zero before the first.
+	LastWrite() time.Time
 	// Place names the open database, so that a copy of it is told from the
 	// original (the update check waits a day again there).
 	Place(ctx context.Context) (string, error)

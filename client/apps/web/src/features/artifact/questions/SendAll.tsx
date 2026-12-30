@@ -15,7 +15,7 @@ export function SendAll({ questions: { sending, canQueue }, wait = false }: { qu
 export function SendProblem({ questions: { bar, sending, held } }: { questions: Questions }) {
   if (bar.waiting === 0) return null;
   const why = notSentLine(sending.error);
-  const offline = why === questionWords.noConnection;
+  const offline = !!why && why !== questionWords.notSent;
   const line = offline ? why : held !== questionWords.asking && held;
   return (
     <>

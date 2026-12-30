@@ -45,8 +45,15 @@ the holder (backend pid, `application_name`, client address, state and idle time
   `tcp_user_timeout`. The waiting restart then starts without help. A running server whose own lock connection
   broke this way ends that one old session (matched by pid and start time) and takes the lock again rather than
   stopping.
-- **A server that stopped with "lost the database writer lock; stopping"**: the `error` says which check failed
-  (the backend pid and the network error) and who held the lock when it tried to take it again.
+- **A server that stopped with "lost the database writer lock; stopping"**: most often Postgres itself was away (a
+  restart, an upgrade, a failover), and no second server runs. The server tries for some seconds to take the lock
+  again, then ends on purpose, and Kubernetes, Compose or systemd starts it until Postgres answers. The `error` says
+  which it was: a network error or `connection refused` means look at Postgres; only "another Cadenza server is using
+  this database", with its holder, means look for a second server.
+- **While Postgres is away** a call that needs the database answers `503` with the reason `database_away`, or
+  `database_away_unsure` for a write that may have been stored, and the log says `the database is away` with the
+  cause. What needs no database, such as the web app's own files, still answers. The apps and the CLI's waits go on
+  by themselves once it is back.
 
 Last resort, only when no Cadenza server runs (`kubectl -n <ns> get pods`) and the wait ran out: find and end the
 holder in `psql` as the database owner.
@@ -72,6 +79,12 @@ after a deploy, roll back (see [Rollback](#rollback)).
 
 `/healthz` answers `503`: the database or file storage is failing. The answer names which; the log has the cause
 (`health check failed`, with the request id).
+
+`200` with `"slow":"database"` beside the parts is no failure: the check's own write didn't get its turn within 3
+seconds (`health check slow` in the log). Don't restart the server for it; look at its CPU and disk if it stays. The
+database becomes `failing` when it says itself that something is broken, or when for 15 seconds no check and nobody's
+write got through. The server checks only when it is asked, so probe it every 15 seconds or more often to hear of a
+database that hangs within about 30 seconds.
 
 - **database:** is managed Postgres up, reachable, not out of disk or connections? The server reconnects on its
   own once it is.

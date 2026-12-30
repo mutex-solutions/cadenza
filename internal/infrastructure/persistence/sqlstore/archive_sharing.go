@@ -50,12 +50,12 @@ func ExportSharing(ctx context.Context, q Querier, d Dialect, owner kernel.Owner
 func sharingRows(ctx context.Context, q Querier, owner kernel.OwnerID, kind, query string, emit func(account.Row) error) error {
 	rows, err := q.QueryContext(ctx, query, string(owner))
 	if err != nil {
-		return kernel.Internal(err, "export sharing %s", kind)
+		return Fault(err, "export sharing %s", kind)
 	}
 	defer rows.Close()
 	names, err := rows.Columns()
 	if err != nil {
-		return kernel.Internal(err, "export sharing %s", kind)
+		return Fault(err, "export sharing %s", kind)
 	}
 	cols := make([]Column, len(names))
 	for i, name := range names {
@@ -64,7 +64,7 @@ func sharingRows(ctx context.Context, q Querier, owner kernel.OwnerID, kind, que
 	for rows.Next() {
 		r, err := scanRow(rows, cols)
 		if err != nil {
-			return kernel.Internal(err, "export sharing %s", kind)
+			return Fault(err, "export sharing %s", kind)
 		}
 		if kind == "received" {
 			state, _ := r["state"].(string)
@@ -79,7 +79,7 @@ func sharingRows(ctx context.Context, q Querier, owner kernel.OwnerID, kind, que
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return kernel.Internal(err, "export sharing %s", kind)
+		return Fault(err, "export sharing %s", kind)
 	}
 	return nil
 }

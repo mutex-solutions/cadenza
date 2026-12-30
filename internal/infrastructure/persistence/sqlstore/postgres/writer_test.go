@@ -214,7 +214,7 @@ func TestClaimWriterRefusesWritesWhileLockIsLost(t *testing.T) {
 	}
 	other, pid := killLockAndTakeAsOther(ctx, t, admin)
 	err = writeLevel(ctx, s, owner, permissiondomain.LevelEverything)
-	if err == nil || !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "writer lock") {
+	if err == nil || !kernel.Is(err, kernel.KindUnavailable) || !strings.Contains(err.Error(), "writer lock") {
 		t.Fatalf("write while another session holds the lock: %v", err)
 	}
 	if level := mustLevel(ctx, t, s, owner); level != permissiondomain.LevelOwnWork {

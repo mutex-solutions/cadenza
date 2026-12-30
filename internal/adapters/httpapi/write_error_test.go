@@ -33,3 +33,21 @@ func TestWriteErrLogsCancellationOnlyAtDebug(t *testing.T) {
 		t.Errorf("storage failure: status %d, logs %s", w.Code, logs.String())
 	}
 }
+
+// A database that is away answers 503 with its reason, and the log has the
+// cause, which the answer leaves out.
+func TestWriteErrSaysThatTheDatabaseIsAway(t *testing.T) {
+	var logs bytes.Buffer
+	away := kernel.Unavailable("the server's database is not available right now").WithFix("try again shortly").WithReason(kernel.ReasonDatabaseAway)
+	away.Err = errors.New("dial tcp 10.0.0.5:5432: connection refused")
+	w := httptest.NewRecorder()
+	writeErr(w, slog.New(slog.NewTextHandler(&logs, nil)), away)
+	body := w.Body.String()
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(body, `"kind":"unavailable"`) ||
+		!strings.Contains(body, `"reason":"database_away"`) || strings.Contains(body, "10.0.0.5") {
+		t.Errorf("status %d, body %s", w.Code, body)
+	}
+	if s := logs.String(); !strings.Contains(s, "level=WARN") || !strings.Contains(s, "10.0.0.5") {
+		t.Errorf("logs %s", s)
+	}
+}

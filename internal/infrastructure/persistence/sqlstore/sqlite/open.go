@@ -17,6 +17,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
+	"github.com/mutex-solutions/cadenza/internal/pkg/diskfull"
 )
 
 // Connection pools of a database file. SQLite runs one write at a time, so
@@ -65,6 +66,14 @@ func OpenWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, 
 // database lock file (used by Restore). It takes the writer lock before
 // migrations so a second server is refused before it can touch the schema.
 func openWrapped(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger, held *os.File) (*Store, error) {
+	s, err := openHeld(ctx, path, wrap, log, held)
+	if err != nil {
+		return nil, whyNotOpen(path, err, diskfull.Under)
+	}
+	return s, nil
+}
+
+func openHeld(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log *slog.Logger, held *os.File) (*Store, error) {
 	if log == nil {
 		log = slog.Default()
 	}
