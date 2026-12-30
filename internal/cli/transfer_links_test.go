@@ -20,7 +20,7 @@ func TestTransfersRequireHTTPFileLinks(t *testing.T) {
 		if err := c.put(t.Context(), spec.Upload{URL: link}, open, 1); err == nil {
 			t.Error("accepted upload link")
 		}
-		if _, err := a.download(t.Context(), link, a.Cwd, "note"); err == nil {
+		if _, err := a.download(t.Context(), link, a.Cwd, "note", ""); err == nil {
 			t.Error("accepted download link")
 		}
 	}

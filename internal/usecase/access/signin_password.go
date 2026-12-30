@@ -119,6 +119,10 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 	if out, err := passwordAfterCheck(st, o.EmailSetup, acct.Role, without); err != nil || out.SecondFactor != "" {
 		return Grant{}, out, err
 	}
+	if c.token = s.presses.token(c, acct.ID, o.PasswordHash); c.token != "" {
+		s.presses.turn.Lock()
+		defer s.presses.turn.Unlock()
+	}
 	g, err := s.open(ctx, c, acct, MethodPassword)
 	if err != nil {
 		return Grant{}, SigninOutput{}, err

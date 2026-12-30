@@ -65,7 +65,7 @@ func TestPostWaitKeepsFilesAcrossAckRetry(t *testing.T) {
 	h.pair("https://example.test")
 	var out, stderr bytes.Buffer
 	a := h.app(&out, &stderr)
-	file := responseFile(shaA, "report.html", "https://example.test/blob")
+	file := responseFile(shaOf("x"), "report.html", "https://example.test/blob")
 	state := mustJSON(t, allClosed(answered("1", file)))
 	downloads, acks := 0, 0
 	a.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -109,7 +109,7 @@ func TestStalledDownloadEndsWithoutCallerCancellation(t *testing.T) {
 			}()
 			return &http.Response{StatusCode: http.StatusOK, Body: reader}, nil
 		})}
-		_, err := a.download(ctx, "https://example.test/file", a.Cwd, "report.html")
+		_, err := a.download(ctx, "https://example.test/file", a.Cwd, "report.html", "")
 		if ctx.Err() != nil || !kernel.Is(err, kernel.KindUnavailable) {
 			t.Errorf("after 15 minutes without progress: caller=%v, download=%v", ctx.Err(), err)
 		}

@@ -61,6 +61,9 @@ type App struct {
 	// it as it was typed.
 	args []string
 	keys keySwitch
+	// fileLimit is the largest file a command saves, maxFileDownload unless
+	// a test sets it.
+	fileLimit int64
 }
 
 // NewApp returns an App wired to the real process environment.

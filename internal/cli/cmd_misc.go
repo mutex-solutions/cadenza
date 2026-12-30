@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,8 +41,9 @@ func cmdResponses(ctx context.Context, a *App, args []string) error {
 }
 
 // responses fetches new replies, saves their files, then acknowledges them,
-// so nothing is lost if this process dies halfway. A reply
-// whose files cannot be saved is still printed and acknowledged.
+// so nothing is lost if this process dies halfway. A reply whose files this
+// computer can't save is still printed and acknowledged; a file that didn't
+// come, or is tooBig, leaves all of them for the next time.
 // When one was taken back while its files were saved, the inbox is read again.
 func (c *client) responses(ctx context.Context, ack bool) (spec.ResponsesOutput, error) {
 	for try := 1; ; try++ {
@@ -63,22 +65,21 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	if err := c.call(ctx, "inbox", nil, nil, nil, &out); err != nil {
 		return out, err
 	}
-	var transient error
+	var transient, large error
 	var files []string
+	saved := make([]pickedUp, len(out.Items))
 	for i := range out.Items {
 		files = append(files, media.SentBy(out.Items[i].From, len(out.Items[i].Files))...)
-		if err := c.saveResponseFiles(ctx, &out.Items[i]); err != nil {
-			if kernel.Is(err, kernel.KindUnavailable) {
-				if transient == nil {
-					transient = err
-				}
-				continue
+		if err := saved[i].save(ctx, c, &out.Items[i]); err != nil {
+			if isTooBig(err) {
+				large = cmp.Or(large, err)
+			} else {
+				transient = cmp.Or(transient, err)
 			}
-			c.a.warnResponseSave(out.Items[i].ID, err)
 		}
 	}
-	if transient != nil {
-		return out, transient
+	if err := cmp.Or(large, transient); err != nil {
+		return out, err
 	}
 	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
@@ -86,6 +87,9 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 		in := mcptools.Acknowledgement(out)
 		err := c.call(ctx, "responses-ack", nil, nil, in, nil)
 		if kernel.Is(err, kernel.KindNotFound) && len(in.ReplyIDs) > 0 {
+			for _, r := range saved { // which one is gone isn't said
+				c.removeTakenBack(ctx, r.id, r.created)
+			}
 			return out, errTakenBack
 		}
 		if err != nil {

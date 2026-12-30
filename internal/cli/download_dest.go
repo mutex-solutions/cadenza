@@ -35,9 +35,14 @@ func numberedDownload(base string, n int) string {
 	return kernel.ClipBytes(stem, maxName-len(suffix)-len(ext)) + suffix + ext
 }
 
+type downloaded struct {
+	path    string
+	created bool // false when a file already there had the same bytes
+}
+
 // downloadDest tries the original name and each occupied number. Before
 // filling a gap, look for a copy beyond it, even if the original is gone.
-func downloadDest(dir, base, tmp string, size int64) (string, error) {
+func downloadDest(dir, base, tmp string, size int64) (downloaded, error) {
 	return downloadPublisher{os.Link, os.Rename, tryDownloadLock}.save(dir, base, tmp, size)
 }
 
@@ -46,7 +51,7 @@ type downloadPublisher struct {
 	tryLock      func(string) (*os.File, error)
 }
 
-func (p downloadPublisher) save(dir, base, tmp string, size int64) (string, error) {
+func (p downloadPublisher) save(dir, base, tmp string, size int64) (downloaded, error) {
 	// An empty file may be a reservation rather than a finished download.
 	if size != 0 {
 		dst, err := chooseDownload(dir, base, tmp, size, p.linkFile)
@@ -57,7 +62,7 @@ func (p downloadPublisher) save(dir, base, tmp string, size int64) (string, erro
 	const downloadLockWait = apiCallTimeout
 	unlock, err := waitForFileLock(nil, downloadLockWait, func() (*os.File, error) { return p.tryLock(dir) })
 	if err != nil {
-		return "", err
+		return downloaded{}, err
 	}
 	defer unlock()
 	// A reservation we passed may now contain our bytes. Start again at base.
@@ -66,25 +71,25 @@ func (p downloadPublisher) save(dir, base, tmp string, size int64) (string, erro
 
 var errNoLink = errors.New("cannot link download")
 
-func chooseDownload(dir, base, tmp string, size int64, publish func(string, string) error) (string, error) {
+func chooseDownload(dir, base, tmp string, size int64, publish func(string, string) error) (downloaded, error) {
 	for n := 1; ; {
 		dst := filepath.Join(dir, numberedDownload(base, n))
 		info, err := os.Lstat(dst)
 		if err == nil {
 			if info.Mode()&os.ModeSymlink != 0 {
-				return "", kernel.Internal(nil, "refusing to replace symlink %s", dst)
+				return downloaded{}, kernel.Internal(nil, "refusing to replace symlink %s", dst)
 			}
 			if sameDownload(tmp, dst, size, info) {
-				return dst, nil
+				return downloaded{path: dst}, nil
 			}
 			n++
 			continue
 		}
 		if !os.IsNotExist(err) {
-			return "", err
+			return downloaded{}, err
 		}
 		if match := laterDownload(dir, base, tmp, size, n); match != "" {
-			return match, nil
+			return downloaded{path: match}, nil
 		}
 		err = publish(tmp, dst)
 		if os.IsExist(err) {
@@ -92,9 +97,9 @@ func chooseDownload(dir, base, tmp string, size int64, publish func(string, stri
 			continue
 		}
 		if err != nil {
-			return "", err
+			return downloaded{}, err
 		}
-		return dst, nil
+		return downloaded{path: dst, created: true}, nil
 	}
 }
 

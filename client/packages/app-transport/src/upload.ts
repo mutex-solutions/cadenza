@@ -2,6 +2,7 @@ import { PlainError } from "./apiError.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
+import { isStored } from "./storedFiles.ts";
 import { withTimeLimit } from "./timeLimit.ts";
 import { asUtf8 } from "./utf16.ts";
 import { xhrPut, type PutAnswer } from "./xhrPut.ts";
@@ -179,6 +180,8 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
         throw new ApiError("offline", "Upload failed: can't reach the server's storage. Try again.", 0);
       }
       if (!answer.ok) throw await notStored(answer);
+      // As no answer at all: something in between spoke.
+      if (!(await isStored(answer))) throw new ApiError("offline", "Upload failed: the server's storage didn't answer. Try again.", 0);
       waiting.delete(u.sha256);
       if (!doFetch) moves();
       follow(u.sha256, data.size);

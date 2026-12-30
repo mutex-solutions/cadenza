@@ -24,8 +24,8 @@ func TestDownloadKeepsEarlierName(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst, err := downloadDest(dir, "note.txt", tmp, 1)
-	name := filepath.Base(dst)
-	if err != nil || name != "note-3.txt" || dst != filepath.Join(dir, name) {
+	name := filepath.Base(dst.path)
+	if err != nil || name != "note-3.txt" || dst.path != filepath.Join(dir, name) {
 		t.Fatalf("got %s: %v", name, err)
 	}
 }
@@ -36,7 +36,7 @@ func TestDownloadsKeepBothContents(t *testing.T) {
 	srv := fileServer(t, map[string]string{"/first": "first", "/second": "second"})
 	a := &App{Cwd: cwd, HTTP: http.DefaultClient}
 	for _, part := range []string{"first", "second"} {
-		if _, err := a.download(t.Context(), srv.URL+"/"+part, dir, "note.txt"); err != nil {
+		if _, err := a.download(t.Context(), srv.URL+"/"+part, dir, "note.txt", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,9 +57,9 @@ func TestDownloadReusesMatchingContents(t *testing.T) {
 	save := func(content, want string) {
 		t.Helper()
 		body = content
-		got, err := a.download(t.Context(), link, dir, "note.txt")
-		if err != nil || got != want {
-			t.Errorf("got %q, %v; want %q", got, err, want)
+		got, err := a.download(t.Context(), link, dir, "note.txt", "")
+		if err != nil || got.path != want {
+			t.Errorf("got %q, %v; want %q", got.path, err, want)
 		}
 	}
 	save("one", "note.txt")
@@ -105,7 +105,7 @@ func TestConcurrentDownloadsKeepDifferentBytes(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if got, err := os.ReadFile(dst); err != nil || string(got) != content {
+			if got, err := os.ReadFile(dst.path); err != nil || string(got) != content {
 				t.Errorf("got %q, %v; want %q", got, err, content)
 			}
 		})

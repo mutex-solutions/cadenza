@@ -155,8 +155,8 @@ class Editor implements NoteEditor {
     return this.view.state.sliceDoc();
   }
 
-  firstLine(): string {
-    return this.view.state.doc.line(1).text;
+  lines(): Iterable<string> {
+    return this.view.state.doc.iterLines();
   }
 
   setText(text: string): void {

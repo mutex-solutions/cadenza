@@ -227,9 +227,9 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 			if err != nil {
 				return out, err
 			}
-			out.Files = append(out.Files, p)
+			out.Files = append(out.Files, p.path)
 			if ct.Artifact.Kind == spec.KindDrawing && drawing.IsScene(ref) {
-				b, err := os.ReadFile(a.abs(p))
+				b, err := os.ReadFile(a.abs(p.path))
 				if err != nil {
 					return out, err
 				}

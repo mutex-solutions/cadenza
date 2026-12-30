@@ -73,7 +73,7 @@ func TestSlowTransfersKeepGoing(t *testing.T) {
 		open := func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("hello world!")), nil }
 		const url = "https://example.test/file"
 		must(t, (&client{a: a}).put(t.Context(), spec.Upload{URL: url}, open, 12))
-		_, err := a.download(t.Context(), url, a.Cwd, "report.html")
+		_, err := a.download(t.Context(), url, a.Cwd, "report.html", "")
 		must(t, err)
 	})
 }

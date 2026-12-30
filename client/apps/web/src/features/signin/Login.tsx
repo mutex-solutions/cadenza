@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { newId } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import type { Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
@@ -28,12 +29,14 @@ export function Login({ setup, tokenNeeded = false, local = false, legal, onDone
   const [accepted, setAccepted] = useState(false);
   const [token, setToken] = useState("");
   const terms = setup ? legal?.terms_version : undefined;
+  // The browser may send the request again by itself: with its number it stays one sign-in.
+  const [retryId] = useState(newId);
   const action = useAction(async () => {
     if (setup)
       await client.call("setup", {
         body: { password, accept_terms: accepted ? terms : undefined, setup_token: token.trim() || undefined },
       });
-    else await client.call("login", { body: { password } });
+    else await client.call("login", { body: { password, retry_id: retryId } });
     onDone();
   });
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -116,4 +117,37 @@ func toolError(t *testing.T, err error) string {
 		t.Fatal("no text")
 	}
 	return text.Text
+}
+
+// A proxy that answers in the server's place may have passed the call on: the
+// agent hears so, and what to look at when it stays that way.
+func TestAnAnswerThatIsNotTheServersSaysTheCallMayBeStored(t *testing.T) {
+	pages := map[string]http.HandlerFunc{"nothing": func(http.ResponseWriter, *http.Request) {},
+		"a line of text": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "Service Unavailable") }}
+	maps.Copy(pages, foreignPages)
+	const again = "it may have been stored: run the same command again, "
+	for name, page := range pages {
+		for _, c := range []struct {
+			route string
+			args  []string
+			want  string
+		}{
+			{"POST /api/v1/posts", []string{"post", "--title", "T", "--template", "note", "--data", goodNote}, again + "it is posted once"},
+			{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, again + "it is asked once"},
+			{"POST /api/v1/replies/r_1/agent-reply", []string{"reply", "r_1", "ok"}, again + "it is stored once"},
+			{"GET /api/v1/threads", []string{"artifacts"}, ""},
+		} {
+			h, f := newCLIHarness(t), newFakeAPI(t)
+			h.pair(f.srv.URL)
+			f.answer("GET /api/v1/version", spec.Version{Server: "0.3.23", Features: []string{spec.FeatureQuestions}})
+			f.handle(c.route, page)
+			errOut, code := h.runLikeInstalled(c.args...)
+			if f.called(c.route) != 1 || code != spec.ExitUnreachable && code != spec.ExitError {
+				t.Errorf("%s, %s: exit %d after %d calls: %s", name, c.args[0], code, f.called(c.route), errOut)
+			}
+			if !strings.Contains(errOut, c.want) || c.want == "" && strings.Contains(errOut, "stored") || !strings.Contains(errOut, "check that "+f.srv.URL+" is a Cadenza server") {
+				t.Errorf("%s, %s: %s", name, c.args[0], errOut)
+			}
+		}
+	}
 }

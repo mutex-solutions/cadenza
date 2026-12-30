@@ -226,7 +226,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 			return ctx.Err()
 		}
 		if errors.Is(err, errRedirected) {
-			return badAnswer(server)
+			return maybeStored(badAnswer(server), name, params)
 		}
 		return noAnswer(err, server, sent.Load(), name, params)
 	}
@@ -254,10 +254,10 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if res.StatusCode >= 500 {
 			return lost(kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server), name, params)
 		}
-		return &foreignAnswer{server, kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
-			WithFix("check that %s is a Cadenza server", server)}
+		return maybeStored(&foreignAnswer{server, kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+			WithFix("check that %s is a Cadenza server", server)}, name, params)
 	}
-	return decodeAnswer(server, raw, out)
+	return maybeStored(decodeAnswer(server, raw, out), name, params)
 }
 
 // saidByServer is the server's own error. One whose database went away while

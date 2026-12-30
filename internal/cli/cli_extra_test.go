@@ -108,7 +108,7 @@ func TestWaitLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
 	failed := strings.Repeat("a", 64)
-	ok := strings.Repeat("b", 64)
+	ok := shaOf("saved")
 	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
@@ -136,7 +136,7 @@ func TestInboxLeavesAnswerUnackedOnDownloadFailure(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	sha := strings.Repeat("c", 64)
+	sha := shaOf("saved")
 	item := spec.Response{ID: "r_2", Kind: spec.ReplyAnswer, Text: "hi there",
 		Files: []spec.ResponseFile{responseFile(sha, "note.txt", f.srv.URL+"/blob/note")}}
 	f.answer("GET /api/v1/responses", spec.ResponsesOutput{NextStep: "x", Items: []spec.Response{item}, Cursor: 1})
@@ -215,7 +215,7 @@ func TestDownloadBodyFailureIsUnavailable(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cwd := t.TempDir()
 	a := &App{JSON: true, HTTP: http.DefaultClient, Cwd: cwd}
-	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(cwd, "d"), "f.txt")
+	_, err := a.download(context.Background(), srv.URL+"/file", filepath.Join(cwd, "d"), "f.txt", "")
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("truncated body must be unavailable: %v", err)
 	}
@@ -290,14 +290,14 @@ func TestDownloadIsCapped(t *testing.T) {
 	dir := filepath.Join(cwd, "d")
 	a := &App{JSON: true, HTTP: http.DefaultClient, Cwd: cwd}
 	for _, p := range []string{"/declared", "/streamed"} {
-		if _, err := a.downloadCapped(context.Background(), srv.URL+p, dir, "f.bin", 32); !kernel.Is(err, kernel.KindInvalid) {
+		if _, err := a.downloadCapped(context.Background(), srv.URL+p, dir, "f.bin", "", 32); !kernel.Is(err, kernel.KindInvalid) {
 			t.Fatalf("%s: %v", p, err)
 		}
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("kept %v", entries)
 	}
-	if _, err := a.downloadCapped(context.Background(), srv.URL+"/declared", dir, "f.bin", 64); err != nil {
+	if _, err := a.downloadCapped(context.Background(), srv.URL+"/declared", dir, "f.bin", "", 64); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
 }
