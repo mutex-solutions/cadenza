@@ -201,6 +201,10 @@ button.set-cell {
 }
 /* On a phone the answers fill their lines, so none stands alone at the left. */
 @media (max-width: 40rem) {
+  .set-section[aria-labelledby="set-sync"] > .btn-row > .btn {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
   .set-actions {
     flex: 1 1 auto;
   }
@@ -903,7 +907,7 @@ select.set-inline {
   margin: 0;
 }
 .set-page.wide .set-rail .set-chev,
-.set-page.wide .set-rail small {
+.set-page.wide .set-rail small:not(.set-distinct) {
   display: none;
 }
 .set-page.wide .set-pane {

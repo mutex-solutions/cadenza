@@ -6,6 +6,8 @@ import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
 import { setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
 import { currentLook, setLook } from "../../theme/look.ts";
+import controls from "@cadenza/ui-web/ui.css?inline";
+import styles from "./settings.css?inline";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 
 afterEach(() => {
@@ -57,6 +59,33 @@ function server(held: Docs = {}, merged: Docs = {}, features: string[] = ["notes
 const turnOn = () => fireEvent.click(screen.getByRole("switch", { name: "Sync this browser's settings" }));
 
 describe("SettingsSyncSection", () => {
+  it.each([
+    [390, 16],
+    [390, 32],
+    [1100, 16],
+  ] as const)("gives both sync actions a full row only on a phone (%i, %ipx text)", (width, size) => {
+    const sheet = document.createElement("style");
+    sheet.textContent = `html { font-size: ${size}px }` + controls + styles;
+    const viewport = (window as unknown as { happyDOM: { setViewport(size: { width: number }): void } }).happyDOM;
+    const before = window.innerWidth;
+    viewport.setViewport({ width });
+    document.head.append(sheet);
+    try {
+      expect(window.matchMedia("(max-width: 40rem)").matches).toBe(width === 390);
+      setSyncChoice({ ...SYNC_OFF, on: true, joined: true });
+      const { services } = server();
+      services.sources.setEnabled(true, "local");
+      renderWith(<SettingsSyncSection say={() => {}} />, services);
+      for (const name of [/Sync through/, /Stop here/]) {
+        const button = screen.getByRole("button", { name });
+        expect(getComputedStyle(button).flexBasis).toBe(width === 390 ? "100%" : "8rem");
+      }
+    } finally {
+      viewport.setViewport({ width: before });
+      sheet.remove();
+    }
+  });
+
   it("turns back off and explains when the server is away", async () => {
     const { services } = server();
     vi.spyOn(services.client, "call").mockRejectedValue(new Error("away"));

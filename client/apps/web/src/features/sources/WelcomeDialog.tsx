@@ -6,10 +6,11 @@
 import { PlainError } from "@cadenza/app-transport";
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { welcomePref } from "../../app/prefs.ts";
+import { OLD_SERVER_NOTICE } from "../../app/unsentStore.ts";
 import { useMachines } from "../../app/useMachines.ts";
 import { useSources } from "./useSources.ts";
 import "./registry.ts";
@@ -21,7 +22,16 @@ const PAIR = {
 };
 
 export default function WelcomeDialog() {
-  const { sources } = useServices();
+  const { sources, toaster } = useServices();
+  // Give the warning its full reading time once the dialog no longer covers it.
+  useEffect(() => {
+    const notice = toaster.getState();
+    if (notice?.text !== OLD_SERVER_NOTICE) return;
+    toaster.hold(true);
+    return () => {
+      if (toaster.getState() === notice) toaster.hold(false);
+    };
+  }, [toaster]);
   const { hostedOff, homeMode } = useSources();
   const [error, setError] = useState("");
   // The installer pairs its computer while this is open.

@@ -15,6 +15,7 @@ import type { Services } from "./services.tsx";
 import { endSearches } from "./searchAddress.ts";
 import { forgetSync } from "./settingsSync.ts";
 import { dropTraces } from "./signedOut.ts";
+import { OLD_SERVER_NOTICE } from "./unsentStore.ts";
 import { HOME, kept, placeOf, readOwn } from "./unsentWords.ts";
 
 /** How long it says that words wait for another server: another screen may come first. */
@@ -49,8 +50,7 @@ export async function forgetAccount(services: Services, wordsStay = false): Prom
   if (wordsStay) void dropTraces(true);
   await sync.clear();
   // Last, as emptying takes messages down.
-  if (waits)
-    services.toaster.show("Another server is at this address now. Unsent notes for the old one stay in this browser.", undefined, SAID_MS);
+  if (waits) services.toaster.show(OLD_SERVER_NOTICE, undefined, SAID_MS);
 }
 
 /** The account was deleted: nobody comes back for its things. */
