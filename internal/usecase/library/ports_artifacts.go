@@ -13,6 +13,8 @@ import (
 // NotFound error when nothing matches.
 type Drafts interface {
 	CreateDraft(ctx context.Context, d *Draft) error
+	// AddDraft is to CreateDraft what AddThread is to CreateThread.
+	AddDraft(ctx context.Context, d *Draft) error
 	GetDraft(ctx context.Context, owner kernel.OwnerID, id string) (*Draft, error)
 	// GetDraftForUpdate is GetDraft holding the draft's row lock until the
 	// transaction ends, so a save cannot slip in before a publish deletes it.

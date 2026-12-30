@@ -11,8 +11,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// An agent calls wait in a loop, so it reads only what the answer takes: two
-// statements for the key, one for the question and one for its answer (or,
+// An agent calls wait in a loop, so it reads only what the answer takes: one
+// statement for the key, one for the question and one for its answer (or,
 // while it is open, its artifact). Held calls check the key again.
 func TestAWaitReadsOnlyWhatItsAnswerTakes(t *testing.T) {
 	for _, eng := range waitEngines(os.Getenv) {
@@ -49,13 +49,13 @@ func TestAWaitReadsOnlyWhatItsAnswerTakes(t *testing.T) {
 					t.Errorf("%s, %s: %d statements, want %d", path, status, took, want)
 				}
 			}
-			reads(open+"/wait?timeout=0", spec.QuestionOpen, "", false, 4)
+			reads(open+"/wait?timeout=0", spec.QuestionOpen, "", false, 3)
 			answer("a", false)
-			reads(answered+"/wait?timeout=0", spec.QuestionAnswered, "a", false, 4)
-			reads(answered+"/wait?timeout=20", spec.QuestionAnswered, "a", false, 6)
+			reads(answered+"/wait?timeout=0", spec.QuestionAnswered, "a", false, 3)
+			reads(answered+"/wait?timeout=20", spec.QuestionAnswered, "a", false, 4)
 			acknowledge(ctx, t, s, answered)
 			answer("b", true)
-			reads(answered+"/wait?timeout=0", spec.QuestionAnswered, "b", true, 4)
+			reads(answered+"/wait?timeout=0", spec.QuestionAnswered, "b", true, 3)
 		})
 	}
 }

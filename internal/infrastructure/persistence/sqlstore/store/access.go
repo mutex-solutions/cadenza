@@ -229,12 +229,12 @@ func (r *repo) BeforeNewSession(ctx context.Context, machineID, agent, externalI
 	return access.BeforeNewSession{Revoked: n.Revoked > 0, Live: int(n.Live)}, wrap(err, "count a machine's agent sessions")
 }
 
-func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error) {
-	s, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
+func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, *accessdomain.Machine, error) {
+	x, err := r.q.GetAgentSessionByKeyHash(ctx, keyHash)
 	if err := notFound(err, "agent session"); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return toSession(s), nil
+	return toSession(x.AgentSession), toMachine(x.Machine), nil
 }
 
 func (r *repo) GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error) {

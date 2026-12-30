@@ -187,11 +187,11 @@ func lockMachines(ctx context.Context, r Repo, owner kernel.OwnerID, ids []strin
 	return live, nil
 }
 
-// holdAsker locks the machine of an agent that is about to ask the owner
-// something, and refuses if its session ended since the call came in: the
-// owner would get a question nobody picks up the answer to. newThread says
-// the question may start an artifact, which takes the account's lock.
-func holdAsker(ctx context.Context, r Repo, a Actor, newThread bool) error {
+// holdSession locks the machine of an agent that is about to post or ask
+// something, and refuses if its session ended since the call came in: nothing
+// of it is stored any more, and nobody would pick up an answer. newThread says
+// that it may start an artifact, which takes the account's lock.
+func holdSession(ctx context.Context, r Repo, a Actor, newThread bool) error {
 	if newThread {
 		if err := r.LockOwner(ctx, a.Owner); err != nil {
 			return err

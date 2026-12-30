@@ -73,7 +73,7 @@ func (b *byteBlobs) Stat(_ context.Context, sha string) (int64, bool, error) {
 // member makes owner an account that may delete itself.
 func (w *fileWorld) member(t *testing.T) {
 	t.Helper()
-	must(t, w.s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(w.s, owner)
 }
 
 func (w *fileWorld) accountsOver(b account.Blobs) *account.Service {

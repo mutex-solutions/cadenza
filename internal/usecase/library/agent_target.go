@@ -72,9 +72,7 @@ func (s *Service) saveThread(ctx context.Context, r Repo, rec *recorder, a Actor
 	if !created {
 		return r.UpdateThread(ctx, t)
 	}
-	if err := r.LockOwner(ctx, a.Owner); err != nil {
-		return err
-	}
+	// holdSession took the account's lock, which the count needs.
 	if err := s.checkQuota(ctx, r, a.Owner); err != nil {
 		return err
 	}

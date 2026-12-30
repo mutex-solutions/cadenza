@@ -99,7 +99,7 @@ func (s *Service) EndInviteLink(ctx context.Context, actor kernel.OwnerID, id st
 		return kernel.Conflict("Local mode has no other accounts")
 	}
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		if _, err := actingAdmin(ctx, r, actor); err != nil {
+		if _, err := holdAdmin(ctx, r, actor); err != nil {
 			return err
 		}
 		if err := r.EndInviteLink(ctx, id); err != nil {

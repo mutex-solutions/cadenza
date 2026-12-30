@@ -10,6 +10,62 @@ import (
 	"database/sql"
 )
 
+const addThread = `-- name: AddThread :execrows
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
+  kind, unpublished, summary, client_id, client_name, title_words)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6,
+  ?7, ?8, ?9, ?10, ?11, ?12,
+  ?13, ?14, ?15, ?16, ?17
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = ?2 AND a.suspended_at IS NULL)
+`
+
+type AddThreadParams struct {
+	ID          string
+	OwnerID     string
+	SessionID   string
+	MachineID   string
+	Title       string
+	Status      string
+	NextSeq     int64
+	CreatedAt   int64
+	UpdatedAt   int64
+	ReadAt      int64
+	Author      string
+	Kind        string
+	Unpublished bool
+	Summary     string
+	ClientID    string
+	ClientName  string
+	TitleWords  string
+}
+
+// CreateThread, for an account that is still there and not suspended.
+func (q *Queries) AddThread(ctx context.Context, arg AddThreadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addThread,
+		arg.ID,
+		arg.OwnerID,
+		arg.SessionID,
+		arg.MachineID,
+		arg.Title,
+		arg.Status,
+		arg.NextSeq,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.ReadAt,
+		arg.Author,
+		arg.Kind,
+		arg.Unpublished,
+		arg.Summary,
+		arg.ClientID,
+		arg.ClientName,
+		arg.TitleWords,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const answerBefore = `-- name: AnswerBefore :one
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = ?1 AND question_id = ?2 AND kind = 'answer'
   AND seq < ?3

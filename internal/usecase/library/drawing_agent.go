@@ -166,7 +166,7 @@ func (s *Service) draw(ctx context.Context, a Actor, id, retry string, in DrawIn
 	err = s.files.WriteGenerated(ctx, a.Owner, f, b, func(record files.RecordFiles) error {
 		return s.checked(ctx, a, func(g *gate) error {
 			return s.tx(ctx, func(r Repo, rec *recorder) error {
-				to, err := s.place(ctx, r, a, target{id: id, gate: g})
+				to, err := s.postThread(ctx, r, a, target{id: id, gate: g})
 				if err != nil {
 					return err
 				}

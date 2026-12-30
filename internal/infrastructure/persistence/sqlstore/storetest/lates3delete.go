@@ -279,7 +279,7 @@ func testLateS3Restart(t *testing.T, s Store) {
 // and a made drawing.
 func testLateS3ServerWrites(t *testing.T, s Store) {
 	w := newLateWorld(t, s)
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(s, owner)
 	accounts := account.NewService(account.Deps{Store: s.Account(), Clock: w.clock, Archive: s.Archive(), Blobs: w.store, Sweeper: w.dropper, Renderer: plainText{}})
 	must(t, w.upload(t))
 	id, _ := w.artifact(t, w.ref)

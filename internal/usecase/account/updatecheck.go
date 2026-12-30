@@ -255,7 +255,7 @@ func (s *Service) switchUpdateCheck(ctx context.Context, actor kernel.OwnerID, o
 	}
 	changed, sending := false, false
 	err = s.d.Store.InTx(ctx, func(r Repo) (err error) {
-		if _, err := actingAdmin(ctx, r, actor); err != nil {
+		if _, err := holdAdmin(ctx, r, actor); err != nil {
 			return err
 		}
 		changed, sending, err = s.storeUpdateSwitch(ctx, r, actor, on, place)

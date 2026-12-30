@@ -23,10 +23,8 @@ func (s *Service) Suspend(ctx context.Context, actor, id kernel.OwnerID, in Susp
 // committed, applySuspended makes it count.
 func (s *Service) storeSuspended(ctx context.Context, r Repo, actor, id kernel.OwnerID, in SuspendInput) error {
 	// Whatever this account is storing in somebody else's artifact, or others
-	// in its own, holds this lock: it is stored before, or refused after.
-	if err := r.LockOwner(ctx, id); err != nil {
-		return err
-	}
+	// in its own, holds the lock mayChange takes: it is stored before, or
+	// refused after.
 	if _, _, err := mayChange(ctx, r, actor, id); err != nil {
 		return err
 	}
@@ -122,10 +120,8 @@ func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in Quo
 	}
 	q := Quota(in)
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
-		// Changes of one account's limits, and its deletion, follow each other.
-		if err := r.LockOwner(ctx, id); err != nil {
-			return err
-		}
+		// Changes of one account's limits, and its deletion, follow each other:
+		// mayChange locks it.
 		if _, _, err := mayChange(ctx, r, actor, id); err != nil {
 			return err
 		}

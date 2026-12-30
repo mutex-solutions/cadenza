@@ -345,24 +345,38 @@ func (q *Queries) GetAgentSessionByExternal(ctx context.Context, arg GetAgentSes
 }
 
 const getAgentSessionByKeyHash = `-- name: GetAgentSessionByKeyHash :one
-SELECT id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at FROM agent_sessions WHERE key_hash = ?1
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.key_hash = ?1
 `
 
-func (q *Queries) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (AgentSession, error) {
+type GetAgentSessionByKeyHashRow struct {
+	AgentSession AgentSession
+	Machine      Machine
+}
+
+// A session with its machine.
+func (q *Queries) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (GetAgentSessionByKeyHashRow, error) {
 	row := q.db.QueryRowContext(ctx, getAgentSessionByKeyHash, keyHash)
-	var i AgentSession
+	var i GetAgentSessionByKeyHashRow
 	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.MachineID,
-		&i.Agent,
-		&i.ExternalID,
-		&i.Cwd,
-		&i.Repo,
-		&i.KeyHash,
-		&i.CreatedAt,
-		&i.LastUsedAt,
-		&i.RevokedAt,
+		&i.AgentSession.ID,
+		&i.AgentSession.OwnerID,
+		&i.AgentSession.MachineID,
+		&i.AgentSession.Agent,
+		&i.AgentSession.ExternalID,
+		&i.AgentSession.Cwd,
+		&i.AgentSession.Repo,
+		&i.AgentSession.KeyHash,
+		&i.AgentSession.CreatedAt,
+		&i.AgentSession.LastUsedAt,
+		&i.AgentSession.RevokedAt,
+		&i.Machine.ID,
+		&i.Machine.OwnerID,
+		&i.Machine.Name,
+		&i.Machine.KeyHash,
+		&i.Machine.CreatedAt,
+		&i.Machine.LastSeenAt,
+		&i.Machine.RemovedAt,
 	)
 	return i, err
 }

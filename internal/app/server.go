@@ -32,7 +32,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -424,36 +423,6 @@ func (s *Server) pruneEvents(ctx context.Context) {
 // keepCanvases keeps what was written in canvases that rest as versions.
 func (s *Server) keepCanvases(ctx context.Context) {
 	s.library.RunKeep(ctx, func(err error) { s.log.Warn("keeping canvas versions failed", "error", err) })
-}
-
-// sweep deletes archived artifacts past retention and removes deleted
-// artifacts and the content of removed copies for good after their grace
-// period, and upload grants nobody can use any more, every hour.
-func (s *Server) sweep(ctx context.Context) {
-	t := time.NewTicker(time.Hour)
-	defer t.Stop()
-	for {
-		if res, err := s.library.Sweep(ctx); err != nil {
-			s.log.Warn("deletion sweep failed", "error", err)
-		} else if res.Expired > 0 || res.Purged > 0 {
-			s.log.Info("deletion sweep", "archived_deleted", res.Expired, "purged", res.Purged)
-		}
-		if n, err := s.sharing.Sweep(ctx); err != nil {
-			s.log.Warn("deleting the content of removed copies failed", "error", err)
-		} else if n > 0 {
-			s.log.Info("deleted the content of removed copies", "copies", n)
-		}
-		if n, err := s.store.Files().DropUploadGrants(ctx, time.Now().Add(-files.UploadGrantTTL)); err != nil {
-			s.log.Warn("deleting expired upload grants failed", "error", err)
-		} else if n > 0 {
-			s.log.Info("deleted expired upload grants", "count", n)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
 }
 
 // ResetPassword sets the owner password from the command line. On a server

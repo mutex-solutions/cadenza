@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -101,6 +102,7 @@ func TestBackupFailsWhenRetentionDeletesAReferencedFileDuringBackup(t *testing.T
 		t.Fatal(err)
 	}
 	owner := kernel.OwnerID("o_1")
+	testkit.AddAccounts(t, st, owner)
 	ref := media.FileRef{SHA256: sha, Size: int64(len(data)), Type: media.TypeOctetStream, Name: "a.bin"}
 	if err := st.Files().SaveFile(ctx, &files.Record{Owner: owner, SHA256: sha, Size: ref.Size, Type: ref.Type, Name: ref.Name, CreatedAt: clock.Now()}); err != nil {
 		t.Fatal(err)
