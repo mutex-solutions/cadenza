@@ -30,6 +30,8 @@ func (s *Service) Copies(ctx context.Context, owner kernel.OwnerID, artifactID s
 
 // UpdateCopy moves a copy to the original's latest version (Update copy).
 func (s *Service) UpdateCopy(ctx context.Context, owner kernel.OwnerID, id string) (SentCopy, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
 		return SentCopy{}, err
@@ -163,6 +165,8 @@ func (s *Service) replaceHeld(ctx context.Context, r Repo, sent *sharingdomain.S
 // copy frozen at an older version updates the copy to the latest version
 // first, so the next sync never surprises by replacing the chosen round.
 func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, on bool) (SentCopy, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
 		return SentCopy{}, err
@@ -211,6 +215,8 @@ func (s *Service) SetSync(ctx context.Context, owner kernel.OwnerID, id string, 
 // RemoveCopy removes a public copy from its host or takes a copy back from
 // a person. The original never changes.
 func (s *Service) RemoveCopy(ctx context.Context, owner kernel.OwnerID, id string) error {
+	ctx, endAction := s.closingAction(ctx, owner)
+	defer endAction()
 	sent, err := s.sent(ctx, owner, id)
 	if err != nil {
 		return err
@@ -360,9 +366,6 @@ func (s *Service) linkState(ctx context.Context, sent *sharingdomain.Sent) LinkS
 		return LinkUnknown
 	}
 	state, err := s.d.LinkChecker.CheckLink(ctx, sent.Link, sent.RemoteID)
-	if !errors.Is(ctx.Err(), context.Canceled) { // whoever asked is gone: that says nothing of the source
-		s.looks.heard(sent.HostID, err == nil, s.d.Clock.Now())
-	}
 	if err != nil {
 		s.log.WarnContext(ctx, "a copy's link could not be checked", "copy", sent.ID, "error", err)
 		return LinkUnknown

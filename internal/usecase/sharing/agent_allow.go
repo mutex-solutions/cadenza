@@ -30,6 +30,12 @@ type PublishAnswer struct {
 // copy already recorded by its stable id instead of sending a second one.
 // No answer about a public link is taken while an agent publishes it itself.
 func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id string, in PublishAnswer) (AgentShareOutput, error) {
+	start := s.action
+	if in.Decision == sharingdomain.PublishDeny {
+		start = s.closingAction
+	}
+	ctx, endAction := start(ctx, owner)
+	defer endAction()
 	req, err := s.d.Store.GetPublishRequest(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return AgentShareOutput{}, kernel.NotFound("request %s not found", id)

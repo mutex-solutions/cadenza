@@ -459,7 +459,8 @@ func (p *inTurn) CheckLink(context.Context, string, string) (sharing.LinkState, 
 	return sharing.LinkUp, nil
 }
 
-// Two looks that find the same are one piece of news.
+// An agent and Share finding the same thing are one piece of news.
+// Two automatic checks of the same address now wait for one another.
 func TestWhatTwoLooksFindIsToldOnce(t *testing.T) {
 	a := sentAway(t)
 	a.takenDown(t)
@@ -468,7 +469,7 @@ func TestWhatTwoLooksFindIsToldOnce(t *testing.T) {
 	before := a.changes(t)
 	go func() {
 		defer close(page.oneIsIn)
-		if _, err := a.home.Copies(ctx, a.ana, a.artifact); err != nil {
+		if _, err := a.home.PublishRequestState(ctx, a.agent, a.id); err != nil {
 			t.Error(err)
 		}
 	}()

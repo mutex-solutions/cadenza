@@ -20,7 +20,7 @@ func (s *Service) remote(c Conn) Remote {
 	if s.isHere(c.URL) {
 		return here{s}
 	}
-	return listening{Remote: s.d.Remote, heard: s.refused}
+	return s.d.Remote
 }
 
 func (s *Service) isHere(url string) bool {

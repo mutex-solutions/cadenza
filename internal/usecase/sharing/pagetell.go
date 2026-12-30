@@ -16,6 +16,8 @@ import (
 
 // TellPage tells one person about a public page of the owner's.
 func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string, in PageTellInput) (PageTold, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	sent, err := s.page(ctx, owner, id)
 	if err != nil {
 		return PageTold{}, err

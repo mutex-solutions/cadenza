@@ -125,6 +125,12 @@ func (a *across) TellPage(ctx context.Context, c sharing.Conn, id string, in sha
 }
 
 func (a *across) SetPage(ctx context.Context, c sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
+	if a.away {
+		return sharing.IncomingCopyOutput{}, kernel.Unavailable("can't reach the source")
+	}
+	if a.noPages {
+		return sharing.IncomingCopyOutput{}, kernel.NotFound("no page settings")
+	}
 	k, err := a.to.AuthenticateHostKey(ctx, c.Key)
 	if err != nil {
 		return sharing.IncomingCopyOutput{}, err

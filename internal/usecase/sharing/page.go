@@ -54,16 +54,11 @@ func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id, old s
 
 // HostCan asks a share host what it is able to do, for an app that waits.
 func (s *Service) HostCan(ctx context.Context, owner kernel.OwnerID, id string) (ShareHostCan, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	h, err := s.askable(ctx, owner, id)
 	if err != nil {
 		return ShareHostCan{}, err
-	}
-	if !s.isHere(h.URL) {
-		leave, err := s.asking.enter(ctx, owner)
-		if err != nil {
-			return ShareHostCan{}, err
-		}
-		defer leave()
 	}
 	return s.hostCan(ctx, h)
 }
@@ -95,7 +90,23 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
+	start := s.action
+	if closesPage(was.Page, sent.Page, set) {
+		start = s.closingAction
+	}
+	ctx, endAction := start(ctx, owner)
+	defer endAction()
 	return s.applyPage(ctx, was, sent, set)
+}
+
+func closesPage(before, after sharingdomain.Page, set *IncomingCopySet) bool {
+	if set == nil || set.Renew != "" || set.On != nil && *set.On {
+		return false
+	}
+	if set.EndsAt != nil || set.EndsInDays != nil {
+		return !after.EndsAt.IsZero() && (before.EndsAt.IsZero() || after.EndsAt.Before(before.EndsAt))
+	}
+	return set.On != nil
 }
 
 // applyPage is changePage once sent has the change; was is how it was before.
@@ -153,11 +164,21 @@ func (s *Service) setOnHost(ctx context.Context, sent *sharingdomain.Sent, in In
 	if err := s.checkHosted(h.URL); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := s.checkSetsPages(ctx, h); err != nil {
-		return IncomingCopyOutput{}, err
+	// Closing asks the host directly, without a separate capability request.
+	closing := s.isClosing(ctx)
+	if !closing {
+		if err := s.checkSetsPages(ctx, h); err != nil {
+			return IncomingCopyOutput{}, err
+		}
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
 	out, err := s.pageRemote(conn).SetPage(ctx, conn, sent.RemoteID, in)
+	if closing && kernel.Is(err, kernel.KindNotFound) {
+		// A missing endpoint can mean a host from before page settings.
+		if why := s.checkSetsPages(s.automatic(ctx, sent.Owner), h); kernel.HasReason(why, kernel.ReasonOldHost) {
+			return IncomingCopyOutput{}, why
+		}
+	}
 	if err == nil && out.Link == "" {
 		err = kernel.Unavailable("%s did not say where the page is now", h.Name)
 	}

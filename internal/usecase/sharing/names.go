@@ -157,6 +157,8 @@ func matches(p sharingdomain.Profile, words []string) bool {
 // HostHandle is how the owner appears on one of their sources, which their
 // app shows before a send goes through it.
 func (s *Service) HostHandle(ctx context.Context, owner kernel.OwnerID, hostID string) (SourceHandle, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	h, err := s.host(ctx, s.d.Store, owner, hostID)
 	if err != nil {
 		return SourceHandle{}, err
@@ -175,11 +177,6 @@ func (s *Service) HostHandle(ctx context.Context, owner kernel.OwnerID, hostID s
 	if s.d.NameReader == nil {
 		return old, nil
 	}
-	leave, err := s.asking.enter(ctx, owner)
-	if err != nil {
-		return SourceHandle{}, err
-	}
-	defer leave()
 	out, err := s.d.NameReader.SourceHandle(ctx, Conn{URL: h.URL, Key: h.Key})
 	s.refused.hear(h.Key, err)
 	if kernel.Is(err, kernel.KindNotFound) {

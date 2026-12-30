@@ -74,6 +74,10 @@ func (s *Service) askPage(ctx context.Context, c *sharingdomain.Sent) LinkState 
 	if s.linkHere(c.Link) && c.Audience != sharingdomain.AudienceLink { // whose link says nothing of a takedown
 		s.learnTakenDown(ctx, c, look, false)
 	}
+	// Checking what remains after a removal is an automatic lookup.
+	if s.isClosing(ctx) {
+		ctx = s.automatic(ctx, c.Owner)
+	}
 	asking, cancel := context.WithTimeout(ctx, pageCheck)
 	defer cancel()
 	state := s.linkState(asking, c)
