@@ -286,28 +286,46 @@ func (s *Service) PairStart(ctx context.Context, hostname string, origin PairOri
 	secret := kernel.NewSecret("")
 	now := s.clock.Now()
 	p := &accessdomain.Pairing{
-		ID: kernel.NewID("pr"), Code: accessdomain.NewPairingCode(), SecretHash: kernel.HashSecret(secret),
+		ID: kernel.NewID("pr"), SecretHash: kernel.HashSecret(secret),
 		Hostname: hostname, Status: accessdomain.PairingPending,
 		CreatedAt: now, ExpiresAt: now.Add(accessdomain.PairingTTL),
 	}
 	err := s.store.InTx(ctx, func(r Repo) error {
-		if origin.Private {
-			source := sourceHash(origin.Addr)
-			n, err := r.CountListedPairingsFrom(ctx, source, now)
-			if err != nil {
-				return err
-			}
-			// A source with its share of live rows still pairs by code.
-			if n < listedPerSource {
-				p.PrivateOrigin, p.Source = true, source
-			}
-		}
-		return r.CreatePairing(ctx, p)
+		return storePairing(ctx, r, p, origin, accessdomain.NewPairingCode)
 	})
 	if err != nil {
 		return PairStartOutput{}, err
 	}
 	return PairStartOutput{PairID: p.ID, Code: p.Code, Secret: secret, Expires: kernel.Millis(p.ExpiresAt)}, nil
+}
+
+func storePairing(ctx context.Context, r Repo, p *accessdomain.Pairing, origin PairOrigin, draw func() string) error {
+	now := p.CreatedAt
+	if err := r.LockPairings(ctx); err != nil {
+		return err
+	}
+	if origin.Private {
+		source := sourceHash(origin.Addr)
+		n, err := r.CountListedPairingsFrom(ctx, source, now)
+		if err != nil {
+			return err
+		}
+		// A source with its share of live rows still pairs by code.
+		if n < listedPerSource {
+			p.PrivateOrigin, p.Source = true, source
+		}
+	}
+	for range codeTries {
+		p.Code = draw()
+		n, err := r.CountLivePairings(ctx, p.Code, now)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return r.CreatePairing(ctx, p)
+		}
+	}
+	return kernel.Unavailable("too many machines are waiting to pair").WithFix("try again in a minute")
 }
 
 // PendingPairings lists the machines waiting for approval whose codes have
@@ -351,6 +369,17 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
+		if err := r.LockPairings(ctx); err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		n, err := r.CountLivePairings(ctx, code, now)
+		if err != nil {
+			return err
+		}
+		if n > 1 {
+			return kernel.Conflict("more than one pairing has this code").WithFix("run `cadenza login` again for a new code")
+		}
 		p, err := r.GetPendingPairingByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no pending pairing with code %s", code).WithFix("check the code shown by `cadenza login`; codes last 10 minutes")
@@ -358,7 +387,6 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err != nil {
 			return err
 		}
-		now := s.clock.Now()
 		if p.Expired(now) {
 			return kernel.Conflict("code %s expired", code).WithFix("run `cadenza login` again for a new code")
 		}

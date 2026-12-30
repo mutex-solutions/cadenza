@@ -57,7 +57,7 @@ func (a *API) deviceHandlers() map[string]handler {
 			return respond(w)(specmap.Result(specmap.TrustedDeviceListToSpec)(a.d.Access.Devices(r.Context(), p.Owner)))
 		},
 		"trusted-device-remove": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return done(w, a.d.Access.RemoveDevice(r.Context(), p.Owner, r.PathValue("id")))
+			return done(w, a.d.Access.RemoveDevice(r.Context(), p, r.PathValue("id")))
 		},
 	}
 }

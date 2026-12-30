@@ -28,7 +28,7 @@ VALUES (sqlc.arg(id), sqlc.arg(code), sqlc.arg(secret_hash), sqlc.arg(name), sql
   sqlc.arg(location), sqlc.arg(approved_by));
 
 -- name: GetDeviceRequest :one
-SELECT * FROM device_requests WHERE id = sqlc.arg(id);
+SELECT * FROM device_requests WHERE id = sqlc.arg(id) AND status <> 'linked';
 
 -- name: GetPendingDeviceRequestByCode :one
 SELECT * FROM device_requests WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
@@ -60,5 +60,24 @@ WHERE install_hash = sqlc.arg(install_hash) AND status IN ('pending', 'approved'
 -- The requests an owner approved that no device has collected yet.
 UPDATE device_requests SET status = 'cancelled' WHERE owner_id = sqlc.arg(owner_id) AND status = 'approved';
 
+-- name: CancelRequestsApprovedBy :exec
+UPDATE device_requests SET status = 'cancelled'
+WHERE device_requests.owner_id = sqlc.arg(owner_id) AND device_requests.status = 'approved'
+  AND (device_requests.approved_by = sqlc.arg(approved_by) OR device_requests.device_id IN (
+    SELECT l.device_id FROM device_requests l WHERE l.owner_id = sqlc.arg(owner_id)
+      AND l.status = 'linked' AND l.approved_by = sqlc.arg(approved_by)));
+
 -- name: DeleteDeviceRequestsBefore :exec
-DELETE FROM device_requests WHERE expires_at < sqlc.arg(before);
+-- A device that removed itself can still connect two approvals.
+DELETE FROM device_requests WHERE device_requests.expires_at < sqlc.arg(before)
+  AND (device_requests.status <> 'linked' OR (
+    NOT EXISTS (SELECT 1 FROM trusted_devices d WHERE d.id = device_requests.device_id AND d.removed_at IS NULL)
+    AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')));
+
+-- name: ListDeviceApprovals :many
+-- Include a device that signed itself out: it may have approved another.
+SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = sqlc.arg(owner_id) AND s.approved_by <> ''
+UNION ALL
+SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
+WHERE d.owner_id = sqlc.arg(owner_id) AND r.owner_id = d.owner_id
+  AND r.status = 'linked' AND r.approved_by <> '';

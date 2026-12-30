@@ -63,6 +63,23 @@ func (q *Queries) CountListedPairingsFrom(ctx context.Context, arg CountListedPa
 	return count, err
 }
 
+const countLivePairings = `-- name: CountLivePairings :one
+SELECT COUNT(*) FROM pairings WHERE code = ?1 AND expires_at > ?2
+  AND status IN ('pending', 'approved')
+`
+
+type CountLivePairingsParams struct {
+	Code string
+	Now  int64
+}
+
+func (q *Queries) CountLivePairings(ctx context.Context, arg CountLivePairingsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLivePairings, arg.Code, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAgentSession = `-- name: CreateAgentSession :exec
 INSERT INTO agent_sessions (id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -471,7 +488,7 @@ func (q *Queries) GetPairing(ctx context.Context, id string) (Pairing, error) {
 }
 
 const getPendingPairingByCode = `-- name: GetPendingPairingByCode :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = ?1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = ?1 AND status = 'pending' ORDER BY expires_at DESC LIMIT 1
 `
 
 func (q *Queries) GetPendingPairingByCode(ctx context.Context, code string) (Pairing, error) {

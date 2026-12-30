@@ -128,13 +128,13 @@ func removeSignsOut(t *testing.T, e *testkit.Env, owner kernel.OwnerID, id, toke
 	if len(list.Devices) != 1 || list.Devices[0].ID != id {
 		t.Fatalf("devices: %+v", list)
 	}
-	if err := e.Access.RemoveDevice(ctx, owner, id); err != nil {
+	if err := e.Access.RemoveDevice(ctx, asOwner(owner), id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Access.Authenticate(ctx, token); !kernel.Is(err, kernel.KindUnauthorized) {
 		t.Fatalf("removed device still signed in: %v", err)
 	}
-	if err := e.Access.RemoveDevice(ctx, owner, id); !kernel.Is(err, kernel.KindNotFound) {
+	if err := e.Access.RemoveDevice(ctx, asOwner(owner), id); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("second removal: %v", err)
 	}
 	if list, _ := e.Access.Devices(ctx, owner); len(list.Devices) != 0 {

@@ -47,6 +47,9 @@ func (s *Signin) Devices(ctx context.Context, p *accessdomain.Principal) (Signin
 // EndDevice signs one of the account's devices out.
 func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id string) error {
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+		if err := r.LockOwner(ctx, p.Owner); err != nil {
+			return err
+		}
 		d, err := r.GetSigninDevice(ctx, id)
 		if kernel.Is(err, kernel.KindNotFound) || err == nil && d.Account != p.Owner {
 			err = kernel.NotFound("no signed-in device %s", id)
@@ -54,13 +57,16 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if err != nil {
 			return err
 		}
-		ended, err := r.EndSigninDevice(ctx, p.Owner, id, s.d.Clock.Now())
+		now := s.d.Clock.Now()
+		ended, err := r.EndSigninDevice(ctx, p.Owner, id, now)
 		if err != nil || !ended {
 			return err
 		}
 		kind := LogDeviceEnded
 		if id == p.DeviceID {
 			kind = LogSignout
+		} else if err := endApprovedDevices(ctx, r, p, id, now); err != nil {
+			return err
 		}
 		if err := s.log(ctx, r, p.Owner, kind, d, ""); err != nil {
 			return err
@@ -87,6 +93,9 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 			WithFix("sign in on this device with a passkey or an emailed code, or do it from another device")
 	}
 	return s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
+		if err := r.LockOwner(ctx, p.Owner); err != nil {
+			return err
+		}
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
 				return err
@@ -355,8 +364,16 @@ func (s *Signin) RecentSignIn(ctx context.Context, p *accessdomain.Principal) er
 // admin disabled.
 func (s *Signin) EndAll(ctx context.Context, owner kernel.OwnerID) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
-		n, err := r.EndOtherSigninDevices(ctx, owner, "", s.d.Clock.Now())
-		if err != nil || n == 0 {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		now := s.d.Clock.Now()
+		n, err := r.EndOtherSigninDevices(ctx, owner, "", now)
+		if err != nil {
+			return err
+		}
+		approved, err := endOtherApproved(ctx, r, &accessdomain.Principal{Owner: owner}, now)
+		if err != nil || n+approved == 0 {
 			return err
 		}
 		return s.log(ctx, r, owner, LogDeviceEnded, nil, "account disabled")
