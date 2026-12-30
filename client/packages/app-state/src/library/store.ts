@@ -77,6 +77,7 @@ export class LibraryStore {
   private readonly kept: LibraryKeeper | undefined;
   private copy: BrowserRows | undefined;
   private readonly pageSize: number;
+  private readonly defer: LibraryStoreOptions["defer"];
   private readonly debounceMs: number;
   private readonly now: () => number;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -107,6 +108,7 @@ export class LibraryStore {
     this.kept = o.kept;
     this.copy = o.kept && new BrowserRows(o.kept);
     this.pageSize = o.pageSize ?? 50;
+    this.defer = o.defer;
     this.debounceMs = o.debounceMs ?? 150;
     this.now = o.now ?? Date.now;
     this.state = { ...EMPTY, filters: NO_FILTERS, groupBy: o.groupBy ?? "client" };
@@ -382,7 +384,7 @@ export class LibraryStore {
    */
   changed(mine?: string): void {
     if (mine && !this.gone.has(mine)) this.back.add(mine);
-    this.schedule();
+    this.schedule(this.defer);
   }
 
   /** You archived or deleted this here: its row goes at once, also under Needs you. */
@@ -416,9 +418,13 @@ export class LibraryStore {
     return hasBoxes(this.state.filters, this.state.groupBy) ? this.state.groupBy : "none";
   }
 
-  private schedule(): void {
+  private schedule(defer?: LibraryStoreOptions["defer"]): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.reload(), this.debounceMs);
+    const reload = () => void this.reload();
+    if (defer?.(reload)) return;
+    this.timer = setTimeout(() => {
+      if (!defer?.(reload)) reload();
+    }, this.debounceMs);
   }
 
   /** Stars or unstars at once, and puts it back if the server says no. */
