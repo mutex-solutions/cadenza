@@ -169,8 +169,7 @@ func (a *answers) agent(ctx context.Context, r *run, s *agent, other *person) {
 	get("/responses")
 	get("/hosts")
 	get("/threads")
-	listed := fields(get("/artifacts"), "artifacts")
-	slices.Sort(listed) // the same ones also where a version lists them in another order
+	listed := listedForSure(get("/artifacts"))
 	for i := range min(probes, len(listed)) {
 		get("/artifacts/" + listed[i*len(listed)/probes%len(listed)])
 	}
@@ -180,6 +179,25 @@ func (a *answers) agent(ctx context.Context, r *run, s *agent, other *person) {
 	for i := range min(probes/5, len(other.made)) {
 		get("/artifacts/" + other.made[i])
 	}
+}
+
+// listedForSure are the ids of an agent's list, sorted, without those as old as
+// its last one: where the list is cut between artifacts of one moment, another
+// version may list others of them (cutAtATie).
+func listedForSure(body []byte) []string {
+	var out obj
+	if json.Unmarshal(body, &out) != nil {
+		return nil
+	}
+	items := out.list("artifacts")
+	var ids []string
+	for _, it := range items {
+		if it["updated_at"] != items[len(items)-1]["updated_at"] {
+			ids = append(ids, it.str("id"))
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // mayEditOthersWork reads an artifact as an agent gets it. Only its maker
