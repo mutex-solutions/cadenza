@@ -108,7 +108,7 @@ type Service struct {
 	// the limit. It is taken after the dropper's locks, never before.
 	// They are the dropper's rooms, which an account import takes too
 	// (Dropper.LockRoom).
-	quotaLocks *shaLocks
+	quotaLocks *ownerLocks
 }
 
 // NewService returns the files service over its ports.
