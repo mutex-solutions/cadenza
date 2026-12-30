@@ -24,3 +24,31 @@ vulnerabilities:
       - pkg:npm/node-forge@1.4.5
     statement: node-forge 1.4.6 has the fix but is not 14 days old yet. Only Expo's build tool brings it, and it reads only our own certificates with it.
     expired_at: 2027-01-12
+  - id: CVE-2026-159083
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.5
+    statement: node-forge 1.5.0 has the fix but is not 14 days old yet. Only Expo's build tool brings it, and it reads only our own certificates with it.
+    expired_at: 2027-01-12
+  - id: CVE-2026-161284
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.5
+    statement: The versions of node-forge that have the fix are not 14 days old yet. Only Expo's build tool brings it, and nothing there makes a connection with it.
+    expired_at: 2027-01-12
+  - id: CVE-2026-161286
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.5
+    statement: The versions of node-forge that have the fix are not 14 days old yet. Only Expo's build tool brings it, and nothing there makes a connection with it.
+    expired_at: 2027-01-12
+  - id: CVE-2026-161287
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.5
+    statement: The versions of node-forge that have the fix are not 14 days old yet. Only Expo's build tool brings it, and nothing there makes a connection with it.
+    expired_at: 2027-01-12

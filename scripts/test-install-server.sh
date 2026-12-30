@@ -7,9 +7,9 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-python3 -I "$root/scripts/launchd_test.py"
 # shellcheck source=scripts/test-guard.sh
 . "$root/scripts/test-guard.sh"
+python3 -I "$root/scripts/launchd_test.py"
 t=$(mktemp -d)
 # The stand-in servers of section 16 end with the test.
 ended() {
