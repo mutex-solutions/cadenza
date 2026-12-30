@@ -3,7 +3,6 @@ import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { useDraftsFound } from "../../app/drafts.ts";
 import { useServices } from "../../app/services.tsx";
-import { useStill } from "../../app/still.ts";
 import type { AllCounts } from "./allCounts.ts";
 import { useMachineName } from "./useLibrary.ts";
 
@@ -12,8 +11,7 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
   const { library } = useServices();
   const machineName = useMachineName(state);
   const f = state.filters;
-  // Draft matches can arrive separately from the counts held by ResultLine.
-  const drafts = useStill(useDraftsFound(f.q.trim()));
+  const drafts = useDraftsFound(f.q.trim());
   // Keep the count during a refresh, but never read it out beside a different filter.
   const count = state.answered === f ? resultCount({ matching: counts.matching + drafts, total: counts.total }, f.q) : "";
   return (
