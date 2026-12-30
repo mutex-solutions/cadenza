@@ -2,7 +2,9 @@
 import cases from "../../../../../internal/kernel/mention/testdata/names.json";
 
 // All exclusions, plus positive controls that don't need a Markdown renderer.
-const prose = cases.filter((row) => !row.names.length || row.text.startsWith("</") || !/[<>|*_~`\n]/.test(row.text));
+const prose = cases.filter(
+  (row) => !row.names.length || row.text.startsWith("</") || !/[<>|*_~`\n]/.test(row.text.replace(/(\w)_(?=\w)/g, "$1")),
+);
 export const mentionCases = prose.map(({ text, why, names }) => {
   const handles = new Set<string>();
   for (const [word] of text.matchAll(/@[a-z0-9_.-]+/gi)) {

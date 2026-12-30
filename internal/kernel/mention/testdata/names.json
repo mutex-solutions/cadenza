@@ -98,6 +98,8 @@
   {"why": "web addresses", "text": "https://medium.com/@mai https://example.com/?by=@mai www.example.com/@mai", "names": []},
   {"why": "a git address", "text": "git@github.com:mai/repo.git and https://mai@github.com/mai/repo and https://github.com/@mai", "names": []},
   {"why": "an address in angle brackets", "text": "<https://example.com/@mai> <mai@example.com>", "names": []},
+  {"why": "an email starting inside a name after an underscore", "text": "@0_0!@0.0", "names": []},
+  {"why": "names beside an email and an exclamation in prose", "text": "@mai @a_b!@example.org @lan_anh! mai@example.org", "names": ["mai", "lan_anh"]},
   {"why": "an email", "text": "mai@example.com, mai.tran@example.com and mailto:mai@example.com", "names": []},
   {"why": "an account on another network", "text": "@mai@social.example and @mai:chat.example", "names": []},
   {"why": "a package", "text": "@types/node, @angular/core@20 and react@latest", "names": []},

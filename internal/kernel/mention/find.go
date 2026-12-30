@@ -1,6 +1,7 @@
 package mention
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,6 +100,13 @@ func words(list string) map[string]bool {
 	return m
 }
 
+// Markdown can start an email link just after an underscore in a name.
+// In @a_b!@example.org the reader sees b!@example.org as a link.
+const mailLabel = `[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?`
+
+var emailInName = regexp.MustCompile("^[a-z0-9_.-]{1,30}_[a-z0-9][a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{0,63}@" +
+	mailLabel + `(?:\.` + mailLabel + `)+(?:[^\w-]|$)`)
+
 // nameAt reads the name after the @ at text[at]. italic is what
 // stands open before it.
 func nameAt(text string, at int, italic underscores, table bool) (Mention, bool) {
@@ -110,6 +118,9 @@ func nameAt(text string, at int, italic underscores, table bool) (Mention, bool)
 		return Mention{}, false
 	}
 	h := text[at+1 : end]
+	if strings.Contains(h, "_") && emailInName.MatchString(text[at+1:]) {
+		return Mention{}, false
+	}
 	if plain, marks := withoutEmphasis(h); italic.seen && marks > 0 {
 		if marks > italic.open {
 			return Mention{}, false // some may belong to the name
