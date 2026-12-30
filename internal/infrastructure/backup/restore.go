@@ -27,14 +27,16 @@ type Restored struct {
 // into t.BlobDir when the backup has them, also over a file there whose bytes
 // no longer match its name. A forced restore moves the other damaged files
 // there aside: the restored database has no use for them, and they would stop
-// every later backup.
+// every later backup. From its first change until everything is in place the
+// database is marked as unfinished, so a restore that is cut off or fails
+// leaves nothing that a server starts on or a backup is made of.
 func Restore(ctx context.Context, t Target, file string, force bool) (Restored, error) {
-	return restore(ctx, t, file, force, nil)
+	return restore(ctx, t, file, force, nil, platformSync())
 }
 
-// restore is Restore with beforeFiles run between the database and the files;
-// tests use it to look at that moment. Production passes nil.
-func restore(ctx context.Context, t Target, file string, force bool, beforeFiles func()) (Restored, error) {
+// restore is Restore with reached told each step that is done; tests use it
+// to look at that moment or to end there. Production passes nil for reached.
+func restore(ctx context.Context, t Target, file string, force bool, reached func(step string), flush restoreSync) (Restored, error) {
 	total, database, err := measure(file)
 	if err != nil {
 		return Restored{}, err
@@ -57,21 +59,18 @@ func restore(ctx context.Context, t Target, file string, force bool, beforeFiles
 		return out, err
 	}
 	files := func() error {
-		if beforeFiles != nil {
-			beforeFiles()
-		}
 		var err error
-		if out.MovedAside, err = restoreFiles(filepath.Join(work, "files", "sha256"), t.BlobDir, m, force); err != nil {
-			return fmt.Errorf("the database is restored but its files are not all in place; fix this and restore again with --force: %w", err)
+		if out.MovedAside, err = restoreFiles(filepath.Join(work, "files", "sha256"), t.BlobDir, m, force, flush); err != nil {
+			return fmt.Errorf("the database is restored but its files are not all in place; the server doesn't start until they are: fix this and restore again with --force: %w", err)
 		}
 		return nil
 	}
 	engine, db := t.engine()
 	if engine == "sqlite" {
-		out.KeptAside, err = sqlite.Restore(ctx, filepath.Join(work, filepath.FromSlash(sqliteFile)), db, m.SchemaVersion, force, files)
+		out.KeptAside, err = sqlite.Restore(ctx, filepath.Join(work, filepath.FromSlash(sqliteFile)), db, m.SchemaVersion, force, &sqlite.RestoreSteps{Files: files, Reached: reached})
 	} else {
 		out.KeptAside, err = postgres.Restore(ctx, db, postgres.RestoreInput{Dir: filepath.Join(work, filepath.FromSlash(databaseDir)),
-			Tables: m.Tables, SchemaVersion: m.SchemaVersion, Force: force, Files: files})
+			Tables: m.Tables, SchemaVersion: m.SchemaVersion, Force: force, Files: files, Reached: reached})
 	}
 	if out.KeptAside != "" {
 		out.KeptAside = map[string]string{"sqlite": "sqlite:", "postgres": "search_path="}[engine] + out.KeptAside

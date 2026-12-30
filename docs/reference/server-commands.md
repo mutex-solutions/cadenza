@@ -16,7 +16,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server keys rewrap FILE` | [Change the key](#keep-the-server-key) that protects stored secrets. Stop the server first. |
 | `cadenza-server keys renew NAME` | Replace one server key. See `keys --help` for what ends. |
 | `cadenza-server backup <file>` | Writes a backup of the database (and files on disk) and reads it back to check it; safe while the server runs. |
-| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. |
+| `cadenza-server restore <file> [--force]` | Restores a backup into this configuration; stop the server first. With `--force` it goes over existing data, and a damaged stored file is replaced with the backup's, or moved to `blobs/damaged-before-restore` when the backup does not have it. If a restore was cut off, the server says that it is not finished and doesn't start: [run it again](#a-restore-was-cut-off). |
 | `cadenza-server open-links save \| check \| close <file>` | Closes restored access to shared artifacts, copies, public pages and accounts; see [Go back to an earlier version](#go-back-to-an-earlier-version). |
 | `cadenza-server host-copies <backup or time>` | Before a restore: lists what was shared, changed or removed on other servers since that backup, as JSON; see [Other servers and a restore](#other-servers-and-a-restore). It only reads; safe while the server runs. |
 | `cadenza-server owner reset-password` | Stop the server first. Reads the new owner password from stdin, signs out all the owner's devices and agents, unpairs computers, cancels recovery codes and keeps passkeys. |
@@ -315,6 +315,21 @@ What to do by hand afterwards:
 - **Withdrawn server invites work again**, and people have their earlier account roles, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.
 - **Copies and pages on other servers** stay as they are there; see the next section.
+
+## A restore was cut off
+
+A power cut, a full disk or a stopped command can end a restore halfway. The server then doesn't start and `backup`
+makes no backup; both say `a restore into this server is not finished`. The backup file is unharmed. With the server
+still stopped, run the same restore again with `--force`:
+
+```sh
+cadenza-server restore before-update.tar.gz --force
+```
+
+The database from before the first try is still kept aside. The second try keeps the unfinished one too, under the next
+number. Versions up to v0.3.24 don't notice an unfinished restore, so don't start one of them before the restore is done.
+If one of them did the whole second restore, with SQLite, delete `cadenza.db.restore-not-finished` beside the database
+afterwards: a later version doesn't start while it is there.
 
 ## Other servers and a restore
 

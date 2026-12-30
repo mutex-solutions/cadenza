@@ -19,33 +19,6 @@ import (
 // next to it (with its -wal and -shm) until the next forced restore.
 const BeforeRestoreSuffix = ".before-restore"
 
-// Snapshot copies the database file at path into dst (which must not
-// exist) with VACUUM INTO, and returns the copy's schema version and the
-// distinct SHA-256 hashes its files table references. VACUUM INTO reads
-// inside one transaction, so the copy is consistent even while a server
-// writes; it takes no writer claim and changes nothing, not even the schema
-// of an older database. A database a later version updated is refused before
-// it is copied.
-func Snapshot(ctx context.Context, path, dst string, fingerprint ...*string) (int64, []string, error) {
-	if _, err := os.Stat(path); err != nil {
-		return 0, nil, fmt.Errorf("open the database: %w", err)
-	}
-	db, err := sql.Open("sqlite", fileURI(path, "_pragma=busy_timeout(5000)"))
-	if err != nil {
-		return 0, nil, fmt.Errorf("open the database: %w", err)
-	}
-	defer db.Close()
-	if v, err := sqlstore.SchemaVersion(ctx, db); err != nil {
-		return 0, nil, err
-	} else if err := sqlstore.RefuseLater("sqlite", v); err != nil {
-		return 0, nil, err
-	}
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
-		return 0, nil, fmt.Errorf("copy the database: %w", err)
-	}
-	return checkedCopy(ctx, dst, fingerprint...)
-}
-
 // fileURI is an SQLite URI for path, which may hold ?, # or %.
 func fileURI(path, query string) string {
 	esc := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
@@ -113,15 +86,38 @@ func referencedFiles(ctx context.Context, db *sql.DB) ([]string, error) {
 	return out, nil
 }
 
+// RestoreSteps are what the caller of Restore does in between.
+type RestoreSteps struct {
+	// Files puts the stored files in place. It runs last, still under the
+	// claim, so no server starts on a database whose files are not there yet.
+	Files func() error
+	// Reached, unless nil, hears each step that is done, for tests.
+	Reached func(step string)
+}
+
+func (s *RestoreSteps) files() error {
+	if s == nil {
+		return nil
+	}
+	return s.Files()
+}
+
+func (s *RestoreSteps) done(step string) {
+	if s != nil && s.Reached != nil {
+		s.Reached(step)
+	}
+}
+
 // Restore puts the database copy src, taken at schema version want, at path
 // and brings its schema up to date. The copy must pass PRAGMA
 // integrity_check and be at version want. The server must be stopped:
 // Restore takes the same claim a server takes and fails with
 // OtherWriterError while one runs. An existing database at path is replaced
-// only with force; kept is the file it is kept as then. files, unless nil,
-// puts the stored files in place; it runs last, still under the claim, so no
-// server starts on a database whose files are not there yet.
-func Restore(ctx context.Context, src, path string, want int64, force bool, files func() error) (kept string, err error) {
+// only with force; kept is the file it is kept as then. The copy is made
+// ready beside path first: when that fails, nothing has changed. From the
+// first change until the files are there a mark beside path keeps servers and backups
+// away (checkRestoreFinished). steps may be nil.
+func Restore(ctx context.Context, src, path string, want int64, force bool, steps *RestoreSteps) (kept string, err error) {
 	if got, err := checkCopy(ctx, src); err != nil {
 		return "", err
 	} else if got != want {
@@ -140,21 +136,8 @@ func Restore(ctx context.Context, src, path string, want int64, force bool, file
 			lock.Close()
 		}
 	}()
-	if fi, err := os.Stat(path); err == nil && fi.Size() > 0 {
-		if !force {
-			return "", kernel.Conflict("a database already exists at %s", path).
-				WithFix("restore into an empty data folder, or pass --force to replace it")
-		}
-		if kept, err = keepOld(path); err != nil {
-			return kept, err
-		}
-	}
-	tmp := path + ".restoring"
-	if err := copyFile(src, tmp); err != nil {
+	if kept, err = replaceDatabase(ctx, src, path, force, steps); err != nil {
 		return kept, err
-	}
-	if err := putInPlace(ctx, tmp, path); err != nil {
-		return kept, errors.Join(err, os.Remove(tmp))
 	}
 	st, err := openWrapped(ctx, path, nil, nil, lock)
 	lockOwned = false // openWrapped owns the lock now, even if it failed
@@ -164,22 +147,70 @@ func Restore(ctx context.Context, src, path string, want int64, force bool, file
 	if _, err := st.p.ExecContext(ctx, sqlstore.ForgetUpdateSchedule); err != nil {
 		return kept, errors.Join(fmt.Errorf("restart the update check's schedule: %w", err), st.Close())
 	}
-	if files != nil {
-		err = files()
+	// Keep the claim through Close and until the mark is gone. A second
+	// restore must not start while this one can still remove its mark.
+	release := st.file.take()
+	defer func() { err = errors.Join(err, release()) }()
+	steps.done("database up to date")
+	if err := errors.Join(steps.files(), st.Close()); err != nil {
+		return kept, err
 	}
-	return kept, errors.Join(err, st.Close())
+	steps.done("files in place")
+	return kept, unmark(path)
 }
 
-// putInPlace makes the copy tmp the database at path. It closes the requests
-// for a key first, so that none is ever open in a restored database.
-func putInPlace(ctx context.Context, tmp, path string) error {
-	if err := closeKeyRequests(ctx, tmp); err != nil {
-		return err
+// replaceDatabase puts the copy src at path and moves the database that is
+// there aside to kept, with force. The caller holds the claim.
+func replaceDatabase(ctx context.Context, src, path string, force bool, steps *RestoreSteps) (kept string, err error) {
+	fi, err := os.Stat(path)
+	replaces := err == nil && fi.Size() > 0
+	if replaces && !force {
+		return "", kernel.Conflict("a database already exists at %s", path).
+			WithFix("restore into an empty data folder, or pass --force to replace it")
+	}
+	tmp := path + ".restoring"
+	if err := prepareCopy(ctx, src, tmp); err != nil {
+		return "", errors.Join(err, removeCopy(tmp))
+	}
+	if err := markUnfinished(path); err != nil {
+		return "", errors.Join(err, removeCopy(tmp))
+	}
+	steps.done("begun")
+	if replaces {
+		if kept, err = keepOld(path); err != nil {
+			return kept, err
+		}
+		steps.done("old database aside")
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("put the database in place: %w", err)
+		return kept, errors.Join(fmt.Errorf("put the database in place: %w", err), removeCopy(tmp))
 	}
-	return nil
+	steps.done("database in place")
+	return kept, nil
+}
+
+// prepareCopy copies the database src to tmp and closes the requests for a
+// key there, so that none is ever open in a restored database. What an
+// earlier restore left at tmp goes first: its journal belongs to other data.
+func prepareCopy(ctx context.Context, src, tmp string) error {
+	if err := removeCopy(tmp); err != nil {
+		return err
+	}
+	if err := copyFile(src, tmp); err != nil {
+		return err
+	}
+	return closeKeyRequests(ctx, tmp)
+}
+
+// removeCopy deletes the copy at tmp with what SQLite writes beside it.
+func removeCopy(tmp string) error {
+	var errs []error
+	for _, side := range []string{"", "-journal", "-wal", "-shm"} {
+		if err := os.Remove(tmp + side); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // closeKeyRequests closes the open requests for a key in the database copy at
@@ -200,14 +231,16 @@ func closeKeyRequests(ctx context.Context, path string) (err error) {
 // keepOld moves the database at path, with its -wal and -shm, aside to
 // path + BeforeRestoreSuffix. One kept there already is never replaced: a
 // forced restore tried again would otherwise put the backup's own database
-// over the one it was meant to keep, so later ones go to a numbered name. It
-// returns the name.
+// over the one it was meant to keep, so later ones go to a numbered name. The
+// database goes last: cut off between, the next restore finds it and puts it
+// beside the -wal that is there already, and no -wal is left for the restored
+// database to read. It returns the name.
 func keepOld(path string) (string, error) {
 	base := path + BeforeRestoreSuffix
 	for n := 1; fileExists(base); n++ {
 		base = fmt.Sprintf("%s%s.%d", path, BeforeRestoreSuffix, n)
 	}
-	for _, side := range []string{"", "-wal", "-shm"} {
+	for _, side := range []string{"-wal", "-shm", ""} {
 		from, to := path+side, base+side
 		if err := os.Rename(from, to); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return base, fmt.Errorf("keep the old database as %s: %w", to, err)
