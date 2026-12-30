@@ -20,11 +20,11 @@ func checkCatalogRoom(ctx context.Context, r Repo, owner kernel.OwnerID, tables 
 	for _, h := range heads {
 		names.add(LeftOut{h.Kind, h.Name}, h.Deleted != 0)
 	}
-	existing := map[LeftOut]bool{}
+	versions := map[LeftOut]int{}
 	for k := range stored {
 		if k.Kind == "template" || k.Kind == "block" {
 			name := LeftOut{k.Kind, k.Name}
-			existing[name] = true
+			versions[name]++
 			names.add(name, false)
 		}
 	}
@@ -46,7 +46,7 @@ func checkCatalogRoom(ctx context.Context, r Repo, owner kernel.OwnerID, tables 
 			return kernel.Invalid("an account can have %d names of each kind, with the ones removed", catalogdomain.MaxNamesEver)
 		}
 	}
-	return checkVersionRoom(ctx, r, owner, tables, stored, existing)
+	return checkVersionRoom(tables, stored, versions)
 }
 
 type catalogNames struct {
@@ -71,8 +71,11 @@ func (n catalogNames) add(k LeftOut, deleted bool) {
 	}
 }
 
-func checkVersionRoom(ctx context.Context, r Repo, owner kernel.OwnerID, tables []Table, stored map[StoredKey]bool, existing map[LeftOut]bool) error {
-	chosen := map[LeftOut]int{}
+// A saved history can include proposals as well as the owner's versions.
+// Count every distinct version, even if it was never in use.
+func checkVersionRoom(tables []Table, stored map[StoredKey]bool, versions map[LeftOut]int) error {
+	const maxImportedVersions = 100
+	const maxVersionNumber = 200
 	seen := map[catalogVersion]bool{}
 	for table, kind := range catalogTables {
 		for _, row := range rowsOf(tables, table) {
@@ -81,37 +84,14 @@ func checkVersionRoom(ctx context.Context, r Repo, owner kernel.OwnerID, tables 
 				continue
 			}
 			seen[v] = true
-			key := v.LeftOut
-			if _, ok := chosen[key]; !ok && existing[key] {
-				versions, err := r.Versions(ctx, owner, kind, v.Name)
-				if err != nil {
-					return err
-				}
-				chosen[key] = 0
-				for _, prior := range versions {
-					if prior.Chosen() {
-						chosen[key]++
-					}
-				}
+			versions[v.LeftOut]++
+			if versions[v.LeftOut] > maxImportedVersions {
+				return kernel.Invalid("keep at most %d versions", maxImportedVersions)
 			}
-			source, _ := row["source"].(string)
-			entry := catalogdomain.Stored{Version: v.version, Source: source}
-			if entry.Chosen() {
-				chosen[key]++
-			}
-			if overVersionLimit(entry, chosen[key]) {
-				return kernel.Invalid("keep at most %d versions", catalogdomain.MaxVersions)
+			if v.version > maxVersionNumber {
+				return kernel.Invalid("version numbers can be at most %d", maxVersionNumber)
 			}
 		}
 	}
 	return nil
-}
-
-// Version one always counts as chosen, so at most 49 unchosen proposals
-// can stand beside the owner's 50 versions.
-func overVersionLimit(v catalogdomain.Stored, chosen int) bool {
-	if v.Source == catalogdomain.SourceAgent || v.Source == "agent-selected" {
-		return v.Version > catalogdomain.MaxVersions || chosen > catalogdomain.MaxVersions
-	}
-	return chosen > catalogdomain.MaxVersions || v.Version > 2*catalogdomain.MaxVersions-1
 }
