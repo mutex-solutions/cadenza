@@ -38,6 +38,7 @@ export type BridgeMessage =
   | { type: "page"; postId: string; page: string; part?: string; depth: number; contents: boolean }
   /** A paged post asks the screen to scroll, to put a part or the place the reader left at the top. */
   | { type: "scrollBy"; px: number }
+  /** The server refused the viewer, or the part a chart or diagram needs: "again" asks for it once more. */
   | { type: "error"; message: string };
 
 /**
@@ -249,6 +250,7 @@ export function jsCall(
     | "render"
     | "resolved"
     | "part"
+    | "again"
     | "pick"
     | "cancelPick"
     | "mentions"

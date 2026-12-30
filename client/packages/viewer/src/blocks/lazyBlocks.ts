@@ -12,25 +12,52 @@ import { stripExternal } from "./svgsafe.ts";
 
 let diagramIds = 0;
 
+/** The charts and diagrams whose code didn't load, each with how to try again. */
+const missed = new Set<() => void>();
+
+/** Tries those again, for a host that can tell when: the phone. */
+export function drawMissed(): void {
+  const all = [...missed];
+  missed.clear();
+  for (const again of all) again();
+}
+
 /** Shows the source until the heavy code loads; keeps it, with a note, if loading fails. */
-function lazyBlock(ctx: Ctx, cls: string, source: string, what: string, draw: (canvas: HTMLElement) => Promise<void>): HTMLElement {
+function lazyBlock<M>(
+  ctx: Ctx,
+  cls: string,
+  source: string,
+  what: string,
+  load: () => Promise<M>,
+  draw: (canvas: HTMLElement, code: M, closed: AbortSignal) => Promise<void>,
+): HTMLElement {
   const d = ctx.doc;
   const pre = h(d, "pre", { class: "cz-source", text: source });
   const canvas = h(d, "div", { class: `${cls}-canvas` });
   const note = h(d, "p", { class: "cz-note", text: `Drawing ${what}…`, attrs: { lang: "en", role: "status" } });
   const el = h(d, "div", { class: cls }, canvas, note, pre);
-  whenVisible(ctx, el, () => {
-    draw(canvas).then(
-      () => {
-        pre.remove();
-        note.remove();
+  const closed = whenClosed(ctx);
+  const failed = () => {
+    canvas.replaceChildren();
+    note.textContent = `Couldn't draw the ${what}; showing its source.`;
+  };
+  const start = () => {
+    load().then(
+      (code) => {
+        if (closed.aborted) return;
+        draw(canvas, code, closed).then(() => {
+          pre.remove();
+          note.remove();
+        }, failed);
       },
       () => {
-        canvas.replaceChildren();
-        note.textContent = `Couldn't draw the ${what}; showing its source.`;
+        failed();
+        if (!closed.aborted) missed.add(start);
       },
     );
-  });
+  };
+  ctx.cleanups.push(() => missed.delete(start));
+  whenVisible(ctx, el, start);
   return el;
 }
 
@@ -42,19 +69,13 @@ function whenClosed(ctx: Ctx): AbortSignal {
 }
 
 export function chart(ctx: Ctx, spec: unknown): HTMLElement {
-  return lazyBlock(ctx, "cz-chart", JSON.stringify(spec, null, 2) ?? "", "chart", async (canvas) => {
-    const closed = whenClosed(ctx);
-    const m = await loadChart();
-    if (closed.aborted) return;
+  return lazyBlock(ctx, "cz-chart", JSON.stringify(spec, null, 2) ?? "", "chart", loadChart, async (canvas, m, closed) => {
     await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas), closed), closed);
   });
 }
 
 export function diagram(ctx: Ctx, source: string): HTMLElement {
-  const block = lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
-    const closed = whenClosed(ctx);
-    const m = await loadDiagram();
-    if (closed.aborted) return;
+  const block = lazyBlock(ctx, "cz-diagram", source, "diagram", loadDiagram, async (canvas, m, closed) => {
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
     // The phone draws again with these, so what a drawing needs each time is in them.

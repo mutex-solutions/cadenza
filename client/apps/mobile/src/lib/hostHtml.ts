@@ -12,6 +12,7 @@ import { MENTIONS_SCRIPT } from "./hostMentions";
 import { COMMENTS_SCRIPT } from "./hostComments";
 import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
+import { PARTS_SCRIPT } from "./hostParts";
 import { hostCsp } from "./hostPolicy";
 import { PICTURES_SCRIPT } from "./hostPictures";
 import { SIDEWAYS_SCRIPT } from "./hostSideways";
@@ -123,37 +124,7 @@ const BRIDGE = `
   }
   var pending = {};
   var nextId = 1;
-  var V = window.CadenzaViewer;
-  if (V && V.injectStyles) V.injectStyles();
-  // The viewer's parts come from the app, which keeps them; the server's address is the way back when it has none.
-  var parts = {};
-  function lazy(name) { return (window.CadenzaViewerLazy || {})[name]; }
-  // Without the nonce: the policy then holds it to the server's own address, also when the server names another one.
-  function fromServer(name, resolve, reject) {
-    var s = document.createElement("script");
-    s.src = "/viewer/viewer-" + name + ".js";
-    s.onload = function () { s.remove(); if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
-    s.onerror = function () { s.remove(); reject(new Error(name + " did not load")); };
-    document.head.appendChild(s);
-  }
-  function part(name) {
-    if (lazy(name)) return Promise.resolve(lazy(name));
-    return new Promise(function (resolve, reject) {
-      parts[name] = function (text) {
-        delete parts[name];
-        if (typeof text !== "string") { fromServer(name, resolve, reject); return; }
-        var s = document.createElement("script");
-        s.nonce = NONCE;
-        s.text = text;
-        document.head.appendChild(s);
-        s.remove();
-        if (lazy(name)) resolve(lazy(name)); else fromServer(name, resolve, reject);
-      };
-      send({ type: "part", name: name });
-    });
-  }
-${LOOK_SCRIPT}
-  if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
+${LOOK_SCRIPT}${PARTS_SCRIPT}
   // The app's scroll view scrolls the page, not this view: it says where the screen's top is, and scrolls when asked.
   var screenTop = 0;
   function pagesOf(postId, at) {
@@ -215,7 +186,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         p.className = "cz-host-error";
         p.textContent = "Couldn't load the viewer from the server. Check your connection and open the artifact again.";
         root.appendChild(p);
-        send({ type: "error", message: "viewer not loaded" });
+        noViewer();
         return;
       }
       posts.forEach(function (post) {
@@ -301,6 +272,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         lightMentions(sec);
       });
     },
+    again: again,
     part: function (name, text) {
       if (parts[name]) parts[name](text);
     },

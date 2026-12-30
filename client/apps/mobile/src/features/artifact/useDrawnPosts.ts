@@ -57,11 +57,15 @@ export function useDrawnPosts(
     const json = last?.posts === posts ? last.json : JSON.stringify(posts);
     const redraw = !last || last.json !== json || last.comments !== comments || (last.posts !== posts && fileFailed.current);
     const to = go && go !== went.current && posts.some((p) => p.id === go.postId) ? go : null;
-    if (to) went.current = to;
+    if (to) {
+      went.current = to;
+      // The viewer may not have loaded yet. Keep the request until it tells us which page it opened.
+      pageOf.current[to.postId] = to.place;
+    }
     if (redraw) {
       fileFailed.current = false;
       const at = posts.flatMap((p) => {
-        const place = to?.postId === p.id ? to.place : pageOf.current[p.id];
+        const place = pageOf.current[p.id];
         return place ? [[p.id, place] as const] : [];
       });
       const more = comments ? [Object.fromEntries(at), true] : at.length ? [Object.fromEntries(at)] : [];
