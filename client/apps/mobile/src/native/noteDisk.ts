@@ -4,50 +4,27 @@ import { Directory, File, Paths } from "expo-file-system";
 import { orSay } from "@cadenza/app-transport";
 import type { NoteDisk } from "../lib/notes/store";
 import { shortHash } from "../lib/shortHash";
+import { giveReserveBack, makeReserve, outOfSpace } from "./reserve";
 
 const PART = ".part";
 /** The number keeps two ids apart that read the same as a folder name. */
 const folderOf = (place: string) => place.replace(/[^A-Za-z0-9._-]/g, "_") + "-" + shortHash(place);
 
-// One file for the whole app, outside every place. Leave room for more writes after filling it.
-const ROOM = 256 * 1024;
 function ensureFolder(dir: Directory) {
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
 }
 
-function reserve(file: File, dir: Directory) {
+/** Also the folder, while there is room: a full phone may not make one for the first note of a source. */
+function prepare(dir: Directory) {
   try {
-    // Prepare even a new source while there is room, though another may have filled the reserve.
     ensureFolder(dir);
-    if ((file.exists && file.size === ROOM) || !(Paths.availableDiskSpace > 4 * ROOM)) return;
-    file.create({ intermediates: true, overwrite: true });
-    try {
-      file.writeSync(" ".repeat(ROOM));
-    } catch {
-      file.delete();
-    }
   } catch {
-    // A reserve is optional. A failure here must not hide a note or fail its save.
+    // The first write tries again, and says so when it can't.
   }
-}
-
-function outOfSpace(e: unknown) {
-  if (
-    (e as { code?: string } | null)?.code === "ENOSPC" ||
-    /\bENOSPC\b|no space left on device|NSCocoaErrorDomain Code=640\b/i.test(String(e))
-  )
-    return true;
-  // The phone can report just a failed operation, without the reason.
-  try {
-    const free = Paths.availableDiskSpace;
-    return Number.isFinite(free) && free >= 0 && free < ROOM;
-  } catch {
-    return false;
-  }
+  makeReserve();
 }
 
 export function noteDisk(place: string): NoteDisk {
-  const spare = new File(Paths.document, "notes", "reserve");
   const dir = new Directory(Paths.document, "notes", folderOf(place));
   const file = (name: string) => new File(dir, name);
   // A write is: the whole text under "<name>.part", the old file away, the part renamed. Stopped between the last
@@ -56,8 +33,9 @@ export function noteDisk(place: string): NoteDisk {
     const part = file(name + PART);
     if (part.exists && !file(name).exists) part.rename(name);
   };
-  async function save(name: string, text: string, emergency = false): Promise<void> {
+  async function save(name: string, text: string, again = false): Promise<void> {
     let writing: File | undefined;
+    let ready: File | undefined;
     try {
       ensureFolder(dir);
       finish(name);
@@ -68,17 +46,17 @@ export function noteDisk(place: string): NoteDisk {
       writing = undefined;
       const dest = file(name);
       if (dest.exists) dest.delete();
+      ready = part;
       part.rename(name);
     } catch (e) {
       // Check before removing a short write frees space. Only whole parts are safe for finish.
-      const full = !emergency && outOfSpace(e);
+      const full = !again && outOfSpace(e);
       if (writing?.exists) writing.delete();
-      if (full && spare.exists) {
-        spare.delete();
-        await save(name, text, true);
-      }
-      // Keep the warning even if the emergency copy worked.
-      throw e;
+      if (!full) throw e;
+      giveReserveBack();
+      // The whole note may already be here, with no room for a second copy.
+      if (ready) ready.rename(name);
+      else await save(name, text, true);
     }
   }
   return {
@@ -90,7 +68,7 @@ export function noteDisk(place: string): NoteDisk {
     async write(name, text) {
       await orSay("Couldn't save on this phone. Free up some space and try again.", async () => {
         await save(name, text);
-        reserve(spare, dir);
+        prepare(dir);
       });
     },
     async remove(name) {
@@ -100,7 +78,7 @@ export function noteDisk(place: string): NoteDisk {
       if (f.exists) f.delete();
     },
     async list() {
-      reserve(spare, dir);
+      prepare(dir);
       if (!dir.exists) return [];
       for (const e of dir.list()) if (e instanceof File && e.name.endsWith(PART)) finish(e.name.slice(0, -PART.length));
       return dir
