@@ -8,9 +8,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// PostsBefore bounds both the number of versions and their combined template
-// data. A larger version gets a page of its own. Release the read connection
-// before checking the files: opening one needs another database read.
+// PostsBefore bounds both the number of versions and their combined rendered
+// text and template data. A larger version gets a page of its own. Release the
+// read connection before checking the files: opening one needs another
+// database read.
 func (r *repo) PostsBefore(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) ([]library.Post, error) {
 	rows, err := r.q.PostsBefore(ctx, db.PostsBeforeParams{OwnerID: string(owner), ThreadID: threadID, Before: int64(seq), RowLimit: 32})
 	if err != nil || len(rows) == 0 {
@@ -23,7 +24,7 @@ func (r *repo) PostsBefore(ctx context.Context, owner kernel.OwnerID, threadID s
 		if i > 0 && chars > 1<<20 {
 			break
 		}
-		posts = append(posts, library.Post{ID: p.ID, Owner: owner, ThreadID: threadID, Seq: int(p.Seq), Title: p.Title, Summary: p.Summary, Question: p.Question})
+		posts = append(posts, library.Post{ID: p.ID, Owner: owner, ThreadID: threadID, Seq: int(p.Seq), Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHtml, Question: p.Question})
 	}
 	atts, err := r.q.VersionAttachments(ctx, db.VersionAttachmentsParams{OwnerID: string(owner), ThreadID: threadID, Oldest: int64(posts[len(posts)-1].Seq), Before: int64(seq)})
 	if err != nil {

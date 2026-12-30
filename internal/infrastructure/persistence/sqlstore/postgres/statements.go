@@ -286,8 +286,9 @@ WHERE u.owner_id = $1 AND u.name = $2 ORDER BY u.used_at DESC, u.thread_id LIMIT
 `
 	case "ClaimAccountReport":
 		return `-- name: ClaimAccountReport :execrows
-UPDATE account_reports SET handled_by = $1 WHERE id = $2 AND status = 'open'
-AND handled_by IN ('', account_id)
+UPDATE account_reports SET handled_by = $1 WHERE account_reports.id = $2 AND account_reports.status = 'open'
+AND (handled_by = account_id OR NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_reports.handled_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL))
 `
 	case "ClaimHeldNotifications":
 		return `-- name: ClaimHeldNotifications :execrows
@@ -348,7 +349,7 @@ WHERE owner_id = $1 AND artifact_id = $2 AND client_id = $3
 	case "CloseAccountReport":
 		return `-- name: CloseAccountReport :execrows
 UPDATE account_reports SET status = $1, note = $2, closed_at = $3
-WHERE id = $4 AND status = 'open'
+WHERE id = $4 AND status = 'open' AND handled_by = $5
 `
 	case "CloseAgentQuestionsAbout":
 		return `-- name: CloseAgentQuestionsAbout :exec
@@ -2532,8 +2533,8 @@ SELECT owner_id, thread_id FROM posts WHERE id = $1
 	case "PostsBefore":
 		return `-- name: PostsBefore :many
 
-SELECT p.id, p.seq, p.title, p.summary, p.question,
-  CAST(COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
+SELECT p.id, p.seq, p.title, p.summary, p.summary_html, p.question,
+  CAST(length(p.summary_html) + COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
 FROM posts p WHERE p.owner_id = $1 AND p.thread_id = $2 AND p.seq < $3
 ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 `
@@ -2710,6 +2711,10 @@ UPDATE agent_sessions SET key_hash = $1, last_used_at = $2,
   cwd = CASE WHEN CAST($3 AS TEXT) = '' THEN cwd ELSE CAST($3 AS TEXT) END,
   repo = CASE WHEN CAST($4 AS TEXT) = '' THEN repo ELSE CAST($4 AS TEXT) END
 WHERE id = $5 AND revoked_at IS NULL
+`
+	case "ReleaseAccountReports":
+		return `-- name: ReleaseAccountReports :exec
+UPDATE account_reports SET handled_by = '' WHERE handled_by = $1 AND status = 'open'
 `
 	case "ReleasePublishRequest":
 		return `-- name: ReleasePublishRequest :execrows

@@ -21,7 +21,7 @@ func (s closingStore) InTx(ctx context.Context, fn func(account.Repo) error) err
 type closingRepo struct{ account.Repo }
 
 func (r closingRepo) AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error) {
-	if _, err := r.CloseAccountReport(ctx, id, account.ReportDismissed, "", testkit.Start); err != nil {
+	if _, err := r.CloseAccountReport(ctx, id, "", account.ReportDismissed, "", testkit.Start); err != nil {
 		return false, err
 	}
 	return r.Repo.AddToAccountReport(ctx, id, reason, seen)

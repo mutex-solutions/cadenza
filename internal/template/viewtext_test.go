@@ -112,3 +112,18 @@ func TestChartsAsTextShareTheirCells(t *testing.T) {
 		t.Errorf("a small one after them ends %q", got[len(got)-40:])
 	}
 }
+
+// Each Markdown field is there as rendered; other blocks have none.
+func TestRenderedFields(t *testing.T) {
+	view := []byte(`{"slots":[{"name":"a","block":"text","value":{"md":"x","html":"<p>x</p>"}},
+		{"name":"b","block":"list","value":[{"md":"y","html":"<p>y</p>"},{"md":"z","html":"<p>z</p>"}]},
+		{"name":"c","block":"code","value":{"code":"\"html\"","html":"no"}}]}`)
+	if got := strings.Join(RenderedFields(view), ""); got != "<p>x</p><p>y</p><p>z</p>" {
+		t.Errorf("rendered fields: %s", got)
+	}
+	for _, none := range []string{``, `{}`, `{"html":1`, `{"slots":[{"name":"a","block":"text","value":{"md":"x"}}]}`} {
+		if got := RenderedFields([]byte(none)); got != nil {
+			t.Errorf("%s: %q", none, got)
+		}
+	}
+}

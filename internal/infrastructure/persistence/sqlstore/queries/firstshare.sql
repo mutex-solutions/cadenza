@@ -1,8 +1,8 @@
 -- What is counted and looked through before an artifact's first share.
 
 -- name: PostsBefore :many
-SELECT p.id, p.seq, p.title, p.summary, p.question,
-  CAST(COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
+SELECT p.id, p.seq, p.title, p.summary, p.summary_html, p.question,
+  CAST(length(p.summary_html) + COALESCE((SELECT SUM(length(a.data) + length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS BIGINT) AS characters
 FROM posts p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(thread_id) AND p.seq < sqlc.arg(before)
 ORDER BY p.seq DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 

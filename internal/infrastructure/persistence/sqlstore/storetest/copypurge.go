@@ -265,7 +265,7 @@ func (w *fileWorld) personReport(t *testing.T, action string) func(c *sharing.Co
 			Status:   account.ReportOpen, CreatedAt: t0}
 		must(t, w.s.Account().CreateAccountReport(ctx, r))
 		return func() {
-			_, err := w.s.Account().CloseAccountReport(ctx, r.ID, action, "", t0)
+			_, err := w.s.Account().CloseAccountReport(ctx, r.ID, "", action, "", t0)
 			must(t, err)
 		}
 	}

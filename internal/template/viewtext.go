@@ -1,6 +1,7 @@
 package template
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -14,6 +15,25 @@ func ViewText(view json.RawMessage) string { return viewText(view, false) }
 
 // ViewTextWithHTML adds each slot's rendered Markdown, if present, after its words.
 func ViewTextWithHTML(view json.RawMessage) string { return viewText(view, true) }
+
+// RenderedFields is the HTML of each Markdown field of a View, in order.
+func RenderedFields(view json.RawMessage) []string {
+	var v View
+	if !bytes.Contains(view, []byte(`"html"`)) || v.read(view, true) != nil {
+		return nil
+	}
+	var out []string
+	for _, s := range v.Slots {
+		mapMarkdown(s.Block, s.Value, func(field any) any {
+			m, _ := field.(map[string]any)
+			if rendered, _ := m["html"].(string); rendered != "" {
+				out = append(out, rendered)
+			}
+			return field
+		})
+	}
+	return out
+}
 
 func viewText(view json.RawMessage, html bool) string {
 	var v View

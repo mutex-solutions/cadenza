@@ -196,11 +196,11 @@ type lostRaceRepo struct {
 	answer string
 }
 
-func (r lostRaceRepo) CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error) {
-	if ok, err := r.Repo.CloseAccountReport(ctx, id, r.answer, "first", at); err != nil || !ok {
+func (r lostRaceRepo) CloseAccountReport(ctx context.Context, id string, by kernel.OwnerID, status, note string, at time.Time) (bool, error) {
+	if ok, err := r.Repo.CloseAccountReport(ctx, id, by, r.answer, "first", at); err != nil || !ok {
 		return ok, err
 	}
-	return r.Repo.CloseAccountReport(ctx, id, status, note, at)
+	return r.Repo.CloseAccountReport(ctx, id, by, status, note, at)
 }
 
 // An answer does nothing before its report is closed with it.

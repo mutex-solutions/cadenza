@@ -163,15 +163,17 @@ func libraryTests() map[string]func(*testing.T, Store) {
 
 func accountTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
-		"Accounts":      testAccounts,
-		"InviteLinks":   testInviteLinks,
-		"InviteSender":  testInviteSender,
-		"Invites":       testInvites,
-		"InviteStop":    testInviteStopLifted,
-		"StopAddresses": testInviteStopAddresses,
-		"ReportsAndLog": testReportsAndLog,
-		"ReportReason":  testReportReason,
-		"OwnersWithout": testOwnersWithoutAccount,
+		"Accounts":       testAccounts,
+		"InviteLinks":    testInviteLinks,
+		"InviteSender":   testInviteSender,
+		"InviteStopLink": testInviteStopLink,
+		"Invites":        testInvites,
+		"InviteStop":     testInviteStopLifted,
+		"StopAddresses":  testInviteStopAddresses,
+		"ReportsAndLog":  testReportsAndLog,
+		"ReportReason":   testReportReason,
+		"ReportHandler":  testReportHandler,
+		"OwnersWithout":  testOwnersWithoutAccount,
 	}
 }
 

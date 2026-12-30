@@ -230,10 +230,8 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 	if n, _ := res.RowsAffected(); n == 0 {
 		return kernel.NotFound("account %s was deleted already", id)
 	}
-	// Invites it sent stop working. After the account, as accepting one locks
-	// them, so the two can't deadlock.
-	if _, err := tx.ExecContext(ctx, "DELETE FROM invites WHERE invited_by = "+p, id); err != nil { //nolint:gosec // p is a placeholder
-		return Fault(err, "delete the account's invites")
+	if err := endInvites(ctx, tx, p, del); err != nil {
+		return err
 	}
 	l := del.Log
 	//nolint:gosec // only placeholders are concatenated
@@ -319,4 +317,25 @@ func splitColumn(tc string) (table, col string) {
 		}
 	}
 	return tc, ""
+}
+
+// endInvites ends the invites the account sent. Of each stays what the link in
+// its email needs to stop invites to that address: the address and the token,
+// not who sent it, when, or who joined by it. Those to the account's own
+// address go. After the account, as accepting one locks them, so the two can't
+// deadlock.
+func endInvites(ctx context.Context, tx *sql.Tx, p string, del account.Deletion) error {
+	//nolint:gosec // p is a placeholder
+	q := "UPDATE invites SET id = token_hash, role = '" + account.RoleMember + "', invited_by = '', created_at = 0, expires_at = 0, accepted_by = '', closed_at = 0" +
+		" WHERE invited_by = " + p
+	if _, err := tx.ExecContext(ctx, q, string(del.Owner)); err != nil {
+		return Fault(err, "end the account's invites")
+	}
+	if del.Email == "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM invites WHERE invited_by = '' AND email = "+p, del.Email); err != nil { //nolint:gosec // p is a placeholder
+		return Fault(err, "delete the stop links to the account's address")
+	}
+	return nil
 }

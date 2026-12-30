@@ -255,7 +255,7 @@ func testReportReason(t *testing.T, s Store) {
 	if got := reason(); got != "scam\n\nit asks for my bank password, seen 1" {
 		t.Fatalf("reason = %q", got)
 	}
-	if ok, err := r.CloseAccountReport(ctx, "rp_r", account.ReportDismissed, "", t0); err != nil || !ok {
+	if ok, err := r.CloseAccountReport(ctx, "rp_r", "", account.ReportDismissed, "", t0); err != nil || !ok {
 		t.Fatalf("close: %v %v", ok, err)
 	}
 	if ok, err := r.AddToAccountReport(ctx, "rp_r", "later", 2); err != nil || ok {
@@ -281,6 +281,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 		t.Fatalf("open reports = %d, %v", n, err)
 	}
 	testOpenReportOfOnePerson(t, r)
+	must(t, r.CreateAccount(ctx, &account.Account{ID: "o_admin", Role: account.RoleAdmin, CreatedAt: t0}))
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_2")) // whom it is about: any other admin takes it over
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
@@ -290,10 +291,10 @@ func testReportsAndLog(t *testing.T, s Store) {
 		t.Fatalf("report = %+v (the first admin keeps it)", got)
 	}
 	wantSeen(t, got, rep)
-	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportDismissed, "fine", t0); !ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", "o_admin", account.ReportDismissed, "fine", t0); !ok {
 		t.Fatal("close")
 	}
-	if ok, _ := r.CloseAccountReport(ctx, "rp_1", account.ReportSuspended, "", t0); ok {
+	if ok, _ := r.CloseAccountReport(ctx, "rp_1", "o_admin", account.ReportSuspended, "", t0); ok {
 		t.Fatal("a report closes once")
 	}
 	testClosedReportKeepsItsHandler(t, r)
@@ -330,7 +331,7 @@ func testClosedReportKeepsItsHandler(t *testing.T, r account.Repo) {
 	must(t, r.CreateAccountReport(ctx, &account.Report{ID: "rp_own", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_own",
 		Status: account.ReportOpen, CreatedAt: t0}))
 	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_2"))
-	if ok, err := r.CloseAccountReport(ctx, "rp_own", account.ReportDismissed, "", t0); !ok || err != nil {
+	if ok, err := r.CloseAccountReport(ctx, "rp_own", "o_2", account.ReportDismissed, "", t0); !ok || err != nil {
 		t.Fatalf("close: %v %v", ok, err)
 	}
 	must(t, r.ClaimAccountReport(ctx, "rp_own", "o_admin"))
