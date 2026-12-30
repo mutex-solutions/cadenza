@@ -41,7 +41,7 @@ overrides:
   ws@7: 7.5.14
   ws@8: 8.23.0
   cross-spawn@7: 7.1.1
-  node-forge@1: 1.4.4
+  node-forge@1: 1.4.5
   terser@5: 5.51.3
   glob@13: 13.0.7
   minimatch@11: 11.0.10
