@@ -8,9 +8,9 @@ afterEach(async () => {
   await loadKeys();
 });
 
-/** Presses A, now or at a time counted from when the page loaded. */
+/** Presses C, now or at a time counted from when the page loaded. */
 function press(at?: number) {
-  const e = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true });
+  const e = new KeyboardEvent("keydown", { key: "c", bubbles: true, cancelable: true });
   if (at !== undefined) Object.defineProperty(e, "timeStamp", { value: at });
   document.body.dispatchEvent(e);
 }
@@ -20,9 +20,9 @@ it("asks for the key list again on the next key when it could not load", async (
   vi.doMock("./lateKeys.ts", () => {
     throw new Error("offline");
   });
-  const approve = vi.fn();
+  const comment = vi.fn();
   function Demo() {
-    useKeys({ approve });
+    useKeys({ comment });
     return null;
   }
   render(
@@ -33,11 +33,11 @@ it("asks for the key list again on the next key when it could not load", async (
   press();
   await expect(loadKeys()).rejects.toThrow();
   await Promise.resolve();
-  expect(approve).not.toHaveBeenCalled();
+  expect(comment).not.toHaveBeenCalled();
 
   vi.doUnmock("./lateKeys.ts");
   press();
-  await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(comment).toHaveBeenCalledTimes(1));
 });
 
 it("loads the key list by itself once the server is back, and runs no key pressed long before", async () => {
@@ -53,7 +53,7 @@ it("loads the key list by itself once the server is back, and runs no key presse
   await import("./lateKeys.ts");
   const ran: string[] = [];
   function Demo() {
-    keys.useKeys({ approve: (e) => void ran.push(e.timeStamp < 0 ? "old" : "new") });
+    keys.useKeys({ comment: (e) => void ran.push(e.timeStamp < 0 ? "old" : "new") });
     return null;
   }
   render(

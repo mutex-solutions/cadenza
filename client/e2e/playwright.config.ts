@@ -55,6 +55,7 @@ export default defineConfig({
               "narrow-reading.spec.ts",
               "pages.spec.ts",
               "engines.spec.ts",
+              "early-keys.spec.ts",
               "ipv6.spec.ts",
               "signout-away.spec.ts",
               // The iPhone draws an artifact with this engine.
@@ -71,6 +72,7 @@ export default defineConfig({
               "attach.spec.ts",
               "share-steady.spec.ts",
               "engines.spec.ts",
+              "early-keys.spec.ts",
               "first-read.spec.ts",
               "first-script.spec.ts",
               "ipv6.spec.ts",

@@ -422,8 +422,6 @@ function SignedIn() {
   }, [client, resetSession, role, services]);
 
   switch (auth) {
-    case "checking":
-      return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
       return (
         <BeforeApp>
@@ -478,12 +476,20 @@ function SignedIn() {
           </AuthPage>
         </BeforeApp>
       );
+    // Together: a key pressed while the app says Loading… is for the screen that comes. Any other screen drops it.
+    case "checking":
     case "in":
       return (
         <SessionProvider value={session}>
-          <KeyProvider>
-            <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
-            <Shell />
+          <KeyProvider ready={auth === "in"}>
+            {auth === "checking" ? (
+              <p className="muted lib-msg">{S.app.loading}</p>
+            ) : (
+              <>
+                <Lazy>{later && me && <PasskeyBanner initial={me} />}</Lazy>
+                <Shell />
+              </>
+            )}
           </KeyProvider>
         </SessionProvider>
       );
