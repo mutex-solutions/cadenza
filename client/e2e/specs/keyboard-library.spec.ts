@@ -118,8 +118,9 @@ test("y copies the row's link, . opens its menu and S its Share", async ({ app, 
   await expect(focused(page)).toHaveCount(1);
   await find(page, "Refunds by country", id);
   await press(page, "Shift+S");
-  await expect.poll(() => path(page)).toBe(`/a/${id}?do=share`);
   await expect(app.dialog("Refunds by country, Q4").and(app.share)).toBeVisible();
+  // The address asks for Share only until it is open.
+  await expect.poll(() => path(page)).toBe(`/a/${id}`);
   // It hears its keys once it has the focus.
   await expect(app.share.locator(":focus")).toHaveCount(1);
   await press(page, "Escape");
