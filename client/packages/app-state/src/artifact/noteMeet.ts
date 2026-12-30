@@ -5,16 +5,12 @@ import { arrivedSave } from "./memberNote.ts";
 import type { Met, NoteHoldState } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { arrivedText, begunBody, heldStrip, isUnkept, stripOf, type NoteNow } from "./noteRead.ts";
+import { wasTried } from "./noteSave.ts";
 import { mergeStrip } from "./noteWords.ts";
-
-/** Whether a text of the server is an earlier save of this editor that got no answer. */
-export function isOwn(theirs: DraftText, { unanswered, unansweredFirst }: NoteHoldState): boolean {
-  return [unanswered, unansweredFirst].some((t) => t && sameText(t, theirs));
-}
 
 /** Mine with the text of a draft without a version: nothing else holds that text. */
 export function metDraft(mine: DraftText, theirs: DraftText, state: NoteHoldState): Met {
-  const { text, clashes } = mergeNote(isOwn(theirs, state) ? theirs : state.base, mine, theirs, true);
+  const { text, clashes } = mergeNote(wasTried(state, theirs) ? theirs : state.base, mine, theirs, true);
   return { text, same: sameText(text, theirs), strip: clashes ? mergeStrip(undefined, 0) : undefined, unkept: true };
 }
 
@@ -30,7 +26,11 @@ export function metNote(
   const { theirs, version, view } = now;
   const receipt = state.member && arrivedSave(view, state.baseVersion, state.newId);
   const arrived = arrivedText(now, state);
-  const base = receipt ?? (isOwn(theirs, state) ? theirs : ((first ? undefined : arrived) ?? state.base));
+  // Only a live draft can match by text alone. A version needs its author or the member's receipt.
+  const latest = view.posts.find((p) => p.seq === version);
+  const ownLatest = version > state.baseVersion && latest?.made_by?.kind === "owner" && !latest.author;
+  const mineNow = !state.member && (isUnkept(now) || ownLatest) && wasTried(state, theirs);
+  const base = receipt ?? (mineNow ? theirs : ((first ? undefined : arrived) ?? state.base));
   const { text, clashes } = mergeNote(base, mine, theirs, unkept, arrived?.body ?? begunBody(now, state));
   const other = unkept ? undefined : stripOf(view, version, state.baseVersion, state.base, state.member);
   const held = heldStrip(now, mine, text, state.base, savedOn, arrived);

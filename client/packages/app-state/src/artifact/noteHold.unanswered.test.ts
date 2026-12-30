@@ -346,3 +346,194 @@ it("a new note that is known by its canvas goes on from the first save, once a v
   server.agentPost("t_1", "one\nTWO agent");
   expect((await h.save(note("one\nTWO"))).text.body).toBe("one\nTWO agent");
 });
+
+for (const how of ["the same editor", "one that goes on from what was stored"])
+  it(`the middle one of three saves without an answer arrived: ${how} knows it as its own`, async () => {
+    const { server } = world();
+    let away = true;
+    const client = createClient({ fetch: (...args) => (away ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+    let h = new NoteHold(client);
+    await expect(h.save(note("pa"))).rejects.toThrow();
+    away = false;
+    server.state.loseAnswer = true;
+    await expect(h.save(note("pack"))).rejects.toThrow();
+    away = true;
+    await expect(h.save(note("pack bags"))).rejects.toThrow();
+    away = false;
+    if (how !== "the same editor") h = NoteHold.from(client, JSON.parse(JSON.stringify(h.snapshot(note("pack bags")))));
+    const { text } = await h.save(note("pack bags\nlast"));
+    expect(text.body).toBe("pack bags\nlast");
+    expect([...server.drafts.values()].map((d) => d.body)).toEqual(["pack bags\nlast"]);
+  });
+
+it("a text that was next to go when the state was stored is known later, also after an earlier one got no answer", async () => {
+  const { server } = world();
+  let away = true;
+  const client = createClient({ fetch: (...args) => (away ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const h = new NoteHold(client);
+  await expect(h.save(note("pa"))).rejects.toThrow();
+  away = false;
+  const stored = h.snapshot(note("pack"));
+  await h.save(note("pack"));
+  const { text } = await NoteHold.from(client, stored).save(note("pack bags"));
+  expect(text.body).toBe("pack bags");
+  // Somebody else's text is still kept beside mine.
+  const [draft] = server.drafts.values();
+  Object.assign(draft!, { body: "theirs", revision: draft!.revision + 1 });
+  expect((await NoteHold.from(client, stored).save(note("mine"))).text.body).toBe("mine\ntheirs");
+});
+
+/** Three saves without an answer, of which only the middle one arrived: "unique" went in between two lines. */
+async function middleArrived(title = "T") {
+  const { server } = world();
+  server.note("t_1", "one\ntwo\nthree");
+  let away = true;
+  const client = createClient({ fetch: (...args) => (away ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const h = new NoteHold(client, { artifactId: "t_1" });
+  away = false;
+  await h.open();
+  away = true;
+  await expect(h.save(note("one\nuni\ntwo\nthree", title))).rejects.toThrow();
+  away = false;
+  server.state.loseAnswer = true;
+  await expect(h.save(note("one\nunique\ntwo\nthree", title))).rejects.toThrow();
+  away = true;
+  await expect(h.save(note("one\nunique\ntwo\nthree\nmore", title))).rejects.toThrow();
+  away = false;
+  return { server, client, h };
+}
+
+for (const how of ["the same editor", "one that goes on from what was stored"])
+  for (const title of ["T", "Trip"])
+    it(`a line of the middle save is there once after edits here and by an agent around it: ${how}, titled ${title}`, async () => {
+      const { server, client, h } = await middleArrived(title);
+      server.idle();
+      server.agentPost("t_1", "one agent\nunique\ntwo\nthree");
+      const mine = note("one\nunique\ntwo mine\nthree\nmore", title);
+      const at = how === "the same editor" ? h : NoteHold.from(client, JSON.parse(JSON.stringify(h.snapshot(mine))));
+      const { text } = await at.save(mine);
+      expect(text).toMatchObject({ title, body: "one agent\nunique\ntwo mine\nthree\nmore" });
+      expect(server.text("t_1")).toBe(text.body);
+    });
+
+it("a line of the middle save stays twice when the version with it is an agent's", async () => {
+  const { server, h } = await middleArrived();
+  server.drafts.clear();
+  server.agentPost("t_1", "one\nunique\ntwo\nthree");
+  server.agentPost("t_1", "one\nunique\ntwo agent\nthree");
+  const { text } = await h.save(note("one\nunique\ntwo\nthree\nmore"));
+  expect(text.body.split("\n").filter((line) => line === "unique")).toHaveLength(2);
+  expect(text.body).toContain("two agent");
+});
+
+it("a word of somebody else beside a line of the middle save stays", async () => {
+  const { server, h } = await middleArrived();
+  server.idle();
+  server.agentPost("t_1", "one\nunique agent\ntwo\nthree");
+  const out = await h.save(note("one\nunique mine\ntwo\nthree\nmore"));
+  expect(out.text.body).toBe("one\nunique mine\ntwo\nthree\nmore");
+  expect(out.strip).toMatchObject({ version: 3 });
+});
+
+it("keeps an agent's independent line even when it matches an offline attempt exactly", async () => {
+  const { server } = world();
+  server.note("t_1", "one\ntwo");
+  let away = false;
+  const client = createClient({ fetch: (...args) => (away ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const h = new NoteHold(client, { artifactId: "t_1" });
+  await h.open();
+  away = true;
+  for (const body of ["one\nwa\ntwo", "one\nwait\ntwo", "one\ntwo\nmore"]) await expect(h.save(note(body))).rejects.toThrow();
+  away = false;
+  server.agentPost("t_1", "one\nwait\ntwo");
+  expect((await h.save(note("one\ntwo\nmore"))).text.body).toBe("one\nwait\ntwo\nmore");
+});
+
+for (const how of ["same editor", "restored", "snapshot", "sending", "restart midway"] as const)
+  for (const title of ["T", "Trip"])
+    it(`keeps a middle save through a long outage: ${how}, titled ${title}`, async () => {
+      const { server, client, h } = await middleArrived(title);
+      server.state.down = true;
+      let at = h;
+      let more = "more";
+      for (let i = 0; i < 21; i++) {
+        more += ` ${i}`;
+        const next = note(`one\nunique\ntwo\nthree\n${more}`, title);
+        const state = how === "sending" ? at.sending(next) : at.snapshot(next);
+        expect(state.tried?.length).toBeLessThanOrEqual(20);
+        if ((how === "restart midway" && i === 10) || ((how === "snapshot" || how === "sending") && i === 19))
+          at = NoteHold.from(client, JSON.parse(JSON.stringify(state)));
+        await expect(at.save(next)).rejects.toThrow();
+      }
+      server.idle();
+      server.agentPost("t_1", "one agent\nunique\ntwo\nthree");
+      const mine = note(`one\nunique\ntwo mine\nthree\n${more}\nrepeat\nrepeat`, title);
+      if (how === "restored") at = NoteHold.from(client, JSON.parse(JSON.stringify(at.snapshot(mine))));
+      server.state.down = false;
+      const before = server.calls.length;
+      const { text } = await at.save(mine);
+      expect(text).toEqual({ ...mine, body: mine.body.replace("one", "one agent") });
+      expect(server.text("t_1")).toBe(text.body);
+      expect(server.calls[before]?.method).toBe("GET");
+    });
+
+it("checks the earlier draft before another distinct choice at the limit", async () => {
+  const { server, hold } = world();
+  server.note("t_1", "shown");
+  server.oldDraft("d_old", "t_1", "shown\nprivate");
+  const h = hold({ artifactId: "t_1" });
+  await h.open();
+  server.state.down = true;
+  for (let i = 0; i < 23; i++) await expect(h.useOld(note(`${i}\nshown`))).rejects.toThrow();
+  server.state.down = false;
+  const before = server.calls.length;
+  expect((await h.useOld(note("latest\nshown"))).body).toBe("latest\nshown\nprivate");
+  expect(server.calls[before]?.method).toBe("GET");
+});
+
+it("a line is there once after a typo was undone while offline and a later save lost its answer", async () => {
+  const { server } = world();
+  server.note("t_1", "one\ntwo");
+  let away = false;
+  const client = createClient({ fetch: (...args) => (away ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const h = new NoteHold(client, { artifactId: "t_1" });
+  await h.open();
+  await h.save(note("one\ntwo\nthree"));
+  away = true;
+  for (const body of ["one\ntwo\nthree typo", "one\ntwo\nthree"]) await expect(h.save(note(body))).rejects.toThrow();
+  away = false;
+  server.idle();
+  server.state.loseAnswer = true;
+  await expect(h.save(note("one\nnew\ntwo\nthree"))).rejects.toThrow();
+  const { text } = await h.save(note("one\nnew\ntwo mine\nthree"));
+  expect(text.body).toBe("one\nnew\ntwo mine\nthree");
+  expect(server.text("t_1")).toBe(text.body);
+});
+
+it("knows the first of many unanswered saves when it arrives only after the read at the limit", async () => {
+  const { server } = world();
+  server.note("t_1", "one\ntwo");
+  const onTheWay: (() => Promise<unknown>)[] = [];
+  let slow = false;
+  const client = createClient({
+    fetch: (input, init) => {
+      if (!slow || (init?.method ?? "GET") === "GET") return server.fetch(input, init);
+      onTheWay.push(() => server.fetch(input, init));
+      return Promise.reject(new TypeError("network"));
+    },
+  });
+  const h = new NoteHold(client, { artifactId: "t_1" });
+  await h.open();
+  await h.save(note("one\ntwo\nthree"));
+  slow = true;
+  let line = "w";
+  for (let i = 0; i < 23; i++) {
+    line += ` ${i}`;
+    await expect(h.save(note(`one\n${line}\ntwo\nthree`))).rejects.toThrow();
+  }
+  await onTheWay[0]?.();
+  slow = false;
+  const mine = note(`one\n${line} end\ntwo\nthree`);
+  expect((await h.save(mine)).text.body).toBe(mine.body);
+  expect(server.text("t_1")).toBe(mine.body);
+});
