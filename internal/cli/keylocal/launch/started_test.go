@@ -31,6 +31,16 @@ func tools(t *testing.T) (dir, bin string) {
 	return dir, bin
 }
 
+// words splits a command. _ is a space within a word, and BIN the folder bin,
+// whose own name may have a _ in it.
+func words(command, bin string) []string {
+	argv := strings.Fields(command)
+	for i, word := range argv {
+		argv[i] = strings.ReplaceAll(strings.ReplaceAll(word, "_", " "), "BIN", bin)
+	}
+	return argv
+}
+
 // An ordinary tool finds its interpreter beside itself. Both are remembered.
 func TestOrdinaryToolsRunAndAreCompared(t *testing.T) {
 	for _, c := range []struct{ program, argv, changed string }{
@@ -43,10 +53,7 @@ func TestOrdinaryToolsRunAndAreCompared(t *testing.T) {
 		if !filepath.IsAbs(program) {
 			program = bin + "/" + program
 		}
-		argv := strings.Fields(strings.ReplaceAll(strings.ReplaceAll(c.argv, "\t", "_"), "BIN", bin))
-		for i := range argv {
-			argv[i] = strings.ReplaceAll(argv[i], "_", " ")
-		}
+		argv := words(strings.ReplaceAll(c.argv, "\t", "_"), bin)
 		files := looked(t, keywire.Request{Program: program, Argv: argv, Folder: folder(t, dir, "work")})
 		if !files.Same() {
 			t.Fatalf("%q changed by itself", argv)
@@ -78,10 +85,7 @@ func TestAWordRefusesNoCommand(t *testing.T) {
 			folder(t, work, "app")
 			file(t, work, name, "#!/usr/bin/env -S no-such -e\n")
 		}
-		argv := strings.Fields(strings.ReplaceAll(c.argv, "BIN", bin))
-		for i := range argv {
-			argv[i] = strings.ReplaceAll(argv[i], "_", " ")
-		}
+		argv := words(c.argv, bin)
 		files, err := Look(keywire.Request{Program: argv[0], Argv: argv, Folder: work})
 		if err != nil {
 			t.Errorf("%q: %v", argv, err)
