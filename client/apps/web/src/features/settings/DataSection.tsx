@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AGENTS_ARCHIVE } from "@cadenza/app-state";
 import { ErrorText, Segmented, SwitchRow, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useLatest } from "../../app/useLatest.ts";
 import type { Say } from "./Notice.tsx";
 
 const CHOICES: [number, string][] = [
@@ -17,23 +18,36 @@ export function DataSection({ say }: { say: Say }) {
   const [grace, setGrace] = useState(7);
   // Undefined on a server from before agents could archive: then there is nothing to set.
   const [others, setOthers] = useState<boolean>();
-  useEffect(() => {
+  const begin = useLatest();
+  const load = useCallback(() => {
+    const newest = begin();
     client.call("retention").then(
       (r) => {
+        if (!newest()) return;
         setDays(r.archived_days);
         setGrace(r.grace_days);
         setOthers(r.agents_archive_others);
       },
       () => undefined,
     );
-  }, [client]);
+  }, [client, begin]);
+  // Another browser can change these, so look again when this tab is back in front.
+  useEffect(() => {
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
   const set = useAction(async (d: number) => {
+    // What is shown may be another browser's past: pressing it chooses it, unless the server has it already.
+    if (d === days && (await client.call("retention")).archived_days === d) return;
     const r = await client.call("retention-set", { body: { archived_days: d } });
+    begin(); // An older read must not undo this choice.
     setDays(r.archived_days);
     say(d === 0 ? "Archived artifacts are kept" : `Archived artifacts are deleted after ${d} days`);
   });
   const setAgents = useAction(async (on: boolean) => {
     const r = await client.call("retention-set", { body: { agents_archive_others: on } });
+    begin();
     setOthers(r.agents_archive_others);
     say(on ? AGENTS_ARCHIVE.on : AGENTS_ARCHIVE.off);
   });
@@ -49,6 +63,7 @@ export function DataSection({ say }: { say: Say }) {
         value={days === null ? "" : String(days)}
         disabled={days === null}
         busy={set.busy}
+        again
         onChange={(v) => void set.run(Number(v))}
       />
       <ErrorText error={set.error} />

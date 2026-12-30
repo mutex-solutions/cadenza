@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";
 import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
-import { setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
+import { setSyncChoice, startSettingsSync, syncThrough } from "../../app/settingsSync.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
 import { currentLook, setLook } from "../../theme/look.ts";
 import controls from "@cadenza/ui-web/ui.css?inline";
@@ -276,10 +276,10 @@ describe("SettingsSyncSection", () => {
 const WORK = "https://work.example";
 
 /** This browser with one other source, Work; signed in to it unless told otherwise. */
-function withWork(signedIn = true, hostedOff = false) {
+function withWork(signedIn = true, hostedOff = false, held: Docs = {}) {
   localStorage.setItem("cadenza.sources", JSON.stringify([{ id: "work.example", name: "Work", url: WORK, addedAt: 1 }]));
   if (signedIn) localStorage.setItem("cadenza.source-token.work.example", "ref1");
-  const made = server();
+  const made = server(held);
   made.f.calls.length = 0;
   act(() => {
     made.services.sources.setEnabled(true, "local", hostedOff);
@@ -467,4 +467,16 @@ describe("SettingsSyncSection: how notes start", () => {
     turnOn();
     expect(await screen.findByText(/Needs a server on 0\.3\.7 or newer\./)).toBeTruthy();
   });
+});
+
+it.each([true, false])("cancelling a change of source keeps the previous one (new source: %s)", async (newSource) => {
+  setSyncChoice({ ...SYNC_OFF, on: true, joined: true });
+  const made = withWork(true, false, { appearance: { textSize: { v: "l", t: 1 } } });
+  if (newSource) syncThrough(WORK, true);
+  renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+  if (!newSource) fireEvent.change(screen.getByLabelText("Sync through"), { target: { value: WORK } });
+  const ask = await screen.findByRole("dialog", { name: "Which settings?" });
+  fireEvent.click(within(ask).getByRole("button", { name: "Close" }));
+  expect(JSON.parse(localStorage.getItem("cadenza.settings-sync")!)).toMatchObject({ on: true, through: "", joined: true });
+  made.services.sources.stop();
 });

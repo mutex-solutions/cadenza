@@ -19,10 +19,12 @@ export interface SegmentedProps<T extends string> {
   disabled?: boolean;
   /** Keeps focus while saving. Use "interactive" when the caller can queue another choice. */
   busy?: boolean | "interactive";
+  /** Also says a press on the chosen one: it may have been changed elsewhere since it was read. */
+  again?: boolean;
 }
 
 /** One choice of a few, side by side: a radio group where arrow keys move and choose, Tab enters on the chosen one. */
-export function Segmented<T extends string>({ label, options, value, onChange, small, disabled, busy }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, small, disabled, busy, again }: SegmentedProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -47,7 +49,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
           tabIndex={!disabled && (o.value === value || (i === 0 && !chosen)) ? 0 : -1}
           disabled={disabled}
           onKeyDown={(e) => onKey(e, i)}
-          onClick={() => busy !== true && o.value !== value && onChange(o.value)}
+          onClick={() => busy !== true && (again || o.value !== value) && onChange(o.value)}
         >
           {o.icon && <Icon name={o.icon} size={16} />}
           {o.label}

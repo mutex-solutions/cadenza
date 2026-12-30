@@ -1,5 +1,6 @@
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
+import { notificationTurn, settingsSaved, settledSettings, unchanged } from "../notifications/choices.ts";
 import { saveNotificationChanges } from "../notifications/preferences.ts";
 import { syncedShows, withShows } from "../notifications/shows.ts";
 
@@ -67,6 +68,45 @@ export function newerStamps(start: Stamps, now: Stamps, synced: Stamps): Stamps 
   return out;
 }
 
+/** What notifications show is one choice under two names: the second is what older apps know. */
+const SHOWS = ["shows", "private_titles"];
+
+/** stampChanges for choices that are only compared now and then: both names of what notifications show get one stamp. */
+function stampChoices(before: Values, after: Values, stamps: Stamps, now: number): Stamps {
+  const out = stampChanges(before, after, stamps, now);
+  const both = SHOWS.filter((k) => k in after);
+  if (both.some((k) => out[k] !== stamps[k])) for (const k of both) out[k] = Math.max(...both.map((x) => out[x] ?? 0));
+  return out;
+}
+
+/** What a client keeps between syncs of choices it only sees now and then: its stamps, and what it saw last. */
+export interface SeenChoices {
+  stamps: Stamps;
+  seen?: Values;
+}
+
+/** The keys noted here since the stamps were `was`. */
+const notedSince = (was: Stamps, noted: SeenChoices) => Object.keys(noted.stamps).filter((k) => (noted.stamps[k] ?? 0) > (was[k] ?? 0));
+
+/**
+ * The stamps when the source has answered a round that sent `sent`: what was noted here meanwhile keeps its stamp, and
+ * whatever else is different by now was changed now. was: the stamps kept when the round began.
+ */
+export function stampMeanwhile(
+  was: Stamps,
+  sent: { local: Values; stamps: Stamps },
+  noted: SeenChoices,
+  here: Values,
+  now: number,
+): Stamps {
+  const [before, stamps] = [{ ...sent.local }, { ...sent.stamps }];
+  for (const k of notedSince(was, noted)) {
+    stamps[k] = Math.max(stamps[k] ?? 0, noted.stamps[k] ?? 0);
+    if (noted.seen && k in noted.seen) before[k] = noted.seen[k];
+  }
+  return stampChoices(before, here, stamps, now);
+}
+
 /** What one round of sync found: values to apply here, and the stamps after applying them. */
 export interface SyncResult {
   apply: Values;
@@ -74,21 +114,53 @@ export interface SyncResult {
 }
 
 /**
- * Merges this client's stamped values with the source's and returns what to apply here.
- * Keys never stamped here go with stamp 0, so a client that just joined takes what the others chose.
+ * What one round of a category needs. Every category goes through syncCategory with all of it, so none can forget the
+ * first-time answer or what the person changes while the source answers.
  */
-export async function syncCategory(
-  client: Client,
-  category: SyncCategory,
+interface CategoryRound {
+  local: Values;
+  /** Keys never stamped here go with stamp 0, so a client that just joined takes what the others chose. */
+  stamps: Stamps;
+  by: string;
+  /** The first-time answer, until this category has synced with it. */
+  join: JoinMode | undefined;
+  /**
+   * Asked when the source has answered: the stamps as they are by then, or undefined when nobody wants this round any
+   * more. apply: what the source would change here.
+   */
+  latest(apply: Values): Stamps | undefined | Promise<Stamps | undefined>;
+}
+
+/**
+ * Stamped values as the source takes them. What notifications show here is not sent once "theirs" gave it up: a source
+ * that knows only one of its two names would keep the other.
+ */
+export function toSynced(
   local: Values,
   stamps: Stamps,
   by: string,
   join?: JoinMode,
-): Promise<SyncResult> {
-  const settings: Record<string, { v: unknown; t: number; by: string }> = {};
-  for (const [k, v] of Object.entries(local)) settings[k] = { v, t: stamps[k] ?? 0, by };
-  const merged = await client.call("synced-settings-merge", { params: { category }, body: { settings } });
-  return mergeAnswer(merged.settings, local, stamps, join);
+): Record<string, { v: unknown; t: number; by: string }> {
+  const sent = Object.entries(local).filter(([k]) => join !== "theirs" || stamps[k] !== 0 || !SHOWS.includes(k));
+  return Object.fromEntries(sent.map(([k, v]) => [k, { v, t: stamps[k] ?? 0, by }]));
+}
+
+/**
+ * Merges this client's stamped values with the source's and returns what to apply here: nothing that was changed here
+ * since the round began. Undefined when nobody wants the round any more.
+ */
+export async function syncCategory(client: Client, category: SyncCategory, round: CategoryRound): Promise<SyncResult | undefined> {
+  const { local, stamps, by, join } = round;
+  const merged = await client.call("synced-settings-merge", {
+    params: { category },
+    body: { settings: toSynced(local, stamps, by, join) },
+  });
+  const out = mergeAnswer(merged.settings, local, stamps, join);
+  const latest = await round.latest(out.apply);
+  if (!latest) return undefined;
+  const newer = (k: string) => (latest[k] ?? 0) > (stamps[k] ?? 0);
+  const apply = Object.fromEntries(Object.entries(out.apply).filter(([k]) => !newer(k) && !(SHOWS.includes(k) && SHOWS.some(newer))));
+  return { apply, stamps: newerStamps(stamps, latest, out.stamps) };
 }
 
 /** Picks, from the source's merged settings, what to apply here. */
@@ -131,7 +203,7 @@ export function joinStamps(mode: JoinMode, local: Values, remote: SyncedDoc, sta
     // A removal is as old as it is: made new, it would win over a device that added the source again since.
     if (isRemoved(local[k])) continue;
     if (mode === "mine") out[k] = Math.max(now, (stamps[k] ?? 0) + 1);
-    else if (k in remote) out[k] = 0;
+    else if (k in remote || (SHOWS.includes(k) && SHOWS.some((name) => name in remote))) out[k] = 0;
   }
   return out;
 }
@@ -194,33 +266,73 @@ export function withNotifications(s: NotificationSettings, apply: Values): Notif
   return out;
 }
 
-/** What a client keeps between notification syncs: its stamps, and the choices the last sync saw. */
-interface NotifySyncState {
-  stamps: Stamps;
-  seen?: Values;
+/**
+ * Notes choices the server just saved, so they have the time they were made at. Before the first sync there is nothing
+ * to compare them with, and they are nobody's change yet.
+ */
+export function noteNotifications(kept: SeenChoices, saved: NotificationSettings, now: number, fields?: string[]): SeenChoices {
+  const values = notificationValues(saved);
+  if (fields) {
+    // A reply knows only the fields that were pressed. Its other values may already be old.
+    const seen = { ...kept.seen };
+    const stamps = { ...kept.stamps };
+    const keys = new Set(fields);
+    if (SHOWS.some((k) => keys.has(k))) for (const k of SHOWS) keys.add(k);
+    for (const k of keys)
+      if (k in values) {
+        seen[k] = values[k];
+        stamps[k] = Math.max(now, (stamps[k] ?? 0) + 1);
+      }
+    return { seen, stamps };
+  }
+  if (!kept.seen) return kept;
+  // A choice this app or its server didn't have at the last sync is nobody's change.
+  return { stamps: stampChoices({ ...values, ...kept.seen }, values, kept.stamps, now), seen: values };
 }
 
 /**
  * Syncs the notification choices kept on the server the client talks to, through the sync source (the same server
  * unless another is given). They change in Settings → Notifications, not here, so whatever differs from what the
- * last sync saw is stamped as changed now.
+ * last sync saw is stamped as changed now. kept: what is kept now, or undefined when nobody wants this round any more;
+ * then nothing is saved and undefined comes back.
  */
 export async function syncNotifications(
   client: Client,
-  state: NotifySyncState,
-  by: string,
-  now: number,
-  through: Client = client,
-): Promise<NotifySyncState> {
-  const current = await client.call("notification-settings");
-  const values = notificationValues(current);
-  // A choice this app or its server didn't have at the last sync is nobody's change.
-  const own = state.seen ? stampChanges({ ...values, ...state.seen }, values, state.stamps, now) : state.stamps;
-  const out = await syncCategory(through, "notifications", values, own, by);
+  kept: () => SeenChoices | undefined,
+  { by, join, through = client }: Pick<CategoryRound, "by" | "join"> & { through?: Client },
+): Promise<SeenChoices | undefined> {
+  const was = kept();
+  if (!was) return undefined;
+  let fresh = unchanged(client);
+  let current = await client.call("notification-settings");
+  if (!fresh() || !kept()) return undefined;
+  const local = notificationValues(current);
+  const { stamps } = noteNotifications(was, current, Date.now());
+  const latest = async (apply: Values) => {
+    // Only what is about to be saved can undo a choice, so only then the server is asked again.
+    if (kept() && Object.keys(apply).length) {
+      current = await settledSettings(client);
+      fresh = unchanged(client);
+    }
+    const noted = kept();
+    return noted && stampMeanwhile(was.stamps, { local, stamps }, noted, notificationValues(current), Date.now());
+  };
+  const out = await syncCategory(through, "notifications", { local, stamps, by, join, latest });
+  if (!out) return undefined;
   const synced = withNotifications(current, out.apply);
-  if (Object.keys(out.apply).length) await saveNotificationChanges(client, current, synced);
+  if (Object.keys(out.apply).length) {
+    const saved = await notificationTurn(client, () =>
+      fresh() && kept() ? saveNotificationChanges(client, current, synced) : Promise.resolve(undefined),
+    );
+    if (!saved || !fresh() || !kept()) return undefined;
+    settingsSaved(client, saved, true);
+  }
+  const noted = kept();
+  if (!noted) return undefined;
   // Not what the save answered: a change made meanwhile isn't on the source yet, so the next sync must find it new.
-  return { stamps: out.stamps, seen: notificationValues(synced) };
+  const seen = notificationValues(synced);
+  for (const k of notedSince(was.stamps, noted)) if (noted.seen && k in noted.seen) seen[k] = noted.seen[k];
+  return { stamps: newerStamps(was.stamps, noted.stamps, out.stamps), seen };
 }
 
 /** The choices a client keeps about sync itself; they never sync. */
