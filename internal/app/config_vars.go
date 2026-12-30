@@ -1,5 +1,7 @@
 package app
 
+import "slices"
+
 // EnvVar is one environment variable the server reads. LoadConfig
 // takes each default from here, and cadenza-gen writes
 // docs/reference/configuration.md from the list, so the reference cannot
@@ -20,6 +22,20 @@ type EnvVar struct {
 	About string
 	// Hidden keeps a switch for unfinished work out of the reference.
 	Hidden bool
+}
+
+// Words lists the choices for a switch in the configuration reference.
+func (v EnvVar) Words() []string {
+	if slices.Contains(onlyOne, v.Name) {
+		return []string{"1"}
+	}
+	switch v.Name {
+	case "CADENZA_HOME_PASSWORD", "CADENZA_WEB_SOURCES", "CADENZA_DISCOVERY", "CADENZA_FAIR_USE", "CADENZA_HOSTED":
+		return append(SwitchWords(true), SwitchWords(false)...)
+	case "CADENZA_UPDATE_CHECK":
+		return []string{"on", "off", "log"}
+	}
+	return nil
 }
 
 // Where a setting matters.

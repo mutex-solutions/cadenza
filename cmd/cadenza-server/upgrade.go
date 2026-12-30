@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -144,6 +145,15 @@ func upgradeCommand(args []string) error {
 }
 
 func runUpgrade(ctx context.Context, u upgrader, args []string) error {
+	err := u.upgrade(ctx, args)
+	var cert *tls.CertificateVerificationError
+	if errors.As(err, &cert) {
+		return fmt.Errorf("check this computer’s clock and trusted certificates before trying again: %w", err)
+	}
+	return err
+}
+
+func (u upgrader) upgrade(ctx context.Context, args []string) error {
 	f, err := parseUpgradeFlags(args)
 	if err != nil {
 		return err

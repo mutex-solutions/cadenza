@@ -61,8 +61,15 @@ func TestAServerThatCannotListenHasNoUpdateCheck(t *testing.T) {
 	s := newServer(t)
 	s.cfg.Addr = taken.Addr().String()
 	looked := withPreview(s)
-	if err := s.Run(context.Background()); err == nil {
-		t.Error("Run ended without an error")
+	var banner strings.Builder
+	s.ShowBanner(&banner)
+	err = s.Run(context.Background())
+	_, port, _ := net.SplitHostPort(s.cfg.Addr)
+	if err == nil || !strings.Contains(err.Error(), "port "+port) || !strings.Contains(err.Error(), "CADENZA_ADDR") {
+		t.Errorf("no advice for the busy port: %v", err)
+	}
+	if banner.Len() != 0 {
+		t.Error("a server that could not listen printed its banner")
 	}
 	if len(looked) > 0 {
 		t.Error("the update check looked")
@@ -104,5 +111,12 @@ func TestAServerThatCannotEndTheUpdateCheckDoesNotListen(t *testing.T) {
 		Config: account.Config{UpdateCheck: account.UpdateCheckOff}})
 	if err := s.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Errorf("Run ended with %v", err)
+	}
+}
+
+func TestBadListenAddressNamesTheSetting(t *testing.T) {
+	err := listenAndServe(&http.Server{Addr: "127.0.0.1"}, func() { t.Error("listening") }) //nolint:gosec // it never serves
+	if err == nil || !strings.Contains(err.Error(), "CADENZA_ADDR") {
+		t.Errorf("no setting: %v", err)
 	}
 }

@@ -57,6 +57,7 @@ func serviceVersion(ctx context.Context) (string, error) {
 // awaitVersion waits until version want answers. Another version that answers
 // is not it: the old server may still be there.
 func (u upgrader) awaitVersion(ctx context.Context, want string) error {
+	fmt.Fprintf(u.out, "Waiting up to %d seconds for cadenza-server v%s to answer.\n", int(startWait.Seconds()), want)
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
 	for {
@@ -66,6 +67,8 @@ func (u upgrader) awaitVersion(ctx context.Context, want string) error {
 				return nil
 			}
 			err = fmt.Errorf("%s answers instead", answered(got))
+		} else {
+			err = fmt.Errorf("cannot tell which version is running: %w", err)
 		}
 		select {
 		case <-ctx.Done():

@@ -4110,6 +4110,16 @@
         "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public URL or listen address, and warns about a public `CADENZA_WEB_URL`."
       },
       {
+        "words": [
+          "on",
+          "true",
+          "yes",
+          "1",
+          "off",
+          "false",
+          "no",
+          "0"
+        ],
         "name": "CADENZA_HOME_PASSWORD",
         "default": "",
         "shown_default": "stored setting, otherwise `off`",
@@ -4118,6 +4128,16 @@
         "description": "`on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name."
       },
       {
+        "words": [
+          "on",
+          "true",
+          "yes",
+          "1",
+          "off",
+          "false",
+          "no",
+          "0"
+        ],
         "name": "CADENZA_WEB_SOURCES",
         "default": "",
         "shown_default": "`on` in Local mode, `off` in Public mode",
@@ -4126,6 +4146,16 @@
         "description": "`on` or `off`. Whether this server's own web app offers **Add server**, to show other Cadenza servers next to this one (`web_sources` in `/api/v1/version`). Unset, it is off whenever the server runs in Public mode, also when that was chosen in Settings. Other apps, and other servers' web apps, can add this server either way."
       },
       {
+        "words": [
+          "on",
+          "true",
+          "yes",
+          "1",
+          "off",
+          "false",
+          "no",
+          "0"
+        ],
         "name": "CADENZA_DISCOVERY",
         "default": "",
         "shown_default": "`on` in Local mode, `off` in Public mode and in a container",
@@ -4155,6 +4185,9 @@
         "description": "Read the wrapping key from this file instead of `CADENZA_SECRET_KEY`."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_AUTO_SECRET_KEY",
         "default": "",
         "mode": "Both",
@@ -4229,6 +4262,9 @@
         "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` every upload goes under `staged/` first: the server reads it back, checks its hash and stores the file itself. Meanwhile it waits in the temporary folder (`TMPDIR`), two uploads at a time: allow room there for two of the largest files, 500 MB each. A lifecycle rule that expires `staged/` after a day cleans up uploads never confirmed."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_S3_CORS",
         "default": "",
         "mode": "Both",
@@ -4258,6 +4294,9 @@
         "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, and a title and body unless the owner chose \"No names\"; never the work. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_EXPO",
         "default": "",
         "mode": "Both",
@@ -4318,6 +4357,16 @@
         "description": "Optional. The Turnstile widget's secret key; required with `CADENZA_TURNSTILE_SITE_KEY`. Cloudflare's test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or action, so only success is checked, and the server logs a warning that the check proves nothing."
       },
       {
+        "words": [
+          "on",
+          "true",
+          "yes",
+          "1",
+          "off",
+          "false",
+          "no",
+          "0"
+        ],
         "name": "CADENZA_FAIR_USE",
         "default": "on",
         "shown_default": "`on`",
@@ -4388,6 +4437,9 @@
         "description": "Comma-separated domains of the email addresses people may share with (**Share → Send a copy**, `cadenza share --to-person`). Account invites are not limited by it."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_SSO_ALLOW_HTTP",
         "default": "",
         "mode": "Public",
@@ -4395,6 +4447,9 @@
         "description": "`1` accepts a company sign-in provider on plain `http://`, to try one on the same machine. Never in production."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_SSO_ALLOW_LOOPBACK",
         "default": "",
         "mode": "Public",
@@ -4402,6 +4457,16 @@
         "description": "`1` lets the company sign-in provider be on this computer, for tests and trials. Providers are otherwise reached only on public addresses. Never in production."
       },
       {
+        "words": [
+          "on",
+          "true",
+          "yes",
+          "1",
+          "off",
+          "false",
+          "no",
+          "0"
+        ],
         "name": "CADENZA_HOSTED",
         "default": "",
         "shown_default": "on",
@@ -4410,6 +4475,9 @@
         "description": "`on` or `off`. `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_SHARE_HOSTS_LOOPBACK",
         "default": "",
         "mode": "Both",
@@ -4576,6 +4644,11 @@
         "description": "Turns on `/metrics` for scrapers that send it as a Bearer token. At least 16 characters."
       },
       {
+        "words": [
+          "on",
+          "off",
+          "log"
+        ],
         "name": "CADENZA_UPDATE_CHECK",
         "default": "on",
         "mode": "Both",
@@ -4637,6 +4710,9 @@
         "description": "`json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output."
       },
       {
+        "words": [
+          "1"
+        ],
         "name": "CADENZA_NO_GUIDE_REFRESH",
         "description": "`1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary."
       }
