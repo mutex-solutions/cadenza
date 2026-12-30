@@ -87,7 +87,7 @@ func openHeld(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log
 	if log == nil {
 		log = slog.Default()
 	}
-	if err := keepPrivate(path); err != nil {
+	if err := makeReady(path, held != nil); err != nil {
 		if held != nil {
 			err = errors.Join(err, held.Close())
 		}
@@ -114,7 +114,7 @@ func openHeld(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log
 			return nil, errors.Join(err, pools.Close())
 		}
 		if filePath != "" {
-			lock, err = lockDatabaseFile(filePath)
+			lock, err = lockFinished(filePath)
 			if err != nil {
 				return nil, errors.Join(err, pools.Close())
 			}
@@ -125,6 +125,35 @@ func openHeld(ctx context.Context, path string, wrap sqlstore.DriverWrapper, log
 		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
+}
+
+// makeReady refuses a database with an unfinished restore, before a file is
+// made where that will put one, and keeps the file private. The restore itself
+// has claimed the database.
+func makeReady(path string, claimed bool) error {
+	if !claimed && checkRestoreFinished(path) != nil {
+		lock, err := lockFinished(path)
+		if err != nil {
+			return err
+		}
+		if err := lock.Close(); err != nil { // it finished just now
+			return err
+		}
+	}
+	return keepPrivate(path)
+}
+
+// lockFinished is lockDatabaseFile for a database that no restore left
+// unfinished. While one is running, the error is that of the lock.
+func lockFinished(path string) (*os.File, error) {
+	lock, err := lockDatabaseFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRestoreFinished(path); err != nil {
+		return nil, errors.Join(err, lock.Close())
+	}
+	return lock, nil
 }
 
 // keepPrivate makes sure other accounts of this computer can't read the

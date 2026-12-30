@@ -36,6 +36,11 @@ func Snapshot(ctx context.Context, url, dir string, fingerprint ...*string) (int
 		return 0, nil, nil, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read-only; nothing to undo
+	var unfinished bool
+	err = tx.QueryRow(ctx, unfinishedQuery).Scan(&unfinished)
+	if err := refuseUnfinished(unfinished, err); err != nil {
+		return 0, nil, nil, err
+	}
 	var version int64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
 		return 0, nil, nil, fmt.Errorf("read the schema version: %w", err)

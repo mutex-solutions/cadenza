@@ -299,6 +299,10 @@ is replaced with the backup's. One that is not in the backup is moved to
 blobs/damaged-before-restore in the data folder, and the answer names it.
 The backup may be of any size that fits on the disk.
 
+If a restore is cut off, by a power cut for example, or fails halfway, the
+server doesn't start and no backup is made. Run the restore again with --force:
+the backup file is unharmed.
+
 Before restoring, save who can open shared artifacts, links and accounts with
 cadenza-server open-links save <file>. Keep the file private. See
 cadenza-server open-links --help before you let people in. Copies on other

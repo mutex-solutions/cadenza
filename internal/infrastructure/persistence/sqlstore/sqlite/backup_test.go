@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
@@ -33,6 +34,50 @@ func snapshotOf(t *testing.T, dir string) (string, int64) {
 		t.Fatal(err)
 	}
 	return cp, v
+}
+
+// Let the snapshot pass its first check, then replace its source before
+// it opens the database. Keep the restore there until the snapshot returns.
+func TestSnapshotRefusesAnOverlappingRestore(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	cp, v := snapshotOf(t, dir)
+	path := filepath.Join(dir, "cadenza.db")
+	dst := filepath.Join(dir, "during.sqlite")
+	checked, resume := make(chan struct{}), make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		_, _, err := snapshot(ctx, path, dst, func() {
+			close(checked)
+			<-resume
+		})
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("snapshot ended before the restore: %v", err)
+	case <-checked:
+	}
+	reached := false
+	_, err := Restore(ctx, cp, path, v, true, &RestoreSteps{
+		Files: func() error { return nil },
+		Reached: func(step string) {
+			if step == "database in place" {
+				reached = true
+				close(resume)
+				if err := <-result; !kernel.Is(err, kernel.KindConflict) {
+					t.Errorf("snapshot during restore: got %v, want a conflict", err)
+				}
+			}
+		},
+	})
+	if !reached {
+		close(resume)
+		t.Fatalf("restore never put the database in place: %v; snapshot: %v", err, <-result)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Paths with ?, # or % are files, not URI parts.

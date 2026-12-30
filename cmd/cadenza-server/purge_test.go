@@ -237,6 +237,8 @@ func TestPurgeDeletesWhatTheServerWrites(t *testing.T) {
 	// What a start, a backup or a restore that is cut off leaves.
 	put("console.key.tmp")
 	put("cadenza.db.restoring")
+	put("cadenza.db.restoring-journal")
+	put("cadenza.db.restore-not-finished")
 	put("cadenza.db-journal")
 	for _, source := range []string{"create.go", "restore.go"} {
 		text, err := os.ReadFile("../../internal/infrastructure/backup/" + source)
