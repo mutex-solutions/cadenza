@@ -7,8 +7,6 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
-
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // OpenShare identifies one person (including a pending invitation) or one
@@ -55,7 +53,7 @@ func openShares(ctx context.Context, q Querier, d Dialect, down map[string][]str
 		return nil
 	})
 	if err != nil {
-		return kernel.Internal(err, "read who can open shared artifacts")
+		return Fault(err, "read who can open shared artifacts")
 	}
 	// Someone who used a one-person link can still return through it after leaving.
 	// Once their account is deleted, used_at stays but nobody may use it.
@@ -77,7 +75,7 @@ func openShares(ctx context.Context, q Querier, d Dialect, down map[string][]str
 		return nil
 	})
 	if err != nil {
-		return kernel.Internal(err, "read share links")
+		return Fault(err, "read share links")
 	}
 	return nil
 }
@@ -104,7 +102,7 @@ func missingPeople(ctx context.Context, q Querier, d Dialect, limits []OpenShare
 			return nil
 		})
 		if err != nil {
-			return kernel.Internal(err, "check who has a restriction but no share")
+			return Fault(err, "check who has a restriction but no share")
 		}
 	}
 	return nil

@@ -18,7 +18,7 @@ var kindMeanings = map[kernel.Kind]string{
 	kernel.KindUnauthorized: "No credentials, or they expired or were removed. Sign in or pair again.",
 	kernel.KindForbidden:    "You are signed in but may not do this.",
 	kernel.KindRateLimited:  "Too many tries for now, from any limit or lockout. Wait `retry_after` seconds (the `Retry-After` header says the same), then try once more.",
-	kernel.KindUnavailable:  "The server or something it depends on (storage, push) can't be reached. Try again later.",
+	kernel.KindUnavailable:  "The server or something it depends on (database, storage, push) can't be reached. Try again later.",
 	kernel.KindOutdated:     "Your CLI or app is older than the server accepts. `fix` is the command that updates it.",
 	kernel.KindInternal:     "A bug in Cadenza. Report it with the `request_id`.",
 }

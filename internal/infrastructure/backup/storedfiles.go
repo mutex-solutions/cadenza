@@ -45,7 +45,7 @@ func fitsFiles(blobDir string, force bool) error {
 // restoreFiles puts the backup's files, unpacked in from, into blobDir. With
 // force it then moves the damaged files that are left there aside and returns
 // where they are now.
-func restoreFiles(from, blobDir string, m Manifest, force bool) ([]string, error) {
+func restoreFiles(from, blobDir string, m Manifest, force bool, flush restoreSync) ([]string, error) {
 	store := filepath.Join(blobDir, "sha256")
 	placed := make(map[string]bool, m.Files)
 	if m.Files > 0 {
@@ -53,10 +53,15 @@ func restoreFiles(from, blobDir string, m Manifest, force bool) ([]string, error
 			return nil, err
 		}
 	}
-	if !force || blobDir == "" {
-		return nil, nil
+	var moved []string
+	var err error
+	if force && blobDir != "" {
+		moved, err = moveDamagedAside(store, filepath.Join(blobDir, movedAsideDir), placed)
 	}
-	return moveDamagedAside(store, filepath.Join(blobDir, movedAsideDir), placed)
+	if err == nil && (len(placed) > 0 || len(moved) > 0) {
+		err = flush.syncPaths(from, blobDir, placed, moved)
+	}
+	return moved, err
 }
 
 // placeFiles moves the unpacked files into the server's file folder and notes

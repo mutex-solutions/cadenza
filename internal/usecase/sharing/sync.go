@@ -144,7 +144,7 @@ func (s *Service) syncOne(ctx context.Context, sent sharingdomain.Sent, yieldAt 
 	}
 	s.log.WarnContext(ctx, "keep in sync: updating a copy failed", "copy", sent.ID, "error", err)
 	now := s.d.Clock.Now()
-	if sent.HostID == "" || !tried || ctx.Err() != nil || !kernel.Is(err, kernel.KindUnavailable) && now.Before(yieldAt) {
+	if sent.HostID == "" || !tried || ctx.Err() != nil || kernel.DatabaseAway(err) || !kernel.Is(err, kernel.KindUnavailable) && now.Before(yieldAt) {
 		return false, false
 	}
 	s.looks.heard(sent.HostID, false, now)
@@ -181,6 +181,8 @@ func (s *Service) syncCopy(ctx context.Context, listed sharingdomain.Sent, st li
 	if err != nil || down || !sent.Due(st.Latest) {
 		return false, err
 	}
+	// Scheduled updates have their own turns, apart from actions and page checks.
+	ctx = context.WithValue(ctx, actionKey{}, &sourceAction{service: s, owner: listed.Owner, scheduled: true})
 	return true, s.updateTo(ctx, sent, snap, librarydomain.ByServer())
 }
 

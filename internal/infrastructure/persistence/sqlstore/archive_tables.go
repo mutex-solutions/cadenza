@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"strconv"
 	"strings"
-
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // ArchiveTable is one table an account export carries.
@@ -161,19 +159,19 @@ WHERE table_name = $1 AND table_schema = current_schema() ORDER BY ordinal_posit
 	}
 	rows, err := q.QueryContext(ctx, query, table)
 	if err != nil {
-		return nil, kernel.Internal(err, "columns of %s", table)
+		return nil, Fault(err, "columns of %s", table)
 	}
 	defer rows.Close()
 	var out []Column
 	for rows.Next() {
 		var name, typ string
 		if err := rows.Scan(&name, &typ); err != nil {
-			return nil, kernel.Internal(err, "columns of %s", table)
+			return nil, Fault(err, "columns of %s", table)
 		}
 		out = append(out, Column{Name: name, Bool: strings.EqualFold(typ, "boolean")})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, kernel.Internal(err, "columns of %s", table)
+		return nil, Fault(err, "columns of %s", table)
 	}
 	return out, nil
 }
@@ -215,19 +213,19 @@ WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position`
 	}
 	rows, err := q.QueryContext(ctx, query)
 	if err != nil {
-		return nil, kernel.Internal(err, "read archive columns")
+		return nil, Fault(err, "read archive columns")
 	}
 	defer rows.Close()
 	out := map[string][]Column{}
 	for rows.Next() {
 		var table, name, typ string
 		if err := rows.Scan(&table, &name, &typ); err != nil {
-			return nil, kernel.Internal(err, "read archive columns")
+			return nil, Fault(err, "read archive columns")
 		}
 		out[table] = append(out[table], Column{Name: name, Bool: strings.EqualFold(typ, "boolean")})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, kernel.Internal(err, "read archive columns")
+		return nil, Fault(err, "read archive columns")
 	}
 	return out, nil
 }

@@ -466,7 +466,7 @@ func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 	}
 	next := rows[0].Version + 1
 	if full(rows, next, agent) {
-		return h, 0, false, kernel.Invalid("keep at most %d versions", maxVersions)
+		return h, 0, false, kernel.Invalid("keep at most %d versions", catalogdomain.MaxVersions)
 	}
 	return h, next, false, nil
 }

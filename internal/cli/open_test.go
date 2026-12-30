@@ -21,8 +21,14 @@ import (
 var (
 	openID   = "t_" + strings.Repeat("a", 26)
 	openPath = "/api/v1/artifacts/" + openID
-	shaA     = strings.Repeat("a", 64)
-	shaB     = strings.Repeat("b", 64)
+	shaA     = shaOf(bytesA)
+	shaB     = shaOf(bytesB)
+)
+
+// What the files shaA and shaB hold.
+const (
+	bytesA = "bytes of a"
+	bytesB = "bytes of b"
 )
 
 // readable makes the artifact readable, with a file and a template slot
@@ -36,9 +42,8 @@ func readable(f *fakeAPI) {
 	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID, Title: "Copy rules", Access: spec.AccessRead},
 		Version: 2, Posts: []spec.PostView{{ID: "p_1", Seq: 1}, {ID: "p_2", Seq: 2, Attachments: []spec.AttachmentView{
 			{Index: 0, File: &media.FileRef{SHA256: shaA, Name: "rules.md"}}, {Index: 1, Template: "ui-change", Data: data}}}}})
-	for _, sha := range []string{shaA, shaB} {
+	for body, sha := range map[string]string{bytesA: shaA, bytesB: shaB} {
 		f.answer("GET /api/v1/files/"+sha, spec.FileURL{URL: f.srv.URL + "/blob/" + sha})
-		body := "bytes of " + sha[:1]
 		f.handle("GET /blob/"+sha, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
 	}
 	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
@@ -388,7 +393,7 @@ func TestOpenSharedUsesOnlyTheArtifactsFiles(t *testing.T) {
 		_, _ = w.Write([]byte(`{"artifact":{"shared_by":"ana","id":"` + openID + `","title":"Trip"},"posts":[{"id":"p_1","seq":1,"attachments":[{"file":{"name":"a.png","sha256":"` + shaA + `"}}]}]}`))
 	})
 	f.answer("GET "+openPath+"/files/"+shaA, spec.FileURL{URL: f.srv.URL + "/blob/" + shaA})
-	f.handle("GET /blob/"+shaA, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pixels")) })
+	f.handle("GET /blob/"+shaA, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(bytesA)) })
 	r := f.run("", "open", openID)
 	if r.code != 0 || !strings.Contains(r.out.String(), "shared_by") || f.called("POST /api/v1/responses/ack") != 0 {
 		t.Fatalf("exit %d: %s %s", r.code, r.out.String(), r.errOut.String())

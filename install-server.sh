@@ -1041,7 +1041,8 @@ print_address() {
 server_files() {
   cat <<'LIST'
 cadenza\.db(\.before-restore(\.[0-9]+)?)?(-wal|-shm|-journal|\.lock)?
-cadenza\.db\.restoring
+cadenza\.db\.restoring(-journal)?
+cadenza\.db\.restore-not-finished
 server\.json
 setup-token
 console\.key(\.tmp)?

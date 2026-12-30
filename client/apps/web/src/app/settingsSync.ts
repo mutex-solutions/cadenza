@@ -179,12 +179,18 @@ async function notifications(home: Client, via: Client) {
  */
 export async function turnOn(home: Client, via: Client): Promise<boolean> {
   const first = !choice.joined;
-  setSyncChoice({ ...choice, on: true, joined: false });
-  for (const [category, local] of await localValues(home, via)) {
-    if (asksWhose(first, local, await fetchSynced(via, category))) return true;
+  const starting = { ...choice, on: true, joined: false };
+  setSyncChoice(starting);
+  try {
+    for (const [category, local] of await localValues(home, via)) {
+      if (asksWhose(first, local, await fetchSynced(via, category))) return true;
+    }
+    await join(home, via, "theirs");
+    return false;
+  } catch (e) {
+    if (choice === starting) setSyncChoice({ ...starting, on: false });
+    throw e;
   }
-  await join(home, via, "theirs");
-  return false;
 }
 
 /** join answers the first-time question: use the settings from the other devices, or this browser's. */

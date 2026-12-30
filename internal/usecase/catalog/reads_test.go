@@ -149,3 +149,51 @@ func TestReadingATemplateDoesNotFillItsBlocks(t *testing.T) {
 		t.Errorf("made %d KB to read a template of 71 KB", made)
 	}
 }
+
+// A change of block version keeps the look of every earlier template.
+type changeReads struct{ *counted }
+type changeWriter struct {
+	catalogdomain.Writer
+	n *int
+}
+
+func (r changeReads) Change(ctx context.Context, owner kernel.OwnerID, fn func(catalogdomain.Writer) error) error {
+	return r.Repo.Change(ctx, owner, func(w catalogdomain.Writer) error { return fn(changeWriter{w, &r.blocks}) })
+}
+func (w changeWriter) GetBlock(ctx context.Context, o kernel.OwnerID, name string, v int) (*catalogdomain.Stored, error) {
+	*w.n++
+	return w.Writer.GetBlock(ctx, o, name, v)
+}
+func TestChoosingABlockSharesEarlierVersionsAcrossTemplates(t *testing.T) {
+	r := changeReads{&counted{Repo: testRepo(t)}}
+	clock := kernel.NewFakeClock(time.Unix(100, 0))
+	old := catalog.NewService(forgetful{r}, upper{}, clock)
+	steps := templateSteps{t: t, s: old, clock: clock}
+	steps.run("day")
+	for i := range 4 {
+		raw := strings.Replace(dayReport, "day-report", fmt.Sprintf("report-%d", i), 1)
+		if _, err := old.Make(ctx, "o_1", "owner", []byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 19 {
+		if _, err := old.Make(ctx, "o_1", "owner", block("day-card", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each version was once in use, as on a server before templates recorded them.
+	s := catalog.NewService(r, upper{}, clock)
+	r.blocks = 0
+	if err := s.Change(ctx, "o_1", "block", "day-card", "use", 1); err != nil {
+		t.Fatal(err)
+	}
+	if r.blocks > 51 {
+		t.Errorf("read %d versions in one change", r.blocks)
+	}
+	for i := range 4 {
+		row, err := r.GetTemplate(ctx, "o_1", fmt.Sprintf("report-%d", i), 1)
+		if err != nil || row.Blocks["day-card"] != 1 {
+			t.Fatalf("report %d: %v, %v", i, row, err)
+		}
+	}
+}

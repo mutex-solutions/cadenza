@@ -81,6 +81,9 @@ type SessionKeyOutput struct {
 type LoginInput struct {
 	Password   string `json:"password"`
 	DeviceName string `json:"device_name,omitempty"`
+	// RetryID is random (20 to 64 characters) and new for each sign-in: sent
+	// again with it within two minutes, the request signs in the same device.
+	RetryID string `json:"retry_id,omitempty"`
 }
 
 // LoginOutput carries the web session token, for apps that cannot use the

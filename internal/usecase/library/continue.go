@@ -42,6 +42,14 @@ func (s *Service) agentReplyIn(ctx context.Context, r Repo, rec *recorder, a Act
 	if rep.Kind == librarydomain.ReplyAnswer {
 		return kernel.Invalid("reply %s is an answer to your question", in.replyID).WithFix("answer comments and notes only")
 	}
+	// Another reply may have landed while we waited for the thread lock.
+	rep, err = r.GetReply(ctx, a.Owner, in.replyID)
+	if err != nil {
+		return orTakenBack(err, in.replyID)
+	}
+	if rep.AgentReply == in.text {
+		return nil
+	}
 	if err := agentMentions(ctx, r, rep, a, in); err != nil {
 		return err
 	}

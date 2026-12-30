@@ -30,7 +30,7 @@ WHERE f.owner_id = ` + placeholder(d, 1) + ` AND f.sha256 IN (` + marks(d, &args
 			return nil
 		})
 		if err != nil {
-			return nil, kernel.Internal(err, "read file")
+			return nil, Fault(err, "read file")
 		}
 	}
 	return out, nil

@@ -298,10 +298,10 @@ func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
 	return a.limiter.check(limitKey(e.Name, clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
 }
 
-// limitKey is what a call from ip counts for. Requests to connect are kept for
-// a while, so many a network, and are counted by the same network.
+// limitKey groups new requests by IPv6 /48. Polls and cancellations keep the usual /64.
 func limitKey(endpoint, ip string) string {
-	if endpoint == "connection-request" {
+	switch endpoint {
+	case "connection-request", "pair-start", "trusted-device-request":
 		if network := ipkey.Network(ip); network != "" {
 			return network
 		}

@@ -27,7 +27,7 @@ func TestFillMakesWordsBeforeItsTransaction(t *testing.T) {
 		exec(t, d, "sqlite", `INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at) VALUES ('p`+id+`', 'o', '`+id+`', 1, 't', 'harbour', '', 's', '`+id+`', 1)`)
 	}
 	inside, before, within := false, 0, 0
-	f := NewSearchFill(SQLite, 0, d, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	f := NewSearchFill(SQLite, 0, d, func(ctx context.Context, fn func(Execer) error) error {
 		if before == 2 { // the second one is changed between its reading and its turn
 			if _, err := d.ExecContext(ctx, `UPDATE posts SET summary = 'dredger'`); err != nil {
 				return err

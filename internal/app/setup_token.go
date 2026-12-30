@@ -29,7 +29,7 @@ func ReadSetupToken(dataDir string) string {
 	return t
 }
 
-// announceSetup prints the first-run setup token in the log while the server
+// announceSetup prepares the first-run setup token while the server
 // has no owner: whoever sets it up from another computer, or sets up a
 // Public server, must be able to read the log, so the first caller on the
 // network can't claim it. A server with an owner address
@@ -61,6 +61,15 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 		return
 	}
 	s.setupToken = svc.NewSetupToken()
+}
+
+// saveSetupToken logs the serving server's token and saves it for `cadenza-server
+// address`. Only Run calls it: the server's other commands build a Server
+// too, with a token the running server doesn't know.
+func (s *Server) saveSetupToken() {
+	if s.setupToken == "" {
+		return
+	}
 	// A Public server always asks for the token. A browser in front of a
 	// container's published port is never on the server's own computer, so
 	// there the token is the only way too.
@@ -69,15 +78,6 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 		msg = "this server is not set up yet: enter this setup token when asked"
 	}
 	s.log.Warn(msg, "setup_token", s.setupToken)
-}
-
-// saveSetupToken writes the serving server's token for `cadenza-server
-// address`. Only Run calls it: the server's other commands build a Server
-// too, with a token the running server doesn't know.
-func (s *Server) saveSetupToken() {
-	if s.setupToken == "" {
-		return
-	}
 	if err := os.WriteFile(filepath.Join(s.cfg.DataDir, SetupTokenFile), []byte(s.setupToken+"\n"), 0o600); err != nil {
 		s.log.Warn("could not save the setup token for cadenza-server address", "err", err)
 	}

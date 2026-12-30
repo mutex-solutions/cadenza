@@ -168,7 +168,8 @@ type SecretCheck struct {
 	Kind string `json:"kind,omitempty"`
 	// Where is text or file, of a version; draft: written in a note since its
 	// newest version; title: the artifact's now; reply: a comment or an agent's
-	// reply, with its files; question: with its answers. Expect new ones.
+	// reply, with its files, or the words it finished with; question: with its
+	// answers. Expect new ones.
 	Where string `json:"where,omitempty"`
 }
 

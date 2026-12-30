@@ -13,6 +13,8 @@ import (
 // share host and returns its public link. Nothing else leaves this
 // server.
 func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID string, in PublishInput) (SentCopy, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	h, err := s.host(ctx, s.d.Store, owner, in.HostID)
 	if err != nil {
 		return SentCopy{}, err

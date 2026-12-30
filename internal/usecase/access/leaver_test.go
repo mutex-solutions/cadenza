@@ -246,7 +246,7 @@ func TestLocalLogoutAndDeviceRemovalEndApps(t *testing.T) {
 
 	token, id := approve()
 	app = appSignInAs(t, e, e.auth(t, token))
-	if err := e.Access.RemoveDevice(ctx, e.owner.Owner, id); err != nil {
+	if err := e.Access.RemoveDevice(ctx, e.owner, id); err != nil {
 		t.Fatal(err)
 	}
 	_, err := e.Access.Authenticate(ctx, app.AccessToken)

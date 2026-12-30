@@ -71,6 +71,8 @@ func (s *Service) confirmWith(ctx context.Context, owner, also kernel.OwnerID, r
 		unknown, accounts = hashesOf(refs), append(accounts, string(also))
 	}
 	if len(unknown) > 0 {
+		// Keep sweeps out through the picture checks and the commit: until
+		// then the new files have no record to protect their bytes.
 		defer s.dropper.locks.lockAll(unknown)()
 		if s.quota != nil {
 			defer s.quotaLocks.lockAll(accounts)()

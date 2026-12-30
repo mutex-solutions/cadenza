@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
-import { ApiError, uploadFiles, type UploadItem, PlainError } from "@cadenza/app-transport";
-import type { Machine } from "@cadenza/app-transport/api";
+import { ApiError, uploadFiles, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
+import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { readFiles } from "../../native/files";
@@ -139,8 +139,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   }, [client, open]);
 
   // The files leave the phone only here, after Done, and only to the source chosen in To.
-  async function send(c: NonNullable<typeof client>, id: string): Promise<Row[]> {
-    let next = rows.map((r): Row => (r.sent?.to === id ? r : { ...r, state: "waiting", sent: undefined }));
+  async function send(c: NonNullable<typeof client>, id: string, from: Row[]): Promise<Row[]> {
+    let next = from.map((r): Row => (r.sent?.to === id ? r : { ...r, state: "waiting", sent: undefined }));
     const put = (key: number, change: Partial<Row>) => {
       next = next.map((x) => (x.key === key ? { ...x, ...change } : x));
       setRows(next);
@@ -172,18 +172,22 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         ? onlyYouAudience
         : { ...(typeof who === "string" ? { rule: who } : { rule: "machine", machine_id: who.machine }), hidden: false };
     try {
-      const after = await send(conn.client, to);
-      const went = after.filter((r) => r.sent);
-      if (!went.length) return;
+      let after = rows;
+      const sent = () => after.filter((r) => r.sent);
+      const bringUp = async () => {
+        after = await send(conn.client, to, after);
+        return sent().flatMap((r) => r.sent?.refs ?? []);
+      };
+      const lost = () => {
+        after = after.map((r) => (r.sent ? { ...r, state: "waiting", sent: undefined } : r));
+        setRows(after);
+      };
+      const publish = async (files: FileRef[]) =>
+        sent().length ? publishUpload(conn.client, files, typed?.trim() || nameOf(sent()), audience, retryId.current) : undefined;
+      const out = await withStored(bringUp, publish, lost);
+      if (!out) return;
       const tried = new Set(ok.map((r) => r.key));
       const refused = after.filter((r) => r.problem && tried.has(r.key));
-      const out = await publishUpload(
-        conn.client,
-        went.flatMap((r) => r.sent?.refs ?? []),
-        typed?.trim() || nameOf(went),
-        audience,
-        retryId.current,
-      );
       if (!uploadAudienceApplied(out, audience)) {
         // An older server ignored the audience in the upload call: apply it now.
         try {
@@ -195,7 +199,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       if (asks) void placeAnswered(to, keep);
       toast(
         addedText(
-          went.length,
+          sent().length,
           refused.map((r) => r.file.name),
         ),
       );

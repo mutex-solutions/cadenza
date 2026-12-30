@@ -20,6 +20,8 @@ const deleteTries = 5
 // there, then deletes it, and returns how many it removed. The artifact
 // stays when a copy can't be removed.
 func (s *Service) DeleteWithCopies(ctx context.Context, owner kernel.OwnerID, id string) (int, error) {
+	ctx, endAction := s.closingAction(ctx, owner)
+	defer endAction()
 	// Without its original, the copies are the ones a plain delete left on purpose.
 	if _, err := s.d.Artifacts.LatestVersion(ctx, owner, id); err != nil {
 		return 0, err

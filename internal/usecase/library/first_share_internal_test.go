@@ -144,6 +144,7 @@ func TestAQuestionIsReadAsItIsShown(t *testing.T) {
 		"marked up": {Question{TextHTML: "<p>password=<code>" + val + "</code></p>"}, "assignment"},
 		"quoted":    {Question{TextHTML: "<p>{&quot;password&quot;: &quot;" + val + "&quot;}</p>"}, "assignment"},
 		"a link":    {Question{TextHTML: `<p><a href="https://a.example/?token=` + val + `">here</a></p>`}, "assignment"},
+		"no tag":    {Question{TextHTML: "<p>1 &lt; 2</p> < password=" + val}, "assignment"},
 		"dropped":   {Question{Text: "OK? <!-- password=" + val + " -->", TextHTML: "<p>OK? <!-- raw HTML omitted --></p>"}, ""},
 	} {
 		if got := secretInQuestion(&c.q); got != c.want {
@@ -181,12 +182,13 @@ func TestEachShownFieldIsRead(t *testing.T) {
 // A long history costs one version's memory at a time and little time.
 func BenchmarkLookThrough300Versions(b *testing.B) {
 	words := strings.Repeat("The quick brown fox jumps over the lazy dog, token by token. ", 330) // 20 KB
+	rendered := "<p>" + strings.ReplaceAll(words, ". ", ".</p>\n<p>") + "</p>"
 	b.ReportAllocs()
 	for b.Loop() {
 		l := newSecretLook("Plan", opens("clean"))
 		for seq := 300; seq > 0; seq-- {
 			p := versionOf(seq)
-			p.Summary = words
+			p.Summary, p.SummaryHTML = words, rendered
 			if err := l.post(b.Context(), p); err != nil {
 				b.Fatal(err)
 			}

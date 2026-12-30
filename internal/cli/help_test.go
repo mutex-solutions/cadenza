@@ -73,6 +73,7 @@ func TestAskHelpIsPerCommand(t *testing.T) {
 	}
 	out := stdout.String()
 	for _, want := range []string{
+		"older servers reuse only open questions", "cadenza inbox --no-ack",
 		"cadenza ask", "Usage:", "--choice VALUE", "Example:",
 		`ask "Delete tests/legacy.test.js?"`, "Exit codes:", "0  done", "the id of the post the question is about",
 	} {

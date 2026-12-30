@@ -69,7 +69,7 @@ func (s *Store) queries(conn db.DBTX) *db.Queries {
 func (s *Store) SearchFill() *sqlstore.SearchFill { return s.fill }
 
 func (s *Store) newSearchFill() *sqlstore.SearchFill {
-	return sqlstore.NewSearchFill(s.dialect, s.engine.FillHold, s.p, func(ctx context.Context, fn func(*sql.Tx) error) error {
+	return sqlstore.NewSearchFill(s.dialect, s.engine.FillHold, s.p, func(ctx context.Context, fn func(sqlstore.Execer) error) error {
 		return s.runTx(ctx, func(r *repo) error { return fn(r.tx) })
 	})
 }
@@ -86,19 +86,23 @@ func (s *Store) Close() error {
 // Ping checks the database is reachable.
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
+// LastWrite is when a write last succeeded, zero before the first.
+func (s *Store) LastWrite() time.Time { return s.p.LastWrite() }
+
 type repo struct {
 	vault   *sqlstore.Vault
 	dialect sqlstore.Dialect
 	q       *db.Queries
-	tx      *sql.Tx // set inside InTx, so engine-specific locks run in the transaction
+	tx      sqlstore.Transaction // set inside InTx, so engine-specific locks run in the transaction
 	// read runs the queries sqlc can't write: in the transaction inside InTx.
 	read sqlstore.Querier
 	// write runs the statements sqlc can't write, likewise.
 	write sqlstore.Execer
+	wrote func()
 }
 
 func (s *Store) base() *repo {
-	return &repo{vault: s.vault, dialect: s.dialect, q: s.q, read: s.p, write: s.p}
+	return &repo{vault: s.vault, dialect: s.dialect, q: s.q, read: s.p, write: s.p, wrote: s.p.Wrote}
 }
 
 func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
@@ -113,11 +117,12 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 func (s *Store) runTx(ctx context.Context, fn func(*repo) error) error {
 	tx, done, err := s.p.Begin(ctx)
 	if err != nil {
-		return kernel.Internal(err, "begin transaction")
+		return sqlstore.Fault(err, "begin transaction")
 	}
 	defer done()
-	write := sqlstore.NewDocsOnce(tx, s.dialect)
-	err = fn(&repo{vault: s.vault, dialect: s.dialect, q: s.queries(tx), tx: tx, read: tx, write: write})
+	changes := &changingTx{Tx: tx}
+	write := sqlstore.NewDocsOnce(changes, s.dialect)
+	err = fn(&repo{vault: s.vault, dialect: s.dialect, q: s.queries(changes), tx: changes, read: tx, write: write, wrote: changes.mark})
 	if err == nil {
 		err = wrap(write.Mark(ctx), "mark the artifacts for search")
 	}
@@ -125,7 +130,11 @@ func (s *Store) runTx(ctx context.Context, fn func(*repo) error) error {
 		tx.Rollback()
 		return retryable(err)
 	}
-	return retryable(s.commit(ctx, tx, "commit"))
+	err = s.commit(ctx, tx, "commit")
+	if err == nil && changes.changed {
+		s.p.Wrote()
+	}
+	return retryable(err)
 }
 
 // retryable turns a transaction the database rolled back for a deadlock or
@@ -149,7 +158,7 @@ func (s *Store) commit(ctx context.Context, tx *sql.Tx, what string) error {
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return kernel.Internal(err, "%s", what)
+		return sqlstore.Fault(sqlstore.LostWrite(err), "%s", what)
 	}
 	return nil
 }
@@ -215,19 +224,28 @@ var (
 	_ eventlogdomain.Reader = eventReader{}
 )
 
+// ended reports a lost answer to a standalone RETURNING statement. Inside
+// a transaction the commit reports it instead. returned counts changed rows.
+func (r *repo) ended(err error) error {
+	if r.tx != nil {
+		return err
+	}
+	return sqlstore.LostWrite(err)
+}
+
 func notFound(err error, what string) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return kernel.NotFound("%s not found", what)
 	}
 	if err != nil {
-		return kernel.Internal(err, "read %s", what)
+		return sqlstore.Fault(err, "read %s", what)
 	}
 	return nil
 }
 
 func wrap(err error, what string) error {
 	if err != nil {
-		return kernel.Internal(err, "%s", what)
+		return sqlstore.Fault(err, "%s", what)
 	}
 	return nil
 }
@@ -237,7 +255,7 @@ func wrap(err error, what string) error {
 // account's row.
 func updated(n int64, err error, what, id string) error {
 	if err != nil {
-		return kernel.Internal(err, "update %s", what)
+		return sqlstore.Fault(err, "update %s", what)
 	}
 	if n == 0 {
 		return kernel.NotFound("%s %s not found", what, id)

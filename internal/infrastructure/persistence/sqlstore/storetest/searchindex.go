@@ -262,8 +262,21 @@ func ContentAfterImport(t *testing.T, from, to Store) {
 	c.version("harbour", `{"body": "Đà Nẵng lighthouse"}`)
 	c.question("which quay?")
 	c.reply(librarydomain.ReplyNote, "", "the pilot knows")
+	last := to.LastWrite()
 	must(t, to.Archive().ImportRows(ctx, mover, nil, tablesOf(export(t, from, owner))))
+	if !to.LastWrite().After(last) {
+		t.Error("import did not count as a write")
+	}
+	last = to.LastWrite()
 	catchUp(t, to)
+	if !to.LastWrite().After(last) {
+		t.Error("search fill did not count as a write")
+	}
+	last = to.LastWrite()
+	catchUp(t, to)
+	if !to.LastWrite().Equal(last) {
+		t.Error("empty search fill counted as a write")
+	}
 	for q, want := range map[string]map[string][]string{
 		"da nang": {"Moved": {librarydomain.FoundText}}, "quay": {"Moved": {librarydomain.FoundQuestion}}, "pilot": {"Moved": {librarydomain.FoundAnswer}},
 	} {

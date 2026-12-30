@@ -117,6 +117,9 @@ func (h *Host) setKey(key string) error {
 // Plain http is allowed only for a loopback address when allowLoopback is
 // set (tests and trials with every server on one machine).
 func HostURL(raw string, allowLoopback bool) (string, error) {
+	if len(raw) > 300 {
+		return "", kernel.Invalid("the server address is longer than 300 bytes").WithFix("use a shorter server address")
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
 		return "", invalidHostURL(raw)

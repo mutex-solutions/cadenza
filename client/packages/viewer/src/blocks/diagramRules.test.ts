@@ -20,6 +20,24 @@ const plan = (width: number, dates: number[]) =>
 describe("a finished diagram", () => {
   afterEach(() => (document.documentElement.style.fontSize = ""));
 
+  it("keeps the first style and plain labels without form controls", () => {
+    const canvas = document.createElement("div");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    canvas.append(svg);
+    for (const color of ["blue", "green"]) {
+      const style = document.createElementNS(svg.namespaceURI, "style");
+      style.textContent = `text{fill:${color}}`;
+      svg.append(style);
+    }
+    const label = document.createElementNS(svg.namespaceURI, "foreignObject");
+    label.innerHTML = "<span>Plan</span><form><input></form><button>OK</button><select></select><textarea></textarea>";
+    svg.append(label);
+    fitDiagram(canvas, canvas, "graph TD; A-->B");
+    expect([...svg.querySelectorAll("style")].map((s) => s.textContent)).toEqual(["text{fill:blue}"]);
+    expect(svg.querySelector("form,input,button,select,textarea")).toBeNull();
+    expect(svg.querySelector("span")?.textContent).toBe("Plan");
+  });
+
   it("shrinks to a size its words can be read at, and grows with the reader's text", () => {
     const flow = '<svg viewBox="0 0 500 200" style="max-width: 500px"></svg>';
     expect([fitted(flow).style.minWidth, fitted(flow).style.maxWidth]).toEqual(["300px", "500px"]);

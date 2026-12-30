@@ -37,7 +37,16 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
 
   it.each([
     ["a refusal", new ApiError("conflict", "Not now", 409), "Not now."],
-    ["no connection", new ApiError("offline", "Can't reach the server", 0), questionWords.noConnection],
+    [
+      "no connection",
+      new ApiError("offline", "Can't reach the server", 0, undefined, undefined, { neverSent: true }),
+      questionWords.noConnection,
+    ],
+    [
+      "a lost answer",
+      new ApiError("offline", "No reply", 0, undefined, undefined, { reason: "database_away_unsure" }),
+      questionWords.maybeSent,
+    ],
   ])("%s is said once for each try", async (_, error, words) => {
     await openArtifact(aView({ questions: [question] }), { "send-answers": () => Promise.reject(error) });
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));

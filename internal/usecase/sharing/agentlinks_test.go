@@ -46,6 +46,7 @@ func TestAgentPublishingFollowsTheSwitches(t *testing.T) {
 		must(t, err)
 		return p
 	}
+	must(t, f.Sharing.RemoveHost(ctx, f.ana, f.needsHere(t).ID))
 	if p := now(); p.On || p.Notice || len(p.Hosts) != 0 {
 		t.Fatalf("with no source: %+v", p)
 	}

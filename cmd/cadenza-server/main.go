@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -153,11 +154,33 @@ func serve(cfg app.Config) error {
 	defer stop()
 	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
 	if err != nil {
+		if dataFolderError(cfg, err) {
+			return fmt.Errorf("check that the data and database folders are writable by the account running Cadenza: %w", err)
+		}
 		return err
 	}
 	defer s.Close()
 	s.ShowBanner(os.Stdout)
 	return s.Run(ctx)
+}
+
+// dataFolderError excludes permission errors elsewhere, such as a key file.
+func dataFolderError(cfg app.Config, err error) bool {
+	var path *os.PathError
+	if !errors.As(err, &path) {
+		return false
+	}
+	if path.Op == "mkdir" && (errors.Is(err, os.ErrExist) || errors.Is(err, syscall.ENOTDIR)) {
+		return true
+	}
+	if !errors.Is(err, os.ErrPermission) {
+		return false
+	}
+	if path.Op == "mkdir" || cfg.Database == "sqlite:"+path.Path {
+		return true
+	}
+	rel, err := filepath.Rel(cfg.DataDir, path.Path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // loadConfig reads the environment and notes whether this is a container.
@@ -275,6 +298,10 @@ With --force the stored files that are already there are checked. A damaged one
 is replaced with the backup's. One that is not in the backup is moved to
 blobs/damaged-before-restore in the data folder, and the answer names it.
 The backup may be of any size that fits on the disk.
+
+If a restore is cut off, by a power cut for example, or fails halfway, the
+server doesn't start and no backup is made. Run the restore again with --force:
+the backup file is unharmed.
 
 Before restoring, save who can open shared artifacts, links and accounts with
 cadenza-server open-links save <file>. Keep the file private. See
@@ -429,6 +456,9 @@ func runRestore(cfg app.Config, args []string) error {
 		return err
 	}
 	m, err := backup.Restore(context.Background(), t, file, force)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%q ended early; use a complete copy of the backup (%w)", file, err)
+	}
 	if err != nil {
 		return err
 	}

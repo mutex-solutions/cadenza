@@ -124,7 +124,7 @@ function usePlaced(spots: ReturnType<typeof spotsOf>, current: string | undefine
 
 /** Why Send all failed. offline: no fault of anybody, so it is said quietly. */
 function whyFailed(error: string | undefined) {
-  const offline = error === questionWords.noConnection;
+  const offline = error === questionWords.noConnection || error === questionWords.maybeSent;
   return { failed: offline ? "" : error, offline: offline ? error : "" };
 }
 

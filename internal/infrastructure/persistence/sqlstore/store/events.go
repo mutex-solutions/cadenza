@@ -14,7 +14,8 @@ import (
 func (r *repo) AppendEvent(ctx context.Context, e *eventlogdomain.Event) error {
 	seq, err := r.q.AppendEvent(ctx, db.AppendEventParams{OwnerID: string(e.Owner), Kind: e.Kind, ThreadID: e.ThreadID,
 		RefID: e.RefID, SessionID: e.SessionID, At: ms(e.At)})
-	if err != nil {
+	r.returned(err, 1)
+	if err := r.ended(err); err != nil {
 		return wrap(err, "append event")
 	}
 	e.Seq = seq
@@ -26,7 +27,8 @@ func (r *repo) AppendEvent(ctx context.Context, e *eventlogdomain.Event) error {
 func (r *repo) AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error) {
 	rows, err := r.q.AppendEventForAll(ctx, db.AppendEventForAllParams{OwnerID: string(e.Owner), Kind: e.Kind, ThreadID: e.ThreadID,
 		RefID: e.RefID, SessionID: e.SessionID, At: ms(e.At), MemberKind: member.Kind, MemberRefID: member.RefID})
-	if err != nil {
+	r.returned(err, len(rows))
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "append event")
 	}
 	out := make([]eventlogdomain.Event, 1, max(len(rows), 1))

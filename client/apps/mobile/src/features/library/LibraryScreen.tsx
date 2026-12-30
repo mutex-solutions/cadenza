@@ -121,7 +121,7 @@ function useBoxActions(
 /** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
-  const { sources, toast, recent } = useShell();
+  const { sources, toast, recent, notify } = useShell();
   const state = useLibrary();
   const opened = useRecent();
   const [groupBy, setGroupBy] = useGroupByPref(sources.library);
@@ -205,6 +205,13 @@ export function LibraryScreen(props: LibraryScreenProps) {
     setManaged,
     menuItem?.item.author === "shared" && !isOriginal(menuItem.item),
   );
+  const showNotify = !props.sidebar && !covered && !view.query.trim() && !opened.showing;
+  const showMoved = sources.list?.some((s) => moved[s.id]);
+  // Headings and the filter line have their own spacing. Separate a flat row from the cards above it just once.
+  const separate =
+    !opened.showing &&
+    rows[0]?.kind === "item" &&
+    ((showNotify && notify?.card) || showMoved || draftsShown || requests.length || pages.length);
   const loadMore = () => state.libs.forEach((l) => loadNext(l.source.id));
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -218,7 +225,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
-          <View testID="library-head" onLayout={onHead}>
+          <View testID="library-head" onLayout={onHead} style={separate ? styles.beforeRow : undefined}>
             <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} failure={failure} />
             <LibraryHeader compact={props.sidebar} total={all} needsYou={view.totals.needsYou} />
             <SearchBox
@@ -241,10 +248,10 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 recent ? { count: opened.entries.length, showing: opened.showing, onToggle: () => recent.show(!opened.showing) } : undefined
               }
             />
-            {props.sidebar || covered || view.query.trim() || opened.showing ? null : <NotifyCard />}
-            {sources.list?.some((s) => moved[s.id]) ? (
+            {showNotify ? <NotifyCard /> : null}
+            {showMoved ? (
               <View style={styles.moved}>
-                {sources.list.map((s) => (
+                {sources.list?.map((s) => (
                   <MovedNotice key={s.id} source={s} />
                 ))}
               </View>
@@ -275,16 +282,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 {S.library.nothingNeedsYou}
               </LiveText>
             ) : null}
-            {requests.map((r, i) => (
-              <ShareRequestRow
-                key={`${r.sourceId}/${r.item.id}`}
-                item={r.item}
-                sourceName={state.libs.length > 1 ? r.sourceName : undefined}
-                first={i === 0}
-                last={i === requests.length - 1}
-                onOpen={() => setShareOpen(r)}
-              />
-            ))}
+            <ShareRequestRows requests={requests} sources={state.libs.length > 1} onOpen={setShareOpen} />
             <SharedPages
               pages={pages}
               sources={state.libs.length > 1}
@@ -369,6 +367,21 @@ export function LibraryScreen(props: LibraryScreenProps) {
   );
 }
 
+/** The requests share a frame, with a border at the top and bottom of the group. */
+function ShareRequestRows(props: { requests: ReceivedShare[]; sources: boolean; onOpen: (r: ReceivedShare) => void }) {
+  const { requests, sources, onOpen } = props;
+  return requests.map((r, i) => (
+    <ShareRequestRow
+      key={`${r.sourceId}/${r.item.id}`}
+      item={r.item}
+      sourceName={sources ? r.sourceName : undefined}
+      first={i === 0}
+      last={i === requests.length - 1}
+      onOpen={() => onOpen(r)}
+    />
+  ));
+}
+
 /** The list's end: room for what lies over it, and Load more. Folded rows add no height, so the end may never be reached by scrolling. */
 function ListEnd({ room, libs, onMore }: { room: number; libs: ReturnType<typeof useLibrary>["libs"]; onMore?: () => void }) {
   return (
@@ -398,6 +411,7 @@ function LibraryUsage({ refresh }: { refresh: number }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  beforeRow: { paddingBottom: 10 },
   note: { fontFamily: MONO, fontSize: 13, paddingHorizontal: 16, paddingTop: 12 },
   moved: { paddingHorizontal: 16 },
   foot: { minHeight: 48, alignItems: "center" },

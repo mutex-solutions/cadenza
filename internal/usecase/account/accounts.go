@@ -145,14 +145,27 @@ func (s *Service) AdminEmails(ctx context.Context) ([]string, error) {
 }
 
 // SetRole makes another account an admin or a member. The owner's role never
-// changes, and nobody changes their own.
+// changes, and nobody changes their own. The open reports of an admin who
+// becomes a member go back to the other admins.
 func (s *Service) SetRole(ctx context.Context, actor kernel.OwnerID, id kernel.OwnerID, role string) error {
 	if !validRole(role) {
 		return kernel.Invalid("the role is admin or member, not %q", role)
 	}
-	return s.changeOther(ctx, actor, id, func(r Repo, _ *Account, target *Account) error {
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		// A report this account is opening is opened before, or refused after.
+		if err := r.LockOwner(ctx, id); err != nil {
+			return err
+		}
+		if _, _, err := mayChange(ctx, r, actor, id); err != nil {
+			return err
+		}
 		if ok, err := r.SetRole(ctx, id, role); err != nil || !ok {
 			return orOwner(err, ok)
+		}
+		if role == RoleMember {
+			if err := r.ReleaseAccountReports(ctx, id); err != nil {
+				return err
+			}
 		}
 		return s.log(ctx, r, actor, "role", string(id), role)
 	})

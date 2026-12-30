@@ -26,6 +26,7 @@ type cliHarness struct {
 	dir, configDir, cwd, home string
 	env                       map[string]string
 	sleeps                    []time.Duration
+	fileLimit                 int64
 }
 
 func newCLIHarness(t *testing.T) *cliHarness {
@@ -41,7 +42,7 @@ func newCLIHarness(t *testing.T) *cliHarness {
 
 func (h *cliHarness) app(stdout, stderr io.Writer) *App {
 	return &App{JSON: true, Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Getenv: func(k string) string { return h.env[k] },
-		HTTP: http.DefaultClient, ConfigDir: h.configDir, Cwd: h.cwd, Home: h.home, Version: "0.1.0", Hostname: "vm-03",
+		HTTP: http.DefaultClient, ConfigDir: h.configDir, Cwd: h.cwd, Home: h.home, Version: "0.1.0", Hostname: "vm-03", fileLimit: h.fileLimit,
 		Sleep: func(_ context.Context, d time.Duration) error {
 			h.sleeps = append(h.sleeps, d)
 			return nil

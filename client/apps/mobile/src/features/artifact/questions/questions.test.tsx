@@ -619,7 +619,9 @@ describe("the queue", () => {
     });
     await queueFirst();
     await press("question-send-all");
-    expect(bar().getByText("No connection. Your answers are saved on this device.")).toBeTruthy();
+    expect(
+      bar().getByText("The server didn't respond, so this may have gone through. Your answers are saved on this device."),
+    ).toBeTruthy();
     expect(bar().queryByRole("alert")).toBeNull();
     expect(bar().getByText("1 waiting")).toBeTruthy();
     fail = false;

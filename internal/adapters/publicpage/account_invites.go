@@ -66,7 +66,7 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	client := access.Client{IP: ip, UserAgent: r.UserAgent(), Binding: p.signinBinding(w, r)}
 	if err := p.d.Signin.InviteEmailLink(r.Context(), client, token); err != nil {
-		if kernel.Is(err, kernel.KindNotFound) {
+		if kernel.Is(err, kernel.KindNotFound) || kernel.DatabaseAway(err) {
 			p.fail(w, err)
 			return
 		}

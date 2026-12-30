@@ -58,7 +58,8 @@ export const phoneSettings = {
   stopAndDelete: "Stop and delete",
   keepSyncing: "Keep syncing",
   whoseSettings: "Which settings?",
-  whoseLine: (server: string) => `${server} has settings from another device. Both server lists will be combined.`,
+  whoseLine: (server: string, lists: boolean) =>
+    `${server} has settings from another device.${lists ? " Both server lists will be combined." : ""}`,
   useSynced: "Use synced settings",
   usePhones: "Use this phone's",
   // About

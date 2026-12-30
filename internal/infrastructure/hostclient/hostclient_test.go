@@ -195,6 +195,11 @@ func TestHostErrors(t *testing.T) {
 	if !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonNobody) {
 		t.Fatalf("a reason is kept: %v", err)
 	}
+	h.failing, h.body = http.StatusServiceUnavailable, `{"error":{"kind":"unavailable","message":"the database is away","reason":"database_away"}}`
+	_, err = New(nil, "test").Update(context.Background(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1", sharing.IncomingCopy{})
+	if !kernel.Is(err, kernel.KindUnavailable) || kernel.DatabaseAway(err) {
+		t.Fatalf("the source's database counts as this server's: %v", err)
+	}
 	err = New(nil, "test").Remove(context.Background(), sharing.Conn{URL: "http://127.0.0.1:1", Key: "k"}, "c_1")
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("unreachable: %v", err)

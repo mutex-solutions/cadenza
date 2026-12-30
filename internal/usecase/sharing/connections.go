@@ -241,6 +241,8 @@ type StartConnectionOutput struct {
 
 // StartConnection is A asking the Public source at webURL to hold its copies.
 func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, webURL, name string) (StartConnectionOutput, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	if s.d.Connector == nil {
 		return StartConnectionOutput{}, kernel.Unavailable("this server can't connect to other servers")
 	}
@@ -319,6 +321,8 @@ func webPage(raw string) bool {
 // ConnectionStatus is A checking on a connection it started; once confirmed it
 // adds the source as a share host that this server publishes to.
 func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id string) (StartConnectionOutput, error) {
+	ctx, endAction := s.action(ctx, owner)
+	defer endAction()
 	c := s.conns()
 	c.mu.Lock()
 	st, ok := c.starts[id]
@@ -345,17 +349,12 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 		st.asking = false
 		c.mu.Unlock()
 	}()
-	leave, err := s.asking.enter(ctx, owner)
-	if err != nil {
-		if kernel.Is(err, kernel.KindRateLimited) {
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			return st.view(), nil
-		}
-		return StartConnectionOutput{}, err
-	}
-	defer leave()
 	poll, err := s.d.Connector.PollConnection(ctx, st.apiURL, st.requestID, st.secret)
+	if kernel.Is(err, kernel.KindRateLimited) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return st.view(), nil
+	}
 	if kernel.Is(err, kernel.KindNotFound) || err == nil && poll.Status == ConnConnected && poll.Token == "" {
 		c.mu.Lock()
 		st.status = connUnfinished

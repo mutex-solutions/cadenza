@@ -11,6 +11,7 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { SheetField } from "../../ui/SheetField";
 
 const NO_FILE = "Couldn't download the file. Try again.";
 /** A bigger file than this doesn't fit in the app's memory beside the rest: the phone's own download puts it on the disk. */
@@ -35,10 +36,12 @@ async function fetchExport(client: Client, made: ExportFileOutput, name: string)
 export function ExportSheet(props: { id: string | null; title: string; version?: number; onClose: () => void }) {
   const { colors } = useTheme();
   const { client } = useApp();
+  const [from, setFrom] = useState("");
   const [out, setOut] = useState<ExportFileOutput | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
+    setFrom("");
     setOut(null);
     setError("");
   }, [props.id, props.version]);
@@ -50,8 +53,9 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
     setError("");
     let uri: string;
     try {
-      const made =
-        out ?? (await client.call("artifact-export", { params: { id: props.id }, body: props.version ? { version: props.version } : {} }));
+      const sender = from.trim().normalize();
+      const body = { ...(sender && { sender_name: sender }), ...(props.version && { version: props.version }) };
+      const made = out ?? (await client.call("artifact-export", { params: { id: props.id }, body }));
       setOut(made);
       uri = await fetchExport(client, made, name);
     } catch (e) {
@@ -75,6 +79,19 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
           </Text>
         </View>
       </View>
+      <SheetField
+        label="Your name (kept from last time if empty)"
+        value={from}
+        onChangeText={(name) => {
+          setFrom(name);
+          // The file made before has the name from before.
+          setOut(null);
+        }}
+        editable={!busy}
+        autoComplete="name"
+        autoCapitalize="words"
+        testID="export-name"
+      />
       <Text style={[styles.small, { color: colors.text2 }]}>
         Send it any way you like: {Platform.OS === "ios" ? "AirDrop, email, chat" : "email, chat"}. Whoever receives it can open it in
         Cadenza, and can pass it on like any file.

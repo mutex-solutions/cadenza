@@ -65,7 +65,7 @@ export function SourcesSection({
         <div className="set-cells">
           <SwitchRow
             label="Keep new public pages up to date"
-            hint="Off: a page changes only when you press Update. You can change it for each artifact in Share."
+            hint="This browser only. Off: a page changes only when you press Update. You can change it for each artifact in Share."
             on={syncNew}
             onToggle={() => syncNewCopiesPref.set(!syncNew)}
           />

@@ -3,7 +3,28 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { ApiError } from "@cadenza/app-transport";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
+import { unsent } from "../../lib/unsent";
+import { noteMocks } from "../../test/noteMocks";
 import { DeleteAccountSheet, needsFreshSignIn } from "./DeleteAccountSheet";
+
+jest.mock("../note/notes", () => jest.requireActual<typeof import("../../test/noteMocks")>("../../test/noteMocks").notesModule);
+
+it("counts answers and notes before deletion and checks again on confirmation", async () => {
+  unsent.keep("home", "q_1", { note: "Monday" });
+  try {
+    await noteMocks.notes.of("home").put({ key: "n1", text: { title: "Idea", body: "draft", files: [] }, updatedAt: 1, unsent: true });
+    const { input, call } = await show();
+    expect(screen.getByText("Not sent yet: 1 answer and text in 1 note. Deleting your account deletes them from this phone.")).toBeTruthy();
+    await fireEvent.changeText(input, "alex@acme.dev");
+    unsent.keep("home", "q_2", { note: "Tuesday" });
+    await fireEvent.press(screen.getByTestId("delete-go"));
+    expect(screen.getByText(/Not sent yet: 2 answers/)).toBeTruthy();
+    expect(call).not.toHaveBeenCalledWith("account-delete", expect.anything());
+  } finally {
+    await unsent.forget("home");
+    noteMocks.reset();
+  }
+});
 
 const message = "deleting your account requires a sign-in from the last 10 minutes";
 const stale = new ApiError("forbidden", message, 403);

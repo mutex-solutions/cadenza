@@ -46,7 +46,7 @@ type madeBlocks struct {
 	example  template.StoredExample
 	readable bool
 	inUse    map[string]int // of the blocks found
-	tries    int            // versions it may still try, for all its blocks
+	search   *versionSearch
 }
 
 // maxTries is how many earlier versions of its blocks a template that names
@@ -55,7 +55,7 @@ type madeBlocks struct {
 const maxTries = 50
 
 func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) *madeBlocks {
-	m := &madeBlocks{row: row, inUse: map[string]int{}, tries: maxTries}
+	m := &madeBlocks{row: row, inUse: map[string]int{}, search: &versionSearch{left: maxTries}}
 	d, example, err := template.OpenStored(row.Definition)
 	m.names, m.example, m.readable = customBlocks(d), example, err == nil
 	m.find = cachedBlocks(func(name string) (*template.CustomBlock, int, bool) {
@@ -69,30 +69,72 @@ func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 	return m
 }
 
+// One search covers all blocks of a template, or all templates of the
+// block being changed. In the latter case they share the same history.
+type versionSearch struct {
+	left    int
+	history []catalogdomain.Stored
+	seen    map[int]candidate
+}
+
+type candidate struct {
+	created time.Time
+	block   *template.CustomBlock
+}
+
+func (search *versionSearch) read(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head, version int, earlier bool) candidate {
+	v, ok := search.seen[version]
+	if !ok {
+		if earlier {
+			if search.left == 0 {
+				return candidate{}
+			}
+			search.left--
+		}
+		v = usedVersion(ctx, r, owner, h, version)
+		if search.seen != nil {
+			search.seen[version] = v
+		}
+	}
+	return v
+}
+
+func (search *versionSearch) versions(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, name string) ([]catalogdomain.Stored, error) {
+	if search.history != nil {
+		return search.history, nil
+	}
+	rows, err := r.Versions(ctx, owner, "block", name)
+	if err == nil && search.seen != nil {
+		search.history = rows
+	}
+	return rows, err
+}
+
 // version is the version the template names. Without one it prefers the
 // version in use if that is as old as the template, then the newest that was once in use before the template was saved, then the
 // one in use now, then any other that was in use. The example must fit it.
 func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head) (*template.CustomBlock, int, bool) {
-	read := func(version int) (b *template.CustomBlock, before, fits bool) {
-		stored, block := usedVersion(ctx, r, owner, h, version)
-		if block == nil {
+	search := m.search
+	read := func(version int, earlier bool) (b *template.CustomBlock, before, fits bool) {
+		v := search.read(ctx, r, owner, h, version, earlier)
+		if v.block == nil {
 			return nil, false, false
 		}
-		return block, !stored.CreatedAt.After(m.row.CreatedAt), m.readable && m.example.Fits(*block)
+		return v.block, !v.created.After(m.row.CreatedAt), m.readable && m.example.Fits(*v.block)
 	}
 	if version := m.row.Blocks[h.Name]; version > 0 {
-		if b, _, fits := read(version); fits {
+		if b, _, fits := read(version, false); fits {
 			return b, version, true
 		}
 	}
-	inUse, before, fits := read(h.Use)
+	inUse, before, fits := read(h.Use, false)
 	if before && fits {
 		return inUse, h.Use, true
 	}
-	if !m.readable || m.tries == 0 {
+	if !m.readable || search.left == 0 && search.seen == nil {
 		return inUse, h.Use, inUse != nil
 	}
-	versions, err := r.Versions(ctx, owner, "block", h.Name)
+	versions, err := search.versions(ctx, r, owner, h.Name)
 	if err != nil {
 		return nil, 0, false
 	}
@@ -101,11 +143,7 @@ func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader,
 		others = nil
 	}
 	for _, version := range append(older, others...) {
-		if m.tries == 0 {
-			break
-		}
-		m.tries--
-		if b, _, ok := read(version); ok {
+		if b, _, ok := read(version, true); ok {
 			return b, version, true
 		}
 	}
@@ -114,16 +152,16 @@ func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader,
 
 // usedVersion reads a version of a block that is or was in use; the block is
 // nil if there is none that can be read.
-func usedVersion(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head, version int) (*catalogdomain.Stored, *template.CustomBlock) {
+func usedVersion(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head, version int) candidate {
 	stored, err := r.GetBlock(ctx, owner, h.Name, version)
 	if err != nil || !wasInUse(h, *stored) {
-		return nil, nil
+		return candidate{}
 	}
 	block, err := template.StoredBlock(h.Name, stored.Definition)
 	if err != nil {
-		return nil, nil
+		return candidate{}
 	}
-	return stored, &block
+	return candidate{stored.CreatedAt, &block}
 }
 
 // keepLooks writes down which version of a block the templates from before
@@ -133,6 +171,7 @@ func keepLooks(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID
 	if err != nil {
 		return err
 	}
+	search := &versionSearch{left: maxTries, seen: map[int]candidate{}}
 	for _, found := range rows {
 		row, err := w.GetTemplate(ctx, owner, found.Name, found.Version)
 		if err != nil {
@@ -142,6 +181,7 @@ func keepLooks(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID
 		if !slices.Contains(m.names, h.Name) {
 			continue
 		}
+		m.search = search
 		_, version, ok := m.version(ctx, w, owner, h)
 		if !ok {
 			continue
@@ -173,7 +213,7 @@ func versionsOf(d template.Definition, blocks template.BlockLookup) map[string]i
 func earlierVersions(versions []catalogdomain.Stored, h catalogdomain.Head, saved time.Time) (older, others []int) {
 	for _, v := range versions {
 		switch {
-		case v.Version == h.Use || v.Version == h.Waiting || !chosen(v):
+		case v.Version == h.Use || v.Version == h.Waiting || !v.Chosen():
 		case v.CreatedAt.After(saved):
 			others = append(others, v.Version)
 		default:
@@ -183,16 +223,10 @@ func earlierVersions(versions []catalogdomain.Stored, h catalogdomain.Head, save
 	return older, others
 }
 
-// chosen says whether a version was ever in use. The first one and what the
-// owner pasted need no choice; a later proposal of an agent does.
-func chosen(v catalogdomain.Stored) bool {
-	return v.Source != catalogdomain.SourceAgent || v.Version == 1 || v.Selected
-}
-
 // wasInUse says whether pages and templates may name this version: it is in use
 // or was. An imported one may name a version that only waits.
 func wasInUse(h catalogdomain.Head, v catalogdomain.Stored) bool {
-	return v.Version == h.Use || v.Version != h.Waiting && chosen(v)
+	return v.Version == h.Use || v.Version != h.Waiting && v.Chosen()
 }
 
 // kept lists the blocks of which the template keeps another

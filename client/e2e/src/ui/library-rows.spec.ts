@@ -45,7 +45,10 @@ async function openAll(page: Page) {
 
 /** Runs in the page: where the parts of each row stand. */
 function measure() {
-  const px = (n: number) => Math.round(n * 2) / 2;
+  const px = (n: number) => {
+    const rounded = Math.round(n * 2) / 2;
+    return rounded === 0 ? 0 : rounded;
+  };
   const box = (e: Element) => e.getBoundingClientRect();
   return [...document.querySelectorAll(".lib-list .lrow")].map((row) => {
     const one = (s: string) => row.querySelector<HTMLElement>(s);
@@ -78,6 +81,13 @@ function measure() {
     };
   });
 }
+
+test("row measurements keep a half-pixel offset but give rounded zero no sign", async ({ page, world }) => {
+  await open(page, world, "wide", "date");
+  await page.addStyleTag({ content: ".lrow .see svg { translate: -0.5px; } .lrow .top .when { translate: -0.125px; }" });
+  const rows = await page.evaluate(measure);
+  expect(rows[0]!.ends).toEqual({ sign: -0.5, when: 0 });
+});
 
 for (const view of Object.keys(VIEWS) as View[])
   for (const by of ["date", "client", "author"])

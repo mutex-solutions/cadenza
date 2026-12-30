@@ -44,6 +44,8 @@ export const questionWords = {
   addComment: "Add a comment",
   asking: "Checking with the server…",
   noConnection: "No connection. Your answers are saved on this device.",
+  /** The answer got lost, and what was sent may be there. Sending it again is safe: it carries the same id. */
+  maybeSent: "The server didn't respond, so this may have gone through. Your answers are saved on this device.",
   /** The server failed: its own words are a status number. */
   notSent: "Not sent. Your answers are saved on this device. Try again.",
   /** A server before 0.3.5, with something in the queue. */
@@ -82,10 +84,11 @@ export function togetherLine(together: boolean | undefined, unreached: boolean):
   return unreached ? questionWords.noConnection : questionWords.asking;
 }
 
-/** Why Send all failed, when the server didn't say why: no connection, or a fault of its own. Empty when it did. */
+/** Why Send all failed, when the server didn't say why: no connection, a lost answer, or a fault of its own. Empty when it did. */
 export function notSentLine(error: unknown): string {
   if (!(error instanceof ApiError)) return "";
-  if (error.offline) return questionWords.noConnection;
+  // A server whose database was away before it stored anything says so.
+  if (error.offline) return error.neverSent || error.reason === "database_away" ? questionWords.noConnection : questionWords.maybeSent;
   return error.status >= 500 ? questionWords.notSent : "";
 }
 

@@ -94,8 +94,10 @@ export function fakeSharing(start: Partial<ArtifactSharing> = {}, first: FirstSh
       if (!removed) return { body: { with: Object.assign(p, { role }) } };
       now.people = now.people.filter((x) => x !== p);
       const l = renew_link ? find(p.link_id ?? "") : undefined;
-      if (l) l.state = "open";
-      return { body: { link: l } };
+      if (!l) return { body: {} };
+      l.state = "open";
+      at.set(l.id, `https://c.test/l/${l.id}-new`);
+      return { body: { link: { ...l, address: at.get(l.id) } } };
     };
   }
   return { routes, now, lose };

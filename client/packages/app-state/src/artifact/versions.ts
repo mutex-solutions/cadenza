@@ -69,6 +69,7 @@ function summaryOf(p: VersionPost): string {
 function firstLine(summary: string): string {
   const line = summary.split("\n").find((l) => /[\p{L}\p{N}]/u.test(l)) ?? "";
   return line
+    .slice(0, 4096)
     .replace(/^\s*(#{1,6}|[-*+>]|\d+[.)])\s+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*_`~]/g, "")

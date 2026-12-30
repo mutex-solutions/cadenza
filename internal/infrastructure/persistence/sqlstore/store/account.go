@@ -241,7 +241,7 @@ func (a archive) DeleteAccount(ctx context.Context, del account.Deletion) (files
 func (a archive) DeleteAccountOnce(ctx context.Context, del account.Deletion) ([]string, error) {
 	tx, done, err := a.s.p.Begin(ctx)
 	if err != nil {
-		return nil, kernel.Internal(err, "begin transaction")
+		return nil, sqlstore.Fault(err, "begin transaction")
 	}
 	defer done()
 	if del.Bus == nil {
@@ -257,6 +257,9 @@ func (a archive) DeleteAccountOnce(ctx context.Context, del account.Deletion) ([
 		return nil, err
 	}
 	err = a.s.commit(ctx, tx, "commit account deletion")
+	if err == nil {
+		a.s.p.Wrote()
+	}
 	if !sqlstore.IsRetryable(err) {
 		batch.Commit()
 	}

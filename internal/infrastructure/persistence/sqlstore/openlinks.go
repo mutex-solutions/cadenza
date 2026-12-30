@@ -65,7 +65,7 @@ func ReadOpen(ctx context.Context, db *sql.DB, d Dialect, limits []OpenShare) (O
 	}
 	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
-		return OpenThings{}, kernel.Internal(err, "begin reading")
+		return OpenThings{}, Fault(err, "begin reading")
 	}
 	defer func() { _ = tx.Rollback() }()
 	return openThings(ctx, tx, d, limits)
@@ -88,7 +88,7 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 			return err
 		})
 	if err != nil {
-		return out, kernel.Internal(err, "read what is taken down")
+		return out, Fault(err, "read what is taken down")
 	}
 	shuts, err := pagesShut(ctx, q, d)
 	if err != nil {
@@ -111,7 +111,7 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 		return err
 	})
 	if err != nil {
-		return out, kernel.Internal(err, "read the open links")
+		return out, Fault(err, "read the open links")
 	}
 	err = eachRow(ctx, q, `SELECT id, email, role, created_at FROM accounts WHERE suspended_at IS NULL ORDER BY id`, nil, func(rows *sql.Rows) error {
 		var a OpenAccount
@@ -120,10 +120,10 @@ func openThings(ctx context.Context, q Querier, d Dialect, limits []OpenShare) (
 		return err
 	})
 	if err != nil {
-		return out, kernel.Internal(err, "read the accounts")
+		return out, Fault(err, "read the accounts")
 	}
 	if err = readAccess(ctx, q, &out); err != nil {
-		return out, kernel.Internal(err, "read sign-ins and machines")
+		return out, Fault(err, "read sign-ins and machines")
 	}
 	err = openShares(ctx, q, d, down, &out)
 	if err == nil && out.Shares != nil {
@@ -149,7 +149,7 @@ func pagesShut(ctx context.Context, q Querier, d Dialect) (string, error) {
 func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits []OpenShare, pick func(OpenThings) (OpenThings, error)) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return kernel.Internal(err, "begin closing")
+		return Fault(err, "begin closing")
 	}
 	defer func() { _ = tx.Rollback() }()
 	open, err := openThings(ctx, tx, d, limits)
@@ -163,7 +163,7 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 	p := func(n int) string { return placeholder(d, n) }
 	run := func(q string, args ...any) error {
 		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
-			return kernel.Internal(err, "close what was closed before")
+			return Fault(err, "close what was closed before")
 		}
 		return nil
 	}
@@ -172,7 +172,7 @@ func CloseOpen(ctx context.Context, db *sql.DB, d Dialect, at time.Time, limits 
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return kernel.Internal(err, "close what was closed before")
+		return Fault(err, "close what was closed before")
 	}
 	return nil
 }

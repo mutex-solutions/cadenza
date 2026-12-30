@@ -125,8 +125,12 @@ func (r *repo) ClaimAccountReport(ctx context.Context, id string, admin kernel.O
 	return wrap(err, "claim report")
 }
 
-func (r *repo) CloseAccountReport(ctx context.Context, id, status, note string, at time.Time) (bool, error) {
-	n, err := r.q.CloseAccountReport(ctx, db.CloseAccountReportParams{ID: id, Status: status, Note: note, ClosedAt: nullMS(&at)})
+func (r *repo) ReleaseAccountReports(ctx context.Context, admin kernel.OwnerID) error {
+	return wrap(r.q.ReleaseAccountReports(ctx, string(admin)), "release reports")
+}
+
+func (r *repo) CloseAccountReport(ctx context.Context, id string, handler kernel.OwnerID, status, note string, at time.Time) (bool, error) {
+	n, err := r.q.CloseAccountReport(ctx, db.CloseAccountReportParams{ID: id, HandledBy: string(handler), Status: status, Note: note, ClosedAt: nullMS(&at)})
 	return n > 0, wrap(err, "close report")
 }
 

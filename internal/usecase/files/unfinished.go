@@ -26,7 +26,7 @@ const personsGrants = 1_000
 // allowUploads refuses new uploads of fresh, add bytes together, that the
 // account has no room for. The caller holds the owner's quota lock until the
 // grants are stored.
-func (s *Service) allowUploads(ctx context.Context, owner kernel.OwnerID, sessionID string, fresh []media.FileRef, add int64) error {
+func (s *Service) allowUploads(ctx context.Context, owner kernel.OwnerID, limit int, fresh []media.FileRef, add int64) error {
 	if s.quota != nil {
 		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
 			return err
@@ -34,10 +34,6 @@ func (s *Service) allowUploads(ctx context.Context, owner kernel.OwnerID, sessio
 		if err := s.allowUnfinished(ctx, owner, fresh, add); err != nil {
 			return err
 		}
-	}
-	limit := maxOpenGrants
-	if sessionID == "" {
-		limit += personsGrants
 	}
 	return s.allowGrants(ctx, owner, limit, len(fresh))
 }

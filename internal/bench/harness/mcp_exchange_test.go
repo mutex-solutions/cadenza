@@ -243,6 +243,8 @@ func (x *exchange) conversation(owner, note string) {
 	x.run("note-save", args{"artifact": note, "base_version": 1, "body": "Updated."}, note, "1", "Updated.")
 	x.run("list", args{})
 	if x.via == "remote" {
+		// Only an account's first look adds the server itself to its places.
+		x.post(owner, "share-hosts/here", nil, nil)
 		x.more(made, reply.ReplyID, note)
 	}
 }

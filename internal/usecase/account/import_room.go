@@ -11,7 +11,15 @@ import (
 // It runs before the files are written and again under the account's lock
 // when the rows are added.
 func (s *Service) checkImportQuota(ctx context.Context, r Repo, owner kernel.OwnerID, tables []Table) error {
-	return s.allowImport(ctx, r, owner, func(stored map[StoredKey]bool) (Usage, error) { return importUsage(tables, stored) })
+	hasCatalog := len(rowsOf(tables, "catalog_heads"))+len(rowsOf(tables, "templates"))+len(rowsOf(tables, "blocks")) > 0
+	return s.allowImport(ctx, r, owner, hasCatalog, func(stored map[StoredKey]bool) (Usage, error) {
+		if hasCatalog {
+			if err := checkCatalogRoom(ctx, r, owner, tables, stored); err != nil {
+				return Usage{}, err
+			}
+		}
+		return importUsage(tables, stored)
+	})
 }
 
 // allowNewFiles refuses an export whose files, by hash with their declared
@@ -20,7 +28,7 @@ func (s *Service) allowNewFiles(ctx context.Context, owner kernel.OwnerID, sizes
 	if len(sizes) == 0 {
 		return nil
 	}
-	return s.allowImport(ctx, s.d.Store, owner, func(stored map[StoredKey]bool) (Usage, error) {
+	return s.allowImport(ctx, s.d.Store, owner, false, func(stored map[StoredKey]bool) (Usage, error) {
 		var add Usage
 		for sha, n := range sizes {
 			if !stored[fileKey(sha)] {
@@ -32,11 +40,11 @@ func (s *Service) allowNewFiles(ctx context.Context, owner kernel.OwnerID, sizes
 }
 
 // allowImport refuses what takes the account over its limits, where adds says
-// how much is new beside what is stored. Without a limit it reads nothing.
+// how much is new beside what is stored. A catalog has limits even without a storage quota.
 // Usage is read first: a file that is forgotten in between is then counted as
 // still stored, never as free room.
-func (s *Service) allowImport(ctx context.Context, r Repo, owner kernel.OwnerID, adds func(stored map[StoredKey]bool) (Usage, error)) error {
-	if q := s.Limits(owner); q.MaxBytes <= 0 && q.MaxArtifacts <= 0 {
+func (s *Service) allowImport(ctx context.Context, r Repo, owner kernel.OwnerID, hasCatalog bool, adds func(stored map[StoredKey]bool) (Usage, error)) error {
+	if q := s.Limits(owner); !hasCatalog && q.MaxBytes <= 0 && q.MaxArtifacts <= 0 {
 		return nil
 	}
 	used, err := r.Usage(ctx, owner)

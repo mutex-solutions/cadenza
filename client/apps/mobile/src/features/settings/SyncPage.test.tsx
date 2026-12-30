@@ -12,17 +12,33 @@ const HOSTED = "https://cadenza.mutex.solutions";
 const ALL = ["appearance", "notifications", "sources", "notes"];
 type Call = (...a: unknown[]) => Promise<unknown>;
 
-async function show(on: boolean, opts: { asks?: boolean; hosted?: boolean; homeOut?: boolean; unanswered?: boolean; last?: number } = {}) {
+async function show(
+  on: boolean,
+  opts: {
+    appearanceOnly?: boolean;
+    asks?: boolean | Promise<boolean>;
+    hosted?: boolean;
+    homeOut?: boolean;
+    unanswered?: boolean;
+    last?: number;
+  } = {},
+) {
   const call = jest.fn<Call>().mockResolvedValue(undefined);
   const hostedCall = jest.fn<Call>().mockResolvedValue(undefined);
   const setChoice = jest.fn();
   const nav = jest.fn();
-  const turnOn = jest.fn(async (_through: string, _categories: string[]) => opts.asks === true);
+  const turnOn = jest.fn(async (_through: string, _categories: string[]) => opts.asks ?? false);
   const join = jest.fn(async (_mode: string) => undefined);
   const home = { source: { id: "home", name: "Home", url: HOME, addedAt: 0 }, signedIn: !opts.homeOut, client: { call } };
   const hosted = { source: { id: "hosted", name: "Hosted", url: HOSTED, addedAt: 0 }, signedIn: true, client: { call: hostedCall } };
   const conns = opts.hosted ? { home, hosted } : { home };
-  const choice = { ...SYNC_OFF, on, through: on ? HOME : "", joined: on && !opts.unanswered };
+  const choice = {
+    ...SYNC_OFF,
+    categories: opts.appearanceOnly ? ["appearance"] : SYNC_OFF.categories,
+    on,
+    through: on ? HOME : "",
+    joined: on && !opts.unanswered,
+  };
   const shell = {
     nav,
     sources: { conns, list: Object.values(conns).map((c) => c.source) },
@@ -50,6 +66,12 @@ describe("Settings sync", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("mentions no server lists when syncing only appearance", async () => {
+    await show(false, { asks: true, appearanceOnly: true });
+    await press("settings-sync");
+    expect(screen.getByText(/has settings from another device\.$/)).toBeTruthy();
+  });
+
   it("asks whose settings to use the first time, and joins with the answer", async () => {
     const { join } = await show(false, { asks: true });
     await press("settings-sync");
@@ -75,6 +97,18 @@ describe("Settings sync", () => {
     expect(turnOn).toHaveBeenCalledWith(HOME, ALL);
     await fireEvent.press(screen.getByText("Use this phone's"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("mine"));
+  });
+
+  it("keeps the categories and server still until a resumed start answers", async () => {
+    let fail!: (e: Error) => void;
+    const asks = new Promise<boolean>((_, reject) => (fail = reject));
+    const { setChoice } = await show(true, { hosted: true, unanswered: true, asks });
+    await press("sync-appearance");
+    expect(setChoice).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sync-through")).toBeDisabled();
+    fail(new PlainError("Try again later."));
+    expect(await screen.findByText("Try again later.")).toBeTruthy();
+    expect(screen.getByTestId("settings-sync")).toBeEnabled();
   });
 
   it("waits for the sign-in before asking, when the source chosen is signed out", async () => {

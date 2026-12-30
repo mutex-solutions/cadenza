@@ -76,6 +76,12 @@ func TestTypeScriptTablesHoldEveryCallOnce(t *testing.T) {
 // The guide, as generated and as committed, covers every agent command, flag
 // and exit code in the spec, and stays within its size budget.
 func TestGuideCoversTheSpec(t *testing.T) {
+	if !strings.Contains(Guide(), "same `ask` keeps its id until you pick up the answer") {
+		t.Error("missing the ask retry rule")
+	}
+	if !strings.Contains(Guide(), "Older servers reuse only open questions: check `inbox --no-ack` before retrying") {
+		t.Error("missing retry advice for older servers")
+	}
 	if !strings.Contains(Guide(), "`templates block`") {
 		t.Error("missing the command for designing a block")
 	}

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	sdk "go.opentelemetry.io/otel/sdk/trace"
@@ -283,8 +284,7 @@ func (s *Server) Run(ctx context.Context) error {
 	defer stop()
 	requests := &requestDrain{handler: s.handler}
 	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
-	srv := &http.Server{Addr: s.cfg.Addr, Handler: requests, ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return requestCtx }}
+	srv := httpServer(requestCtx, s.cfg.Addr, requests)
 	// Only open event streams are ended for shutdown; ordinary requests keep
 	// draining in the shutdown window.
 	srv.RegisterOnShutdown(s.stopStreams)
@@ -314,13 +314,17 @@ func (s *Server) Run(ctx context.Context) error {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	workers.Go(func() { errc <- s.serve(srv, func() { close(listening) }) })
-	s.log.Info("cadenza server listening", s.listening()...)
+	workers.Go(func() {
+		errc <- s.serve(srv, func() {
+			s.log.Info("cadenza server listening", s.listening()...)
+			s.saveSetupToken()
+			if s.banner != nil {
+				PrintAddresses(s.banner, s.cfg, s.setupToken, true)
+			}
+			close(listening)
+		})
+	})
 	start(func(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) })
-	s.saveSetupToken()
-	if s.banner != nil {
-		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
-	}
 	s.warnAboutSettings()
 	defer func() {
 		cancelRequests()
@@ -378,11 +382,22 @@ func (s *Server) checkForUpdates(ctx context.Context, listening <-chan struct{})
 	}
 }
 
+func httpServer(requestCtx context.Context, addr string, requests http.Handler) *http.Server {
+	// The request line counts too. For HTTP/1, net/http allows another 4 KiB for buffering.
+	return &http.Server{Addr: addr, Handler: requests, MaxHeaderBytes: 64 << 10,
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute,
+		BaseContext: func(net.Listener) context.Context { return requestCtx }}
+}
+
 // listenAndServe calls listening once the address is taken.
 func listenAndServe(srv *http.Server, listening func()) error {
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cmp.Or(srv.Addr, ":http"))
 	if err != nil {
-		return err
+		if errors.Is(err, syscall.EADDRINUSE) {
+			_, port, _ := net.SplitHostPort(srv.Addr)
+			return fmt.Errorf("port %s is already in use; stop the program using it or choose another port in CADENZA_ADDR (%w)", port, err)
+		}
+		return fmt.Errorf("cannot listen on %q; check CADENZA_ADDR (for example, 127.0.0.1:24411): %w", srv.Addr, err)
 	}
 	listening()
 	return connlimit.Serve(srv, ln)

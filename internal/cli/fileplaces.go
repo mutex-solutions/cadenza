@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -26,6 +27,11 @@ func isAt(u *url.URL, places ...string) bool {
 	})
 }
 
+func linkLocalFile(u *url.URL) bool {
+	ip, err := netip.ParseAddr(u.Hostname())
+	return err == nil && ip.Unmap().IsLinkLocalUnicast()
+}
+
 // checkFileLink refuses a link to a file that is neither at the paired server
 // nor at a place it names for files. While it names none, those it named last
 // count and no others. A server from before they named places is taken at its
@@ -36,6 +42,10 @@ func (c *client) checkFileLink(ctx context.Context, link string) error {
 	if err != nil || u.Host == "" {
 		return kernel.Invalid("the server at %s gave a link to a file that is not a web address", c.server).
 			WithFix("ask the server's admin to check its file storage address")
+	}
+	if linkLocalFile(u) {
+		return kernel.Invalid("the server gave a file link to a link-local address").
+			WithFix("ask the server's admin to use a different file storage address")
 	}
 	if isAt(u, c.server) {
 		return nil
@@ -73,13 +83,4 @@ func (c *client) lastPlaces() *spec.LinkPlaces {
 	last, _ := c.a.places.Load(c.server)
 	at, _ := last.(*spec.LinkPlaces)
 	return at
-}
-
-// download saves a file from a link the server gave to dir/name and returns
-// the path.
-func (c *client) download(ctx context.Context, link, dir, name string) (string, error) {
-	if err := c.checkFileLink(ctx, link); err != nil {
-		return "", err
-	}
-	return c.a.download(ctx, link, dir, name)
 }

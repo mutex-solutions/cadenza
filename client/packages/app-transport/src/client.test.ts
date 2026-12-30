@@ -236,6 +236,17 @@ describe("createClient", () => {
     expect([e.offline, e.status, e.message]).toEqual([false, status, "no email here"]);
   });
 
+  it.each(["threads", "star"] as const)("counts a server whose database is away as away, in its own words (%s)", async (name) => {
+    const error = { kind: "unavailable", message: "the database is away", fix: "try again shortly", reason: "database_away" };
+    const answers = (reason: string) =>
+      createClient({ fetch: async () => new Response(JSON.stringify({ error: { ...error, reason } }), { status: 503 }) });
+    const call = (reason: string) => (name === "star" ? answers(reason).call(name, { params: { id: "t1" } }) : answers(reason).call(name));
+    for (const reason of ["database_away", "database_away_unsure"]) {
+      await expect(call(reason)).rejects.toMatchObject({ offline: true, neverSent: false, reason, message: error.message, fix: error.fix });
+    }
+    await expect(call("sso_off")).rejects.toMatchObject({ offline: false, status: 503 });
+  });
+
   it("reports network failures as offline", async () => {
     const c = createClient({
       fetch: (async () => {

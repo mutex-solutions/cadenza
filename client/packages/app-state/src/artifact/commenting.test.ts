@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PostView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import {
   begunComments,
@@ -308,4 +308,16 @@ describe("words begun on a place", () => {
     expect(words.read(wordsKey.spot("p", second))).toEqual({ text: "Too red", files });
     expect(words.read(wordsKey.spot("p", { attachment: 0, block: "gallery" }))).toEqual({});
   });
+});
+
+it("numbers equal headings without trying the same suffix over and over", () => {
+  const has = vi.spyOn(Set.prototype, "has");
+  try {
+    const labels = headingLabels(Array(30).fill("Notes"));
+    const checks = has.mock.calls.filter(([name]) => name === "Notes (2)").length;
+    expect(labels.at(-1)).toBe("Notes (30)");
+    expect(checks).toBeLessThanOrEqual(2);
+  } finally {
+    has.mockRestore();
+  }
 });

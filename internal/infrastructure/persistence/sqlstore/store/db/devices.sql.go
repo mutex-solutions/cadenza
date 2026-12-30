@@ -32,6 +32,24 @@ func (q *Queries) CancelDeviceRequestsFrom(ctx context.Context, installHash stri
 	return err
 }
 
+const cancelRequestsApprovedBy = `-- name: CancelRequestsApprovedBy :exec
+UPDATE device_requests SET status = 'cancelled'
+WHERE device_requests.owner_id = ?1 AND device_requests.status = 'approved'
+  AND (device_requests.approved_by = ?2 OR device_requests.device_id IN (
+    SELECT l.device_id FROM device_requests l WHERE l.owner_id = ?1
+      AND l.status = 'linked' AND l.approved_by = ?2))
+`
+
+type CancelRequestsApprovedByParams struct {
+	OwnerID    string
+	ApprovedBy string
+}
+
+func (q *Queries) CancelRequestsApprovedBy(ctx context.Context, arg CancelRequestsApprovedByParams) error {
+	_, err := q.db.ExecContext(ctx, cancelRequestsApprovedBy, arg.OwnerID, arg.ApprovedBy)
+	return err
+}
+
 const countWaitingDeviceRequests = `-- name: CountWaitingDeviceRequests :one
 SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND expires_at > ?1
 `
@@ -116,9 +134,13 @@ func (q *Queries) CreateTrustedDevice(ctx context.Context, arg CreateTrustedDevi
 }
 
 const deleteDeviceRequestsBefore = `-- name: DeleteDeviceRequestsBefore :exec
-DELETE FROM device_requests WHERE expires_at < ?1
+DELETE FROM device_requests WHERE device_requests.expires_at < ?1
+  AND (device_requests.status <> 'linked' OR (
+    NOT EXISTS (SELECT 1 FROM trusted_devices d WHERE d.id = device_requests.device_id AND d.removed_at IS NULL)
+    AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')))
 `
 
+// A device that removed itself can still connect two approvals.
 func (q *Queries) DeleteDeviceRequestsBefore(ctx context.Context, before int64) error {
 	_, err := q.db.ExecContext(ctx, deleteDeviceRequestsBefore, before)
 	return err
@@ -146,7 +168,7 @@ func (q *Queries) DeviceRequestCodeTaken(ctx context.Context, code string) (int6
 }
 
 const getDeviceRequest = `-- name: GetDeviceRequest :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = ?1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = ?1 AND status <> 'linked'
 `
 
 func (q *Queries) GetDeviceRequest(ctx context.Context, id string) (DeviceRequest, error) {
@@ -213,6 +235,43 @@ func (q *Queries) GetTrustedDevice(ctx context.Context, id string) (TrustedDevic
 		&i.InstallHash,
 	)
 	return i, err
+}
+
+const listDeviceApprovals = `-- name: ListDeviceApprovals :many
+SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = ?1 AND s.approved_by <> ''
+UNION ALL
+SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
+WHERE d.owner_id = ?1 AND r.owner_id = d.owner_id
+  AND r.status = 'linked' AND r.approved_by <> ''
+`
+
+type ListDeviceApprovalsRow struct {
+	ID         string
+	ApprovedBy string
+}
+
+// Include a device that signed itself out: it may have approved another.
+func (q *Queries) ListDeviceApprovals(ctx context.Context, ownerID string) ([]ListDeviceApprovalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceApprovals, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeviceApprovalsRow{}
+	for rows.Next() {
+		var i ListDeviceApprovalsRow
+		if err := rows.Scan(&i.ID, &i.ApprovedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPendingDeviceRequests = `-- name: ListPendingDeviceRequests :many

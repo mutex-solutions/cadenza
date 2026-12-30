@@ -83,3 +83,33 @@ func TestReferencePagesHaveASidebarOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestReferenceNamesTheWordsForEachSwitch(t *testing.T) {
+	var r struct {
+		Env struct {
+			Server, CLI []struct {
+				Name  string
+				Words []string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(ReferenceJSON()), &r); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range slices.Concat(r.Env.Server, r.Env.CLI) {
+		var want []string
+		switch v.Name {
+		case "CADENZA_HOME_PASSWORD", "CADENZA_WEB_SOURCES", "CADENZA_DISCOVERY", "CADENZA_FAIR_USE", "CADENZA_HOSTED":
+			want = strings.Fields("on true yes 1 off false no 0")
+		case "CADENZA_NO_GUIDE_REFRESH", "CADENZA_AUTO_SECRET_KEY", "CADENZA_EXPO", "CADENZA_S3_CORS", "CADENZA_SHARE_HOSTS_LOOPBACK", "CADENZA_SSO_ALLOW_HTTP", "CADENZA_SSO_ALLOW_LOOPBACK":
+			want = []string{"1"}
+		case "CADENZA_UPDATE_CHECK":
+			want = strings.Fields("on off log")
+		default:
+			continue
+		}
+		if !slices.Equal(v.Words, want) {
+			t.Errorf("%s words: %v, want %v", v.Name, v.Words, want)
+		}
+	}
+}

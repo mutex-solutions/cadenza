@@ -28,8 +28,9 @@ type checker interface {
 }
 
 // health answers /healthz: whether the database reads and writes, the file
-// storage works and, when email is set up, no setting stops it. The public answer names each part ok or failing and
-// nothing more; the cause goes to the log with the request id.
+// storage works and, when email is set up, no setting stops it. The public answer names each part ok or failing, says
+// "slow":"database" while the database works but is too busy for the check, and nothing more; the cause goes to the
+// log with the request id.
 type health struct {
 	s       *Server
 	storage checker
@@ -37,6 +38,7 @@ type health struct {
 	// (nil while none was found).
 	mail    func() error
 	mu      sync.Mutex
+	db      databaseHealth
 	at      time.Time
 	last    map[string]string
 	healthy bool
@@ -71,7 +73,12 @@ func (h *health) result(ctx context.Context, requestID string) (map[string]strin
 		check func(context.Context) error
 		err   error
 	}
-	checks := []part{{name: "database", check: h.database}, {name: "storage", check: h.storage.Check}}
+	slow := false
+	database := func(ctx context.Context) (err error) {
+		slow, err = h.db.check(ctx, h.s.store)
+		return err
+	}
+	checks := []part{{name: "database", check: database}, {name: "storage", check: h.storage.Check}}
 	if h.mail != nil {
 		checks = append(checks, part{name: "mail", check: func(context.Context) error { return h.mail() }})
 	}
@@ -87,7 +94,12 @@ func (h *health) result(ctx context.Context, requestID string) (map[string]strin
 	out, ok := map[string]string{}, true
 	for _, c := range checks {
 		out[c.name] = "ok"
-		if c.err != nil {
+		switch {
+		case c.err == nil:
+		case c.name == "database" && slow:
+			out["slow"] = c.name
+			h.s.log.WarnContext(ctx, "health check slow", "part", c.name, "error", c.err, "request_id", requestID)
+		default:
 			out[c.name], ok = "failing", false
 			h.s.log.WarnContext(ctx, "health check failed", "part", c.name, "error", c.err, "request_id", requestID)
 		}
@@ -98,15 +110,6 @@ func (h *health) result(ctx context.Context, requestID string) (map[string]strin
 	}
 	h.at, h.last, h.healthy = time.Now(), out, ok
 	return out, ok
-}
-
-// database reads (ping) and writes one small setting through the same path
-// every other write takes.
-func (h *health) database(ctx context.Context) error {
-	if err := h.s.store.Ping(ctx); err != nil {
-		return err
-	}
-	return h.s.store.Settings().SetSetting(ctx, healthKey, time.Now().UTC().Format(time.RFC3339))
 }
 
 // Storage checks the file storage, for admin-status.

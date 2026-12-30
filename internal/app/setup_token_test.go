@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,7 +72,18 @@ func TestOwnerEmailServerPrintsNoSetupToken(t *testing.T) {
 // Without the setting the token is printed, and the log and the banner don't
 // say a Public server can be set up without it.
 func TestServerWithoutOwnerEmailPrintsTheSetupToken(t *testing.T) {
-	s, logs := startLog(t, smtpEnv(t, nil))
+	s, before := startLog(t, smtpEnv(t, nil))
+	if strings.Contains(before, access.PrefixSetup) || strings.Contains(before, "setup_token") {
+		t.Error("logged a setup token before listening")
+	}
+	var b bytes.Buffer
+	s.log = slog.New(slog.NewTextHandler(&b, nil))
+	s.serve = func(_ *http.Server, listening func()) error {
+		listening()
+		return http.ErrServerClosed
+	}
+	_ = s.Run(t.Context())
+	logs := b.String()
 	if !strings.Contains(logs, "setup_token="+access.PrefixSetup) || strings.Contains(logs, "open it on this computer") {
 		t.Fatalf("the log must ask for the setup token: %s", logs)
 	}

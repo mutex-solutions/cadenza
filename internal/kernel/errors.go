@@ -18,7 +18,7 @@ const (
 	KindUnauthorized Kind = "unauthorized" // no or bad credentials
 	KindForbidden    Kind = "forbidden"    // credentials are fine but may not do this
 	KindRateLimited  Kind = "rate_limited" // too many tries for now; RetryAfter says when to try again
-	KindUnavailable  Kind = "unavailable"  // a dependency (storage, push) is down
+	KindUnavailable  Kind = "unavailable"  // a dependency (database, storage, push) is down
 	KindOutdated     Kind = "outdated"     // the client is older than the server accepts; Fix is the update command
 	KindInternal     Kind = "internal"     // a bug
 )
@@ -100,6 +100,19 @@ const ReasonNeedsUpdate = "needs_update"
 // ReasonWait is a rate_limited whose call was not begun, because the account
 // made too many changes this minute: the same call works after the wait.
 const ReasonWait = "wait"
+
+// Reasons an unavailable is about the server's own database. After the second
+// nobody knows whether what was asked was stored.
+const (
+	ReasonDatabaseAway       = "database_away"
+	ReasonDatabaseAwayUnsure = "database_away_unsure"
+)
+
+// DatabaseAway reports whether err is the server's own database being away:
+// gone, starting, read-only, out of connections or its disk full.
+func DatabaseAway(err error) bool {
+	return HasReason(err, ReasonDatabaseAway) || HasReason(err, ReasonDatabaseAwayUnsure)
+}
 
 // Reasons about letting an agent's program use a key.
 const (

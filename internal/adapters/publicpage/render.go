@@ -8,14 +8,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// fail shows a missing page for anything not found, and logs the rest.
+// fail shows a missing page for anything not found, and logs the rest. The
+// server's own database being away is a 503 and no fault of the page.
 func (p *Pages) fail(w http.ResponseWriter, err error) {
 	if kernel.Is(err, kernel.KindNotFound) {
 		p.render(w, http.StatusNotFound, view{Title: "Nothing here", Message: "This link doesn't work. It may have been removed."})
 		return
 	}
-	p.logger(w).Error("public page", "error", err)
-	p.render(w, http.StatusInternalServerError, view{Title: "Something went wrong", Message: "Try again in a minute."})
+	p.render(w, p.failed(w, "public page", err), view{Title: "Something went wrong", Message: "Try again in a minute."})
+}
+
+// failed logs why what couldn't be shown, and returns the answer's status.
+func (p *Pages) failed(w http.ResponseWriter, what string, err error) int {
+	if kernel.DatabaseAway(err) {
+		p.logger(w).Warn(what+": the database is away", "error", err)
+		return http.StatusServiceUnavailable
+	}
+	p.logger(w).Error(what, "error", err)
+	return http.StatusInternalServerError
 }
 
 func (p *Pages) render(w http.ResponseWriter, status int, v view) {

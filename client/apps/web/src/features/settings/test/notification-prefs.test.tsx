@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
@@ -35,6 +35,16 @@ function open(pushConfig: () => object | Promise<object>, start = DEFAULTS) {
 }
 
 describe("Settings → Notifications: kinds, what they show and quiet hours", () => {
+  it("reads another browser's changes on focus", async () => {
+    const server = open(() => ownRelay);
+    const publish = await screen.findByRole("switch", { name: "When an agent publishes a page" });
+    server.kept = { ...DEFAULTS, publish: false };
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(publish.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("saves each choice on the server and says what changed", async () => {
     const saved: NotificationSettings[] = [];
     const { services } = makeServices(

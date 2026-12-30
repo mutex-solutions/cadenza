@@ -3,8 +3,7 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
-
-	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"errors"
 )
 
 // WriterFence confirms, before a transaction commits, that this server still
@@ -16,9 +15,12 @@ type WriterFence interface {
 	Unconfirmed()
 }
 
+// errWriterUnconfirmed is the cause in the log of a WriterLostError.
+var errWriterUnconfirmed = errors.New("this server can't confirm that it holds the database writer lock; the write was refused")
+
 // WriterLostError is returned for a write when this server cannot confirm it
-// still holds the database writer lock.
+// still holds the database writer lock: its connection to the database broke.
+// It takes the lock again or stops, so waiting helps.
 func WriterLostError() error {
-	return kernel.Conflict("this server lost the database writer lock; the write was refused").
-		WithFix("wait for the server to take the writer lock again, or restart it")
+	return Fault(AwayConnect(errWriterUnconfirmed), "commit")
 }

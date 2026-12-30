@@ -35,7 +35,8 @@ func (r *repo) RetireEmailCodes(ctx context.Context, email, purpose, bindingHash
 
 func (r *repo) TryEmailCode(ctx context.Context, attemptHash, purpose string, now time.Time, maxTries int) (*access.EmailCode, error) {
 	c, err := r.q.TryEmailCode(ctx, db.TryEmailCodeParams{AttemptHash: attemptHash, Purpose: purpose, Now: ms(now), MaxTries: int64(maxTries)})
-	if err := notFound(err, "email code"); err != nil {
+	r.returned(err, 1)
+	if err := notFound(r.ended(err), "email code"); err != nil {
 		return nil, err
 	}
 	return toEmailCode(c), nil
@@ -49,7 +50,8 @@ func (r *repo) UseEmailCode(ctx context.Context, attemptHash string, at time.Tim
 func (r *repo) TakeEmailLink(ctx context.Context, linkHash, purpose, bindingHash string, now time.Time, maxTries int) (*access.EmailCode, error) {
 	c, err := r.q.TakeEmailLink(ctx, db.TakeEmailLinkParams{UsedAt: nullMS(&now), LinkHash: linkHash, Purpose: purpose,
 		BindingHash: bindingHash, Now: ms(now), MaxTries: int64(maxTries)})
-	if err := notFound(err, "email link"); err != nil {
+	r.returned(err, 1)
+	if err := notFound(r.ended(err), "email link"); err != nil {
 		return nil, err
 	}
 	return toEmailCode(c), nil
@@ -75,7 +77,8 @@ func (r *repo) CountEmailSent(ctx context.Context, email, purpose string, now, w
 		return 0, time.Time{}, err
 	}
 	row, err := r.q.CountEmailSent(ctx, db.CountEmailSentParams{Email: email, Purpose: purpose, Now: ms(now), WindowStart: ms(windowStart)})
-	return int(row.Sent), tm(row.SentSince), wrap(err, "count emails sent")
+	r.returned(err, 1)
+	return int(row.Sent), tm(row.SentSince), wrap(r.ended(err), "count emails sent")
 }
 
 func (r *repo) EmailCodeLockedUntil(ctx context.Context, email, purpose string) (time.Time, error) {
@@ -91,7 +94,8 @@ func (r *repo) CountEmailCodeFailure(ctx context.Context, email, purpose string,
 		return 0, 0, err
 	}
 	row, err := r.q.CountEmailCodeFailure(ctx, db.CountEmailCodeFailureParams{Email: email, Purpose: purpose, Now: ms(now), FailuresStart: ms(since), QuietStart: ms(quietSince)})
-	return int(row.Failures), int(row.Lockouts), wrap(err, "count wrong email codes")
+	r.returned(err, 1)
+	return int(row.Failures), int(row.Lockouts), wrap(r.ended(err), "count wrong email codes")
 }
 
 func (r *repo) LockEmailCodes(ctx context.Context, email, purpose string, until time.Time) error {

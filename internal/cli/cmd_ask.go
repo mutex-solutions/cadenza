@@ -74,8 +74,8 @@ type asked struct {
 }
 
 // checkRetryID refuses an ask's own --retry-id that looks like one made
-// automatically: the server asks again under those once the question is
-// answered, so the retry would not return the first question.
+// automatically: the server asks again under those after the agent
+// picks up the answer, so the retry would not return the first question.
 func checkRetryID(id string) error {
 	for _, prefix := range []string{"cli-", "auto-"} {
 		if strings.HasPrefix(id, prefix) {
@@ -264,6 +264,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			continue
 		}
+		got.dropUnless(ctx, c, out.Answer)
 		if out.Status != spec.QuestionOpen {
 			if out.Answer == nil {
 				return out, nil
@@ -283,6 +284,8 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			// The owner took the answer back before it was picked up. If the
 			// server gives it again it was not taken back: it is not for this
 			// session, and asking on would never end.
+			c.a.removeSaved(got.created)
+			got = pickedUp{}
 			if out.Answer.ID == refused {
 				return out, err
 			}
@@ -307,9 +310,10 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 // pickedUp is what a wait has saved of an answer it could not acknowledge
 // yet, so that trying again doesn't download it again.
 type pickedUp struct {
-	id    string
-	files []spec.ResponseFile
-	done  bool // every file is saved, or can't be
+	id      string
+	files   []spec.ResponseFile
+	created []spec.ResponseFile
+	done    bool // every file is saved, or can't be
 }
 
 // restore puts what is saved into ans, the same answer read again.
@@ -327,17 +331,30 @@ func (p *pickedUp) restore(ans *spec.Response) {
 	}
 }
 
-// save reuses only files this wait saved. A transient error leaves the
-// reply unacknowledged; a local write error is reported to the agent.
+// dropUnless removes what is saved of an answer that was taken back: ans, the
+// question's answer now, is another one or none.
+func (p *pickedUp) dropUnless(ctx context.Context, c *client, ans *spec.Response) {
+	if p.id == "" || ans != nil && ans.ID == p.id {
+		return
+	}
+	if c.removeTakenBack(ctx, p.id, p.created) {
+		*p = pickedUp{}
+	}
+}
+
+// save reuses only files this wait saved. A transient error and a file that is
+// tooBig leave the reply unacknowledged; a local write error is reported to
+// the agent.
 func (p *pickedUp) save(ctx context.Context, c *client, ans *spec.Response) error {
 	forgetPaths(ans)
 	p.restore(ans)
 	if p.done {
 		return nil
 	}
-	err := c.saveMissingFiles(ctx, ans)
+	created, err := c.saveMissingFiles(ctx, ans)
+	p.created = append(p.created, created...)
 	p.files = ans.Files
-	if kernel.Is(err, kernel.KindUnavailable) {
+	if kernel.Is(err, kernel.KindUnavailable) || isTooBig(err) {
 		return err
 	}
 	if err != nil {

@@ -61,6 +61,20 @@ func testFirstShareReads(t *testing.T, s Store) {
 		t.Errorf("another account counts %d versions", n)
 	}
 	checkLargeVersionPage(t, r, w)
+	checkRenderedText(t, r, w)
+}
+
+// The rendered text comes along and counts against the page bound.
+func checkRenderedText(t *testing.T, r library.Store, w agentWork) {
+	t.Helper()
+	html := "<p>" + strings.Repeat("a", 1<<20) + "</p>"
+	must(t, r.CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: w.thread, Seq: 6, Title: "Long", Summary: "a", SummaryHTML: html,
+		SessionID: w.a.SessionID, RetryID: "r6", CreatedAt: t0}))
+	page, err := r.PostsBefore(ctx, owner, w.thread, 7)
+	must(t, err)
+	if len(page) != 1 || page[0].Seq != 6 || page[0].SummaryHTML != html {
+		t.Fatalf("%d posts on the page of a long text, want it alone with its rendered text", len(page))
+	}
 }
 
 // Reading the view as well as the data must count against the page bound.
