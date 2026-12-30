@@ -205,3 +205,11 @@ func TestComposedReporter(t *testing.T) {
 		t.Error("reporter's name not composed")
 	}
 }
+
+func TestReportEmailPunctuation(t *testing.T) {
+	for _, address := range []string{"ana?cc=x@example.com", "a&b@example.com", "ana%20@example.com"} {
+		if checkEmail(address) == nil {
+			t.Errorf("accepted %q", address)
+		}
+	}
+}

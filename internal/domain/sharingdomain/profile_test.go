@@ -61,3 +61,16 @@ func TestAnEmailHasAtMost254Characters(t *testing.T) {
 		}
 	}
 }
+
+func TestMailNameKeepsNamesAndSpacedInitials(t *testing.T) {
+	for _, name := range []string{"Nguyễn Văn An", "ليلى", "J. R. R. Tolkien"} {
+		if got := MailName(name); got != name {
+			t.Errorf("MailName(%q) = %q", name, got)
+		}
+	}
+	for _, name := range []string{"Dr.No", "Node.js fan", "evil。com", "evil．com.", "evil｡com:443"} {
+		if got := MailName(name); got != "" {
+			t.Errorf("MailName(%q) = %q", name, got)
+		}
+	}
+}

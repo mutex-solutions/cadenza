@@ -15,12 +15,20 @@ import (
 // handle, which holds no spaces, and their name follows on a line of its own.
 // Neither is there when a mail program could make a link of it.
 
+// mailHandle is the handle a stranger sees in mail and on the page it opens.
+func mailHandle(handle string) string {
+	if onesite.ReadsAsAddress(handle) {
+		return ""
+	}
+	return handle
+}
+
 // sharedMail is an email to to about c, nil for an artifact itself, with rest
 // after the opening.
 func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest string) *account.Mail {
 	who := "Someone on " + s.server()
-	if from.Handle != "" && !onesite.ReadsAsAddress(from.Handle) {
-		who = "@" + from.Handle + " on " + s.server()
+	if handle := mailHandle(from.Handle); handle != "" {
+		who = "@" + handle + " on " + s.server()
 	}
 	subject := who + " shared something with you"
 	if c != nil && c.Audience == sharingdomain.AudiencePublic {

@@ -282,7 +282,7 @@ func (s *Service) CheckInvite(ctx context.Context, token string) (InviteInfo, er
 	if err != nil {
 		return InviteInfo{}, err
 	}
-	return InviteInfo{Email: inv.Email, Role: inv.Role, InvitedBy: by.Label(), ExpiresAt: kernel.Millis(inv.ExpiresAt)}, nil
+	return InviteInfo{Email: inv.Email, Role: inv.Role, InvitedBy: inviterName(sharingdomain.Profile{}, by), ExpiresAt: kernel.Millis(inv.ExpiresAt)}, nil
 }
 
 // InviteEmail is the address an open invite is for. Sign-in uses it to email

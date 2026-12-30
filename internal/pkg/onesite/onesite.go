@@ -1,9 +1,11 @@
 package onesite
 
 import (
+	"net"
 	"net/netip"
 	"strings"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -48,16 +50,27 @@ func site(host string) string {
 
 // ReadsAsAddress reports whether a mail program may make a link of name, or of
 // its beginning: it has a "www.", or a dot before a top-level domain that
-// exists, or it is an address of numbers. mai.tran is none of these. name is in
-// small letters, digits, dots, dashes and underscores, as an @name is.
+// exists, or it is an address of numbers. mai.tran is none of these.
 func ReadsAsAddress(name string) bool {
-	if _, err := netip.ParseAddr(plain(name)); err == nil || strings.Contains(name, "www.") {
+	if host, _, err := net.SplitHostPort(name); err == nil {
+		name = host
+	}
+	name = plain(name)
+	if ascii, err := idna.Lookup.ToASCII(name); err == nil {
+		name = ascii
+	}
+	if _, err := netip.ParseAddr(name); err == nil || strings.Contains(name, "www.") {
 		return true
 	}
 	for _, label := range strings.Split(name, ".")[1:] {
-		end, _, _ := strings.Cut(strings.ReplaceAll(label, "_", "-"), "-")
-		if end != "" && listed("a."+end) {
+		// Dashes can be part of a top-level domain (xn--p1ai) or end a link.
+		if label != "" && listed("a."+label) {
 			return true
+		}
+		for i, r := range label {
+			if i > 0 && (r == '-' || r == '_') && listed("a."+label[:i]) {
+				return true
+			}
 		}
 	}
 	return false
