@@ -5,13 +5,38 @@ import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { aReply, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import type { ArtifactAccess, PostView, ThreadView } from "@cadenza/app-transport/api";
+import { textAt } from "../../test/textSize";
 import { CommentSheet } from "./CommentSheet";
 import { WritersContext } from "./writers";
 import { EditorsContext } from "./Recipient";
 import { useUnsent } from "./useWords";
 import { unsent } from "../../lib/unsent";
 
+const mockShow = jest.fn();
+jest.mock("../../ui/sheetScroll", () => {
+  const real = jest.requireActual<typeof import("../../ui/sheetScroll")>("../../ui/sheetScroll");
+  return { ...real, useSheetScroller: (name?: string) => ({ ...real.useSheetScroller(name), show: mockShow }) };
+});
+
 describe("CommentSheet", () => {
+  it.each([1, 1.35, 1.94, 3.12])("follows the comment below a previous reply (scale %s)", async (scale) => {
+    textAt(scale);
+    const target = { postId: "p1", label: "Findings", spot: { attachment: 0, block: "Findings" } };
+    const prior = "Previous comment. ".repeat(40).trim();
+    const replies = [aReply({ kind: "comment", text: prior, spot: target.spot })];
+    await renderInApp(<CommentSheet target={target} replies={replies} agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />, {
+      client: fakeClient({}),
+      shell: fakeShell(),
+    });
+    expect(screen.getByText(prior)).toBeTruthy();
+    mockShow.mockClear();
+    await fireEvent(screen.getByTestId("comment-text"), "focus");
+    expect(mockShow).toHaveBeenCalledTimes(1);
+    await fireEvent(screen.getByTestId("comment-text"), "contentSizeChange", { nativeEvent: {} });
+    expect(mockShow).toHaveBeenCalledTimes(2);
+    textAt(2);
+  });
+
   it("posts to the people sharing a drawing without asking for an agent", async () => {
     const client = fakeClient({ "add-reply": () => ({ reply: "r1" }) });
     const shell = fakeShell();

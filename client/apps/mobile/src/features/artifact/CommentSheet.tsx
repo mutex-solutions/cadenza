@@ -36,9 +36,9 @@ import { useSendError } from "../../app/useWhenBack";
 import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
-import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { SheetField } from "../../ui/SheetField";
 import { unsent } from "../../lib/unsent";
 import { ArtifactReminder } from "./attach/ArtifactReminder";
 import { ArtifactsRow } from "./attach/ArtifactsRow";
@@ -220,7 +220,7 @@ export function CommentSheet(props: {
         {place && !named ? `${whereLine(place, props.post)}. ` : ""}
         {agentReads && "The agent reads it with this version."}
       </Text>
-      <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
+      <SheetField label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
       {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (
         <Button
           title={place.spot && spotOnPart(place.spot) ? "Point again" : "Point at a spot"}

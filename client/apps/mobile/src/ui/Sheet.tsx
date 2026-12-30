@@ -64,7 +64,50 @@ export function Sheet(props: {
   const room = useWindowDimensions().height - keyboard;
   const scale = useTextScale();
   const tight = useVeryLargeText() && keyboard > 0 && room < TIGHT * scale;
-  const lines = props.plain ? undefined : tight ? 1 : large && props.onBack ? 5 : 2;
+  // If two lines of title leave no line to write in, the title scrolls with the field.
+  const short = tight && room - top < SHORT + (2 * TITLE + WRITE) * scale;
+  const lines = props.plain ? undefined : large && props.onBack && !tight ? 5 : 2;
+  const head = (
+    <View style={[styles.head, props.plain && styles.plainHead, short && styles.inBody]}>
+      {props.onBack ? (
+        <Pressable
+          testID="sheet-back"
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={props.onBack}
+          style={({ pressed }) => [styles.x, styles.back, { backgroundColor: pressed ? colors.surface : "transparent" }]}
+        >
+          <Icon name="back" size={22} color={colors.text} />
+        </Pressable>
+      ) : null}
+      <View style={styles.titleBox}>
+        <KeepRoom
+          ghosts={(props.titleRoom ?? []).map((t) => (
+            <Title key={t} style={titleStyle}>
+              {t}
+            </Title>
+          ))}
+        >
+          <Title nativeID={props.titleId} accessibilityRole="header" numberOfLines={lines} style={[titleStyle, { color: colors.text }]}>
+            {props.title}
+          </Title>
+        </KeepRoom>
+      </View>
+      {cross ? (
+        <Pressable
+          testID="sheet-close"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={props.onClose}
+          style={({ pressed }) => [styles.x, { backgroundColor: pressed ? colors.surface : "transparent" }]}
+        >
+          <Icon name="close" size={22} color={colors.text} />
+        </Pressable>
+      ) : props.footer ? null : (
+        <SpokenClose onClose={props.onClose} />
+      )}
+    </View>
+  );
   const footer = props.footer ? (
     <View style={[styles.footer, props.plain && styles.plainFooter, tight && styles.inBody]}>{props.footer}</View>
   ) : null;
@@ -110,55 +153,12 @@ export function Sheet(props: {
             props.clear && { borderColor: colors.line, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1 },
           ]}
         >
-          {props.plain ? null : (
+          {props.plain || short ? null : (
             <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
             </View>
           )}
-          <View style={[styles.head, props.plain && styles.plainHead]}>
-            {props.onBack ? (
-              <Pressable
-                testID="sheet-back"
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                onPress={props.onBack}
-                style={({ pressed }) => [styles.x, styles.back, { backgroundColor: pressed ? colors.surface : "transparent" }]}
-              >
-                <Icon name="back" size={22} color={colors.text} />
-              </Pressable>
-            ) : null}
-            <View style={styles.titleBox}>
-              <KeepRoom
-                ghosts={(props.titleRoom ?? []).map((t) => (
-                  <Title key={t} style={titleStyle}>
-                    {t}
-                  </Title>
-                ))}
-              >
-                <Title
-                  nativeID={props.titleId}
-                  accessibilityRole="header"
-                  numberOfLines={lines}
-                  style={[titleStyle, { color: colors.text }]}
-                >
-                  {props.title}
-                </Title>
-              </KeepRoom>
-            </View>
-            {cross ? (
-              <Pressable
-                testID="sheet-close"
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={props.onClose}
-                style={({ pressed }) => [styles.x, { backgroundColor: pressed ? colors.surface : "transparent" }]}
-              >
-                <Icon name="close" size={22} color={colors.text} />
-              </Pressable>
-            ) : props.footer ? null : (
-              <SpokenClose onClose={props.onClose} />
-            )}
-          </View>
+          {short ? null : head}
           <ScrollView
             key={props.screen}
             {...scroller}
@@ -172,6 +172,7 @@ export function Sheet(props: {
               collapsable={false}
               style={[styles.body, props.plain && styles.plainBody, { minHeight: props.minBody }]}
             >
+              {short ? head : null}
               <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
               {tight ? footer : null}
             </View>
@@ -206,6 +207,11 @@ function SpokenClose(props: { onClose: () => void }) {
 
 /** Title, footer and a few lines take about this much at 100 % text. */
 const TIGHT = 250;
+/** What is above and below the title and what scrolls, whatever the size of the text. */
+const SHORT = 56;
+/** A line of the title and a line you write in at 100 % text. */
+const TITLE = 26;
+const WRITE = 34;
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
@@ -226,7 +232,7 @@ const styles = StyleSheet.create({
   bar: { width: 38, height: 5, borderRadius: 3 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
   titleBox: { flex: 1 },
-  title: { fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2, ...readFirst },
+  title: { fontFamily: MONO, fontSize: 20, lineHeight: TITLE, fontWeight: "700", letterSpacing: -0.2, ...readFirst },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   back: { marginLeft: -12 },
   // Starts no higher than the title, which is read first.
