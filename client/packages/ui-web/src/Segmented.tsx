@@ -15,31 +15,27 @@ export interface SegmentedProps<T extends string> {
   onChange: (value: T) => void;
   small?: boolean;
   disabled?: boolean;
-  /** A choice is being saved: another is taken after it. Unlike disabled, the focus stays where it is. */
-  busy?: boolean;
+  /** Keeps focus while saving. Use "interactive" when the caller can queue another choice. */
+  busy?: boolean | "interactive";
 }
 
 /** One choice of a few, side by side: a radio group where arrow keys move and choose, Tab enters on the chosen one. */
 export function Segmented<T extends string>({ label, options, value, onChange, small, disabled, busy }: SegmentedProps<T>) {
   const box = useRef<HTMLDivElement>(null);
-  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step || disabled) return;
     e.preventDefault();
-    if (busy) return;
-    const i = Math.max(
-      0,
-      options.findIndex((o) => o.value === value),
-    );
+    if (busy === true) return;
     const next = options[(i + step + options.length) % options.length];
     if (!next) return;
-    onChange(next.value);
+    if (next.value !== value) onChange(next.value);
     box.current?.querySelectorAll<HTMLButtonElement>("button")[options.indexOf(next)]?.focus();
   };
   // With none chosen Tab enters on the first one, and chooses nothing.
   const chosen = options.some((o) => o.value === value);
   return (
-    <div ref={box} className={`seg${small ? " sm" : ""}`} role="radiogroup" aria-label={label} aria-busy={busy || undefined}>
+    <div ref={box} className={`seg${small ? " sm" : ""}`} role="radiogroup" aria-label={label} aria-busy={!!busy || undefined}>
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -48,8 +44,8 @@ export function Segmented<T extends string>({ label, options, value, onChange, s
           aria-checked={o.value === value}
           tabIndex={o.value === value || (i === 0 && !chosen) ? 0 : -1}
           disabled={disabled}
-          onKeyDown={onKey}
-          onClick={() => !busy && o.value !== value && onChange(o.value)}
+          onKeyDown={(e) => onKey(e, i)}
+          onClick={() => busy !== true && o.value !== value && onChange(o.value)}
         >
           {o.icon && <Icon name={o.icon} size={16} />}
           {o.label}
