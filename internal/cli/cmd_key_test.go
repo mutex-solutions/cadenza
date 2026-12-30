@@ -333,6 +333,27 @@ func TestKeyStatus(t *testing.T) {
 	}
 }
 
+// Where no key helper can be installed, every use of the command ends at once:
+// nobody is asked, no program starts, and no advice is given that can't be
+// followed there.
+func TestKeyCommandWithoutAHelperForTheSystem(t *testing.T) {
+	if keywire.SocketPath("windows") != "" {
+		t.Error("there is a key helper for Windows: its tests are skipped there")
+	}
+	old := keySocketPath
+	t.Cleanup(func() { keySocketPath = old })
+	keySocketPath = ""
+	for _, args := range [][]string{{"status"}, {"pair"}, {"use", "npm", "--", "no-such-program"}} {
+		h := newKeyHome(t, stateServer("", ""))
+		if code := h.key(t, args...); code != spec.ExitUnreachable || h.out.Len() != 0 || len(h.calls) != 0 {
+			t.Errorf("%q: exit %d, %q, asked %q", args, code, &h.out, h.calls)
+		}
+		if said := h.errOut.String(); !strings.Contains(said, "doesn't work on this system") || !strings.Contains(said, "carry on without the key") || strings.Contains(said, "install") {
+			t.Errorf("%q: %s", args, said)
+		}
+	}
+}
+
 func TestKeyHelp(t *testing.T) {
 	for _, args := range [][]string{{}, {"--help"}, {"help"}, {"help", "use"}, {"use", "-h"}, {"use", "npm", "--help", "--", "npm"}, {"pair", "--help"}} {
 		h := newKeyHome(t, stateServer("", ""))

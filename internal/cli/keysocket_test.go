@@ -26,11 +26,10 @@ import (
 // connection. All are over when the test is.
 func helperAt(t *testing.T, serve func(c net.Conn)) {
 	t.Helper()
-	short := "/tmp" // t.TempDir is too long for a socket, and TMPDIR may be
-	if runtime.GOOS == "windows" {
-		short = ""
+	if keywire.SocketPath(runtime.GOOS) == "" {
+		t.Skip("there is no key helper for this system: `cadenza key` ends before it looks for one (TestKeyCommandWithoutAHelperForTheSystem)")
 	}
-	dir, err := os.MkdirTemp(short, "k")
+	dir, err := os.MkdirTemp("/tmp", "k") // t.TempDir is too long for a socket, and TMPDIR may be
 	if err != nil {
 		t.Fatal(err)
 	}
