@@ -6,7 +6,7 @@ const T = S.companySignin;
 const of = (said: string) => failedWords("?" + new URLSearchParams({ error: said }).toString());
 
 it("has words for each code, and one sentence for any other", () => {
-  for (const [code, words] of Object.entries(T.failed)) expect(of(code)).toBe(words);
+  for (const [code, words] of Object.entries(T.failed)) expect(of(code)).toBe(code === "sso_not_company" ? T.privateGoogle : words);
   for (const said of ["new_code", "toString", "__proto__", "Call 555 0100 to unlock your account"]) expect(of(said)).toBe(T.failedOther);
   expect(failedWords("")).toBeUndefined();
   expect(failedWords("?error=")).toBeUndefined();
@@ -15,6 +15,29 @@ it("has words for each code, and one sentence for any other", () => {
 it("says in short what to do next", () => {
   expect(of("sso_account_exists")).toBe("Sign in another way, then connect it in Settings.");
   expect(of("sso_off")).toBe("Company sign-in is off here. Sign in another way.");
+});
+
+it("names the company domain of a refused Google account, or says that it is a private one", () => {
+  const from = (company: string) => failedWords("?" + new URLSearchParams({ error: "sso_not_company", company }).toString());
+  expect(from("acme.org")).toBe("Your Google account belongs to acme.org. An admin can add that domain.");
+  expect(from("bücher.example")).toBe(T.otherCompany("bücher.example"));
+  for (const none of [from(""), of("sso_not_company")]) expect(none).toBe("This is a private Google account. Use your company's.");
+  expect(from("a".repeat(150))).toBe(T.otherCompany("a".repeat(100)));
+});
+
+it("shows nothing but a domain's characters from the link", () => {
+  for (const company of [
+    "https://evil.example/x",
+    "acme.org. Call 555 0100",
+    "<b>acme.org</b>",
+    "a@b.org",
+    "acme.org\n",
+    "\u202Eacme.org",
+  ]) {
+    const said = failedWords("?" + new URLSearchParams({ error: "sso_not_company", company }).toString());
+    expect(said).toBe("Use your company's Google account, or ask your admin.");
+  }
+  expect(failedWords("?error=sso_off&company=acme.org")).toBe(T.failed.sso_off);
 });
 
 it("knows the sentences of older servers, and shows nothing a link adds to them", () => {

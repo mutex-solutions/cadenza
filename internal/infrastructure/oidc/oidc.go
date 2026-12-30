@@ -112,7 +112,8 @@ func (s *SSO) verify(ctx context.Context, p *gooidc.Provider, clientID, raw stri
 		return nil, signInFailed("the provider's ID token could not be read", err)
 	}
 	return &access.SSOClaims{Issuer: idt.Issuer, Subject: idt.Subject, Nonce: idt.Nonce, Email: cl.Email,
-		EmailVerified: bool(cl.EmailVerified), Name: cl.Name, Username: cl.Username, Groups: groupNames(cl.Groups), Expiry: idt.Expiry}, nil
+		EmailVerified: bool(cl.EmailVerified), Name: cl.Name, Username: cl.Username, Groups: groupNames(cl.Groups),
+		HostedDomain: cl.hostedDomain(), Expiry: idt.Expiry}, nil
 }
 
 func (s *SSO) oauth(p *gooidc.Provider, c access.SSOConfig, redirectURI string) *oauth2.Config {

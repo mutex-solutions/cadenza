@@ -25,6 +25,7 @@ func testSignin(t *testing.T, a access.Store) {
 	testSSOAndLog(t, a)
 	testRecoveryRace(t, a)
 	testUnconnectedCompanySignIn(t, a)
+	testGoogleCompanySignIn(t, a)
 	t.Run("SigninProofs", func(t *testing.T) { testSigninProofs(t, a) })
 }
 
@@ -52,7 +53,7 @@ func testRecoveryRace(t *testing.T, a access.Store) {
 }
 
 // company is a provider that signs in whoever has the verified address.
-type company struct{ email, nonce string }
+type company struct{ email, nonce, hd string }
 
 func (c *company) AuthURL(_ context.Context, _ access.SSOConfig, r access.SSORequest) (string, error) {
 	c.nonce = r.Nonce

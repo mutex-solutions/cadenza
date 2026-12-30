@@ -91,7 +91,16 @@ On a Public server, someone who lost their passkey can use any of these:
 - **An email code**, sent to the address of their account. If the server can't send email yet, set
   `CADENZA_SMTP_URL` and `CADENZA_SMTP_FROM`, restart it and turn on **Email code** in **Settings → Server admin →
   Sign-up and sign-in**. It then works for everyone who has confirmed an address.
-- **Company sign-in**, if they used it with this account before.
+- **Company sign-in**, if they used it with this account before. With Google as the provider and domains set under
+  **Who can join**, only Google accounts that belong to a company with one of those domains get in; the domain of the
+  email address doesn't count. This is checked at each sign-in. The server's owner always gets in with a Google account
+  they connected, whatever its domain.
+  - **A company with several domains:** list the one Google names for its accounts. When somebody is refused, the
+    sign-in page and the server's log name it.
+  - **After the update to v0.3.27:** look through the members in **Settings → Server admin → Users**. Existing sign-ins
+    and passkeys still work, even for people Google sign-in would now refuse.
+  - **Google behind your company's own SSO server:** that server has to check who belongs to the company. Cadenza goes
+    by the domain of the email address there.
 - **A code from a signed-in device**, if a phone or browser of theirs is still signed in: **Use a code from a signed-in
   device** on the sign-in page, approved on that device in **Settings → Devices**. This sign-in ends no later than the
   one that approved it, and it can't add a passkey.
