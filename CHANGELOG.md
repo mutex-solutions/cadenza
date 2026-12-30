@@ -3,6 +3,55 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.26
+
+Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
+
+### What you notice
+
+- **A renamed note shows its new name** when you open its latest version, too. Earlier versions keep the names they had.
+- **What you couldn't send stays.** Web, Phone: a comment you were writing when a new version replaced the one you were reviewing is kept under **Not sent**, with its quote and its part. The warning about an answer or a comment that wasn't sent stays when you are back online.
+- **Another server at the same address.** Web, Phone: your unsent notes stay with the server you wrote them for, if that one ran this version or later. The phone doesn't sign you in to the new one while such notes wait.
+- **Servers with the same name** show their addresses, also where you choose where to save something.
+- **Writing with large text.** Phone: the line you write in stays above the keyboard in long answers and comments, even inside a very long word on Android.
+- **Charts split into rows or columns** draw again, fit a phone, and a screen reader can read their values, up to 50 rows of each table.
+- **Comments from an agent** say that they are from an agent, and whose it is.
+
+### Repairs
+
+- Web, Phone: a change to the look during the first settings sync is kept. **Use synced settings** also takes the default look.
+- Web, Phone: a note no longer gets a line twice when a save arrived but its answer was lost.
+- Web: a press on a row in the library opens that row, also when new results come in at that moment. A row chosen with the keyboard stays chosen.
+- Web: keys pressed while a page is still loading do what they should. Words typed right after opening the search go into the search.
+- Web: a page that didn't open tries again by itself, also when the browser says it is offline but your server is in your own network.
+- Web: notes for one server no longer wait for another that is away.
+- Web: when you close the tab of a new note, it gets its first version at once more often. If the browser's last message is lost, the server makes it a few minutes later, as before.
+- Web: a long server address is readable in **Save a copy** at every text size.
+- Phone: **Yours** also shows the notes that are only on this phone. Clearing a filter leaves **Needs you** and **Starred** as they are.
+- Phone: an artifact opens again once its viewer can be loaded, at the page you asked for.
+- Phone: signing out of one server leaves the notifications of the others.
+- Phone: files are uploaded only to your server or the place it names for its files.
+- Phone: a search right after signing in no longer leaves the library empty offline.
+- A name inside an email link no longer counts as a mention. Somebody whose name looks like a contact's is marked, also when it is written with look-alike letters.
+- A `.cadenza` file of a note brings the pictures of its blocks, so that others can open it.
+- An approved computer that never picks up its connection goes from the list a day after its code ran out.
+- Web, Phone: the buttons under **Share** stay where they are while you press. **Undo** puts a row back in its place under **Starred**.
+- Web: the choice of picture size works while Settings still loads.
+
+### For agents
+
+- Windows: opened and downloaded files get names that Windows accepts, also for reserved names and names that end with a dot or a space.
+- When the CLI can't write to its folder, for example inside a sandbox, it says so and names the folder.
+- Recovery codes in a text are hidden like keys.
+
+### If you run your own server
+
+- **After restoring an older backup,** `open-links close` with a list saved by this version or later also keeps stopped invitations stopped and removed copies out of people's libraries. A list from an earlier version gives a warning about what it can't check.
+- A restore tells a missing server key from a wrong one.
+- **Sign out everywhere else** checks first that you are still signed in yourself. Changes to accounts and roles at the same time take effect one after the other.
+- Uploads that were started and never finished count for 30 days, not one, toward the limit for such uploads.
+- macOS: the installer and the server agree on folders with an ampersand in their name.
+
 ## v0.3.25
 
 ### What you notice
