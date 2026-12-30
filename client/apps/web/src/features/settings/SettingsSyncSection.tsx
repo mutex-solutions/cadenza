@@ -6,16 +6,26 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Button, Confirm, Dialog, ErrorText, Select, SwitchRow, useAction } from "@cadenza/ui-web";
-import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
+import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
-import { join, setSyncChoice, syncClient, syncThrough, turnOn, useSyncChoice } from "../../app/settingsSync.ts";
+import {
+  addCategory,
+  join,
+  setSyncChoice,
+  syncClient,
+  syncThrough,
+  takeSyncSource,
+  turnOn,
+  useSyncChoice,
+  type Category,
+} from "../../app/settingsSync.ts";
 import { rememberAlso } from "../sources/also.ts";
 import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
 import type { Say } from "./Notice.tsx";
 import "../sources/registry.ts";
 
-const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
+const WHAT: { category: Category; label: string; hint: string }[] = [
   { category: "appearance", label: "Appearance", hint: "Theme, style, colours, font and text size." },
   { category: "notifications", label: "Notifications", hint: "Which kinds notify you, what they show and quiet hours." },
   { category: "notes", label: "Notes", hint: "Who can read a new note. Needs a server on 0.3.7 or newer." },
@@ -24,9 +34,13 @@ const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
 export function SettingsSyncSection({ say }: { say: Say }) {
   const { client, sources } = useServices();
   const st = useSources();
-  const { choice, last, completed } = useSyncChoice();
+  const { choice: confirmed, last, completed } = useSyncChoice();
+  const [proposal, setProposal] = useState<typeof confirmed>();
+  const choice = proposal ?? confirmed;
   const [stopping, setStopping] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The category being turned back on: it joins the others only once it is known whose settings to keep. */
+  const [adding, setAdding] = useState<Category>();
   const [error, setError] = useState("");
   const here = typeof location === "undefined" ? "this server" : location.host;
   const signedIn = st.sources.filter((v) => v.status !== "signed-out");
@@ -50,18 +64,28 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   if (signedOut) options.push({ value: choice.through, label: `${where}, signed out` });
   const offerHosted = st.enabled && !st.hostedOff && here !== HOSTED_LINK_HOST && !st.sources.some((v) => v.source.url === HOSTED_URL);
 
-  const turn = useAction(async (on: boolean) => {
+  const turn = useAction(async (on: boolean, through: string = choice.through) => {
     if (!on) {
       setSyncChoice({ ...choice, on: false });
       return;
     }
-    const to = syncClient(client, sources);
-    if (to && (await turnOn(client, to))) setAsking(true);
+    const to = syncClient(client, sources, through);
+    if (!to) return;
+    setProposal({ ...confirmed, on: true, through, joined: false });
+    let ask = false;
+    try {
+      ask = await turnOn(client, to, through);
+    } finally {
+      if (!ask) setProposal(undefined);
+    }
+    if (ask) setAsking(true);
   });
   // A source chosen while adding it still needs its first-time answer here.
   const resume = useRef(choice.on && !choice.joined);
   const { run } = turn;
   useEffect(() => {
+    const offered = takeSyncSource();
+    if (offered) return void run(true, offered);
     if (!resume.current || !via) return;
     resume.current = false;
     void run(true);
@@ -71,7 +95,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     if (!via) return;
     const id = Symbol();
     pending.current = { id, mode };
-    await join(client, via, mode, id);
+    await join(client, via, mode, id, adding, choice.through);
   });
   // Focus can finish this answer after the original request failed.
   const { setError: clearAnswerError } = answer;
@@ -80,18 +104,47 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     const { mode } = pending.current;
     pending.current = null;
     clearAnswerError(null);
+    setProposal(undefined);
     setAsking(false);
+    setAdding(undefined);
     say(mode === "theirs" ? "This browser now uses your synced settings" : "Your other devices will use this browser's settings");
   }, [completed, clearAnswerError, say]);
-  const toggle = (c: SyncCategory) => {
-    const adding = !choice.categories.includes(c);
-    setSyncChoice({ ...choice, categories: adding ? [...choice.categories, c] : choice.categories.filter((x) => x !== c) });
-    // A category turned back on asks again whose settings to keep.
-    if (adding) void turn.run(true);
+  // A category turned back on asks again whose settings to keep. The others go on syncing meanwhile.
+  const add = useAction(async (c: Category) => {
+    const to = syncClient(client, sources);
+    // Paused: it is chosen, and syncs with the others once this browser is signed in there again.
+    if (!to) return setSyncChoice({ ...choice, categories: [...choice.categories, c] });
+    setAdding(c);
+    let ask = false;
+    try {
+      ask = await addCategory(client, to, c);
+    } finally {
+      if (!ask) setAdding(undefined);
+    }
+    if (ask) setAsking(true);
+  });
+  const toggle = (c: Category) => {
+    if (choice.categories.includes(c)) setSyncChoice({ ...choice, categories: choice.categories.filter((x) => x !== c) });
+    else if (choice.joined) void add.run(c);
+    else {
+      setSyncChoice({ ...choice, categories: [...choice.categories, c] });
+      void turn.run(true);
+    }
+  };
+  const close = () => {
+    pending.current = null;
+    answer.setError(null);
+    setProposal(undefined);
+    setAsking(false);
+    setAdding(undefined);
+    if (proposal && proposal.through !== confirmed.through) return;
+    if (!adding) setSyncChoice({ ...choice, on: false, joined: false });
+    // Answered already, but the source could not be reached: that category goes again, and the others stay.
+    else if (choice.categories.includes(adding)) toggle(adding);
   };
   const choose = (through: string) => {
-    syncThrough(through);
-    if (choice.on) void turn.run(true);
+    if (choice.on) void turn.run(true, through);
+    else syncThrough(through);
   };
   const hosted = () => {
     const r = sources.full.add(HOSTED_URL);
@@ -118,8 +171,8 @@ export function SettingsSyncSection({ say }: { say: Say }) {
               key={w.category}
               label={w.label}
               hint={w.hint}
-              on={choice.categories.includes(w.category)}
-              disabled={turn.busy}
+              on={choice.categories.includes(w.category) || adding === w.category}
+              disabled={turn.busy || add.busy}
               onToggle={() => toggle(w.category)}
             />
           ))}
@@ -138,7 +191,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
           )}
         </div>
       )}
-      <ErrorText error={turn.error} />
+      <ErrorText error={turn.error ?? add.error} />
       {error && (
         <p className="set-note" role="alert">
           {error}
@@ -165,15 +218,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
         </div>
       )}
       {asking && (
-        <Dialog
-          title="Which settings?"
-          onClose={() => {
-            pending.current = null;
-            answer.setError(null);
-            setAsking(false);
-            setSyncChoice({ ...choice, on: false, joined: false });
-          }}
-        >
+        <Dialog title="Which settings?" onClose={close}>
           <p className="dlg-hint">{where} has settings from another device.</p>
           <ErrorText error={answer.error} />
           <div className="dlg-actions stack">

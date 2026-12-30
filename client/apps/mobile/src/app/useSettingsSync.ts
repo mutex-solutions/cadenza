@@ -12,17 +12,19 @@ import {
   joinStamps,
   knowSources,
   newerStamps,
+  noteNotifications,
   notificationValues,
+  onSettingsSaved,
   parseSyncChoice,
   serverHas,
   sourceEntries,
   sourceId,
-  stampChanges,
   stampOwnChanges,
   syncCategory,
   syncNotifications,
   SYNC_OFF,
   type JoinMode,
+  type SeenChoices,
   type Source,
   type Stamps,
   type SyncCategory,
@@ -32,11 +34,15 @@ import {
 } from "@cadenza/app-state";
 import { knownPrefs, type LookPrefs } from "../lib/palette";
 import { STORE_KEYS } from "../lib/storeKeys";
-import { notePrefs } from "../native/notePrefs";
+import { syncNotes, noteValues } from "./syncNotes";
+import { notePrefs, onNoteChoice } from "../native/notePrefs";
 import { secureStore } from "../native/secureStore";
 import type { Appearance } from "../theme";
 import type { SourceConn } from "./connections";
 import type { Sources } from "./useSources";
+
+/** The name of this kind of client beside each value it syncs. */
+const BY = "phone";
 
 /** The phone's appearance as synced values (the web uses the same names). */
 function appearanceValues(appearance: Appearance, look: LookPrefs): Values {
@@ -46,6 +52,8 @@ function appearanceValues(appearance: Appearance, look: LookPrefs): Values {
 export interface SettingsSync {
   choice: SyncChoice;
   last: number;
+  proposal?: SyncChoice;
+  cancel(): void;
   setChoice(c: SyncChoice): void;
   syncNow(): Promise<void>;
   /** Turns sync on through a source; true when it must first ask whose settings to use (then call join). */
@@ -66,8 +74,8 @@ interface Deps {
 
 interface Kept {
   appearance?: Stamps;
-  /** The explicit choice, for this account’s first appearance merge. */
-  appearanceJoin?: JoinMode;
+  /** The first-time answer, for each category that hasn't synced with it yet. */
+  joins?: Partial<Record<SyncCategory, JoinMode>>;
   sources?: Stamps;
   notifications?: Stamps;
   /** The notification choices the last sync saw. */
@@ -107,17 +115,24 @@ export function useSettingsSync(d: Deps): SettingsSync {
       await save(kept.current);
       return setChoice(SYNC_OFF);
     }
-    const start = { ...kept.current, account };
-    // A second sync can start while this one waits for the source.
-    kept.current = { ...start };
-    const out = await syncRound(c, choice.categories, deps.current, start, bySync, () => (current() ? kept.current : undefined));
-    if (!out || !current()) return;
-    // What the person chose meanwhile is newer than what this round brought.
-    const stamps = (of: "appearance" | "sources") => newerStamps(start[of] ?? {}, kept.current[of] ?? {}, out[of] ?? {});
-    kept.current = { ...out, appearance: stamps("appearance"), sources: stamps("sources") };
+    kept.current = { ...kept.current, account };
+    if (!(await syncRound(c, choice.categories, deps.current, bySync, { kept, current })) || !current()) return;
     await save(kept.current);
     setLast(Date.now());
   }, [choice, conn, kept, bySync, setChoice, active]);
+
+  const through = conn(choice.through)?.client;
+  // A choice about notifications goes on at once, with the time it was made at.
+  useEffect(() => {
+    if (!through) return;
+    return onSettingsSaved(through, (saved, byThis, fields) => {
+      if (byThis) return;
+      const { stamps, seen } = noteNotifications(seenPrefs(kept.current), saved, Date.now(), fields);
+      kept.current = { ...kept.current, notifications: stamps, seen };
+      void save(kept.current);
+      if (choice.categories.includes("notifications")) void syncNow().catch(() => undefined);
+    });
+  }, [through, choice, kept, syncNow]);
 
   // Sync when turned on, after a change here (a moment later), and when the app comes back.
   useEffect(() => {
@@ -130,9 +145,12 @@ export function useSettingsSync(d: Deps): SettingsSync {
     return () => sub.remove();
   }, [syncNow]);
 
-  const { turnOn, join } = useFirstTime({ choice, setChoice, conn, kept, deps });
+  const { turnOn, join, proposal, cancel } = useFirstTime({ active, setChoice, conn, kept, deps });
 
-  return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
+  return useMemo(
+    () => ({ choice, last, setChoice, syncNow, turnOn, join, proposal, cancel }),
+    [choice, last, setChoice, syncNow, turnOn, join, proposal, cancel],
+  );
 }
 
 function useSyncChoice(kept: { current: Kept }) {
@@ -153,9 +171,13 @@ function useSyncChoice(kept: { current: Kept }) {
     };
   }, []);
   const setChoice = useCallback(
-    (c: SyncChoice) => {
-      if (kept.current.appearanceJoin && (!c.on || c.through !== active.current?.through || !c.categories.includes("appearance"))) {
-        delete kept.current.appearanceJoin;
+    (c: SyncChoice, joining = false) => {
+      const { joins } = kept.current;
+      if (joins && !joining) {
+        // An answer is about the source and the category it was given for.
+        const stays = c.on && c.through === active.current?.through;
+        const left = Object.entries(joins).filter(([category]) => stays && c.categories.includes(category as SyncCategory));
+        kept.current = { ...kept.current, joins: left.length ? Object.fromEntries(left) : undefined };
         void save(kept.current);
       }
       active.current = c;
@@ -196,7 +218,9 @@ function useKeptStamps(d: Deps) {
     void secureStore.getItemAsync(STORE_KEYS.settingsSyncStamps).then(
       (v) => {
         try {
-          const loaded = v ? (JSON.parse(v) as Kept) : {};
+          // Before every category had an answer, there was one for the appearance.
+          const { appearanceJoin, ...loaded } = v ? (JSON.parse(v) as Kept & { appearanceJoin?: JoinMode }) : {};
+          if (appearanceJoin) loaded.joins = { appearance: appearanceJoin, ...loaded.joins };
           // Sources listed before this loaded were stamped 0; what was kept wins.
           kept.current = { ...kept.current, ...loaded, sources: { ...kept.current.sources, ...loaded.sources } };
         } catch {
@@ -206,6 +230,17 @@ function useKeptStamps(d: Deps) {
       () => undefined,
     );
   }, []);
+
+  useEffect(
+    () =>
+      onNoteChoice((field, value) => {
+        const k = kept.current;
+        const notes = { ...k.notes, [field]: Math.max(Date.now(), (k.notes?.[field] ?? 0) + 1) };
+        kept.current = { ...k, notes, notesSeen: { ...k.notesSeen, [field]: value } };
+        void save(kept.current);
+      }),
+    [],
+  );
 
   const list = d.sources.list;
   const appearance = appearanceValues(d.appearance, d.look);
@@ -234,96 +269,88 @@ function useKeptStamps(d: Deps) {
 
 /** The first turn-on: asks whose settings to use when the source already holds some, and joins with the answer. */
 function useFirstTime(p: {
-  choice: SyncChoice;
-  setChoice(c: SyncChoice): void;
+  active: { current: SyncChoice | null };
+  setChoice(c: SyncChoice, joining: boolean): void;
   conn(through: string): SourceConn | undefined;
   kept: { current: Kept };
   deps: { current: Deps };
 }) {
-  const { conn, setChoice, kept, deps } = p;
-  // The latest choice, for a join that follows a turn-on before React re-renders.
-  const latest = useRef(p.choice);
-  latest.current = p.choice;
+  const { conn, setChoice, kept, deps, active } = p;
+  // The proposal lives only until the page closes. The last confirmed choice keeps syncing.
+  const pending = useRef<{ before: SyncChoice; next: SyncChoice; c: SourceConn }>(undefined);
+  const [proposal, show] = useState<SyncChoice>();
+  const cancel = useCallback(() => {
+    pending.current = undefined;
+    show(undefined);
+  }, []);
   const join = useCallback(
     async (mode?: JoinMode) => {
-      const ch = latest.current;
-      const c = conn(ch.through);
-      if (!c) return;
+      const request = pending.current;
+      if (!request) return;
+      const { next: ch, c, before } = request;
+      const current = () => pending.current === request && active.current === before && conn(ch.through) === c;
+      if (!current()) return;
       const now = Date.now();
-      const next: Kept = { ...kept.current, account: (await c.client.call("me")).owner_id };
-      delete next.appearanceJoin;
+      const was = kept.current;
+      const joins: Kept["joins"] = {};
+      const next: Kept = { ...was, account: (await c.client.call("me")).owner_id, joins };
       for (const [category, local] of await localValues(c, ch.categories, deps.current, next)) {
         const remote = await fetchSynced(c.client, category);
-        if (category === "appearance" && mode) next.appearanceJoin = mode;
-        // Sources are always combined: nothing listed here is removed by joining.
+        if (!current()) return;
+        // Sources are always combined, whatever the answer: nothing listed here is removed by joining.
+        if (category !== "sources" && mode) joins[category] = mode;
         next[category] = joinStamps(category === "sources" ? "mine" : (mode ?? "theirs"), local, remote, next[category] ?? {}, now);
         if (category === "notifications") next.seen = local;
         if (category === "notes") {
           next.notesSeen = local;
           // Written down before its stamp, which alone would be read as a choice of the old default.
-          if (next.notes?.notes_start) await notePrefs.setStart(await notePrefs.start());
+          if (next.notes?.notes_start) await notePrefs.setStart(await notePrefs.start(), true);
         }
       }
+      // What was changed here while the source was read stays the newest.
+      for (const category of ["appearance", "notifications", "notes", "sources"] as const) {
+        const noted = kept.current[category];
+        if (noted && next[category]) next[category] = newerStamps(was[category] ?? {}, noted, next[category]);
+      }
+      if (!current()) return;
       kept.current = next;
+      cancel();
+      setChoice({ ...ch, on: true, joined: true }, true);
       await save(next);
-      latest.current = { ...ch, on: true, joined: true };
-      setChoice(latest.current);
     },
-    [conn, setChoice, kept, deps],
+    [conn, setChoice, kept, deps, active, cancel],
   );
 
   const turnOn = useCallback(
     async (through: string, categories: SyncCategory[]) => {
-      const first = !latest.current.joined || latest.current.through !== through;
-      const starting = { ...latest.current, on: true, through, categories, joined: false };
-      latest.current = starting;
-      setChoice(starting);
-      const c = conn(through);
-      if (!c) return false;
-      try {
-        for (const [category, local] of await localValues(c, categories, deps.current, kept.current)) {
-          if (category !== "sources" && asksWhose(first, local, await fetchSynced(c.client, category))) return true;
+      const before = active.current,
+        c = conn(through);
+      if (!before || !c) return false;
+      const first = !before.joined || before.through !== through;
+      const next = { ...before, on: true, through, categories, joined: false };
+      const request = { before, next, c };
+      pending.current = request;
+      for (const [category, local] of await localValues(c, categories, deps.current, kept.current)) {
+        if (category === "sources") continue;
+        const remote = await fetchSynced(c.client, category);
+        if (pending.current !== request || active.current !== before || conn(through) !== c) return false;
+        if (asksWhose(first, local, remote)) {
+          show(next);
+          return true;
         }
-        await join();
-        return false;
-      } catch (e) {
-        if (latest.current === starting) {
-          latest.current = { ...starting, on: false };
-          setChoice(latest.current);
-        }
-        throw e;
       }
+      if (pending.current === request) await join();
+      return false;
     },
-    [conn, join, setChoice, kept, deps],
+    [conn, join, kept, deps, active],
   );
-  return { turnOn, join };
+  return { turnOn, join, proposal, cancel };
 }
 
 const syncsNotes = async (c: SourceConn, categories: SyncCategory[]) =>
   categories.includes("notes") && (await serverHas(c.client, "notes"));
 
-/** The choices about notes as synced values; the web uses the same names. */
-const noteValues = async (): Promise<Values> => ({
-  notes_start: await notePrefs.start(),
-  everything_seen: await notePrefs.flag("notesNoticeSeen"),
-});
-
-/** The choices about notes change in several places, so what differs from the last sync is stamped as changed now. */
-async function syncNotes(c: SourceConn, k: Kept): Promise<Pick<Kept, "notes" | "notesSeen">> {
-  const here = await noteValues();
-  const forgotten = await notePrefs.forgotten();
-  // The person left this phone and is back: their account's choices win, and what is here now is no change to send.
-  if (forgotten) k = { ...k, notes: {}, notesSeen: undefined };
-  // Nobody chose how notes start: the default may be another than the last sync saw, and that is no change to send.
-  const seen = k.notesSeen && ((await notePrefs.chosenStart()) ? k.notesSeen : { ...k.notesSeen, notes_start: here.notes_start });
-  const own = seen ? stampChanges(seen, here, k.notes ?? {}, Date.now()) : (k.notes ?? {});
-  const r = await syncCategory(c.client, "notes", here, own, "phone");
-  const { notes_start: start, everything_seen: noticeSeen } = r.apply;
-  if (start === "owner" || start === "level") await notePrefs.setStart(start);
-  else if (forgotten || r.stamps.notes_start) await notePrefs.setStart(await notePrefs.start());
-  if (typeof noticeSeen === "boolean") await notePrefs.setFlag("notesNoticeSeen", noticeSeen);
-  return { notes: r.stamps, notesSeen: await noteValues() };
-}
+const seenPrefs = (k: Kept): SeenChoices => ({ stamps: k.notifications ?? {}, seen: k.seen });
 
 /** This phone's values for each chosen category. */
 async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k: Kept): Promise<[SyncCategory, Values][]> {
@@ -335,64 +362,89 @@ async function localValues(c: SourceConn, categories: SyncCategory[], d: Deps, k
   return out;
 }
 
-/** syncRound syncs each chosen category through the chosen source, applies what's newer there, and returns what to keep. */
-async function syncRound(
-  c: SourceConn,
-  categories: SyncCategory[],
-  d: Deps,
-  k: Kept,
-  bySync: BySync,
-  current: () => Kept | undefined,
-): Promise<Kept | undefined> {
-  const { appearanceJoin, ...out } = k;
-  if (categories.includes("appearance")) {
-    const r = await syncCategory(
-      c.client,
-      "appearance",
-      appearanceValues(d.appearance, d.look),
-      k.appearance ?? {},
-      "phone",
-      appearanceJoin,
-    );
-    const latest = current();
-    if (!latest || latest.appearanceJoin !== appearanceJoin) return;
-    // A slow reply can still supply the font even if the person just changed the colours.
-    for (const key of Object.keys(r.apply)) {
-      if ((latest.appearance?.[key] ?? 0) > (k.appearance?.[key] ?? 0)) delete r.apply[key];
-    }
-    if (appearanceJoin) {
-      delete latest.appearanceJoin;
-      void save(latest);
-    }
+/** What is kept, and whether the round is still wanted. */
+interface Round {
+  kept: { current: Kept };
+  current(): boolean;
+}
+
+/**
+ * Syncs each chosen category through the chosen source, applies what's newer there and keeps the stamps of each as soon
+ * as it is done. False when nobody wants the round any more.
+ */
+async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, bySync: BySync, { kept, current }: Round): Promise<boolean> {
+  const has = await syncsNotes(c, categories);
+  for (const category of ["appearance", "notifications", "notes", "sources"] as const) {
+    if (!categories.includes(category) || (category === "notes" && !has)) continue;
+    if (!current()) return false;
+    const k = kept.current;
+    const join = k.joins?.[category];
+    // A round that ran beside this one may have brought the first answer already.
+    const wanted = () => (current() && kept.current.joins?.[category] === join ? kept.current : undefined);
+    const done = await SYNC[category](c, k, wanted, d, bySync);
+    if (!done || !wanted()) return false;
+    const joins = { ...kept.current.joins };
+    delete joins[category];
+    kept.current = { ...kept.current, ...done, joins: Object.keys(joins).length ? joins : undefined };
+    void save(kept.current);
+  }
+  return true;
+}
+
+/** Syncs one category, and returns what to keep of it; undefined when nobody wants the round any more. */
+type SyncOne = (c: SourceConn, k: Kept, wanted: () => Kept | undefined, d: Deps, bySync: BySync) => Promise<Partial<Kept> | undefined>;
+
+const SYNC: Record<SyncCategory, SyncOne> = {
+  async appearance(c, k, wanted, d, bySync) {
+    const r = await syncCategory(c.client, "appearance", {
+      local: appearanceValues(d.appearance, d.look),
+      stamps: k.appearance ?? {},
+      by: BY,
+      join: k.joins?.appearance,
+      latest: () => wanted() && (wanted()?.appearance ?? {}),
+    });
+    if (!r) return undefined;
     bySync.appearance = { ...r.apply };
     const { appearance } = r.apply;
     const look = knownPrefs(r.apply);
     if (appearance === "auto" || appearance === "light" || appearance === "dark") d.setAppearance(appearance);
     if (Object.keys(look).length) d.setLook(look);
-    out.appearance = r.stamps;
-  }
-  if (categories.includes("notifications")) {
-    const r = await syncNotifications(c.client, { stamps: k.notifications ?? {}, seen: k.seen }, "phone", Date.now());
-    out.notifications = r.stamps;
-    out.seen = r.seen;
-  }
-  if (await syncsNotes(c, categories)) Object.assign(out, await syncNotes(c, k));
-  if (categories.includes("sources")) {
+    return { appearance: r.stamps };
+  },
+  async notifications(c, k, wanted) {
+    const kept = () => {
+      const now = wanted();
+      return now && seenPrefs(now);
+    };
+    const r = await syncNotifications(c.client, kept, { by: BY, join: k.joins?.notifications });
+    return r && { notifications: r.stamps, seen: r.seen };
+  },
+  notes: syncNotes,
+  async sources(c, k, wanted, d, bySync) {
+    const sent = k.sources ?? {};
     const list = d.sources.listNow();
-    const r = await syncCategory(c.client, "sources", sourceEntries(list, k.sources ?? {}), k.sources ?? {}, "phone");
+    const r = await syncCategory(c.client, "sources", {
+      local: sourceEntries(list, sent),
+      stamps: sent,
+      by: BY,
+      join: undefined,
+      // What changes here meanwhile is compared below, once the list is as the source has it.
+      latest: () => wanted() && sent,
+    });
+    if (!r) return undefined;
     const apply = r.apply as Record<string, SyncedSource>;
     bySync.sources = Object.fromEntries(
       Object.entries(apply).map(([id, v]) => [id, isRemoved(v) ? { removed: true } : { url: v.url, name: v.name }]),
     );
     await applySources(d.sources, list, apply);
-    out.sources = { ...r.stamps };
+    const stamps = { ...r.stamps };
     // Signed in to while the removal was on its way: the person's choice is the newer one.
     for (const s of d.sources.listNow()) {
-      if (!s.removedElsewhere && isRemoved(apply[s.id])) out.sources[s.id] = (r.stamps[s.id] ?? 0) + 1;
+      if (!s.removedElsewhere && isRemoved(apply[s.id])) stamps[s.id] = (r.stamps[s.id] ?? 0) + 1;
     }
-  }
-  return out;
-}
+    return { sources: newerStamps(sent, wanted()?.sources ?? {}, stamps) };
+  },
+};
 
 /**
  * Adds, renames or removes the sources another device changed; a new one arrives signed out. One that stayed here

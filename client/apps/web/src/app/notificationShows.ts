@@ -2,7 +2,7 @@
 // One to show less is kept here until the server confirms it, and until then this browser's notifications say nothing of
 // what they are about (public/sw.js). One to show more stays only in this page. Each goes with the number of
 // the choice it was made on, so the server refuses to show more when somebody chose since, in whatever order they arrive.
-import { showsMore, showsNow, type Shows } from "@cadenza/app-state";
+import { choosing, showsMore, showsNow, type Shows } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { accountOf, read, SIGNED_IN, write } from "./kept.ts";
@@ -140,8 +140,11 @@ export class ShowsSending {
     return flight;
   }
 
-  private send(shows: Shows, rev: number | undefined, noWait: boolean) {
-    return this.client.call("notification-settings-change", { body: { shows, shows_rev: rev }, keepalive: true, noWait });
+  private send(shows: Shows, rev: number | undefined, noWait: boolean, current: () => boolean) {
+    const body = { shows, shows_rev: rev };
+    return choosing(this.client, this.client.call("notification-settings-change", { body, keepalive: true, noWait }), current, () => [
+      "shows",
+    ]);
   }
 
   /** A navigation can cut off the answer shortly before pagehide. */
@@ -160,7 +163,7 @@ export class ShowsSending {
   }
 
   private async more(server: NotificationSettings, shows: Shows, current: () => boolean) {
-    const send = () => this.send(shows, server.shows_rev, true);
+    const send = () => this.send(shows, server.shows_rev, true, current);
     const before = showsNow(server);
     let undo = false;
     let handedOff = false;
@@ -214,7 +217,7 @@ export class ShowsSending {
       return said;
     };
     const flight = this.fly(
-      this.send(shows, rev, false).then(settled, (e: unknown) => {
+      this.send(shows, rev, false, current).then(settled, (e: unknown) => {
         // Refused: somebody chose since, and that shows even less.
         const now = refusal(e);
         if (now) settled(now);

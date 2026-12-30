@@ -209,7 +209,7 @@ describe("useSettingsSync", () => {
         categories: event === "category" ? ["notifications"] : choice.categories,
       }),
     );
-    expect(JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!)).not.toHaveProperty("appearanceJoin");
+    expect(JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!).joins?.appearance).toBeUndefined();
   });
 
   it("does not repeat a successful appearance merge when notifications fail", async () => {
