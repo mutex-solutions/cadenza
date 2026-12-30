@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
-
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -16,16 +16,15 @@ import (
 // may walk through, so a retry can never loop forever.
 const maxAskRetryChain = 64
 
-// Ask creates a question and returns at once. An automatic retry
-// id (cli-/auto-) replays the earlier question only while it is still open,
-// then advances to a new one; an explicit retry id always replays the first
-// question so a lost response can be retried safely even after an answer.
+// Ask returns the question id at once. An automatic retry keeps that id
+// while the question is open or its answer still awaits pickup. An explicit
+// retry id always returns the first question.
 func (s *Service) Ask(ctx context.Context, a Actor, in AskInput) (AskOutput, error) {
 	in = in.withReasons()
 	if err := checkAsk(in); err != nil {
 		return AskOutput{}, err
 	}
-	prev, retryID, err := s.replayOpenAsk(ctx, a, in.RetryID)
+	prev, retryID, err := s.resolveAsk(ctx, a, in.RetryID)
 	if err != nil {
 		return AskOutput{}, err
 	}
@@ -146,39 +145,54 @@ func isAutoAskRetryID(id string) bool {
 	return strings.HasPrefix(id, "cli-") || strings.HasPrefix(id, "auto-")
 }
 
-// replayOpenAsk resolves base to an existing question or the retry id of
-// the question to create. Explicit retry ids replay their question whatever
-// its status; automatic ones follow a bounded chain, replaying an open
-// question and deriving a fresh retry id after each closed one.
-func (s *Service) replayOpenAsk(ctx context.Context, a Actor, base string) (*Question, string, error) {
-	if !isAutoAskRetryID(base) {
-		prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, base)
-		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-			return nil, "", err
-		}
-		if err == nil {
-			return prev, "", nil
-		}
+// resolveAsk follows automatic retry ids to the pending question or the
+// next unused id. Explicit ids never advance.
+func (s *Service) resolveAsk(ctx context.Context, a Actor, base string) (*Question, string, error) {
+	prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, base)
+	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, base, nil
 	}
-	retryID := base
-	for closed := 0; ; closed++ {
-		prev, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, retryID)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return nil, retryID, nil
+	if err != nil {
+		return nil, "", err
+	}
+	if !isAutoAskRetryID(base) {
+		return prev, "", nil
+	}
+	for closed := 0; !prev.Open(); closed++ {
+		// Older servers advanced before pickup. Only the last question's
+		// answer can keep an automatic retry on that question.
+		retryID := nextRetryID(base, prev.ID)
+		if closed < maxAskRetryChain {
+			next, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, retryID)
+			if err == nil {
+				prev = next
+				continue
+			}
+			if !kernel.Is(err, kernel.KindNotFound) {
+				return nil, "", err
+			}
 		}
-		if err != nil {
-			return nil, "", err
-		}
-		if prev.Open() {
-			return prev, "", nil
+		if prev.Status == librarydomain.QuestionAnswered {
+			answer, err := s.store.WaitedAnswer(ctx, a.Owner, prev.ID, liveSince(s.clock.Now()))
+			if kernel.Is(err, kernel.KindNotFound) {
+				// Taken back between reads: the question is open again.
+				return prev, "", nil
+			}
+			if err != nil {
+				return nil, "", err
+			}
+			// A correction comes after pickup. It must not hide a later ask.
+			if answer.SessionID == a.SessionID && answer.DeliveredAt == nil && answer.Seq == answer.FirstSeq {
+				return prev, "", nil
+			}
 		}
 		if closed >= maxAskRetryChain {
 			return nil, "", kernel.Conflict("ask retry id %s has too many earlier questions", base).
 				WithFix("pass a new --retry-id or ask without one")
 		}
-		retryID = nextRetryID(base, prev.ID)
+		return nil, retryID, nil
 	}
+	return prev, "", nil
 }
 
 // nextRetryID derives the retry id after prev from the original retry id and

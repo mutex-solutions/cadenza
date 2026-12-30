@@ -27,29 +27,40 @@ func (w *world) runFrom(cwd string, args ...string) (string, int) {
 	return out.String(), code
 }
 
-// The same question asked again after it was answered is a new question, and
+// The same question asked again after pickup is a new question, and
 // waiting on it does not show the old answer at once.
-func TestAskSameQuestionAfterAnswerIsNew(t *testing.T) {
+func TestAskSameQuestionAfterPickupIsNew(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	first := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?")
+	args := []string{"ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"}
+	first := w.mustRun(args...)
 	q1 := first["question"].(string)
-	if again := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"); again["question"] != q1 {
+	if again := w.mustRun(args...); again["question"] != q1 {
 		t.Fatalf("a retry while open must return the same question: %v", again)
 	}
 	if _, err := w.Library.Answer(context.Background(), w.owner, q1, library.AnswerInput{Text: "yes"}); err != nil {
 		t.Fatal(err)
 	}
-	second := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?")
+	again := w.mustRun(args...)
+	if again["question"] != q1 || again["thread"] != first["thread"] {
+		t.Fatalf("retry before pickup: %v, want %v", again, first)
+	}
+	if out, code := w.run("wait", q1, "--timeout", "0"); code != 0 || !strings.Contains(out, `"yes"`) {
+		t.Fatalf("pickup: %d %s", code, out)
+	}
+	if items := w.mustRun("inbox")["items"].([]any); len(items) != 0 {
+		t.Fatalf("waited answer returned as news: %v", items)
+	}
+	second := w.mustRun(args...)
 	q2 := second["question"].(string)
 	if q2 == q1 {
-		t.Fatal("re-asking after an answer must create a new question")
+		t.Fatal("re-asking after pickup must create a new question")
 	}
 	if out, code := w.run("wait", q2, "--timeout", "0"); code != spec.ExitStillOpen ||
 		!strings.Contains(out, `"status":"open"`) || strings.Contains(out, "yes") {
 		t.Fatalf("the new question must still be open: exit %d %s", code, out)
 	}
-	if retry := w.mustRun("ask", "--why", "test reason", "--if-yes", "go on", "--if-no", "stop", "Ship it?"); retry["question"] != q2 {
+	if retry := w.mustRun(args...); retry["question"] != q2 {
 		t.Fatalf("a retry of the re-ask must return the same question: %v", retry)
 	}
 }

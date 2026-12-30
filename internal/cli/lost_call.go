@@ -15,7 +15,7 @@ import (
 
 // once says what a call that changes something does when it is made twice.
 var once = map[string]string{
-	"post": "it is posted once", "ask": "it is asked once",
+	"post":  "it is posted once",
 	"reply": "it is stored once", "done": "it is stored once", "archive": "it is stored once", "withdraw": "it is stored once",
 	"share": "it is stored once", "artifact-request": "it is asked once", "add-template": "it is stored once", "shared-note-save": "it is stored once",
 }
@@ -28,6 +28,8 @@ func lostFix(name string, params map[string]string) string {
 		return stored + "run the same command again, " + what
 	}
 	switch name {
+	case "ask":
+		return stored + "older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"
 	case "shared-comment":
 		return stored + "look with `cadenza trace` before you run it again"
 	case "draw":

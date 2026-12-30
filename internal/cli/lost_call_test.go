@@ -35,7 +35,7 @@ func TestALostAnswerSaysWhatToDoNext(t *testing.T) {
 		want  string
 	}{
 		{"POST /api/v1/posts", []string{"post", "--title", "T", "--template", "note", "--data", goodNote}, again + "it is posted once"},
-		{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, again + "it is asked once"},
+		{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, "it may have been stored: older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"},
 		{"POST /api/v1/replies/r_1/agent-reply", []string{"reply", "r_1", "ok"}, again + "it is stored once"},
 		{"POST /api/v1/threads/t_1/archive", []string{"archive", "t_1"}, again + "it is stored once"},
 		// A comment sent again is a second comment, and a drawing has moved on.
@@ -133,7 +133,7 @@ func TestAnAnswerThatIsNotTheServersSaysTheCallMayBeStored(t *testing.T) {
 			want  string
 		}{
 			{"POST /api/v1/posts", []string{"post", "--title", "T", "--template", "note", "--data", goodNote}, again + "it is posted once"},
-			{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, again + "it is asked once"},
+			{"POST /api/v1/questions", []string{"ask", "Go?", "--why", "w", "--if-yes", "y", "--if-no", "n"}, "it may have been stored: older servers reuse only open questions; check `cadenza inbox --no-ack` before retrying. On newer servers the same ask keeps its id until you pick up the answer"},
 			{"POST /api/v1/replies/r_1/agent-reply", []string{"reply", "r_1", "ok"}, again + "it is stored once"},
 			{"GET /api/v1/threads", []string{"artifacts"}, ""},
 		} {
