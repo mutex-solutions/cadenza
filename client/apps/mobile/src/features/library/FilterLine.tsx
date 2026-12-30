@@ -110,7 +110,7 @@ export function FilterLine(props: {
         />
       </Chips>
       {line ? (
-        <View style={styles.result} accessibilityLiveRegion="polite">
+        <View testID="filter-result" style={styles.result} accessibilityLiveRegion="polite">
           {props.total === undefined ? null : <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>}
           {sourceFilterTags(f, props.names).map((t) => (
             <Pressable
@@ -141,7 +141,17 @@ export function FilterLine(props: {
 const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   wrap: { flexDirection: "row", flexWrap: "wrap" },
-  result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 6, columnGap: 10, paddingHorizontal: 16, paddingTop: 6 },
+  result: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    rowGap: 6,
+    columnGap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    // The first row of the list follows at once, without a heading between.
+    paddingBottom: 10,
+  },
   count: { fontFamily: MONO, fontSize: 13 },
   tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 32, justifyContent: "center" },
   tagText: { fontFamily: MONO, fontSize: 12 },

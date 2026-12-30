@@ -96,6 +96,10 @@ describe("FilterLine", () => {
     const { padding, paddingHorizontal, paddingLeft } = StyleSheet.flatten(screen.getByRole("button", { name: "Clear" }).props.style);
     expect([padding, paddingHorizontal, paddingLeft]).toEqual([undefined, undefined, undefined]);
   });
+  it("leaves room between what is filtered and the first row of the list", async () => {
+    await render(setup({ ...EMPTY_FILTER, agent: "codex" }).ui);
+    expect(StyleSheet.flatten(screen.getByTestId("filter-result").props.style).paddingBottom).toBeGreaterThanOrEqual(8);
+  });
   it("names the search in the result line", async () => {
     const { ui } = setup({ ...EMPTY_FILTER, q: "check" });
     await render(ui);
