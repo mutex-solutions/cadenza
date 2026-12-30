@@ -14,8 +14,12 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 -- name: DeleteShareHost :exec
 DELETE FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: CountShareHosts :one
+SELECT count(*) FROM (SELECT 1 FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) LIMIT 100) AS entries;
+
 -- name: ListShareHosts :many
-SELECT * FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id;
+SELECT * FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id
+LIMIT CAST(sqlc.arg(page_size) AS BIGINT) OFFSET CAST(sqlc.arg(skip) AS BIGINT);
 
 -- name: CreateHostKey :exec
 INSERT INTO host_keys (id, owner_id, label, key_hash, created_at, last_used_at)
@@ -24,8 +28,12 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(label), sqlc.arg(key_hash), s
 -- name: HostKeyByHash :one
 SELECT * FROM host_keys WHERE key_hash = sqlc.arg(key_hash);
 
+-- name: CountHostKeys :one
+SELECT count(*) FROM (SELECT 1 FROM host_keys WHERE owner_id = sqlc.arg(owner_id) LIMIT 100) AS entries;
+
 -- name: ListHostKeys :many
-SELECT * FROM host_keys WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id;
+SELECT * FROM host_keys WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at, id
+LIMIT CAST(sqlc.arg(page_size) AS BIGINT) OFFSET CAST(sqlc.arg(skip) AS BIGINT);
 
 -- name: DeleteHostKey :exec
 DELETE FROM host_keys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

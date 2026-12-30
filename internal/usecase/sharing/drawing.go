@@ -3,7 +3,6 @@ package sharing
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/drawing"
@@ -98,7 +97,36 @@ func adaptSnapshot(snap *library.Snapshot, can ShareHostCan) error {
 	return nil
 }
 
+// checkCopyScenes lets a copy make the server read one scene and its two
+// pictures, however often it is attached. A scene without pictures is read
+// only in a drawing; elsewhere it is a file like any other.
+func checkCopyScenes(c CopyContent) error {
+	var scene *media.FileRef
+	for _, a := range c.Post.Attachments {
+		f := a.File
+		if f == nil || f.Drawing == nil && (c.Kind != librarydomain.KindDrawing || f.Type != media.TypeOctetStream || !drawing.SceneName(f.Name)) {
+			continue
+		}
+		if scene != nil && !sameScene(scene, f) {
+			return kernel.Invalid("a copy can have only one drawing scene").WithFix("send each drawing in a separate copy")
+		}
+		if scene == nil || scene.Drawing == nil {
+			scene = f
+		}
+	}
+	return nil
+}
+
+// sameScene reports whether b is the scene of a with no other pictures.
+func sameScene(a, b *media.FileRef) bool {
+	return a.SHA256 == b.SHA256 && (a.Drawing == nil || b.Drawing == nil ||
+		a.Drawing.SVG == b.Drawing.SVG && a.Drawing.SVGDark == b.Drawing.SVGDark)
+}
+
 func (s *Service) confirmCopy(ctx context.Context, owner kernel.OwnerID, c CopyContent) error {
+	if err := checkCopyScenes(c); err != nil {
+		return err
+	}
 	pictures := map[string]bool{}
 	for _, a := range c.Post.Attachments {
 		if f := a.File; f != nil && (f.Type == media.TypePNG || f.Type == media.TypeWebP) {
@@ -147,7 +175,7 @@ func checkUnopened(ctx context.Context, read files.CopyReader, c CopyContent, kn
 	checked := make(map[string]bool)
 	for _, a := range c.Post.Attachments {
 		f := a.File
-		if f == nil || f.Type != media.TypeOctetStream || !strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
+		if f == nil || f.Type != media.TypeOctetStream || !drawing.SceneName(f.Name) {
 			continue
 		}
 		if _, ok := known[f.SHA256]; ok || checked[f.SHA256] {

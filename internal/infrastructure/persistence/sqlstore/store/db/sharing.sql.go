@@ -191,6 +191,17 @@ func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikePara
 	return count, err
 }
 
+const countHostKeys = `-- name: CountHostKeys :one
+SELECT count(*) FROM (SELECT 1 FROM host_keys WHERE owner_id = ?1 LIMIT 100) AS entries
+`
+
+func (q *Queries) CountHostKeys(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countHostKeys, ownerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSendsSince = `-- name: CountSendsSince :one
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
@@ -223,6 +234,17 @@ func (q *Queries) CountSendsSince(ctx context.Context, arg CountSendsSinceParams
 	var i CountSendsSinceRow
 	err := row.Scan(&i.CopiesSent, &i.Told, &i.Given)
 	return i, err
+}
+
+const countShareHosts = `-- name: CountShareHosts :one
+SELECT count(*) FROM (SELECT 1 FROM share_hosts WHERE owner_id = ?1 LIMIT 100) AS entries
+`
+
+func (q *Queries) CountShareHosts(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countShareHosts, ownerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countShareInvitesSince = `-- name: CountShareInvitesSince :one
@@ -1496,10 +1518,17 @@ func (q *Queries) ListContacts(ctx context.Context, ownerID string) ([]ListConta
 
 const listHostKeys = `-- name: ListHostKeys :many
 SELECT id, owner_id, label, key_hash, created_at, last_used_at FROM host_keys WHERE owner_id = ?1 ORDER BY created_at, id
+LIMIT CAST(?3 AS BIGINT) OFFSET CAST(?2 AS BIGINT)
 `
 
-func (q *Queries) ListHostKeys(ctx context.Context, ownerID string) ([]HostKey, error) {
-	rows, err := q.db.QueryContext(ctx, listHostKeys, ownerID)
+type ListHostKeysParams struct {
+	OwnerID  string
+	Skip     int64
+	PageSize int64
+}
+
+func (q *Queries) ListHostKeys(ctx context.Context, arg ListHostKeysParams) ([]HostKey, error) {
+	rows, err := q.db.QueryContext(ctx, listHostKeys, arg.OwnerID, arg.Skip, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -2031,10 +2060,17 @@ func (q *Queries) ListSentTo(ctx context.Context, arg ListSentToParams) ([]SentC
 
 const listShareHosts = `-- name: ListShareHosts :many
 SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at, publish_notice FROM share_hosts WHERE owner_id = ?1 ORDER BY created_at, id
+LIMIT CAST(?3 AS BIGINT) OFFSET CAST(?2 AS BIGINT)
 `
 
-func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHost, error) {
-	rows, err := q.db.QueryContext(ctx, listShareHosts, ownerID)
+type ListShareHostsParams struct {
+	OwnerID  string
+	Skip     int64
+	PageSize int64
+}
+
+func (q *Queries) ListShareHosts(ctx context.Context, arg ListShareHostsParams) ([]ShareHost, error) {
+	rows, err := q.db.QueryContext(ctx, listShareHosts, arg.OwnerID, arg.Skip, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}

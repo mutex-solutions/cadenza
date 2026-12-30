@@ -134,7 +134,17 @@ func (s *Service) UseQuota(q Quota) { s.quota = q }
 // record of. Bytes another account stored are never listed as existing: the
 // owner uploads them like anyone else, so a hash alone gets no one a file.
 func (s *Service) PrepareUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (UploadResponse, error) {
-	return s.prepare(ctx, owner, "", refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+	return s.prepareStored(ctx, owner, refs, maxOpenGrants+personsGrants)
+}
+
+// PrepareCopyUpload uses the owner's stored files but not the extra uploads
+// kept for a person working in the app.
+func (s *Service) PrepareCopyUpload(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (UploadResponse, error) {
+	return s.prepareStored(ctx, owner, refs, maxOpenGrants)
+}
+
+func (s *Service) prepareStored(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, limit int) (UploadResponse, error) {
+	return s.prepare(ctx, owner, "", refs, limit, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		rec, err := s.repo.GetFile(ctx, owner, ref.SHA256)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
@@ -165,7 +175,7 @@ func (s *Service) FileUse(ctx context.Context, owner kernel.OwnerID, sha256, ses
 // uploaded its bytes, see Reuploaded, or if the agent can read a thread that
 // has it: the library checks that when it posts.)
 func (s *Service) PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (UploadResponse, error) {
-	return s.prepare(ctx, owner, sessionID, refs, func(ctx context.Context, ref media.FileRef) (bool, error) {
+	return s.prepare(ctx, owner, sessionID, refs, maxOpenGrants, func(ctx context.Context, ref media.FileRef) (bool, error) {
 		u, err := s.repo.FileUse(ctx, owner, ref.SHA256, sessionID)
 		if err != nil || !u.Mine || !sizeMatches(ref.Size, u.Size) {
 			return false, err
@@ -182,7 +192,7 @@ func (s *Service) ConfirmAgent(ctx context.Context, owner kernel.OwnerID, sessio
 	})
 }
 
-func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef,
+func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef, limit int,
 	isExisting func(context.Context, media.FileRef) (bool, error)) (UploadResponse, error) {
 	if len(refs) == 0 || len(refs) > 100 {
 		return UploadResponse{}, kernel.Invalid("send 1 to 100 files, got %d", len(refs))
@@ -216,7 +226,7 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 	if len(fresh) > 0 {
 		// Until the grants are stored: calls at once must not all fit.
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.allowUploads(ctx, owner, sessionID, fresh, add); err != nil {
+		if err := s.allowUploads(ctx, owner, limit, fresh, add); err != nil {
 			return UploadResponse{}, err
 		}
 	}
