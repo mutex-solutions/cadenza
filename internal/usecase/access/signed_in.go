@@ -40,3 +40,25 @@ func alive(err error) (bool, error) {
 	}
 	return err == nil, err
 }
+
+// readOnce asks for each sign-in once, for checks that follow each other under
+// one lock.
+type readOnce struct {
+	parentReader
+	seen map[string]*accessdomain.Device
+}
+
+func (o *readOnce) GetSigninDevice(ctx context.Context, id string) (*accessdomain.Device, error) {
+	if d := o.seen[id]; d != nil {
+		return d, nil
+	}
+	d, err := o.parentReader.GetSigninDevice(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if o.seen == nil {
+		o.seen = map[string]*accessdomain.Device{}
+	}
+	o.seen[id] = d
+	return d, nil
+}
