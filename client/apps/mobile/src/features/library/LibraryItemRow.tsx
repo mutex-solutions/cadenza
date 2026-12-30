@@ -11,6 +11,8 @@ interface Props {
   item: LibraryItem;
   sourceId: string;
   sourceName?: string;
+  /** A namesake’s address needs its own line: other details can disappear at large text sizes. */
+  sourceLine?: string;
   from?: string;
   selected: boolean;
   newLabel: string;

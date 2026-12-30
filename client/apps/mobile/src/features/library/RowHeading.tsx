@@ -50,7 +50,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
         {r.signedOut ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${S.account.signIn} to ${r.name}`}
+            accessibilityLabel={[`${S.account.signIn} to ${r.name}`, r.hint].filter(Boolean).join(", ")}
             onPress={() => props.onSignIn(r.sourceId)}
             style={styles.signInHit}
           >

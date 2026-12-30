@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SAMPLES } from "@cadenza/app-state";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
-import { SafeArea } from "../../test/safeArea";
-import { aSource } from "../../test/shellSources";
+import { aSource, shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { screenReaderProblems } from "../../test/a11y";
 import { TemplateSheet } from "./TemplateSheet";
@@ -30,15 +29,34 @@ const picture = { includeHiddenElements: true };
 
 async function browse(items: CatalogEntry[]) {
   const { client, call } = fakeClient({ catalog: { recent: [], items } });
+  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
   await render(
     <InSource client={client} sourceId={HOME.id}>
       <TemplateSheet places={[HOME]} onSource={jest.fn()} onClose={jest.fn()} />
     </InSource>,
-    { wrapper: SafeArea },
+    { wrapper: Wrapper },
   );
   await fireEvent.press(await screen.findByText("Browse all"));
   return call;
 }
+
+it("names the template destination even when its namesake is signed out", async () => {
+  const { client } = fakeClient({
+    catalog: { recent: [own], items: [own] },
+    "catalog-item": { entry: own, definition: { fields: [{ name: "day", type: "text" }] }, versions: [], used_in: [] },
+  });
+  const { Wrapper } = shellOf([HOME, aSource("https://other.test", "Home")], { signedIn: [HOME.id], client });
+  await render(
+    <InSource client={client} sourceId={HOME.id}>
+      <TemplateSheet places={[HOME]} onSource={jest.fn()} onClose={jest.fn()} />
+    </InSource>,
+    { wrapper: Wrapper },
+  );
+  const card = await screen.findByRole("button", { name: "Week card, Block, Every Monday" });
+  await all();
+  await fireEvent.press(card);
+  expect(await screen.findByText(/Only you can see it in Home \(cz\.local\)/)).toBeTruthy();
+});
 
 describe("the cards of templates and blocks", () => {
   it("shows how each block looks when it is filled, from the one answer of the catalog", async () => {

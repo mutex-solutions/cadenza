@@ -145,6 +145,27 @@ button.set-cell {
 .set-request .set-tx {
   flex: 1 1 16rem;
 }
+/* Keep the native options and their spoken labels. Cover the single-line value with just the name;
+   the whole address and status wrap below it. */
+.sync-source {
+  position: relative;
+  min-width: 0;
+}
+.sync-source > span {
+  position: absolute;
+  inset: auto 2.375rem 0.25rem 0.75rem;
+  padding-left: 0.125rem;
+  background: var(--sheet);
+  font: 400 0.9375rem/2.5625rem var(--ui);
+  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-source:has(:disabled) > span {
+  color: var(--muted);
+  background: var(--sheet2);
+}
 /* A closed select cannot wrap the sender rule at large text sizes. */
 .share-senders {
   container-type: inline-size;

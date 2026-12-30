@@ -830,3 +830,22 @@ describe("the source the files go to while the sheet is open", () => {
     expect(screen.getByTestId("upload-done")).toBeEnabled();
   });
 });
+
+it("identifies the sole signed-in upload destination when another has the same name", async () => {
+  const { shell } = shellWith([
+    { id: "old", name: "Home", signedIn: true, url: "https://now.test:9090" },
+    { id: "other", name: "Home", signedIn: false },
+  ]);
+  await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+  expect(screen.getByTestId("upload-to")).toHaveTextContent("To Home (now.test:9090)");
+});
+
+it("tells a destination apart from a signed-out source of the same name", async () => {
+  const { shell } = shellWith([
+    { id: "old", name: "Home", signedIn: true, url: "https://now.test:9090" },
+    { id: "work", name: "Work", signedIn: true },
+    { id: "other", name: "Home", signedIn: false },
+  ]);
+  await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
+  expect(await screen.findByRole("radio", { name: "Home, now.test:9090" })).toBeTruthy();
+});

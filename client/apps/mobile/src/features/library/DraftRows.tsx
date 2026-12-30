@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { Title } from "../../ui/Title";
-import { nextTryIn, shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
+import { nextTryIn, shortAgo, sourceWords, type RowFacts } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
@@ -116,8 +116,7 @@ export function DraftRows(props: {
   const place = (id: string) => {
     const s = list.length > 1 ? list.find((x) => x.id === id) : undefined;
     if (!s) return "";
-    const at = sourceHint(list, s);
-    return ` in ${s.name}${at ? ` (${at})` : ""}`;
+    return ` in ${sourceWords(list, s)}`;
   };
   const [held, setHeld] = useOpenOn<Held>((h) => h.place);
   const local = props.phoneOnly ? phone.rows.filter((r) => r.place === PHONE) : phone.rows;

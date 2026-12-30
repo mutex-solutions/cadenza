@@ -1,5 +1,5 @@
 // How a source leaves this phone: removed here, or on another device.
-import { markRemovedElsewhere, removeSource, type RecentStore, type Source } from "@cadenza/app-state";
+import { sourceWords, markRemovedElsewhere, removeSource, type RecentStore, type Source } from "@cadenza/app-state";
 import { oweSignOut, unreached } from "../lib/owedSignOuts";
 import type { SourceStore, SourceToken } from "../lib/sourceStore";
 import type { SourceConn } from "./connections";
@@ -58,19 +58,20 @@ export function removals(o: {
       const { id } = was;
       const unchanged = () => listNow.current.includes(was);
       if (!unchanged()) return;
+      const name = sourceWords(listNow.current, was);
       if (await emptied(was, unchanged)) {
         let gone = false;
         await change((now) => {
           gone = now.includes(was) && !arriving.has(id);
           return gone ? removeSource(now, id) : now;
         });
-        if (gone) return on.removed?.(id, was.name);
+        if (gone) return on.removed?.(id, name);
       }
       if (was.removedElsewhere || !unchanged()) return;
       // Marked also during a sign-in: that takes it back at its end, and one that fails leaves it to the next sync.
       await change((now) => (now.includes(was) ? markRemovedElsewhere(now, id, true) : now));
       const marked = listNow.current.some((s) => s.id === id && s.removedElsewhere);
-      if (marked && !arriving.has(id)) on.kept?.(was.name, id);
+      if (marked && !arriving.has(id)) on.kept?.(name, id);
     },
   };
 }

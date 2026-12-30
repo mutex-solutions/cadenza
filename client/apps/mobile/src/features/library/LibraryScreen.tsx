@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { ErrorLine, LiveText } from "../../ui/spoken";
-import { isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
+import { sourceWords, isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useLibrary, useRecent, useShell } from "../../app/shell";
@@ -404,7 +404,7 @@ function LibraryUsage({ refresh }: { refresh: number }) {
       <UsageReminder
         key={s.id}
         connection={conn}
-        source={list.length > 1 ? s.name : undefined}
+        source={list.length > 1 ? sourceWords(list, s) : undefined}
         refresh={refresh}
         onSettings={() => nav({ type: "push", screen: { name: "source-setting", source: s.id, page: "server" } })}
       />

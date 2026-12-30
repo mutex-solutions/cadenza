@@ -1,4 +1,5 @@
 // "Test all devices": asks each source for a test and waits until it really reaches this phone.
+import { sourceWords } from "@cadenza/app-state";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useShell } from "../../../app/shell";
@@ -69,7 +70,7 @@ export function useTest() {
         const at = Date.now();
         const said = await result;
         if (said?.is === "cant") onSent();
-        return said && { id, name: conn.source.name, result: said, at };
+        return said && { id, name: sourceWords(sources.list, conn.source), result: said, at };
       };
       const results = (await Promise.all(ids.map((id) => one(id).catch(() => null)))).filter((r) => r !== null);
       sub.remove();

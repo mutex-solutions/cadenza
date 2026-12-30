@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet } from "react-native";
-import { sourceHint } from "@cadenza/app-state";
+import { sourceHint, sourceWords } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { placesOf } from "../../lib/newPlace";
 import { PHONE } from "../../lib/notes/store";
@@ -23,7 +23,8 @@ export function NotePlace(props: { place: string; name: string | undefined; empt
   const { sources, nav } = useShell();
   const [choosing, setChoosing] = useState(false);
   const places = placesOf(sources);
-  const label = props.place === PHONE ? PHONE_ONLY : `In ${props.name ?? ""}`;
+  const current = sources.list?.find((s) => s.id === props.place);
+  const label = props.place === PHONE ? PHONE_ONLY : `In ${current ? sourceWords(sources.list, current) : (props.name ?? "")}`;
   const others = places.filter((p) => p.id !== props.place).length + (props.place === PHONE ? 0 : 1);
   const canChoose = props.empty && others > 0;
   if (!canChoose && !props.onMove) {
@@ -41,7 +42,8 @@ export function NotePlace(props: { place: string; name: string | undefined; empt
     <>
       <Chip
         testID="note-place"
-        label={label}
+        label={current ? `In ${current.name}` : label}
+        hint={current && sourceHint(sources.list ?? [], current)}
         trailing={(c) => <Icon name="down" size={16} color={c} />}
         menu
         disabled={props.disabled}
@@ -55,7 +57,7 @@ export function NotePlace(props: { place: string; name: string | undefined; empt
               key={p.id}
               kind="radio"
               label={p.name}
-              hint={sourceHint(places, p)}
+              hint={sourceHint(sources.list ?? places, p)}
               checked={p.id === props.place}
               onPress={() => choose(p.id)}
               testID={`note-place-${p.id}`}

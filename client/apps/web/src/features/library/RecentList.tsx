@@ -4,6 +4,7 @@ import {
   recentLabel,
   recentLine,
   recentMatching,
+  recentSource,
   recentTitle,
   recentWhen,
   rowNewLabel,
@@ -15,6 +16,8 @@ import { Icon, type IconName } from "@cadenza/ui-web";
 import { artifactPath, navigate } from "../../app/router.tsx";
 import { useRowKeys } from "../../app/rowKeys.ts";
 import { useServices } from "../../app/services.tsx";
+import { sourceNames } from "../sources/sourceNames.ts";
+import { useSources } from "../sources/useSources.ts";
 import { useRecent } from "./useRecent.ts";
 
 const KIND_ICON: Record<RecentEntry["kind"], IconName> = { artifact: "lines", public: "globe", shared: "people" };
@@ -28,6 +31,7 @@ function hrefOf(e: RecentEntry): string {
 /** Recently viewed: what this browser opened, newest first; each can be removed, or all at once, with Undo. */
 export function RecentList({ compact, q }: { compact: boolean; q: string }) {
   const { recent, homeLibrary, toaster } = useServices();
+  const { list: places } = sourceNames(useSources());
   const { entries } = useRecent();
   const items = useSyncExternalStore(homeLibrary.subscribe, homeLibrary.getState).items;
   const shown = recentMatching(entries, q);
@@ -67,7 +71,8 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
             const item = e.source ? undefined : recentItem(e, items);
             const newLabel = item ? rowNewLabel(item, entries, e.source ?? "") : "";
             // An artifact's kind line comes from its row when the library has it.
-            const shown = item && e.kind === "artifact" ? { ...e, what: rowWhat(item) } : e;
+            const entry = recentSource(e, places);
+            const shown = item && e.kind === "artifact" ? { ...entry, what: rowWhat(item) } : entry;
             return (
               <li key={e.url} className="lrow">
                 <a href={hrefOf(e)} className="row" aria-label={recentLabel(shown, now, newLabel)} onClick={(ev) => open(e, ev)}>
@@ -79,7 +84,9 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
                       {newLabel && <i className="new-dot" title={newLabel} />}
                       {recentTitle(e)}
                     </span>
-                    {!compact && <span className="what">{recentLine(shown)}</span>}
+                    {(!compact || entry !== e) && (
+                      <span className={entry === e ? "what" : "what recent-source"}>{compact ? entry.where : recentLine(shown)}</span>
+                    )}
                     <span className="meta" aria-hidden="true">
                       <span className="when">{recentWhen(e, now)}</span>
                     </span>
@@ -88,7 +95,7 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
                 <button
                   type="button"
                   className="ibtn row-x"
-                  aria-label={S.libraryLater.recentRemove(recentTitle(e))}
+                  aria-label={S.libraryLater.recentRemove(entry === e ? recentTitle(e) : `${recentTitle(e)}, ${entry.where}`)}
                   onClick={() => undoable(S.libraryLater.recentRemoved, () => recent.remove(e.url))}
                 >
                   <Icon name="close" size={14} />

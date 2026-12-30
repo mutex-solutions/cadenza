@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { sourceHint, type Source } from "@cadenza/app-state";
+import { sourceHint, sourceWords, type Source } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { placesOf } from "../../lib/newPlace";
@@ -33,7 +33,8 @@ export function CanvasPlace(props: { move: MoveCanvas; published: boolean; disab
   const [moving, setMoving] = useState(false);
   const [problem, setProblem] = useState("");
   const places = placesOf(sources);
-  const here = sources.conns[sourceId]?.source.name;
+  const current = sources.conns[sourceId]?.source;
+  const here = current && sourceWords(sources.list, current);
   if (!here) return null;
 
   async function choose(to: Source) {
@@ -46,11 +47,11 @@ export function CanvasPlace(props: { move: MoveCanvas; published: boolean; disab
     try {
       const out = await props.move(client);
       if (!out) return;
-      if (out.left) toast(words.movedLeft(to.name, here ?? ""));
-      else if (out.id) toast(words.moved(to.name));
+      if (out.left) toast(words.movedLeft(sourceWords(sources.list, to), here ?? ""));
+      else if (out.id) toast(words.moved(sourceWords(sources.list, to)));
       nav({ type: "replace", screen: { name: "canvas", source: to.id, draft: out.id } });
     } catch (e) {
-      setProblem(words.notMoved(to.name, errorText(e)));
+      setProblem(words.notMoved(sourceWords(sources.list, to), errorText(e)));
     } finally {
       setMoving(false);
       props.onMoving(false);
@@ -67,7 +68,8 @@ export function CanvasPlace(props: { move: MoveCanvas; published: boolean; disab
       ) : (
         <Chip
           testID="canvas-place"
-          label={label}
+          label={current ? words.inPlace(current.name) : label}
+          hint={current && sourceHint(sources.list ?? [], current)}
           trailing={(c) => <Icon name="down" size={16} color={c} />}
           menu
           disabled={props.disabled}
@@ -87,7 +89,7 @@ export function CanvasPlace(props: { move: MoveCanvas; published: boolean; disab
               key={p.id}
               kind="radio"
               label={p.name}
-              hint={sourceHint(places, p)}
+              hint={sourceHint(sources.list ?? places, p)}
               checked={p.id === sourceId}
               onPress={() => void choose(p)}
               testID={`canvas-place-${p.id}`}

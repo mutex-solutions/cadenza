@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { askServerHas } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
+import { sourceNames } from "../../sources/sourceNames.ts";
 import { useServices } from "../../../app/services.tsx";
 
 const NotePage = lazy(() => import("./NotePage.tsx"));
 const CanvasEditor = lazy(() => import("../editor/CanvasEditor.tsx"));
 
 export default function EditScreen(props: { id?: string; draftId?: string }) {
-  const { client, source } = useServices();
+  const { client, source, sources } = useServices();
   // This server came with this page. Another source is asked, again on every opening: it may have been updated.
   const [notes, setNotes] = useState<boolean | "unknown" | undefined>(source ? undefined : true);
   const [attempt, setAttempt] = useState(0);
@@ -30,7 +31,7 @@ export default function EditScreen(props: { id?: string; draftId?: string }) {
   if (notes === "unknown")
     return (
       <p className="lib-msg" role="alert">
-        Couldn't reach {source?.name ?? "the server"}.{" "}
+        Couldn't reach {source ? (sourceNames(sources.getState()).name(source.id) ?? source.name) : "the server"}.{" "}
         <button type="button" className="cz-link" onClick={() => setAttempt((n) => n + 1)}>
           {S.library.retry}
         </button>

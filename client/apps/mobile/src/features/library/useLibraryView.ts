@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  sourceWords,
   isFiltering,
   libraryRows,
   newsOf,
@@ -41,8 +42,13 @@ function totals(state: SourcesLibraryState): LibraryTotals {
 
 /** filterNames labels sources and machines from what the library loaded. */
 function filterNames(state: SourcesLibraryState): FilterNames {
+  // Every source, also the ones the filter leaves out of the rows: a namesake among them needs its address.
+  const list = state.allLibs.map((l) => l.source);
   return {
-    source: (id) => state.libs.find((l) => l.source.id === id)?.source.name ?? id,
+    source: (id) => {
+      const s = list.find((s) => s.id === id);
+      return s ? sourceWords(list, s) : id;
+    },
     machine: (src, m) => state.libs.find((l) => l.source.id === src)?.machines.find((x) => x.id === m)?.name ?? m,
   };
 }

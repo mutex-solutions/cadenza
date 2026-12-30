@@ -1,3 +1,4 @@
+import { sourceHint } from "@cadenza/app-state";
 import { StyleSheet } from "react-native";
 import { S } from "@cadenza/strings";
 import { CellGroup } from "../../ui/CellGroup";
@@ -12,7 +13,7 @@ const W = S.phoneSettings;
 export function LibraryMenuSheet(props: {
   visible: boolean;
   onClose: () => void;
-  sources: { id: string; name: string; signedIn: boolean }[];
+  sources: { id: string; name: string; url?: string; signedIn: boolean }[];
   onSource: (id: string) => void;
   onAddSource: () => void;
   onPair?: () => void;
@@ -34,6 +35,7 @@ export function LibraryMenuSheet(props: {
             key={x.id}
             left={<ServerDot on={x.signedIn} />}
             title={x.name}
+            hint={sourceHint(props.sources, x)}
             value={x.signedIn ? undefined : W.signedOut}
             chevron
             onPress={run(() => props.onSource(x.id))}

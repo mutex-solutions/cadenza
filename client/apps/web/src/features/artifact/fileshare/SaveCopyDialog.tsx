@@ -2,6 +2,7 @@
  * Save a copy: a frozen copy of an artifact on another source, kept on this server and owned by you. It reuses
  * export and open-a-file (the source signs a .cadenza file, this server opens it), so it needs no new API.
  */
+import { sourceNames } from "../../sources/sourceNames.ts";
 import { fileFrom } from "@cadenza/app-state";
 import { downloadCopy, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
@@ -15,7 +16,8 @@ import { Dialog } from "../ui/Dialog.tsx";
 export function SaveCopyDialog({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const services = useServices();
   const home = services.home ?? services;
-  const { homeName } = useSources();
+  const st = useSources();
+  const homeName = sourceNames(st).name("") ?? st.homeName;
   const save = useAction(async () => {
     await picturesStored();
     const out = await services.client.call("artifact-export", { params: { id }, body: {} });

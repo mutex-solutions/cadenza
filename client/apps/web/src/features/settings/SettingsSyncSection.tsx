@@ -10,6 +10,7 @@ import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode, type Sy
 import { useServices } from "../../app/services.tsx";
 import { join, setSyncChoice, syncClient, syncThrough, turnOn, useSyncChoice } from "../../app/settingsSync.ts";
 import { rememberAlso } from "../sources/also.ts";
+import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
 import type { Say } from "./Notice.tsx";
 import "../sources/registry.ts";
@@ -30,14 +31,23 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   const here = typeof location === "undefined" ? "this server" : location.host;
   const signedIn = st.sources.filter((v) => v.status !== "signed-out");
   const chosen = st.sources.find((v) => v.source.url === choice.through)?.source;
+  const { hint } = sourceNames(st);
+  const host = choice.through ? chosen && hint(chosen.id) : hint("");
   // Where the settings are kept: the source's address, with its name when it has one of its own.
-  const where = !choice.through ? here : chosen && chosen.name !== chosen.id ? `${chosen.name} (${chosen.id})` : sourceId(choice.through);
+  const hereLabel = `${st.homeName} (${here})`;
+  const local = host ? hereLabel : here;
+  const where = !choice.through
+    ? local
+    : chosen && chosen.name !== chosen.id
+      ? `${chosen.name} (${sourceId(chosen.url)})`
+      : sourceId(choice.through);
   const via = syncClient(client, sources, choice.through);
   const options = [
-    { value: "", label: `${st.homeName} (${here})` },
-    ...signedIn.map(({ source }) => ({ value: source.url, label: `${source.name} (${source.id})` })),
+    { value: "", label: hereLabel },
+    ...signedIn.map(({ source }) => ({ value: source.url, label: `${source.name} (${sourceId(source.url)})` })),
   ];
-  if (!options.some((o) => o.value === choice.through)) options.push({ value: choice.through, label: `${where}, signed out` });
+  const signedOut = !options.some((o) => o.value === choice.through);
+  if (signedOut) options.push({ value: choice.through, label: `${where}, signed out` });
   const offerHosted = st.enabled && !st.hostedOff && here !== HOSTED_LINK_HOST && !st.sources.some((v) => v.source.url === HOSTED_URL);
 
   const turn = useAction(async (on: boolean) => {
@@ -105,7 +115,16 @@ export function SettingsSyncSection({ say }: { say: Say }) {
       </div>
       {options.length > 1 && (
         <div className="set-form">
-          <Select label="Sync through" options={options} value={choice.through} onChange={choose} disabled={turn.busy} />
+          <div className="sync-source">
+            <Select label="Sync through" options={options} value={choice.through} onChange={choose} disabled={turn.busy} />
+            {host && <span aria-hidden="true">{chosen?.name ?? st.homeName}</span>}
+          </div>
+          {host && (
+            <small className="set-hint">
+              {host}
+              {signedOut ? ", signed out" : ""}
+            </small>
+          )}
         </div>
       )}
       <ErrorText error={turn.error} />

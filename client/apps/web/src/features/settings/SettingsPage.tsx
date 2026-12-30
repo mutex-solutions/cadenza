@@ -14,6 +14,7 @@ import { useKeyScreens } from "../keys/useKeyScreens.ts";
 import { PeopleSection, SourcesSection } from "../sharing/index.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 import { SourcesSettings } from "../sources/SourcesSettings.tsx";
+import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
 import { DevicesPanel, SigninSettings } from "../signin/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
@@ -61,7 +62,7 @@ export default function SettingsPage({ params }: RouteProps) {
     setImports((n) => n + 1);
   };
   const mode = version?.mode ?? "";
-  const name = st.homeName;
+  const name = sourceNames(st).name("") ?? st.homeName;
   const pictures = !!version?.features?.includes("pictures");
   const keys = useKeyScreens(client, show ? client.baseUrl || location.origin : undefined);
   const groups = settingsGroups({
@@ -158,7 +159,7 @@ export default function SettingsPage({ params }: RouteProps) {
 
   const chip = (
     <p className="set-chip mono" title="The source these settings belong to">
-      {chipLine(name, location.host, mode)}
+      {chipLine(st.homeName, location.host, mode)}
     </p>
   );
   return (

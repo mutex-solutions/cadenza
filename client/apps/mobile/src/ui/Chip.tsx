@@ -7,6 +7,7 @@ import { useShape } from "./shape";
 /** A filter-line chip (Needs you, ★, Filter ▾); pressed reads as a toggle and fills with the accent. */
 export function Chip(props: {
   label?: string;
+  hint?: string;
   count?: number;
   pressed?: boolean;
   icon?: (color: string) => ReactNode;
@@ -45,7 +46,16 @@ export function Chip(props: {
     >
       {props.icon?.(on ? fg : colors.accent)}
       {props.label ? (
-        <Text style={[styles.label, { color: props.quiet ? colors.text2 : fg }, props.quiet && styles.quiet]}>{props.label}</Text>
+        <Text style={[styles.label, { color: props.quiet ? colors.text2 : fg }, props.quiet && styles.quiet]}>
+          {props.hint ? (
+            <>
+              {props.label}
+              <Text style={[styles.hint, { color: colors.muted }]}>{`\n${props.hint}`}</Text>
+            </>
+          ) : (
+            props.label
+          )}
+        </Text>
       ) : null}
       {props.count !== undefined ? <Text style={[styles.count, { color: on ? fg : colors.muted }]}>{props.count}</Text> : null}
       {props.trailing?.(fg)}
@@ -72,6 +82,7 @@ const styles = StyleSheet.create({
   },
   // A long name wraps in its chip instead of running out of the row.
   label: { flexShrink: 1, fontFamily: MONO, fontSize: 13, fontWeight: "600" },
+  hint: { fontFamily: MONO, fontSize: 12, fontWeight: "400" },
   quiet: { fontWeight: "400" },
   count: { fontFamily: MONO, fontSize: 11, fontWeight: "500" },
 });

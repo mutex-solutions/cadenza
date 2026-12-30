@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { sourceWords, onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { ApiError, uploadFiles, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -227,8 +227,8 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
       {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
-      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks && !chosen.asks ? (
-        <Note testID="upload-to">{`To ${targets[0]?.name}`}</Note>
+      {saved === undefined || !targets.length ? null : targets.length === 1 && targets[0] && to && !asks && !chosen.asks ? (
+        <Note testID="upload-to">{`To ${sourceWords(sources.list, targets[0])}`}</Note>
       ) : (
         <PlaceChoice label="To" places={targets} value={to} onChange={chosen.choose} asks={asks} keep={keep} onKeep={setKeep} />
       )}

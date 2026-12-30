@@ -18,6 +18,7 @@ async function show(
     appearanceOnly?: boolean;
     asks?: boolean | Promise<boolean>;
     hosted?: boolean;
+    duplicate?: boolean;
     homeOut?: boolean;
     unanswered?: boolean;
     last?: number;
@@ -31,6 +32,7 @@ async function show(
   const join = jest.fn(async (_mode: string) => undefined);
   const home = { source: { id: "home", name: "Home", url: HOME, addedAt: 0 }, signedIn: !opts.homeOut, client: { call } };
   const hosted = { source: { id: "hosted", name: "Hosted", url: HOSTED, addedAt: 0 }, signedIn: true, client: { call: hostedCall } };
+  if (opts.duplicate) Object.assign(hosted.source, { name: "Home", url: "https://home.test:9090" });
   const conns = opts.hosted ? { home, hosted } : { home };
   const choice = {
     ...SYNC_OFF,
@@ -180,4 +182,12 @@ describe("Settings sync", () => {
     await waitFor(() => expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ on: false, joined: false })));
     expect(call).toHaveBeenCalledWith("synced-settings-clear");
   });
+});
+
+it("names the current server and both sync choices by address for matching names", async () => {
+  await show(true, { hosted: true, duplicate: true });
+  expect(screen.getByTestId("sync-through").props.accessibilityLabel).toContain("192.168.1.5:20123");
+  await press("sync-through");
+  expect(screen.getByRole("radio", { name: /Home.*192.168.1.5:20123/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /Home.*home.test:9090/ })).toBeTruthy();
 });

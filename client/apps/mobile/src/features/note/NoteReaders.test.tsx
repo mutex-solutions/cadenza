@@ -19,7 +19,8 @@ jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.f
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 
 async function show(at: Parameters<typeof NoteScreen>[0]["at"], place?: NotePlace) {
-  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: place?.client });
+  const home = place ? { ...HOME, name: place.name } : HOME;
+  const { Wrapper } = shellOf([home], { signedIn: [home.id], client: place?.client });
   await render(<NoteScreen at={at} place={place} />, { wrapper: Wrapper });
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { S } from "@cadenza/strings";
-import { shortAgo, type DraftText } from "@cadenza/app-state";
+import { sourceWords, shortAgo, type DraftText } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { placesOf } from "../../lib/newPlace";
@@ -126,7 +126,7 @@ export function MoveNoteSheet(props: {
       {places.length ? null : <Note>Sign in to a source first.</Note>}
       <SourcePicker label="Sources" sources={places} value={to?.id} onChange={choose} evenOne={asks} />
       {asks && !to && places.length ? <Note>Choose a server.</Note> : null}
-      {to ? <Note tone="strong">{moveWords(to.name, level)}</Note> : null}
+      {to ? <Note tone="strong">{moveWords(sourceWords(sources.list, to), level)}</Note> : null}
       <Note>{words.moveHint}</Note>
       {problem ? (
         <Note tone="error" testID="note-not-moved">
