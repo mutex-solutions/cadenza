@@ -9,16 +9,16 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// pausing is an account store that runs beforeClose right before a report is
-// closed, and beforeCommit once a transaction has made its changes.
+// Pause a decision before it locks the accounts or closes the report,
+// or any successful transaction just before commit.
 type pausing struct {
 	account.Store
-	beforeClose, beforeCommit func()
+	beforeLock, beforeClose, beforeCommit func()
 }
 
 func (p pausing) InTx(ctx context.Context, fn func(account.Repo) error) error {
 	return p.Store.InTx(ctx, func(r account.Repo) error {
-		err := fn(pausingRepo{r, p.beforeClose})
+		err := fn(pausingRepo{r, p.beforeLock, p.beforeClose})
 		if err == nil && p.beforeCommit != nil {
 			p.beforeCommit()
 		}
@@ -28,7 +28,14 @@ func (p pausing) InTx(ctx context.Context, fn func(account.Repo) error) error {
 
 type pausingRepo struct {
 	account.Repo
-	beforeClose func()
+	beforeLock, beforeClose func()
+}
+
+func (r pausingRepo) LockOwners(ctx context.Context, ids ...kernel.OwnerID) error {
+	if r.beforeLock != nil {
+		r.beforeLock()
+	}
+	return r.Repo.LockOwners(ctx, ids...)
 }
 
 func (r pausingRepo) CloseAccountReport(ctx context.Context, id string, by kernel.OwnerID, status, note string, at time.Time) (bool, error) {
@@ -105,10 +112,12 @@ func TestADecisionWhileItsAdminStops(t *testing.T) {
 				t.Errorf("the decision: %v", err)
 			}
 			wantReport(t, s, account.ReportOpen, "")
+			wantDismissals(t, s, 0)
 			_, err := svc.OpenReport(ctx, "o_bao", reportID)
 			must(t, err)
 			must(t, decide(ctx, svc, "o_bao", account.ReportDismissed))
 			wantReport(t, s, account.ReportDismissed, "o_bao")
+			wantDismissals(t, s, 1)
 		})
 	}
 }
@@ -141,7 +150,8 @@ func TestAnAdminStopsWhileTheirDecisionIsStored(t *testing.T) {
 	}
 }
 
-// Pause Ada between the read and the update while Bao takes over.
+// Ada has read the report but has not locked the accounts yet. After Bao
+// takes over, Ada becomes an admin again. The old read still cannot win.
 func TestTwoAdminsDecideOneReport(t *testing.T) {
 	at := time.UnixMilli(1_800_000_000_000)
 	for name, c := range map[string]struct {
@@ -157,18 +167,77 @@ func TestTwoAdminsDecideOneReport(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, svc := openHandled(t, at, account.RoleAdmin)
 			ctx := t.Context()
-			ada := pausingService(s, at, pausing{beforeClose: func() {
-				must(t, svc.SetRole(ctx, "o_owner", "o_ada", account.RoleMember))
-				_, err := svc.OpenReport(ctx, "o_bao", reportID)
-				must(t, err)
-				if !c.opensOnly {
-					must(t, decide(ctx, svc, "o_bao", account.ReportDismissed))
+			read, resume := make(chan struct{}), make(chan struct{})
+			decided := make(chan error, 1)
+			ada := pausingService(s, at, pausing{beforeLock: func() {
+				close(read)
+				select {
+				case <-resume:
+				case <-ctx.Done():
 				}
 			}})
-			if err := decide(ctx, ada, "o_ada", c.ada); c.want == "" && err != nil || c.want != "" && !kernel.Is(err, c.want) {
+			go func() { decided <- decide(ctx, ada, "o_ada", c.ada) }()
+			select {
+			case <-read:
+			case err := <-decided:
+				t.Fatalf("the decision ended before locking the accounts: %v", err)
+			}
+			must(t, svc.SetRole(ctx, "o_owner", "o_ada", account.RoleMember))
+			_, err := svc.OpenReport(ctx, "o_bao", reportID)
+			must(t, err)
+			if !c.opensOnly {
+				must(t, decide(ctx, svc, "o_bao", account.ReportDismissed))
+			}
+			must(t, svc.SetRole(ctx, "o_owner", "o_ada", account.RoleAdmin))
+			close(resume)
+			if err := <-decided; c.want == "" && err != nil || c.want != "" && !kernel.Is(err, c.want) {
 				t.Errorf("the first decision: %v; want %q", err, c.want)
 			}
 			wantReport(t, s, c.status, "o_bao")
+			if c.opensOnly {
+				wantDismissals(t, s, 0)
+			} else {
+				wantDismissals(t, s, 1)
+			}
 		})
+	}
+}
+
+// Even before the report row is updated, changing Ada's role must wait.
+func TestDemotionWaitsForTheDecisionBeforeClose(t *testing.T) {
+	at := time.UnixMilli(1_800_000_000_000)
+	s, svc := openHandled(t, at, account.RoleAdmin)
+	ctx, demoted := t.Context(), make(chan error, 1)
+	ada := pausingService(s, at, pausing{beforeClose: func() {
+		go func() { demoted <- svc.SetRole(ctx, "o_owner", "o_ada", account.RoleMember) }()
+		if !waitsOrEnds(ctx, t, s, demoted) {
+			t.Error("the demotion did not wait for the decision")
+		}
+	}})
+	must(t, decide(ctx, ada, "o_ada", account.ReportDismissed))
+	must(t, <-demoted)
+	a, err := s.Account().GetAccount(ctx, "o_ada")
+	must(t, err)
+	if a.Role != account.RoleMember {
+		t.Errorf("role = %s, want member", a.Role)
+	}
+	wantReport(t, s, account.ReportDismissed, "o_ada")
+	must(t, decide(ctx, svc, "o_bao", account.ReportDismissed))
+	wantReport(t, s, account.ReportDismissed, "o_ada")
+	wantDismissals(t, s, 1)
+}
+
+func wantDismissals(t *testing.T, s *Store, want int) {
+	t.Helper()
+	all, err := s.Account().ListActions(t.Context(), nil, 200)
+	must(t, err)
+	n := 0
+	for _, a := range all {
+		if a.Target == reportID && a.Action == "report-dismissed" {
+			n++
+		}
+	}
+	if n != want {
+		t.Errorf("logged %d dismissals, want %d", n, want)
 	}
 }

@@ -20,11 +20,17 @@ type Repo interface {
 	// LockOwner serializes count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// LockOwners is LockOwner for several accounts, always in the same order,
+	// so that two transactions never wait for each other.
+	LockOwners(ctx context.Context, owners ...kernel.OwnerID) error
 	// CheckAccount refuses an account that was deleted or suspended, for a
 	// change that stores something for it, in the change's transaction.
 	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	// GetTwoAccounts reads two different accounts at one moment; NotFound when
+	// either is missing.
+	GetTwoAccounts(ctx context.Context, a, b kernel.OwnerID) (first, second *Account, err error)
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// GetAccountByEmail finds an account by its verified address; pending
 	// addresses never match.

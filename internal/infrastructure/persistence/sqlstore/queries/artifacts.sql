@@ -11,6 +11,18 @@ VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title)
     (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
     (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '')), -1));
 
+-- name: AddDraft :execrows
+-- CreateDraft, for an account that is still there and not suspended.
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
+  live, kept_revision, only_owner, mention_seq)
+SELECT sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(files),
+  sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(revision),
+  sqlc.arg(base_version), sqlc.arg(live), sqlc.arg(kept_revision), sqlc.arg(only_owner),
+  COALESCE(NULLIF(CAST(sqlc.arg(mention_seq) AS BIGINT), 0),
+    (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+    (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '')), -1)
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = sqlc.arg(owner_id) AND a.suspended_at IS NULL);
+
 -- name: GetDraft :one
 SELECT * FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

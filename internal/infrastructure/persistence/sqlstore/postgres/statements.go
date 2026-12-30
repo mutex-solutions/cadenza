@@ -65,6 +65,18 @@ ON CONFLICT (owner_id, person_id) DO NOTHING
 INSERT INTO share_contacts (owner_id, person_id, created_at) VALUES ($1, $2, $3)
 ON CONFLICT (owner_id, person_id) DO NOTHING
 `
+	case "AddDraft":
+		return `-- name: AddDraft :execrows
+INSERT INTO drafts (id, owner_id, artifact_id, title, body, files, created_at, updated_at, client_id, client_name, revision, base_version,
+  live, kept_revision, only_owner, mention_seq)
+SELECT $1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11,
+  $12, $13, $14, $15,
+  COALESCE(NULLIF(CAST($16 AS BIGINT), 0),
+    (SELECT mc.seq FROM mention_clock mc WHERE mc.id = 1 AND EXISTS
+    (SELECT 1 FROM share_profiles p WHERE p.owner_id = $2 AND p.handle <> '')), -1)
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = $2 AND a.suspended_at IS NULL)
+`
 	case "AddInviteStop":
 		return `-- name: AddInviteStop :exec
 INSERT INTO invite_stops (email, created_at) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING
@@ -96,6 +108,15 @@ INSERT INTO pending_file_deletions (sha256) VALUES ($1) ON CONFLICT (sha256) DO 
 		return `-- name: AddStar :execrows
 INSERT INTO stars (owner_id, artifact_id, created_at) VALUES ($1, $2, $3)
 ON CONFLICT (owner_id, artifact_id) DO NOTHING
+`
+	case "AddThread":
+		return `-- name: AddThread :execrows
+INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
+  kind, unpublished, summary, client_id, client_name, title_words)
+SELECT $1, $2, $3, $4, $5, $6,
+  $7, $8, $9, $10, $11, $12,
+  $13, $14, $15, $16, $17
+WHERE EXISTS (SELECT 1 FROM accounts a WHERE a.id = $2 AND a.suspended_at IS NULL)
 `
 	case "AddToAccountReport":
 		return `-- name: AddToAccountReport :execrows
@@ -1336,7 +1357,8 @@ WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NULL
 `
 	case "GetAgentSessionByKeyHash":
 		return `-- name: GetAgentSessionByKeyHash :one
-SELECT id, owner_id, machine_id, agent, external_id, cwd, repo, key_hash, created_at, last_used_at, revoked_at FROM agent_sessions WHERE key_hash = $1
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.key_hash = $1
 `
 	case "GetAgentSessionNamed":
 		return `-- name: GetAgentSessionNamed :one
@@ -1597,6 +1619,10 @@ WHERE t.owner_id = $1 AND t.id = $2
 	case "GetTrustedDevice":
 		return `-- name: GetTrustedDevice :one
 SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind, install_hash FROM trusted_devices WHERE id = $1
+`
+	case "GetTwoAccounts":
+		return `-- name: GetTwoAccounts :many
+SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_email FROM accounts WHERE id = $1 OR id = $2
 `
 	case "GetWebSession":
 		return `-- name: GetWebSession :one

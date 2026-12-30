@@ -95,17 +95,18 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 
 // receiveHeld takes the sender's lock, so retries and deliveries wait for each
 // other until commit, and answers a retry with the copy already held. A copy
-// that is new here is nil.
+// that is new here is nil, once the sender's account is found still open.
 func (s *Service) receiveHeld(ctx context.Context, r Repo, k *sharingdomain.HostKey, c *Copy, in IncomingCopy) (*Copy, string, error) {
-	if in.ID != "" || c.Audience != sharingdomain.AudienceLink {
-		if err := r.LockOwner(ctx, k.Owner); err != nil {
-			return nil, "", err
+	if err := r.LockOwner(ctx, k.Owner); err != nil {
+		return nil, "", err
+	}
+	if in.ID != "" {
+		held, state, err := s.receiveAgain(ctx, r, k, c, in.As)
+		if held != nil || err != nil {
+			return held, state, err
 		}
 	}
-	if in.ID == "" {
-		return nil, "", nil
-	}
-	return s.receiveAgain(ctx, r, k, c, in.As)
+	return nil, "", r.CheckAccount(ctx, k.Owner)
 }
 
 // receiver is who a copy k sends is for. One asked for again is for whoever

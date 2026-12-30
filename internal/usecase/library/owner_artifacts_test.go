@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -121,6 +122,7 @@ func TestUploadsAreYours(t *testing.T) {
 // has their own retry ids.
 func TestUploadRetries(t *testing.T) {
 	f := setup(t)
+	testkit.AddAccounts(t, f.Store, "o_other")
 	ref := f.Upload("plan.pdf", media.TypePDF, []byte("plan"))
 	in := library.UploadArtifactInput{Files: []media.FileRef{ref}, RetryID: "u1"}
 	first, err := f.Library.Upload(ctx, f.owner, in)

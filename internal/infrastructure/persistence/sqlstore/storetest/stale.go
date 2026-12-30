@@ -23,7 +23,7 @@ import (
 // before afterRead's change, as if that change committed just after its read.
 type staleAccess struct {
 	access.Store
-	on        string // "session", "machine" or "machine-key"
+	on        string // "session" (read with its machine) or "machine-key"
 	afterRead *func()
 }
 
@@ -34,16 +34,10 @@ func (s staleAccess) fire(kind string) {
 	}
 }
 
-func (s staleAccess) GetAgentSessionByKeyHash(ctx context.Context, h string) (*accessdomain.AgentSession, error) {
-	as, err := s.Store.GetAgentSessionByKeyHash(ctx, h)
+func (s staleAccess) GetAgentSessionByKeyHash(ctx context.Context, h string) (*accessdomain.AgentSession, *accessdomain.Machine, error) {
+	as, m, err := s.Store.GetAgentSessionByKeyHash(ctx, h)
 	s.fire("session")
-	return as, err
-}
-
-func (s staleAccess) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error) {
-	m, err := s.Store.GetMachine(ctx, owner, id)
-	s.fire("machine")
-	return m, err
+	return as, m, err
 }
 
 func (s staleAccess) GetMachineByKeyHash(ctx context.Context, h string) (*accessdomain.Machine, error) {
@@ -96,7 +90,7 @@ func testTouchKeepsEnds(t *testing.T, s Store) {
 		remove   bool // remove the machine, else revoke the session
 	}{
 		{"session touch, revoke", "session", true, false},
-		{"session's machine touch, remove", "machine", true, true},
+		{"session's machine touch, remove", "session", true, true},
 		{"machine touch, remove", "machine-key", false, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {

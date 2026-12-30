@@ -205,7 +205,7 @@ func (s *Service) authMachine(ctx context.Context, token string) (*accessdomain.
 }
 
 func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.Principal, error) {
-	as, err := s.store.GetAgentSessionByKeyHash(ctx, kernel.HashSecret(token))
+	as, m, err := s.store.GetAgentSessionByKeyHash(ctx, kernel.HashSecret(token))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, kernel.Unauthorized("unknown session key")
 	}
@@ -213,10 +213,6 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 		return nil, err
 	}
 	if err := s.checkGate(as.Owner); err != nil {
-		return nil, err
-	}
-	m, err := s.store.GetMachine(ctx, as.Owner, as.MachineID)
-	if err != nil {
 		return nil, err
 	}
 	// Removing a machine revokes its sessions: say what to do about that.

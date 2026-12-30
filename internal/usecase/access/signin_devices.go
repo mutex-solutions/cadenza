@@ -255,16 +255,31 @@ func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, ch
 }
 
 // checkStillAdmin reads the account again: the request may have come in while
-// it was still an admin.
+// it was still an admin. The owner always is one; another admin's account is
+// locked and read once more, so that it stays one until the change is stored.
 func checkStillAdmin(ctx context.Context, r Repo, id kernel.OwnerID) error {
-	a, err := r.Account(ctx, id)
-	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+	role, err := adminRole(ctx, r, id)
+	if err != nil || role == AccountOwner {
 		return err
 	}
-	if err != nil || a.Suspended || a.Role != AccountOwner && a.Role != AccountAdmin {
-		return errNotSigninAdmin()
+	if err := r.LockOwner(ctx, id); err != nil {
+		return err
 	}
-	return nil
+	_, err = adminRole(ctx, r, id)
+	return err
+}
+
+// adminRole is the role of an account that is an admin or the owner now; it
+// refuses every other.
+func adminRole(ctx context.Context, r Repo, id kernel.OwnerID) (AccountRole, error) {
+	a, err := r.Account(ctx, id)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return "", err
+	}
+	if err != nil || a.Suspended || a.Role != AccountOwner && a.Role != AccountAdmin {
+		return "", errNotSigninAdmin()
+	}
+	return a.Role, nil
 }
 
 func errNotSigninAdmin() error {

@@ -68,6 +68,7 @@ type ownerRace struct {
 // really run side by side, so without the row lock one would write back
 // what it read and undo the other.
 func testOwnerChangeRaces(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	unpublish := func(lib *library.Service, id string) error { return lib.SetPublished(ctx, owner, id, false) }
@@ -128,6 +129,7 @@ func testNothingOutlivesADelete(t *testing.T, s Store) {
 // double click or a phone's retry does: every call returns the first
 // upload, and there is one artifact.
 func testUploadDoubleSubmit(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	ref := media.FileRef{SHA256: sha('e'), Size: 3, Type: media.TypePDF, Name: "plan.pdf"}

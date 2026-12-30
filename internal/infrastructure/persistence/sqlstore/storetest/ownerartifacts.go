@@ -16,6 +16,7 @@ import (
 
 // ownerCanvas stores one of the owner's canvases with a version.
 func ownerCanvas(t *testing.T, s Store, title string) *library.Thread {
+	haveAccount(s, owner)
 	t.Helper()
 	c, err := library.NewOwnerArtifact(owner, librarydomain.KindCanvas, title, t0)
 	must(t, err)

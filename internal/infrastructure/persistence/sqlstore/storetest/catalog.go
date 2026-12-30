@@ -9,6 +9,7 @@ import (
 )
 
 func testCatalog(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	c := s.Catalog()
 	head := catalogdomain.Head{Kind: "block", Name: "card", Use: 1, Waiting: 2, Created: t0.UnixMilli()}
 	must(t, c.Change(ctx, owner, func(w catalogdomain.Writer) error {

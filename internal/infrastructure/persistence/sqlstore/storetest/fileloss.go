@@ -210,7 +210,7 @@ func testDeletedAccountFilesGo(t *testing.T, s Store) {
 			return err
 		},
 	} {
-		must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+		haveAccount(s, owner)
 		ref := w.stored(t, name)
 		w.artifact(t, ref)
 		must(t, remove())
@@ -385,7 +385,7 @@ func PurgePastABadOne(t *testing.T, s Store, spoil func(id string) error) {
 // once the deletion waits.
 func ReplyDuringAccountDeletion(t *testing.T, s Store, wait func()) {
 	w := newFileWorld(s)
-	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(s, owner)
 	accounts := w.accounts(s.Archive())
 	ref := w.stored(t, "photo")
 	_, post := w.artifact(t, ref)

@@ -15,6 +15,7 @@ import (
 // may outlive the delete: no version published after it, no draft left.
 // On Postgres they really run side by side.
 func testDeleteRaces(t *testing.T, s Store) {
+	haveAccount(s, owner)
 	lib := library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},
 		Clock: kernel.NewFakeClock(t0), Publisher: eventlog.NewBus(0)})
 	del := func(id string) error { return lib.Delete(ctx, owner, id) }

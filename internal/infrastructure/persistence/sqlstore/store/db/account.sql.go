@@ -528,6 +528,47 @@ func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (GetIn
 	return i, err
 }
 
+const getTwoAccounts = `-- name: GetTwoAccounts :many
+SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_email FROM accounts WHERE id = ?1 OR id = ?2
+`
+
+type GetTwoAccountsParams struct {
+	First  string
+	Second string
+}
+
+func (q *Queries) GetTwoAccounts(ctx context.Context, arg GetTwoAccountsParams) ([]Account, error) {
+	rows, err := q.db.QueryContext(ctx, getTwoAccounts, arg.First, arg.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Account{}
+	for rows.Next() {
+		var i Account
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.Role,
+			&i.CreatedAt,
+			&i.SuspendedAt,
+			&i.RoleFromSso,
+			&i.PendingEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const inviteStopped = `-- name: InviteStopped :one
 SELECT COUNT(*) FROM invite_stops WHERE email = ?1
 `

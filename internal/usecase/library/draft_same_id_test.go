@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -30,6 +31,7 @@ func TestSameDraftIDOfAnotherAccountLeavesAnOlderAppAlone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := setup(t)
+			testkit.AddAccounts(t, f.Store, other)
 			d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{Title: "Plan", Body: "one"})
 			mustOK(t, err)
 			mustOK(t, meddle(f, d.ID))

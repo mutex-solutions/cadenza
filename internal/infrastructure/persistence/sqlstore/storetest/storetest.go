@@ -40,6 +40,7 @@ type Store interface {
 	Legal() legal.Repo
 	Sharing() sharing.Store
 	SearchFill() *sqlstore.SearchFill
+	LeftBehind() *sqlstore.LeftBehind
 	LastWrite() time.Time
 }
 
@@ -51,7 +52,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, importIDTests, importRoomTests, importAgainTests, sharingTests, clientTests,
-		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,
+		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests, leftBehindTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {

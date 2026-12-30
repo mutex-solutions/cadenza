@@ -334,6 +334,7 @@ func TestAThreadViewReadWhileAnAgentPostsCantCoverIt(t *testing.T) {
 // Drafts the server can't keep don't hold up those behind them.
 func TestDraftsThatCantBeKeptDontHoldUpOthers(t *testing.T) {
 	n := setupNotes(t)
+	testkit.AddAccounts(t, n.Store, "o_first", "o_other", "o_second")
 	for i := range 201 { // more than one batch, of accounts that each may have them
 		_, err := n.Library.SaveDraft(ctx, []kernel.OwnerID{"o_first", "o_other"}[i%2], n.first("", "x", 0))
 		mustOK(t, err)
@@ -361,9 +362,9 @@ func (s *refusingStore) InTx(c context.Context, fn func(library.Repo) error) err
 	return s.Store.InTx(c, func(r library.Repo) error { return fn(refusingRepo{r}) })
 }
 
-func (r refusingRepo) CreateThread(c context.Context, t *library.Thread) error {
+func (r refusingRepo) AddThread(c context.Context, t *library.Thread) error {
 	if t.Owner != "o_second" {
 		return kernel.Unavailable("the disk is full")
 	}
-	return r.Repo.CreateThread(c, t)
+	return r.Repo.AddThread(c, t)
 }

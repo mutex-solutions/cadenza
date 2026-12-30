@@ -122,7 +122,9 @@ SELECT
     WHERE l.machine_id = sqlc.arg(machine_id) AND l.revoked_at IS NULL AND l.last_used_at > sqlc.arg(used_since)) AS BIGINT) AS live;
 
 -- name: GetAgentSessionByKeyHash :one
-SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);
+-- A session with its machine.
+SELECT sqlc.embed(s), sqlc.embed(m) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+WHERE s.key_hash = sqlc.arg(key_hash);
 
 -- name: GetAgentSession :one
 SELECT * FROM agent_sessions WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);

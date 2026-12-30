@@ -432,7 +432,7 @@ func ExportSnapshot(t *testing.T, open func(t *testing.T) Store) {
 	from := newFileWorld(open(t))
 	ref := from.stored(t, "123456789")
 	id, _ := from.artifact(t, ref)
-	must(t, from.s.Account().CreateAccount(ctx, &account.Account{ID: owner, Email: "ana@example.com", Role: account.RoleMember, CreatedAt: t0}))
+	haveAccount(from.s, owner)
 	mid := &midExport{from.s.Archive(), func() { must(t, from.lib.Delete(ctx, owner, id)) }}
 	var out bytes.Buffer
 	must(t, from.accounts(mid).Export(ctx, owner, &out))

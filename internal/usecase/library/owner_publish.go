@@ -299,7 +299,7 @@ func (s *Service) saveOwnerArtifact(ctx context.Context, r Repo, rec *recorder, 
 	if !created {
 		return r.UpdateThread(ctx, t)
 	}
-	if err := r.CreateThread(ctx, t); err != nil {
+	if err := r.AddThread(ctx, t); err != nil {
 		return err
 	}
 	_, err := rec.add(ctx, ownerEvent(t.Owner, eventlogdomain.EventThreadCreated, t, t.ID, t.CreatedAt))

@@ -87,7 +87,8 @@ type Repo interface {
 	// with this agent session id, or wake an idle one, in one read. A live session was used after
 	// usedSince.
 	BeforeNewSession(ctx context.Context, machineID, agent, externalID string, usedSince time.Time) (BeforeNewSession, error)
-	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
+	// GetAgentSessionByKeyHash reads a session and its machine at one moment.
+	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, *accessdomain.Machine, error)
 	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 	// GetAgentSessionNamed is GetAgentSession with the name of the session's
 	// machine, "" when the machine is gone, in one read.

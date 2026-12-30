@@ -234,7 +234,7 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id string) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		// An admin's invite is the owner's to cancel, as an admin's account is.
-		me, err := actingAdmin(ctx, r, actor)
+		me, err := holdAdmin(ctx, r, actor)
 		if err != nil {
 			return err
 		}
