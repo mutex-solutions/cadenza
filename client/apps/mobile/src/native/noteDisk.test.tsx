@@ -11,6 +11,8 @@ const mockFs = {
   failRename: false,
   fullError: new Error(),
   capacity: 0,
+  space: (): number | null => mockFree(),
+  failAt: "",
   denied: false,
   failReserve: false,
 };
@@ -50,6 +52,7 @@ jest.mock("expo-file-system", () => {
       mockFs.files.delete(this.path);
     }
     rename(name: string) {
+      if (mockFs.failAt === "rename" && !mockFree()) throw new Error("rename failed");
       if (mockFs.failRename) throw new Error("the app was closed");
       const text = mockFs.files.get(this.path) ?? "";
       mockFs.files.delete(this.path);
@@ -65,6 +68,7 @@ jest.mock("expo-file-system", () => {
       return mockFs.dirs.has(this.path);
     }
     create() {
+      if (mockFs.failAt === "mkdir" && !mockFree()) throw new Error("creation failed");
       mockFs.dirs.add(this.path);
     }
     list() {
@@ -81,7 +85,7 @@ jest.mock("expo-file-system", () => {
     Paths: {
       document: "doc",
       get availableDiskSpace() {
-        return mockFree();
+        return mockFs.space();
       },
     },
   };
@@ -91,6 +95,8 @@ beforeEach(() => {
   mockFs.files.clear();
   mockFs.fullError = new Error("write failed: ENOSPC (No space left on device)");
   mockFs.dirs.clear();
+  mockFs.space = mockFree;
+  mockFs.failAt = "";
   mockFs.failRename = false;
   mockFs.denied = false;
   mockFs.failReserve = false;
@@ -165,11 +171,12 @@ it("shares one reserve, leaves it on unrelated errors and keeps newer saves and 
   await disk.list();
   await noteDisk("home").list();
   expect(mockFs.capacity - mockFree()).toBe(reserve);
-  fill();
+  const free = mockFree();
   mockFs.denied = true;
   await expect(disk.write("a.json", "denied")).rejects.toThrow();
-  expect(mockFree()).toBe(0);
+  expect(mockFree()).toBe(free);
   mockFs.denied = false;
+  fill();
   await expect(disk.write("a.json", "first")).rejects.toThrow();
   expect(await disk.read("a.json")).toBe("first");
   await disk.write("a.json", "newer");
@@ -215,4 +222,66 @@ it("leaves the last few hundred KiB for notes instead of refilling the reserve",
   await disk.list();
   await disk.write("a.json", "saved");
   expect(mockFree()).toBe(mockFs.capacity - "saved".length);
+});
+
+it("prepares each source folder with the shared reserve and removes only that folder on leaving", async () => {
+  await noteDisk("phone").list();
+  const disk = noteDisk("home");
+  await disk.list();
+  expect(mockFs.dirs.size).toBe(2);
+  await disk.clear();
+  expect(mockFs.dirs.size).toBe(1);
+  expect(mockFree()).toBe(mockFs.capacity - reserve);
+});
+
+it.each(["mkdir", "write", "rename"])("keeps a copy and warns on a generic %s failure without room", async (step) => {
+  await noteDisk("phone").list();
+  const disk = noteDisk("home");
+  if (step !== "mkdir") await disk.list();
+  fill();
+  const text = "first words";
+  if (step === "rename") mockFs.capacity += text.length;
+  mockFs.failAt = step;
+  mockFs.fullError = new Error("write failed");
+  await expect(disk.write("a.json", text)).rejects.toThrow("Couldn't save on this phone");
+  expect(mockFs.files.has("doc/notes/reserve")).toBe(false);
+  expect(await noteDisk("home").read("a.json")).toBe(text);
+  mockFs.capacity += 8 * reserve;
+  await disk.list();
+  expect(mockFs.files.get("doc/notes/reserve")).toHaveLength(reserve);
+});
+
+it("checks free space before removing a partial write", async () => {
+  const disk = noteDisk("home");
+  await disk.list();
+  fill();
+  mockFs.capacity += reserve;
+  mockFs.fullError = new Error("write failed");
+  const text = "x".repeat(reserve + 1);
+  await expect(disk.write("a.json", text)).rejects.toThrow("Couldn't save on this phone");
+  expect((await disk.read("a.json"))?.length).toBe(text.length);
+});
+
+it.each([reserve - 1, reserve, reserve + 1, null, -1, NaN])("checks the space reported at failure: %s", async (bytes) => {
+  const disk = noteDisk("home");
+  await disk.list();
+  mockFs.space = () => bytes;
+  mockFs.denied = true;
+  await expect(disk.write("a.json", "words")).rejects.toThrow("Couldn't save on this phone");
+  expect(mockFs.files.has("doc/notes/reserve")).toBe(bytes !== reserve - 1);
+});
+
+it("still recognizes a full disk when the space lookup throws", async () => {
+  const disk = noteDisk("home");
+  await disk.list();
+  mockFs.space = () => {
+    throw new Error("unknown");
+  };
+  mockFs.denied = true;
+  await expect(disk.write("a.json", "words")).rejects.toThrow("Couldn't save on this phone");
+  expect(mockFs.files.has("doc/notes/reserve")).toBe(true);
+  mockFs.denied = false;
+  fill();
+  await expect(disk.write("a.json", "words")).rejects.toThrow();
+  expect(await disk.read("a.json")).toBe("words");
 });
