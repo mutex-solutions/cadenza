@@ -45,3 +45,32 @@ test("an artifact shows by itself when only its first read was lost", async ({ p
   await page.goto(`${server.url}/a/${artifact}`);
   await expect(page.getByText("Words.", { exact: true })).toBeVisible();
 });
+
+test("a first artifact read that times out after the stream opened recovers without a change", async ({ page }) => {
+  await page.clock.install();
+  const connected = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/events/stream");
+  await page.goto(server.url);
+  await connected;
+  const row = page.getByRole("link", { name: "First plan" }).first();
+  await expect(row).toBeVisible();
+  await page.clock.runFor(1000);
+  let asked = 0;
+  const path = `/api/v1/threads/${artifact}`;
+  await page.route(
+    (url) => url.pathname === path,
+    (route) => {
+      // Leave the first request unanswered until the client gives up on it.
+      if (++asked > 1) return route.continue();
+    },
+  );
+  await row.click();
+  await expect.poll(() => asked).toBe(1);
+  await page.clock.fastForward(30_000);
+  const away = page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
+  await expect(away).toBeVisible();
+  await page.clock.fastForward(2000);
+  await expect(page.getByText("Words.", { exact: true })).toBeVisible();
+  await expect(away).toBeHidden();
+  await page.clock.fastForward(30_000);
+  expect(asked).toBe(2);
+});

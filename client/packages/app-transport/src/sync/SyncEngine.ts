@@ -189,19 +189,19 @@ export class SyncEngine {
     this.reconnect();
   }
 
-  /** A thread from the saved copy (if any) and a fresh copy from the server. */
-  async openThread(id: string): Promise<ThreadView> {
+  /** A saved copy, if any, and a fresh one. A page retrying its first read can cancel it when it closes. */
+  async openThread(id: string, retry?: AbortSignal): Promise<ThreadView> {
     const cached = this.state.threads[id];
     if (cached) {
       void this.refreshThread(id).catch(() => undefined);
       return cached;
     }
-    return this.refreshThread(id);
+    return this.refreshThread(id, retry);
   }
 
-  async refreshThread(id: string): Promise<ThreadView> {
+  async refreshThread(id: string, retry?: AbortSignal): Promise<ThreadView> {
     this.order = this.threads.opened(id, this.order);
-    const { view, error } = await this.threads.fetch(id);
+    const { view, error } = await this.threads.fetch(id, retry);
     if (view) return view;
     throw error ?? new Error(`thread ${id} could not be refreshed`);
   }
@@ -432,6 +432,7 @@ export class SyncEngine {
 
   /** Reads a thread again soon, and after a failure until it arrives; several asks at once make one read. */
   scheduleThread(id: string): void {
+    if (this.threads.afterRetry(id, () => this.scheduleThread(id))) return;
     // Only a read started after this change may satisfy it, including changes without a thread id.
     this.threadGeneration.delete(id);
     this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));

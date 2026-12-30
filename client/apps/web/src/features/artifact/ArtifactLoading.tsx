@@ -6,18 +6,11 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
-import { useServices, useSync } from "../../app/services.tsx";
 import { screenWaits } from "../../app/staleChunks.ts";
+import { useServerAway } from "./useFirstRead.ts";
 import type { Member } from "./member/useMembership.ts";
 import { WordsLeft } from "./cards/WordsLeft.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
-
-/** Whether this server gave no answer and is still away: the page asks again by itself once it is back. Another source has its own line. */
-function useServerAway(error: unknown): boolean {
-  const { source } = useServices();
-  const up = useSync((s) => s.connection === "live" || s.connection === "polling");
-  return !source && !up && error instanceof ApiError && error.offline;
-}
 
 export function ArtifactLoading({
   id,
