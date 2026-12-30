@@ -151,6 +151,18 @@ it("what is typed into a field early stays text, and a key before it takes nothi
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }));
 });
 
+it("moving to another input and back cancels an early opener even before the keys load", async () => {
+  const commands = vi.fn();
+  const ready = early({ commands });
+  press(":");
+  const input = screen.getByRole("textbox", { name: "Name" });
+  input.focus();
+  press("x");
+  input.blur();
+  await ready();
+  expect(commands).not.toHaveBeenCalled();
+});
+
 it("after an early key opened a dialog, the keys that followed don't act on the page under it", async () => {
   const versions = vi.fn();
   function Dialog() {

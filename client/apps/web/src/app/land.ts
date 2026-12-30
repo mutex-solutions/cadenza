@@ -23,6 +23,10 @@ export function landWithout(id: string, library: LibraryStore): void {
  * presses a key, clicks or moves focus.
  */
 export function land(...selectors: string[]): void {
+  landUntil(selectors);
+}
+
+export function landUntil(selectors: string[], missed?: () => void): () => void {
   const from = document.activeElement;
   let got: HTMLElement | null = null;
   let rank = selectors.length;
@@ -56,10 +60,15 @@ export function land(...selectors: string[]): void {
   // After the screen has taken in the change that led here, so a list about to reload doesn't count.
   const first = setTimeout(attempt, 0);
   const expire = () => {
-    if (rank === 0 || !document.querySelector(LOADING)) return stop();
+    if (rank === 0 || !document.querySelector(LOADING)) {
+      stop();
+      if (rank) missed?.();
+      return;
+    }
     timer = setTimeout(expire, LAND_FOR);
   };
   let timer = setTimeout(expire, LAND_FOR);
   document.addEventListener("keydown", stop, true);
   document.addEventListener("pointerdown", stop, true);
+  return stop;
 }
