@@ -72,7 +72,15 @@ export const look: Extension = EditorView.theme({
   // Find: a row to find and a row to replace, in the app's own sizes. Only what a note needs is shown, and Close has
   // the right edge to itself.
   ".cm-panels": { backgroundColor: "var(--sheet)", color: "var(--ink)", borderColor: "var(--line)" },
+  // With large text beside a phone's keyboard the controls scroll inside the panel, and three lines of the text, or half
+  // of a low page, stay in sight. An editor as tall as its text (the web app's) sets no limit.
+  ".cm-panels-top": { display: "flex", flexDirection: "column", maxHeight: "max(50%, 100% - 5.5rem)" },
   ".cm-panel.cm-search": {
+    // Close belongs to the frame around it, so it stays in its corner while the rest scrolls.
+    position: "static",
+    minHeight: "0",
+    overflowY: "auto",
+    overscrollBehavior: "contain",
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
@@ -114,6 +122,19 @@ export const look: Extension = EditorView.theme({
     ".cm-panel.cm-search .cm-textfield": { flexBasis: "7rem" },
     ".cm-panel.cm-search [name=replace].cm-textfield": { flexBasis: "5rem" },
     ".cm-panel.cm-search label": { order: "1", flexBasis: "100%", minHeight: "2.75rem" },
+  },
+  // A phone on its side with the keyboard up leaves the page a strip: Find's rows then follow its height, so that one is
+  // whole beside a line of the text.
+  "@media (max-height: 10rem)": {
+    ".cm-panel.cm-search": { paddingBlock: "2px", rowGap: "4px" },
+    ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search [name=close], .cm-panel.cm-search label": {
+      fontSize: "max(11px, min(0.875rem, 22vh))",
+      lineHeight: "1",
+    },
+    ".cm-panel.cm-search .cm-textfield, .cm-panel.cm-search .cm-button, .cm-panel.cm-search [name=close], .cm-panel.cm-search label": {
+      minHeight: "min(2rem, 50vh - 5px)",
+    },
+    ".cm-panel.cm-search [name=close]": { top: "2px" },
   },
   ".cm-searchMatch": { backgroundColor: "var(--warnSoft)" },
   ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--pencilSoft)", outline: "1px solid var(--pencil)" },

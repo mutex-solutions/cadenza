@@ -164,6 +164,9 @@ export function NoteEditorView(props: Props) {
           sharedCookiesEnabled={false}
           mixedContentMode="never"
           overScrollMode="never"
+          // The editor scrolls its text inside the page. The page itself would move on iOS, into the room WebKit keeps for
+          // the keyboard: a point with each letter typed at the lower edge, and the part below it would be blank.
+          scrollEnabled={false}
           textZoom={100}
           webviewDebuggingEnabled={__DEV__}
         />
