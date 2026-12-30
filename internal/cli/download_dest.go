@@ -35,6 +35,10 @@ var windowsDevice = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(
 // windowsName is the nearest name to name that Windows gives a file: other
 // systems allow more, and a file from there would not be saved at all.
 func windowsName(name string) string {
+	name = strings.TrimRight(name, ". ")
+	if name == "" {
+		return "file"
+	}
 	if windowsDevice.MatchString(name) {
 		name = "_" + name
 	}
