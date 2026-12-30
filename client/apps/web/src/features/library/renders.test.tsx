@@ -20,7 +20,7 @@ const libraryCall = "GET /api/v1/library";
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
 
 async function mount(next?: string) {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date(2026, 5, 15, 12) }); // a minute later is the same day
   const items = [libItem("a", { unread: true }), libItem("b"), libItem("c")];
   const made = makeServices({
     [libraryCall]: ({ url }) => (url.includes("cursor=") ? libPage([libItem("d")]) : libPage(items, {}, next)),
