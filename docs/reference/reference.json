@@ -4689,7 +4689,7 @@
       "kind": "unavailable",
       "http_status": 503,
       "exit_code": 5,
-      "meaning": "The server or something it depends on (storage, push) can't be reached. Try again later."
+      "meaning": "The server or something it depends on (database, storage, push) can't be reached. Try again later."
     },
     {
       "kind": "outdated",

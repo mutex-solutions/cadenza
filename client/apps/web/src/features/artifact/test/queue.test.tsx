@@ -159,7 +159,7 @@ describe("the queue", () => {
     });
     await queueOne();
     fireEvent.click(button("Send all"));
-    const line = status ? "Not now." : questionWords.noConnection;
+    const line = status ? "Not now." : questionWords.maybeSent;
     expect(await screen.findByText(line)).toBeTruthy();
     onTestFinished(() => services.sync.stop());
     await act(() => services.sync.start());

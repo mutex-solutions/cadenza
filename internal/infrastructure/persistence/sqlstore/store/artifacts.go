@@ -177,7 +177,7 @@ func (r *repo) EndArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 		return nil, wrap(err, "close the artifact's requests")
 	}
 	shares, err := r.q.CloseArtifactPublishRequests(ctx, db.CloseArtifactPublishRequestsParams{OwnerID: o, ArtifactID: artifactID})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "close the artifact's publish requests")
 	}
 	out := make([]library.EndedAccess, 0, len(grants)+len(reqs)+len(shares))

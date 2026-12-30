@@ -55,6 +55,21 @@ describe("the app opened while its server is away", () => {
     expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull();
   });
 
+  it("does the same when the server answers but its database is away, and goes on once it is back", async () => {
+    const b = browser();
+    b.open();
+    await row();
+    await waitFor(() => expect(b.kept()).toBeTruthy());
+    const words = { kind: "unavailable", message: "the server's database is not available right now", reason: "database_away" };
+    const noDatabase = () => ({ status: 503, body: { error: words } });
+    b.at.routes = Object.fromEntries(Object.keys(routes).map((r) => [r, r.endsWith("/version") ? routes[r]! : noDatabase]));
+    b.open();
+    expect(await row()).toBeTruthy();
+    expect(screen.queryByText("Can't open Cadenza")).toBeNull();
+    b.at.routes = { ...routes, "GET /api/v1/library": () => libPage([libItem("t1", { title: "Saved plan, changed" })]) };
+    expect(await screen.findByText(/Saved plan, changed|new (or changed )?artifact/)).toBeTruthy();
+  });
+
   it("goes on by itself when the server is back, and learns then what the server is", async () => {
     const b = browser();
     b.open();

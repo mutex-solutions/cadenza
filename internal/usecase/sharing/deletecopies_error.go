@@ -18,7 +18,7 @@ func (s *Service) deleteCopyError(ctx context.Context, failed *sharingdomain.Sen
 		return err
 	}
 	original, ok := errors.AsType[*kernel.Error](cause)
-	if !ok || original.Kind == kernel.KindInternal || errors.Is(cause, context.Canceled) {
+	if !ok || original.Kind == kernel.KindInternal || kernel.DatabaseAway(cause) || errors.Is(cause, context.Canceled) {
 		return cause
 	}
 	problem := *original

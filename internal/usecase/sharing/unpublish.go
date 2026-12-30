@@ -106,7 +106,7 @@ func (s *Service) closedAnyway(ctx context.Context, c *sharingdomain.Sent, err e
 // stillOpen says which public pages may still be open.
 func (s *Service) stillOpen(ctx context.Context, open []*sharingdomain.Sent, closed int, cause error) error {
 	first, ok := errors.AsType[*kernel.Error](cause)
-	if !ok || first.Kind == kernel.KindInternal {
+	if !ok || first.Kind == kernel.KindInternal || kernel.DatabaseAway(cause) {
 		return cause
 	}
 	places := s.deleteCopySources(ctx, open[0].Owner)
@@ -285,7 +285,7 @@ func hiddenAgain() error {
 
 func notOnAgain(cause error, audience string) error {
 	first, ok := errors.AsType[*kernel.Error](cause)
-	if !ok || first.Kind == kernel.KindInternal {
+	if !ok || first.Kind == kernel.KindInternal || kernel.DatabaseAway(cause) {
 		return cause
 	}
 	problem := *first

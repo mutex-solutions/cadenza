@@ -81,7 +81,7 @@ func lockFiles(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID,
 			return nil
 		})
 		if err != nil {
-			return nil, kernel.Internal(err, "lock files")
+			return nil, Fault(err, "lock files")
 		}
 	}
 	return held, nil

@@ -24,6 +24,22 @@ async function wasCut(answer: PutAnswer): Promise<boolean> {
   return /too slow or was lost|reading upload failed|<Code>RequestTimeout</.test(await answer.text().catch(() => ""));
 }
 
+/** Why the store didn't take a file. */
+async function notStored(answer: PutAnswer): Promise<ApiError> {
+  const { status } = answer;
+  if (await wasCut(answer)) return cutOff();
+  if (status === 507) {
+    return new ApiError(
+      "unavailable",
+      "Upload failed: the server's disk is full.",
+      status,
+      "Ask whoever runs the server to make room on it.",
+    );
+  }
+  const fix = "Try again. If it keeps failing, ask the server's admin to check its storage settings.";
+  return new ApiError("unavailable", `Upload failed (storage error ${status}).`, status, fix);
+}
+
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /**
@@ -162,15 +178,7 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
         if (up.get(u.sha256)) throw cutOff();
         throw new ApiError("offline", "Upload failed: can't reach the server's storage. Try again.", 0);
       }
-      if (!answer.ok) {
-        if (await wasCut(answer)) throw cutOff();
-        throw new ApiError(
-          "unavailable",
-          `Upload failed (storage error ${answer.status}).`,
-          answer.status,
-          "Try again. If it keeps failing, ask the server's admin to check its storage settings.",
-        );
-      }
+      if (!answer.ok) throw await notStored(answer);
       waiting.delete(u.sha256);
       if (!doFetch) moves();
       follow(u.sha256, data.size);

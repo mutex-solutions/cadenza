@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -59,6 +60,23 @@ func TestAProxysErrorSaysThePostMayBeStored(t *testing.T) {
 	r := f.run("", "post", "--title", "T", "--template", "note", "--data", goodNote)
 	if !strings.Contains(r.errOut.String(), "it may have been stored: run the same command again, it is posted once") {
 		t.Fatal(r.errOut.String())
+	}
+}
+
+// A server whose database went away while it stored a post doesn't know
+// whether it is there; one that refused it before knows that it isn't.
+func TestAServerWithoutItsDatabaseSaysWhatBecameOfThePost(t *testing.T) {
+	f := newFakeAPI(t)
+	for reason, may := range map[string]bool{kernel.ReasonDatabaseAwayUnsure: true, kernel.ReasonDatabaseAway: false} {
+		f.handle("POST /api/v1/posts", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"kind":"unavailable","message":"the database is away","fix":"try again shortly","reason":"` + reason + `"}}`))
+		})
+		r := f.run("", "post", "--title", "T", "--template", "note", "--data", goodNote)
+		if s := r.errOut.String(); r.code != spec.ExitUnreachable || !strings.Contains(s, "the database is away") ||
+			strings.Contains(s, "run the same command again, it is posted once") != may || strings.Contains(s, "try again shortly") == may {
+			t.Errorf("%s: exit %d %s", reason, r.code, s)
+		}
 	}
 }
 

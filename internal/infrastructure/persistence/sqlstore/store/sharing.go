@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -301,10 +302,10 @@ func fromCopy(x db.Copy) (sharing.Copy, error) {
 		CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), RemovedAt: nullTime(x.RemovedAt), Page: toPage(x.EndsAt, x.OffAt), Door: toDoor(x)}
 	var err error
 	if c.Content, err = fromJSON[sharing.CopyContent](x.Content); err != nil {
-		return c, kernel.Internal(err, "read copy %s", x.ID)
+		return c, sqlstore.Fault(err, "read copy %s", x.ID)
 	}
 	if c.Origin, err = fromJSON[sharing.CopyOrigin](x.Origin); err != nil {
-		return c, kernel.Internal(err, "read copy %s", x.ID)
+		return c, sqlstore.Fault(err, "read copy %s", x.ID)
 	}
 	return c, nil
 }
@@ -437,7 +438,7 @@ func (r *repo) ReceivedCopies(ctx context.Context, person, sender kernel.OwnerID
 	for _, x := range rows {
 		o, err := fromJSON[sharing.CopyOrigin](x.Origin)
 		if err != nil {
-			return nil, kernel.Internal(err, "read copy %s", x.CopyID)
+			return nil, sqlstore.Fault(err, "read copy %s", x.CopyID)
 		}
 		out = append(out, sharing.Received{KeyID: x.KeyID, Origin: o, Recipient: fromRecipient(db.CopyRecipient{CopyID: x.CopyID, PersonID: x.PersonID,
 			State: x.State, PrevState: x.PrevState, OpenedAt: x.OpenedAt, Delivered: x.Delivered, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt})})

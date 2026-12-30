@@ -164,7 +164,7 @@ describe("Send all", () => {
     const o = await openArtifact(asking([ask("a")]), { "send-answers": () => Promise.reject(error) });
     await queueRed();
     await press("question-send-all");
-    const said = left ? "Not now." : questionWords.noConnection;
+    const said = left ? "Not now." : questionWords.maybeSent;
     const lines = () => within(screen.getByTestId("question-bar")).queryAllByText(said);
     expect(lines()).toHaveLength(1);
     await o.becomes({ connection: "offline" });
@@ -338,7 +338,7 @@ describe("while Send all runs", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
     await press("question-queue");
     await press("question-send-all");
-    const line = () => within(screen.getByTestId("question-bar")).queryByText(questionWords.noConnection);
+    const line = () => within(screen.getByTestId("question-bar")).queryByText(questionWords.maybeSent);
     expect(line()).toBeTruthy();
     const reply = aReply({ kind: "answer", question: "a", choice: "Red", text: "", send_id: id });
     await s.arrives(asking([ask("a", { status: "answered" }), ask("b")], { replies: [reply] }));

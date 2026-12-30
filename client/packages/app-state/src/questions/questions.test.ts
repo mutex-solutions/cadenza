@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@cadenza/app-transport";
 import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { thread } from "@cadenza/app-transport/test/fakes";
 import { unsentWords, wordsKey, writingOn, type Words } from "../artifact/unsent.ts";
@@ -30,7 +31,18 @@ import {
   type WordsStore,
 } from "./queue.ts";
 import { sendQueue, settleSend, type SendQueue } from "./send.ts";
-import { doneLine, elsewhereLine, namesOf, plainText, recommendedNote, sendsLine, sentLine, tooMuchLine } from "./wording.ts";
+import {
+  doneLine,
+  elsewhereLine,
+  namesOf,
+  notSentLine,
+  plainText,
+  questionWords,
+  recommendedNote,
+  sendsLine,
+  sentLine,
+  tooMuchLine,
+} from "./wording.ts";
 
 const slots = (...names: string[]) => ({ slots: names.map((name) => ({ name, label: name.toUpperCase() })) });
 const post = (id: string, seq: number) =>
@@ -794,6 +806,17 @@ describe("the words", () => {
     expect(doneLine(12, 4)).toBe("12 answered · 4 withdrawn");
     expect(doneLine(4, 0)).toBe("4 answered");
     expect(recommendedNote("Safer.")).toBe("Recommended · Safer.");
+  });
+
+  it("say when a send may have arrived, and that the answers are kept either way", () => {
+    const offline = (more: { neverSent?: boolean; reason?: string } = {}) => new ApiError("offline", "gone", 0, undefined, undefined, more);
+    expect(notSentLine(offline())).toBe("The server didn't respond, so this may have gone through. Your answers are saved on this device.");
+    expect(notSentLine(offline({ reason: "database_away_unsure" }))).toBe(questionWords.maybeSent);
+    // Here nothing was stored, for sure.
+    expect(notSentLine(offline({ neverSent: true }))).toBe(questionWords.noConnection);
+    expect(notSentLine(offline({ reason: "database_away" }))).toBe(questionWords.noConnection);
+    expect(notSentLine(new ApiError("internal", "fault", 500))).toBe(questionWords.notSent);
+    expect(notSentLine(new ApiError("conflict", "Not now", 409))).toBe("");
   });
 
   it("make one plain line of a question", () => {

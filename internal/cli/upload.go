@@ -239,25 +239,6 @@ func uploadAnswer(size int64) time.Duration {
 	return uploadIdle + time.Duration(min(size, inFlight)/slowLink)*time.Second
 }
 
-// cutOff reports whether storage refused an upload because it stopped
-// arriving: in a server's words, now and before 0.3.23, or in S3's.
-func cutOff(status int, answer string) bool {
-	return status == http.StatusRequestTimeout || status == http.StatusBadRequest &&
-		(strings.Contains(answer, "too slow or was lost") || strings.Contains(answer, "reading upload failed") || strings.Contains(answer, "<Code>RequestTimeout</Code>"))
-}
-
-func errCutOff(err error) error {
-	return &kernel.Error{Kind: kernel.KindUnavailable, Msg: "the connection was too slow or was lost", Fix: "retry the command (it is safe to retry)", Err: err}
-}
-
-// unstored is the error of an upload that got no answer after sent bytes.
-func unstored(err error, sent int64) error {
-	if sent > 0 {
-		return errCutOff(err)
-	}
-	return &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Fix: "check the network; retry the command (it is safe to retry)", Err: err}
-}
-
 // moved counts what an upload handed to the network.
 type moved struct {
 	io.Reader
@@ -307,6 +288,8 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		switch {
 		case res.StatusCode < 300:
 			return nil
+		case res.StatusCode == http.StatusInsufficientStorage:
+			return errNoRoom()
 		case res.StatusCode >= 500:
 			last = kernel.Unavailable("file storage answered %d", res.StatusCode)
 		case cutOff(res.StatusCode, string(msg)):

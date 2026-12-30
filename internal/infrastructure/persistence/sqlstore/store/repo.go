@@ -86,6 +86,9 @@ func (s *Store) Close() error {
 // Ping checks the database is reachable.
 func (s *Store) Ping(ctx context.Context) error { return s.p.Ping(ctx) }
 
+// LastWrite is when a write last succeeded, zero before the first.
+func (s *Store) LastWrite() time.Time { return s.p.LastWrite() }
+
 type repo struct {
 	vault   *sqlstore.Vault
 	dialect sqlstore.Dialect
@@ -113,7 +116,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*repo) error) error {
 func (s *Store) runTx(ctx context.Context, fn func(*repo) error) error {
 	tx, done, err := s.p.Begin(ctx)
 	if err != nil {
-		return kernel.Internal(err, "begin transaction")
+		return sqlstore.Fault(err, "begin transaction")
 	}
 	defer done()
 	write := sqlstore.NewDocsOnce(tx, s.dialect)
@@ -149,8 +152,9 @@ func (s *Store) commit(ctx context.Context, tx *sql.Tx, what string) error {
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return kernel.Internal(err, "%s", what)
+		return sqlstore.Fault(sqlstore.LostWrite(err), "%s", what)
 	}
+	s.p.Wrote()
 	return nil
 }
 
@@ -215,19 +219,36 @@ var (
 	_ eventlogdomain.Reader = eventReader{}
 )
 
+// ended is how a statement that stores something and returns rows (RETURNING)
+// ended. Only after reading the rows do we know whether to count the write
+// for health checks or report that its answer was lost. In a transaction
+// the commit does both instead.
+func (r *repo) ended(err error) error {
+	if r.tx != nil {
+		return err
+	}
+	if err == nil {
+		if p, ok := r.write.(*sqlstore.Pools); ok {
+			p.Wrote()
+		}
+		return nil
+	}
+	return sqlstore.LostWrite(err)
+}
+
 func notFound(err error, what string) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return kernel.NotFound("%s not found", what)
 	}
 	if err != nil {
-		return kernel.Internal(err, "read %s", what)
+		return sqlstore.Fault(err, "read %s", what)
 	}
 	return nil
 }
 
 func wrap(err error, what string) error {
 	if err != nil {
-		return kernel.Internal(err, "%s", what)
+		return sqlstore.Fault(err, "%s", what)
 	}
 	return nil
 }
@@ -237,7 +258,7 @@ func wrap(err error, what string) error {
 // account's row.
 func updated(n int64, err error, what, id string) error {
 	if err != nil {
-		return kernel.Internal(err, "update %s", what)
+		return sqlstore.Fault(err, "update %s", what)
 	}
 	if n == 0 {
 		return kernel.NotFound("%s %s not found", what, id)

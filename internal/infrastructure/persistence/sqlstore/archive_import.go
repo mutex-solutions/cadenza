@@ -58,7 +58,7 @@ func ImportRows(ctx context.Context, tx *sql.Tx, d Dialect, owner kernel.OwnerID
 func clearSetting(ctx context.Context, tx *sql.Tx, d Dialect, table string, owner kernel.OwnerID) error {
 	del := "DELETE FROM " + table + " WHERE owner_id = " + placeholder(d, 1) //nolint:gosec // table comes from the fixed archive table list
 	if _, err := tx.ExecContext(ctx, del, string(owner)); err != nil {
-		return kernel.Internal(err, "import %s", table)
+		return Fault(err, "import %s", table)
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func checkNotOthers(ctx context.Context, in importTarget, table string, cols map
 	var others int64
 	q := "SELECT COUNT(*) FROM " + table + " WHERE id = " + placeholder(in.d, 1) + " AND owner_id <> " + placeholder(in.d, 2)
 	if err := in.tx.QueryRowContext(ctx, q, id, string(in.owner)).Scan(&others); err != nil {
-		return kernel.Internal(err, "import %s", table)
+		return Fault(err, "import %s", table)
 	}
 	if others != 0 {
 		return errIDsTaken()
@@ -273,7 +273,7 @@ func checkIDs(ctx context.Context, tx *sql.Tx, d Dialect, table, column string, 
 		var taken int64
 		q := "SELECT CASE WHEN EXISTS (SELECT 1 FROM " + table + " WHERE " + column + " IN (" + strings.Join(marks, ", ") + ")) THEN 1 ELSE 0 END"
 		if err := tx.QueryRowContext(ctx, q, args...).Scan(&taken); err != nil {
-			return kernel.Internal(err, "import %s", table)
+			return Fault(err, "import %s", table)
 		}
 		if taken != 0 {
 			return errIDsTaken()

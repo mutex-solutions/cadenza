@@ -49,11 +49,11 @@ func (r *repo) lockArtifacts(ctx context.Context, owner kernel.OwnerID, ids []st
 // owner: their questions, and their requests to publish or send.
 func (r *repo) closeMachineAsks(ctx context.Context, owner kernel.OwnerID, machineID string, at time.Time) ([]access.EndedAccess, error) {
 	questions, err := r.q.CloseMachineQuestions(ctx, db.CloseMachineQuestionsParams{OwnerID: string(owner), MachineID: machineID, ClosedAt: nullMS(&at)})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "close the machine's questions")
 	}
 	shares, err := r.q.CloseMachinePublishRequests(ctx, db.CloseMachinePublishRequestsParams{OwnerID: string(owner), MachineID: machineID, DecidedAt: ms(at)})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "close the machine's publish requests")
 	}
 	return endedAsks(questions, shares), nil
@@ -62,7 +62,7 @@ func (r *repo) closeMachineAsks(ctx context.Context, owner kernel.OwnerID, machi
 // closeSessionAsks is closeMachineAsks for one session that is revoked.
 func (r *repo) closeSessionAsks(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]access.EndedAccess, error) {
 	sends, err := r.q.CloseSessionPublishRequests(ctx, db.CloseSessionPublishRequestsParams{OwnerID: string(owner), SessionID: sessionID, DecidedAt: ms(at)})
-	if err != nil {
+	if err := r.ended(err); err != nil {
 		return nil, wrap(err, "close the session's publish requests")
 	}
 	shares := make([]db.CloseMachinePublishRequestsRow, 0, len(sends))

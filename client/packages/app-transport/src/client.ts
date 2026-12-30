@@ -213,6 +213,12 @@ const answeredByAnother = (name: EndpointName) =>
   // The proxy may have passed a change on before it gave up.
   onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment") : noAnswer(name);
 
+/**
+ * A server whose database is away can answer nothing for now, so the apps do as without it: they show what they kept,
+ * keep what was written and try again. Its words stay: they say what happened to a change.
+ */
+const withoutDatabase = (e: ApiError) => new ApiError("offline", e.message, 0, e.fix, undefined, { reason: e.reason });
+
 /** Bearer mode sends no cookies; cookie mode sends the session cookie, also to an API on another origin (split mode). */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
   if (token) return "omit";
@@ -446,6 +452,7 @@ export function createClient(opts: ClientOptions = {}): Client {
           opts.onUnauthorized?.();
         }
       }
+      if (err.reason?.startsWith("database_away")) throw withoutDatabase(err);
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
     const out = await readOutput(name, res);

@@ -40,6 +40,7 @@ type Store interface {
 	Legal() legal.Repo
 	Sharing() sharing.Store
 	SearchFill() *sqlstore.SearchFill
+	LastWrite() time.Time
 }
 
 // Run runs every test against stores made by open. Each call to open must
@@ -47,7 +48,7 @@ type Store interface {
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
 		storeTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
-		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests,
+		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, importIDTests, importRoomTests, importAgainTests, sharingTests, clientTests,
 		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,

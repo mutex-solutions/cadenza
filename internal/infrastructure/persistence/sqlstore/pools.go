@@ -5,11 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
@@ -38,6 +39,8 @@ type Pools struct {
 	bg Background
 	// held closes after both pools, or is nil.
 	held io.Closer
+	// wrote is when a write last succeeded; nil before the first.
+	wrote atomic.Pointer[time.Time]
 }
 
 // Background is upkeep that runs beside the pools: it stops before they
@@ -128,7 +131,7 @@ func (p *Pools) ReadSnapshot(ctx context.Context, d Dialect, fn func(Querier) er
 	}
 	tx, err := p.beginRead(ctx, opts)
 	if err != nil {
-		return kernel.Internal(err, "begin reading")
+		return Fault(err, "begin reading")
 	}
 	defer func() { _ = tx.Rollback() }()
 	return fn(tx)
@@ -160,7 +163,26 @@ func (p *Pools) ExecContext(ctx context.Context, query string, args ...any) (sql
 		return nil, err
 	}
 	defer unlock()
-	return p.Write.ExecContext(ctx, query, args...)
+	res, err := p.Write.ExecContext(ctx, query, args...)
+	if err == nil {
+		p.Wrote()
+	}
+	return res, LostWrite(err)
+}
+
+// Wrote notes that a write succeeded just now. ExecContext does so itself;
+// whoever commits a transaction from Begin calls it.
+func (p *Pools) Wrote() {
+	now := time.Now()
+	p.wrote.Store(&now)
+}
+
+// LastWrite is when a write last succeeded, zero before the first.
+func (p *Pools) LastWrite() time.Time {
+	if t := p.wrote.Load(); t != nil {
+		return *t
+	}
+	return time.Time{}
 }
 
 // PrepareContext prepares on the write pool, where any statement may run.
@@ -174,7 +196,9 @@ func (p *Pools) PrepareContext(ctx context.Context, query string) (*sql.Stmt, er
 }
 
 // QueryContext runs a plain SELECT on the read pool and anything else (an
-// INSERT … RETURNING arrives as a query too) on the write pool.
+// INSERT … RETURNING arrives as a query too) on the write pool. How such a
+// write ended may show only as its rows are read: whoever reads them passes
+// that error through LostWrite, here and for QueryRowContext.
 func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	if !isRead(query) {
 		unlock, err := p.LockWrite(ctx)
@@ -184,7 +208,11 @@ func (p *Pools) QueryContext(ctx context.Context, query string, args ...any) (*s
 		// The rows keep the one write connection until they close, so later
 		// writers still wait for them after the lock is given back.
 		defer unlock()
-		return p.Write.QueryContext(ctx, query, args...)
+		rows, err := p.Write.QueryContext(ctx, query, args...)
+		if err != nil && writeKeyword.MatchString(query) {
+			err = LostWrite(err)
+		}
+		return rows, err
 	}
 	done, err := p.startRead(ctx)
 	if err != nil {
@@ -235,13 +263,15 @@ func (p *Pools) startRead(ctx context.Context) (done func(), err error) {
 
 // Ping checks both pools reach the database and background upkeep works.
 func (p *Pools) Ping(ctx context.Context) error {
-	if err := p.Write.PingContext(ctx); err != nil {
-		return err
-	}
+	// Upkeep first: what it found broken is known without waiting for a
+	// connection, which a busy database may not give in time.
 	if p.bg != nil {
 		if err := p.bg.Err(); err != nil {
 			return err
 		}
+	}
+	if err := p.Write.PingContext(ctx); err != nil {
+		return err
 	}
 	return p.Read.PingContext(ctx)
 }
@@ -279,6 +309,10 @@ func isRead(query string) bool {
 	const kw = "SELECT"
 	return len(q) > len(kw) && strings.EqualFold(q[:len(kw)], kw) && !isIdentChar(q[len(kw)])
 }
+
+// WITH can introduce a read or a write. Match whole keywords, not column
+// names such as updated_at or deleted_at.
+var writeKeyword = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE)\b`)
 
 func isIdentChar(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'

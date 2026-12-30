@@ -46,13 +46,13 @@ func (t ArchiveTable) exportRows(ctx context.Context, q Querier, d Dialect, all 
 	query := exportQuery(t, cols, d)
 	rows, err := q.QueryContext(ctx, query, string(owner))
 	if err != nil {
-		return kernel.Internal(err, "export %s", t.Name)
+		return Fault(err, "export %s", t.Name)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		r, err := scanRow(rows, cols)
 		if err != nil {
-			return kernel.Internal(err, "export %s", t.Name)
+			return Fault(err, "export %s", t.Name)
 		}
 		if t.carriesCredit() && r[otherAuthor] == false {
 			delete(r, otherAuthor)
@@ -65,7 +65,7 @@ func (t ArchiveTable) exportRows(ctx context.Context, q Querier, d Dialect, all 
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return kernel.Internal(err, "export %s", t.Name)
+		return Fault(err, "export %s", t.Name)
 	}
 	return nil
 }
