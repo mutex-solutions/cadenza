@@ -36,14 +36,14 @@ func waitsUntil(st library.NoteState) time.Time {
 const syncBatch = 500
 
 // autoCopyTime is how long an automatic update may take to send files: two
-// minutes, and their bytes at 50 KiB a second.
+// minutes, and their bytes at 50 KiB a second, up to fifteen minutes.
 func autoCopyTime(files []FileSource) time.Duration {
 	const perSecond = 50 << 10
 	var bytes int64
 	for i := range files {
 		bytes += files[i].Ref.Size
 	}
-	return 2*time.Minute + time.Duration(bytes/perSecond)*time.Second
+	return min(15*time.Minute, 2*time.Minute+time.Duration(bytes/perSecond)*time.Second)
 }
 
 // SyncDue updates the copies kept in sync whose original has a newer version,

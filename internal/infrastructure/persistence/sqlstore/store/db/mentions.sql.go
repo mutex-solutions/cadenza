@@ -487,11 +487,13 @@ func (q *Queries) MentionStanding(ctx context.Context, arg MentionStandingParams
 }
 
 const mentionsWaiting = `-- name: MentionsWaiting :one
-SELECT COUNT(*) FROM mention_asks WHERE owner_id = ?1 AND pending
+SELECT COUNT(*) FROM mention_asks WHERE pending
+  AND CASE WHEN by_kind = 'person' THEN by_id ELSE owner_id END = CAST(?1 AS TEXT)
 `
 
-func (q *Queries) MentionsWaiting(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mentionsWaiting, ownerID)
+// People write on other accounts' artifacts. Agents write for the owner.
+func (q *Queries) MentionsWaiting(ctx context.Context, writer string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mentionsWaiting, writer)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

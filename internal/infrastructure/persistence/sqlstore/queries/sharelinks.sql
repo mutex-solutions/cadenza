@@ -1,9 +1,10 @@
 -- Links that let people into an artifact.
 
 -- name: CreateShareLink :exec
-INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at)
+INSERT INTO share_links (id, owner_id, artifact_id, name, role, one_person, token_hash, address_sealed, sent_to_sealed, ends_at, created_at, sender_name)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(name), sqlc.arg(role), sqlc.arg(one_person), sqlc.arg(token_hash),
-  sqlc.arg(address_sealed), sqlc.arg(sent_to_sealed), sqlc.arg(ends_at), sqlc.arg(created_at));
+  sqlc.arg(address_sealed), sqlc.arg(sent_to_sealed), sqlc.arg(ends_at), sqlc.arg(created_at),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''));
 
 -- name: GetShareLink :one
 -- Deleted ones too.

@@ -727,6 +727,7 @@ type Report struct {
 	SeenVersion      int64
 	PageStart        string
 	TextFrom         string
+	PageOwner        sql.NullString
 }
 
 type RequestLock struct {
@@ -839,15 +840,16 @@ type ShareHost struct {
 }
 
 type ShareInvite struct {
-	ID        string
-	SenderID  string
-	Email     string
-	CopyID    string
-	TokenHash string
-	CreatedAt int64
-	ExpiresAt int64
-	ClaimedAt sql.NullInt64
-	EmailOnly int64
+	ID         string
+	SenderID   string
+	Email      string
+	CopyID     string
+	TokenHash  string
+	CreatedAt  int64
+	ExpiresAt  int64
+	ClaimedAt  sql.NullInt64
+	EmailOnly  int64
+	SenderName string
 }
 
 type ShareLink struct {
@@ -866,6 +868,7 @@ type ShareLink struct {
 	UsedBy        string
 	UsedAt        int64
 	CreatedAt     int64
+	SenderName    string
 }
 
 type ShareOldHandle struct {

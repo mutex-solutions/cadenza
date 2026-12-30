@@ -149,16 +149,36 @@ func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string
 	}
 	rc, err := f.OpenFile(sha)
 	if err != nil {
-		return false, err
+		return false, missingAttachment()
 	}
 	defer rc.Close()
+	entry := &attachmentReader{Reader: rc}
 	if ok {
-		if _, err := io.Copy(io.Discard, rc); err != nil {
-			return false, kernel.Invalid("not a valid Cadenza file: file %s does not match its hash", sha[:12])
-		}
-		return false, nil
+		_, err = io.Copy(io.Discard, entry)
+	} else {
+		err = s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), entry)
 	}
-	return true, s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), rc)
+	if entry.damaged {
+		return !ok, missingAttachment()
+	}
+	return !ok, err
+}
+
+func missingAttachment() error { return kernel.Invalid("a file isn't in this .cadenza") }
+
+// Storage may wrap or replace a read error. Remember which failures came
+// from the archive so genuine storage errors still reach the caller.
+type attachmentReader struct {
+	io.Reader
+	damaged bool
+}
+
+func (r *attachmentReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.damaged = true
+	}
+	return n, err
 }
 
 // stored reports whether storage has the file's bytes. Storage that takes any

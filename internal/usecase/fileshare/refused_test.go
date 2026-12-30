@@ -227,3 +227,19 @@ func TestFilesStoredAtOnceStayWithinTheLimit(t *testing.T) {
 		t.Errorf("after the exports %d bytes stored, the limit is %d", n, limit)
 	}
 }
+
+func TestDamagedAttachmentHasOneMessage(t *testing.T) {
+	for _, stored := range []bool{true, false} {
+		s := newSide(t, 2)
+		p := newParcel(t)
+		ref := p.add("page.pdf", media.TypePDF, "%PDF-whole")
+		if stored {
+			s.Blobs.Put(ref.SHA256, []byte("%PDF-whole"))
+		}
+		p.bytes[ref.SHA256] = []byte("%PDF-other")
+		_, err := s.open(t, p.file(), true)
+		if !kernel.Is(err, kernel.KindInvalid) || err.Error() != "a file isn't in this .cadenza" {
+			t.Errorf("stored %t: %v", stored, err)
+		}
+	}
+}

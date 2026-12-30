@@ -28,7 +28,7 @@ func (s *Server) sweep(ctx context.Context) {
 		} else if n > 0 {
 			s.log.Info("deleted the content of removed copies", "copies", n)
 		}
-		if n, err := s.store.Files().DropUploadGrants(ctx, time.Now().Add(-files.UploadGrantTTL)); err != nil {
+		if n, err := s.store.Files().DropUploadGrants(ctx, time.Now().Add(-files.UploadAccountingTime)); err != nil {
 			s.log.Warn("deleting expired upload grants failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("deleted expired upload grants", "count", n)

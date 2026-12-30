@@ -70,7 +70,7 @@ func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, session
 		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
 	}
 	now := s.clock.Now()
-	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID, SessionID: sessionID}, now, now.Add(-UploadGrantTTL))
+	return up, s.repo.GrantUpload(ctx, owner, ref.SHA256, Grant{Size: ref.Size, UploadID: uploadID, SessionID: sessionID}, now, now.Add(-UploadAccountingTime))
 }
 
 // endGrant uses up the grant a confirm went by. Another session's stays: that

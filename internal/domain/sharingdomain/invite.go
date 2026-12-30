@@ -14,14 +14,15 @@ const PrefixInvite = "cz_in_"
 // Invite brings a copy to someone without an account: signing up from its
 // link collects it. Only its hash is stored.
 type Invite struct {
-	ID        string
-	Sender    kernel.OwnerID
-	Email     string
-	CopyID    string
-	TokenHash string
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	ClaimedAt *time.Time
+	ID         string
+	Sender     kernel.OwnerID
+	SenderName string // when the invitation was made
+	Email      string
+	CopyID     string
+	TokenHash  string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	ClaimedAt  *time.Time
 	// EmailOnly invites are for the account with this confirmed address.
 	// Those from before v0.3.9 are for whoever has the link.
 	EmailOnly bool

@@ -45,9 +45,39 @@ func (s *Service) PageOwner(ctx context.Context, path string) (kernel.OwnerID, e
 		}
 		return l.Owner, nil
 	}
+	if shared, ok := strings.CutPrefix(path, "/s/"); ok {
+		slug, _, _ := strings.Cut(shared, "/")
+		return s.sharedPageOwner(ctx, slug)
+	}
 	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return "", err
+	}
+	if c.Audience != sharingdomain.AudiencePublic {
+		return "", noSuchPage()
+	}
+	return c.Owner, nil
+}
+
+// A shared address can name the copy itself or the link leading to it.
+// Neither requires the page to be online to identify its owner.
+func (s *Service) sharedPageOwner(ctx context.Context, slug string) (kernel.OwnerID, error) {
+	if slug == "" || len(slug) > kernel.MaxIDBytes {
+		return "", noSuchPage()
+	}
+	c, err := s.copyBySlug(ctx, slug)
+	if err == nil && (c.Audience == sharingdomain.AudiencePerson || c.Audience == sharingdomain.AudienceLink) {
+		return c.Owner, nil
+	}
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return "", err
+	}
+	c, err = s.d.Store.GetCopyByToken(ctx, kernel.HashSecret(slug))
+	if err != nil {
+		return "", err
+	}
+	if c.Audience != sharingdomain.AudienceLink {
+		return "", noSuchPage()
 	}
 	return c.Owner, nil
 }

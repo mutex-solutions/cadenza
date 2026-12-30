@@ -860,8 +860,12 @@ func TestUploadsNeverFinishedAreLimited(t *testing.T) {
 		t.Fatalf("another account: %v", err)
 	}
 	clock.Advance(UploadGrantTTL + time.Second)
+	if err := ask(3); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("expired but still counted: %v", err)
+	}
+	clock.Advance(29 * 24 * time.Hour)
 	if err := ask(3); err != nil {
-		t.Fatalf("a day later: %v", err)
+		t.Fatalf("thirty days later: %v", err)
 	}
 }
 
