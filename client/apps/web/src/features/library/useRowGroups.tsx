@@ -32,11 +32,13 @@ export function useRowGroups(currentId: string | undefined, row: (item: LibraryI
         className="group"
         ref={(ul) => {
           if (!ul) return;
+          // Removing an earlier result must not move (and blur) the focused link after it.
+          const keep = new Set<Element>(children);
+          for (const li of [...ul.children]) if (!keep.has(li)) li.remove();
           children.forEach((li, i) => {
             li.toggleAttribute("data-current", items[i]?.id === currentId);
             if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] ?? null);
           });
-          while (ul.children.length > children.length) ul.lastChild?.remove();
         }}
       />
     );

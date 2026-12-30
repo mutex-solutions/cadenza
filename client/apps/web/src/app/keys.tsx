@@ -1,9 +1,10 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { KeyId } from "@cadenza/keys";
+import { composing } from "@cadenza/ui-web";
 import type { Kept } from "./fieldKeys.ts";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
-import { modalOpen, typingIn } from "./keyTarget.ts";
+import { freshKey, modalOpen, typingIn } from "./keyTarget.ts";
 import { movesMade } from "./router.tsx";
 import { byItself, untilLoaded } from "./staleChunks.ts";
 
@@ -158,7 +159,10 @@ export function KeyProvider({ ready = true, children }: { ready?: boolean; child
       if (typing && (e.altKey || (!e.ctrlKey && !e.metaKey && e.key !== "Escape"))) return;
       if (!modalOpen()) {
         // A focused button or link would otherwise act before the matcher can see the opener.
-        if ((e.key === "Enter" || e.key === " ") && !typing && early.current.some(({ e }) => opensField(e))) e.preventDefault();
+        if ((e.key === "Enter" || e.key === " ") && !typing) {
+          const last = early.current.findLast(({ e }) => (e.key === "Escape" && !composing(e)) || opensField(e));
+          if (last && last.e.key !== "Escape" && freshKey(last.e, last.move)) e.preventDefault();
+        }
         early.current.push(keep(e));
       }
       if (isSearchKey(e)) e.preventDefault();

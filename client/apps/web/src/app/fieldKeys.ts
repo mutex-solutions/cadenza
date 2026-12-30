@@ -3,10 +3,9 @@ import { composing } from "@cadenza/ui-web";
 import type { KeyId } from "@cadenza/keys";
 import { flushSync } from "react-dom";
 import { movesMade, subscribe } from "./router.tsx";
-import { modalOpen, typingIn } from "./keyTarget.ts";
+import { freshKey, modalOpen, typingIn } from "./keyTarget.ts";
 import { getTrouble, onTrouble } from "./staleChunks.ts";
 
-const FRESH_MS = 3000;
 const WRITING = ".cz-write textarea[data-autofocus], .cz-dialog input[data-autofocus], .cz-ask textarea";
 
 export interface Kept {
@@ -127,7 +126,7 @@ export function runKept(kept: Kept[], run: (key: Kept) => boolean | void) {
     const { e, move } = key;
     const before = document.activeElement;
     const waiting = pending;
-    const live = !key.cancelled && move === movesMade() && performance.now() - e.timeStamp < FRESH_MS && !blocked(e);
+    const live = !key.cancelled && freshKey(e, move) && !blocked(e);
     key.opening = live;
     const opened = live && flushSync(() => run(key));
     // A delayed menu action with no matching field must not take any more typing.

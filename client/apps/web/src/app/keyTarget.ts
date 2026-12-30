@@ -1,3 +1,10 @@
+import { movesMade } from "./router.tsx";
+
+/** A shortcut only counts on the same screen and for three seconds, including while its keys load. */
+export function freshKey(e: KeyboardEvent, move: number): boolean {
+  return move === movesMade() && performance.now() - e.timeStamp < 3000;
+}
+
 /** Fields that already own their typing, even while shortcuts load. */
 export function typingIn(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
