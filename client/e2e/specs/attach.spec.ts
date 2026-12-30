@@ -36,21 +36,24 @@ const give = (page: Page, how: "paste" | "drop", name: string) =>
     .evaluate(
       (box, [kind, file]) => {
         const data = new DataTransfer();
-        data.items.add(new File([file!], file!, { type: "text/plain" }));
         const how = { bubbles: true, cancelable: true };
         const e =
           kind === "paste"
             ? new ClipboardEvent("paste", { ...how, clipboardData: data })
             : new DragEvent("drop", { ...how, dataTransfer: data });
+        // Firefox gives a synthetic paste its own clipboard instead of the one passed in.
+        const transfer = e instanceof ClipboardEvent ? e.clipboardData : e.dataTransfer;
+        transfer!.items.add(new File([file!], file!, { type: "text/plain" }));
         box.dispatchEvent(e);
+        return e.defaultPrevented;
       },
       [how, name],
     );
 
 test("dropped, pasted and picked files go with the answer, and the agent gets each once", async () => {
   const { q, page, card } = await artifact({ width: 1280, dark: false });
-  await give(page, "drop", "dropped.txt");
-  await give(page, "paste", "pasted.txt");
+  expect(await give(page, "drop", "dropped.txt")).toBe(true);
+  expect(await give(page, "paste", "pasted.txt")).toBe(true);
   await card.locator('input[type="file"]').setInputFiles([text("picked.txt"), text(".env")]);
   await expect(card.getByRole("listitem")).toHaveCount(3);
   await expect(card.getByText(/· ready$/)).toHaveCount(3);
@@ -59,7 +62,9 @@ test("dropped, pasted and picked files go with the answer, and the agent gets ea
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await axeProblems(page)).toEqual([]);
   await card.getByRole("textbox").fill("See these");
+  const answer = page.waitForResponse(`**/api/v1/questions/${q.question}/answer`);
   await card.getByRole("button", { name: /^Send/ }).click();
+  expect((await answer).ok()).toBe(true);
   await expect(page.getByText(/^Sent to/)).toBeVisible();
   const { replies } = await a.owner.client.call("thread-view", { params: { id: q.thread } });
   expect(replies.map((r) => r.files?.map((f) => f.name))).toEqual([["dropped.txt", "pasted.txt", "picked.txt"]]);
@@ -128,11 +133,14 @@ test("with large text on a narrow screen a file's name has the whole width, and 
   const list = (await dialog.getByRole("list", { name: "Attached files" }).boundingBox())!;
   const name = (await dialog.locator("li b").boundingBox())!;
   expect(name.width).toBeGreaterThan(list.width * 0.8);
+  await expect(dialog.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   // Reconnecting removes Try again. Measure all the buttons in one frame, not by a list of positions that can change.
-  const edge = (await dialog.boundingBox())!;
-  const rights = await dialog.getByRole("button").evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().right));
+  const { edge, rights } = await dialog.evaluate((d) => {
+    const buttons = d.querySelectorAll('button, [role~="button" i], input:is([type=button], [type=submit], [type=reset], [type=image])');
+    return { edge: d.getBoundingClientRect().right, rights: Array.from(buttons, (b) => b.getBoundingClientRect().right) };
+  });
   expect(rights.length).toBeGreaterThan(0);
-  for (const right of rights) expect(right).toBeLessThanOrEqual(edge.x + edge.width);
+  for (const right of rights) expect(right).toBeLessThanOrEqual(edge);
   expect(await dialog.evaluate((d) => [d, ...d.querySelectorAll("form")].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
 });
 
