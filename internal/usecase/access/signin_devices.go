@@ -96,12 +96,20 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 		if err := r.LockOwner(ctx, p.Owner); err != nil {
 			return err
 		}
+		now := s.d.Clock.Now()
+		// The caller may have been signed out since the call came in: then it stays so, and ends nobody else.
+		holds, err := signInHolds(ctx, r, p.SignIn(), now)
+		if err != nil {
+			return err
+		}
+		if !holds {
+			return kernel.Unauthorized("signed out").WithFix("sign in again")
+		}
 		if p.DeviceID != "" {
 			if err := r.ClearSigninDeviceParent(ctx, p.Owner, p.DeviceID); err != nil {
 				return err
 			}
 		}
-		now := s.d.Clock.Now()
 		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, now)
 		if err != nil {
 			return err
