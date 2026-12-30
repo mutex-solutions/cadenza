@@ -9,6 +9,7 @@ import {
   asksWhose,
   fetchSynced,
   joinStamps,
+  newerStamps,
   notificationValues,
   parseSyncChoice,
   serverHas,
@@ -50,6 +51,14 @@ function save(key: string, v: string) {
 }
 
 let choice: SyncChoice = parseSyncChoice(load(CHOICE));
+// A first answer belongs to one choice and source, including automatic retries until appearance succeeds.
+interface Session {
+  answer?: JoinMode;
+  attempt?: symbol;
+  completed?: symbol;
+  joining?: boolean;
+}
+let session: Session = {};
 let last = Number(load(LAST) ?? 0);
 const listeners = new Set<() => void>();
 const changed = () => {
@@ -57,6 +66,7 @@ const changed = () => {
 };
 
 followSetting(CHOICE, () => {
+  session = {};
   choice = parseSyncChoice(load(CHOICE));
   changed();
 });
@@ -123,18 +133,33 @@ export function syncClient(home: Client, sources: SyncSources, through = choice.
 }
 
 /** syncNow sends this browser's chosen settings and applies what's newer on the source synced through. */
-async function syncNow(home: Client, via: Client | null, mode?: JoinMode): Promise<void> {
-  if (!choice.on || !choice.joined || !via) return;
-  if (wants("appearance")) await syncAppearance(via, mode);
-  if (wants("notifications")) await notifications(home, via);
-  if (await syncsNotes(via)) await syncNotes(via);
+async function syncNow(home: Client, via: Client | null) {
+  if (!choice.on || !choice.joined || session.joining || !via) return false;
+  const start = session;
+  if (wants("appearance") && !(await syncAppearance(via, start))) return false;
+  if (start !== session) return false;
+  if (wants("notifications")) await notifications(home, via, start);
+  if (start !== session) return false;
+  if ((await syncsNotes(via)) && start === session) await syncNotes(via, start);
+  if (start !== session) return false;
+  if (start.attempt) start.completed = start.attempt;
   last = Date.now();
   save(LAST, String(last));
   changed();
+  return true;
 }
 
-async function syncAppearance(client: Client, mode?: JoinMode) {
-  const out = await syncCategory(client, "appearance", appearanceValues(), stamps(), "browser", mode);
+async function syncAppearance(client: Client, start: Session) {
+  const { answer } = start;
+  const sent = stamps();
+  const out = await syncCategory(client, "appearance", appearanceValues(), sent, "browser", answer);
+  if (start !== session || start.answer !== answer) return false;
+  delete start.answer;
+  // Keep edits made while waiting, but still take the source's other settings.
+  const latest = stamps();
+  for (const key of Object.keys(out.apply)) {
+    if ((latest[key] ?? 0) > (sent[key] ?? 0)) delete out.apply[key];
+  }
   applying = true;
   try {
     applyAppearance(out.apply);
@@ -142,11 +167,13 @@ async function syncAppearance(client: Client, mode?: JoinMode) {
     applying = false;
   }
   before = appearanceValues();
-  save(STAMPS, JSON.stringify(out.stamps));
+  save(STAMPS, JSON.stringify(newerStamps(sent, latest, out.stamps)));
+  return true;
 }
 
-async function syncNotes(client: Client) {
+async function syncNotes(client: Client, start: Session) {
   const { apply, stamps: next } = await syncCategory(client, "notes", noteValues(), stamps(NOTES_STAMPS), "browser");
+  if (start !== session) return;
   applying = true;
   try {
     if (apply.notes_start === "owner" || apply.notes_start === "level") notesStartPref.set(apply.notes_start);
@@ -160,7 +187,7 @@ async function syncNotes(client: Client) {
 }
 
 // Notification choices stay on this browser's own server; only their synced copy is on the other source.
-async function notifications(home: Client, via: Client) {
+async function notifications(home: Client, via: Client, start: Session) {
   const out = await syncNotifications(
     home,
     { stamps: stamps(NOTIFY_STAMPS), seen: loadJSON<Values>(NOTIFY_SEEN) ?? undefined },
@@ -168,6 +195,7 @@ async function notifications(home: Client, via: Client) {
     Date.now(),
     via,
   );
+  if (start !== session) return;
   save(NOTIFY_SEEN, JSON.stringify(out.seen));
   save(NOTIFY_STAMPS, JSON.stringify(out.stamps));
 }
@@ -181,30 +209,53 @@ export async function turnOn(home: Client, via: Client): Promise<boolean> {
   const first = !choice.joined;
   const starting = { ...choice, on: true, joined: false };
   setSyncChoice(starting);
+  const start = session;
   try {
     for (const [category, local] of await localValues(home, via)) {
-      if (asksWhose(first, local, await fetchSynced(via, category))) return true;
+      if (session !== start) return false;
+      const remote = await fetchSynced(via, category);
+      if (session !== start) return false;
+      if (asksWhose(first, local, remote)) return true;
     }
-    await join(home, via);
+    if (session === start) await join(home, via);
     return false;
   } catch (e) {
-    if (choice === starting) setSyncChoice({ ...starting, on: false });
+    if (session === start) setSyncChoice({ ...starting, on: false });
     throw e;
   }
 }
 
 /** join answers the first-time question: use the settings from the other devices, or this browser's. */
-export async function join(home: Client, via: Client, mode?: JoinMode): Promise<void> {
-  const now = Date.now();
-  for (const [category, local] of await localValues(home, via)) {
-    const key = { appearance: STAMPS, notifications: NOTIFY_STAMPS, notes: NOTES_STAMPS }[category];
-    const joined = joinStamps(mode ?? "theirs", local, await fetchSynced(via, category), stamps(key), now);
-    if (category === "notes") keepNotesStart(joined);
-    save(key, JSON.stringify(joined));
-    if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
+export async function join(home: Client, via: Client, mode?: JoinMode, attempt?: symbol) {
+  // A deliberate retry replaces the previous answer before focus can retry it.
+  if (mode) session = {};
+  const start = session;
+  start.joining = true;
+  try {
+    if (!(await prepareJoin(home, via, start, mode)) || session !== start) return false;
+  } finally {
+    delete start.joining;
   }
   setSyncChoice({ ...choice, on: true, joined: true });
-  await syncNow(home, via, mode);
+  if (attempt) session.attempt = attempt;
+  if (mode && wants("appearance")) session.answer = mode;
+  return syncNow(home, via);
+}
+
+async function prepareJoin(home: Client, via: Client, start: Session, mode: JoinMode = "theirs") {
+  const look = stamps();
+  const now = Date.now();
+  for (const [category, local] of await localValues(home, via)) {
+    if (session !== start) return false;
+    const key = { appearance: STAMPS, notifications: NOTIFY_STAMPS, notes: NOTES_STAMPS }[category];
+    const remote = await fetchSynced(via, category);
+    if (session !== start) return false;
+    const joined = joinStamps(mode, local, remote, category === "appearance" ? look : stamps(key), now);
+    if (category === "notes") keepNotesStart(joined);
+    save(key, JSON.stringify(category === "appearance" ? newerStamps(look, stamps(), joined) : joined));
+    if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
+  }
+  return true;
 }
 
 /** syncThrough chooses the source to sync through (its address, "" for this server); it asks again whose settings to keep. */
@@ -225,17 +276,26 @@ async function localValues(client: Client, via: Client): Promise<[Category, Valu
  * synced through is signed in again.
  */
 export function startSettingsSync(client: Client, sources: SyncSources): () => void {
+  before = appearanceValues();
+  notesBefore = noteValues();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const now = () => syncNow(client, syncClient(client, sources)).catch(() => undefined);
   const soon = () => {
     clearTimeout(timer);
     timer = setTimeout(() => void now(), 1500);
   };
-  let reachable = !!syncClient(client, sources);
+  let reachable = syncClient(client, sources);
+  const followChoice = () => {
+    reachable = syncClient(client, sources);
+  };
+  listeners.add(followChoice);
   const offSources = sources.subscribe(() => {
     const was = reachable;
-    reachable = !!syncClient(client, sources);
-    if (reachable && !was) soon();
+    reachable = syncClient(client, sources);
+    if (reachable !== was) {
+      session = {};
+      if (reachable) soon();
+    }
   });
   const chosen = () => {
     track();
@@ -247,6 +307,8 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
   void now();
   return () => {
     clearTimeout(timer);
+    session = {};
+    listeners.delete(followChoice);
     offSources();
     for (const f of off) f();
     window.removeEventListener("focus", onFocus);
@@ -254,6 +316,7 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
 }
 
 export function setSyncChoice(next: SyncChoice) {
+  session = {};
   choice = next;
   save(CHOICE, JSON.stringify(next));
   changed();
@@ -268,6 +331,7 @@ export function forgetSync() {
       // storage blocked: nothing kept
     }
   }
+  session = {};
   choice = parseSyncChoice(null);
   last = 0;
   changed();
@@ -277,11 +341,12 @@ const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => listeners.delete(f);
 };
-let snap = { choice, last };
-/** The sync choice and when it last synced; re-renders when either changes. */
-export function useSyncChoice(): { choice: SyncChoice; last: number } {
+let snap = { choice, last, completed: session.completed };
+/** The sync choice, last sync time and the answer that finished in this session. */
+export function useSyncChoice(): typeof snap {
   return useSyncExternalStore(subscribe, () => {
-    if (snap.choice !== choice || snap.last !== last) snap = { choice, last };
+    const { completed } = session;
+    if (snap.choice !== choice || snap.last !== last || snap.completed !== completed) snap = { choice, last, completed };
     return snap;
   });
 }
