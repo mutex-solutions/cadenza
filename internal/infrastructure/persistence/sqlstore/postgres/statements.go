@@ -519,6 +519,10 @@ WHERE handle_key = $1 AND handle_key <> '' AND owner_id <> $2
 		return `-- name: CountHeldNotifications :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = $1 AND status = 'held'
 `
+	case "CountHostKeys":
+		return `-- name: CountHostKeys :one
+SELECT count(*) FROM (SELECT 1 FROM host_keys WHERE owner_id = $1 LIMIT 100) AS entries
+`
 	case "CountInvitePlaces":
 		return `-- name: CountInvitePlaces :one
 SELECT CAST(COALESCE(SUM(people), 0) AS BIGINT) FROM invite_links
@@ -618,6 +622,10 @@ SELECT
     WHERE g.owner_id = $1 AND g.came_by = 'handle' AND g.created_at >= $2) +
     (SELECT COUNT(*) FROM share_links l
     WHERE l.owner_id = $1 AND l.sent_to_sealed <> '' AND l.created_at >= $2) AS BIGINT) AS given
+`
+	case "CountShareHosts":
+		return `-- name: CountShareHosts :one
+SELECT count(*) FROM (SELECT 1 FROM share_hosts WHERE owner_id = $1 LIMIT 100) AS entries
 `
 	case "CountShareInvitesSince":
 		return `-- name: CountShareInvitesSince :one
@@ -1864,6 +1872,7 @@ SELECT DISTINCT owner_id FROM notifications WHERE status IN ('held', 'summarizin
 	case "ListHostKeys":
 		return `-- name: ListHostKeys :many
 SELECT id, owner_id, label, key_hash, created_at, last_used_at FROM host_keys WHERE owner_id = $1 ORDER BY created_at, id
+LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
 	case "ListInviteLinks":
 		return `-- name: ListInviteLinks :many
@@ -2077,6 +2086,7 @@ ORDER BY created_at DESC, id DESC
 	case "ListShareHosts":
 		return `-- name: ListShareHosts :many
 SELECT id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at, publish_notice FROM share_hosts WHERE owner_id = $1 ORDER BY created_at, id
+LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
 `
 	case "ListShareLinks":
 		return `-- name: ListShareLinks :many

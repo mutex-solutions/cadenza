@@ -18,7 +18,14 @@ func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHos
 	if err := s.checkHosted(h.URL); err != nil {
 		return ShareHost{}, err
 	}
-	if err := s.d.Store.CreateShareHost(ctx, h); err != nil {
+	// Count and add under the same account lock as adding this server.
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		return r.CreateShareHost(ctx, h)
+	})
+	if err != nil {
 		return ShareHost{}, err
 	}
 	return s.hostView(h, nil), nil

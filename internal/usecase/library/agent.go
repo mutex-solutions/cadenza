@@ -24,22 +24,21 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	plan, err := s.planPost(ctx, a, in)
-	if err != nil {
-		return ShowOutput{}, err
-	}
 	var out ShowOutput
-	err = s.checked(ctx, a, func(g *gate) error {
-		pl := *plan
-		pl.target.gate = g
-		if err := s.prepareEdit(ctx, a, &pl); err != nil {
-			return err
-		}
-		return s.tx(ctx, func(r Repo, rec *recorder) error {
-			var err error
-			out, err = s.postIn(ctx, r, rec, a, pl)
-			return err
+	if err == nil {
+		err = s.checked(ctx, a, func(g *gate) error {
+			pl := *plan
+			pl.target.gate = g
+			if err := s.prepareEdit(ctx, a, &pl); err != nil {
+				return err
+			}
+			return s.tx(ctx, func(r Repo, rec *recorder) error {
+				var err error
+				out, err = s.postIn(ctx, r, rec, a, pl)
+				return err
+			})
 		})
-	})
+	}
 	if kernel.Is(err, kernel.KindConflict) || kernel.Is(err, kernel.KindForbidden) {
 		// A concurrent retry with the same retry id won the unique index, or
 		// took the account's last place.
@@ -87,6 +86,10 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
+	plan := &postPlan{in: in, post: post, question: c.question, target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}
+	if err := s.beforePostDrawings(ctx, a, plan); err != nil {
+		return nil, err
+	}
 	if singleScene(post) {
 		if err := s.agentScene(ctx, use, post); err != nil {
 			return nil, err
@@ -97,12 +100,11 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	}
 	// Only a canvas needs the mixed post's scenes to be self-contained.
 	// A lone scene was checked above, before confirming the upload.
-	var noteDrawingErr error
 	if in.ThreadID != "" && !singleScene(post) {
-		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
+		plan.noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
 	}
-	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr, undrawn: undrawn(post),
-		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
+	plan.files, plan.undrawn = c.refs, undrawn(post)
+	return plan, nil
 }
 
 func (s *Service) confirmPostFiles(ctx context.Context, use *fileUse, c *checked, post *Post) error {

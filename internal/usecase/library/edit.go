@@ -40,6 +40,42 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 		}
 		return nil
 	}
+	if err := s.checkPostBase(ctx, r, a, to, pl); err != nil {
+		return err
+	}
+	if !t.OwnerMade() || t.Kind == librarydomain.KindDrawing {
+		return nil
+	}
+	return s.canvasVersion(ctx, r, t, pl)
+}
+
+// beforePostDrawings checks the same access and version as the final write,
+// then releases the lock before reading a scene, alone or among other files.
+func (s *Service) beforePostDrawings(ctx context.Context, a Actor, pl *postPlan) error {
+	if pl.target.id == "" {
+		return nil
+	}
+	for _, attachment := range pl.post.Attachments {
+		if attachment.File == nil || !sceneFile(*attachment.File) {
+			continue
+		}
+		return s.checked(ctx, a, func(g *gate) error {
+			tg := pl.target
+			tg.gate = g
+			return s.store.InTx(ctx, func(r Repo) error {
+				to, err := s.place(ctx, r, a, tg)
+				if err != nil {
+					return err
+				}
+				return s.checkPostBase(ctx, r, a, to, pl)
+			})
+		})
+	}
+	return nil
+}
+
+func (s *Service) checkPostBase(ctx context.Context, r Repo, a Actor, to placed, pl *postPlan) error {
+	t := to.t
 	if t.OwnerMade() && (pl.onlyAsks() || len(pl.in.Questions) > 0) {
 		// Asking with the post is asking: a canvas takes only versions.
 		return onlyVersions(to.hand, t, "a question")
@@ -52,10 +88,7 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 	if t.Kind == librarydomain.KindDrawing {
 		return drawingVersion(t, pl)
 	}
-	if !t.OwnerMade() {
-		return nil
-	}
-	return s.canvasVersion(ctx, r, t, pl)
+	return nil
 }
 
 // checkBase refuses a post made without seeing a version somebody else

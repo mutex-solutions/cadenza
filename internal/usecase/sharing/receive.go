@@ -37,7 +37,7 @@ func (s *Service) IncomingUpload(ctx context.Context, k *sharingdomain.HostKey, 
 	var err error
 	refs = slices.Clone(refs)
 	media.CleanStoredNames(refs)
-	out.UploadResponse, err = s.d.Files.PrepareUpload(ctx, k.Owner, refs)
+	out.UploadResponse, err = s.d.Files.PrepareCopyUpload(ctx, k.Owner, refs)
 	return out, err
 }
 
