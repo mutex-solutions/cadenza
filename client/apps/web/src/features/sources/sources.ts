@@ -117,9 +117,9 @@ export class Sources {
     this.known = { ...this.known, account };
   }
 
-  forgetDevice(): void {
-    if (this.real) return this.real.forgetDevice();
-    forgetKept(this.d);
+  forgetDevice(replacement?: string): void {
+    if (this.real) return this.real.forgetDevice(replacement);
+    forgetKept(this.d, replacement);
     this.setOnly(null);
     this.show({ homeName: homeNameOf(this.d.origin) });
   }
