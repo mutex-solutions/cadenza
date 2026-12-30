@@ -1,30 +1,29 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { Session } from "../src/agent.ts";
-import { alone, Profile, type Alone } from "../src/profile.ts";
+import { sessionCookie } from "../src/owner.ts";
+import { alone, type Alone } from "../src/profile.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
 // Files attached to an answer in a real browser: dropped, pasted and picked, followed while they go up, and got by the agent.
 test.setTimeout(90_000);
 
 let a: Alone;
-let open: Profile[] = [];
-test.beforeEach(async () => {
+test.beforeEach(async ({ context }) => {
   a = await alone();
-  open = [];
+  await context.addCookies([{ name: sessionCookie, value: a.owner.token, url: a.server.url }]);
 });
 test.afterEach(async () => {
-  for (const p of open) await p.close();
   await a.server.stop();
 });
 
-async function artifact(look: { width: number; dark: boolean }) {
+async function artifact(page: Page, { width, dark }: { width: number; dark: boolean }) {
   const q = await a.ask(a.claude, "Queue", "When?");
-  const b = await Profile.create(a.server.url, a.owner.token, look);
-  open.push(b);
-  const page = await b.tab(`/a/${q.thread}`);
+  await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+  await page.goto(`${a.server.url}/a/${q.thread}`);
   const card = page.getByRole("region", { name: / asks: / });
   await card.getByRole("button", { name: "Attach files", exact: true }).waitFor();
-  return { q, page, card };
+  return { q, card };
 }
 const text = (name: string, body = name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(body) });
 
@@ -50,8 +49,8 @@ const give = (page: Page, how: "paste" | "drop", name: string) =>
       [how, name],
     );
 
-test("dropped, pasted and picked files go with the answer, and the agent gets each once", async () => {
-  const { q, page, card } = await artifact({ width: 1280, dark: false });
+test("dropped, pasted and picked files go with the answer, and the agent gets each once", async ({ page }) => {
+  const { q, card } = await artifact(page, { width: 1280, dark: false });
   expect(await give(page, "drop", "dropped.txt")).toBe(true);
   expect(await give(page, "paste", "pasted.txt")).toBe(true);
   await card.locator('input[type="file"]').setInputFiles([text("picked.txt"), text(".env")]);
@@ -81,8 +80,8 @@ test("dropped, pasted and picked files go with the answer, and the agent gets ea
 });
 
 for (const scale of [100, 200])
-  test(`on a narrow dark screen at ${scale}% Send waits for a file that goes up, and the keyboard takes it off again`, async () => {
-    const { page, card } = await artifact({ width: 390, dark: true });
+  test(`on a narrow dark screen at ${scale}% Send waits for a file that goes up, and the keyboard takes it off again`, async ({ page }) => {
+    const { card } = await artifact(page, { width: 390, dark: true });
     if (scale === 200) await page.addStyleTag({ content: "html { font-size: 200% !important }" });
     let held: Route | undefined;
     await page.route(
@@ -119,8 +118,8 @@ for (const scale of [100, 200])
     await expect(card.getByRole("listitem")).toHaveCount(0);
   });
 
-test("with large text on a narrow screen a file's name has the whole width, and nothing leaves the dialog", async () => {
-  const { page } = await artifact({ width: 390, dark: false });
+test("with large text on a narrow screen a file's name has the whole width, and nothing leaves the dialog", async ({ page }) => {
+  await artifact(page, { width: 390, dark: false });
   await page.addStyleTag({ content: "html { font-size: 200% !important }" });
   await page.route(
     (url) => url.pathname.startsWith("/api/v1/uploads"),
@@ -144,8 +143,8 @@ test("with large text on a narrow screen a file's name has the whole width, and 
   expect(await dialog.evaluate((d) => [d, ...d.querySelectorAll("form")].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
 });
 
-test("the files of a sent answer stand apart, each with its own room", async () => {
-  const { page, card } = await artifact({ width: 1280, dark: false });
+test("the files of a sent answer stand apart, each with its own room", async ({ page }) => {
+  const { card } = await artifact(page, { width: 1280, dark: false });
   await card.locator('input[type="file"]').setInputFiles([text("one.txt"), text("two.txt")]);
   await card.getByRole("textbox").fill("See these");
   await expect(card.getByText(/· ready$/)).toHaveCount(2);
@@ -159,8 +158,8 @@ test("the files of a sent answer stand apart, each with its own room", async () 
   expect(Math.max(beside, below)).toBeGreaterThanOrEqual(4);
 });
 
-test("a comment with a file whose answer got lost is there once, also when it is sent again", async () => {
-  const { q, page } = await artifact({ width: 1280, dark: false });
+test("a comment with a file whose answer got lost is there once, also when it is sent again", async ({ page }) => {
+  const { q } = await artifact(page, { width: 1280, dark: false });
   await page.keyboard.press("c");
   const dialog = page.getByRole("dialog", { name: "Comment" });
   await dialog.locator('input[type="file"]').setInputFiles(text("shot.txt"));
