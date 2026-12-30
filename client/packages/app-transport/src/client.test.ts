@@ -427,7 +427,8 @@ it("lets a small save finish after its page is gone, and never asks that of a lo
   const save = (body: string) => c.call("draft-save", { body: { title: "", body }, keepalive: true });
   await save("short");
   await save("chữ ".repeat(6000));
-  expect(kept).toEqual([true, undefined]);
+  await c.call("draft-publish", { params: { id: "d_1" }, query: { revision: 1, keep: true }, keepalive: true });
+  expect(kept).toEqual([true, undefined, true]);
 });
 
 describe("a browser whose session changes", () => {

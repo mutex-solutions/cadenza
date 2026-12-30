@@ -43,6 +43,8 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
     signal?: AbortSignal;
     /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
     keepalive?: boolean;
+    /** Send without probing first when the device reports it is offline. */
+    skipProbe?: boolean;
     /** Send immediately and return a rate limit instead of waiting to retry. */
     noWait?: boolean;
     /** Only for the session with this CSRF value: the server refuses the change when the browser has another one by then. */
@@ -245,6 +247,7 @@ interface CallParts {
   query?: object;
   signal?: AbortSignal;
   keepalive?: boolean;
+  skipProbe?: boolean;
   noWait?: boolean;
   session?: string;
   last?: () => object | undefined;
@@ -385,12 +388,12 @@ function shownFeatures(name: EndpointName, authors: boolean, drawings: boolean, 
 
 function initOf(name: EndpointName, o: RequestParts, headers: Record<string, string>, credentials: RequestCredentials): RequestInit {
   const { body, signal } = o;
-  const keepalive = o.keepalive && typeof body === "string" && body.length <= KEEPALIVE_CHARS;
+  const keepalive = o.keepalive && (body === undefined || (typeof body === "string" && body.length <= KEEPALIVE_CHARS));
   return { method: endpointOf(name).method, headers, body, signal, ...(keepalive ? { keepalive } : {}), credentials };
 }
 
 /** Whether a change asks if the server is there when the device says it is offline. A page that goes away has no time to. */
-const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && changes(name);
+const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && !o.skipProbe && changes(name);
 
 function checkSession(sent: SentParts) {
   if (!sent.same(true)) throw someoneElse();

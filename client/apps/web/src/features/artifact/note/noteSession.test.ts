@@ -103,6 +103,76 @@ describe("typing in a note", () => {
     expect(server.calls.at(-1)?.query.get("keep")).toBe("true");
   });
 
+  it("hiding never keeps an untouched draft, live or private", async () => {
+    const { server, page } = world();
+    server.oldDraft("d_old", undefined, "private");
+    const first = await page();
+    first.type("Plan\nfirst");
+    await first.session.flush();
+    for (const draftId of ["d_old", first.session.hold.draftId]) {
+      const other = await page({ draftId });
+      await other.session.leave("hide");
+    }
+    expect(server.calls.filter((c) => c.path.endsWith("/publish"))).toEqual([]);
+    expect(server.notes.size).toBe(0);
+  });
+
+  it("hiding does not keep a newer revision read from another page", async () => {
+    const { server, page } = world();
+    const first = await page();
+    first.type("Plan\nfirst");
+    await first.session.flush();
+    const other = await page({ draftId: first.session.hold.draftId });
+    other.type("Plan\nsecond");
+    await other.session.flush();
+    first.session.heard();
+    await first.session.leave("hide");
+    expect(first.paper.value).toContain("second");
+    expect(server.notes.size).toBe(0);
+  });
+
+  it("the first version leaves even when the tab closes during a read after Saved", async () => {
+    const { server, page } = world();
+    const { session, type } = await page();
+    type("Plan\nready");
+    await session.flush();
+    const read = Promise.withResolvers<void>();
+    const refresh = session.hold.refresh.bind(session.hold);
+    session.hold.refresh = async (mine) => {
+      const result = await refresh(mine);
+      await read.promise;
+      return result;
+    };
+    session.heard();
+    await settle();
+    const leaving = session.leave("hide");
+    await settle();
+    expect(server.versions("t_1")).toEqual(["ready"]);
+    read.resolve();
+    await leaving;
+    expect(session.hold.version).toBe(1);
+  });
+
+  it("hide and pagehide wait for a pending save and keep just its version", async () => {
+    const { server, page } = world();
+    const { session, type } = await page();
+    type("Plan\npending");
+    await Promise.all([session.flush(), session.leave("hide"), session.leave("hide")]);
+    expect(server.versions("t_1")).toEqual(["pending"]);
+  });
+
+  it("a failed save on hide keeps the new words here and does not keep a stale version", async () => {
+    const { server, page } = world();
+    const { session, type } = await page();
+    type("Plan\nfirst");
+    await session.flush();
+    type("Plan\nsecond");
+    server.state.down = true;
+    await session.leave("hide");
+    expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text.body).toBe("second");
+    expect(server.notes.size).toBe(0);
+  });
+
   it("starts a new note as Only you when asked", async () => {
     const { server, page } = world();
     const { type, session } = await page({ onlyYou: true });

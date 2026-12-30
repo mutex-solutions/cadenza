@@ -56,6 +56,7 @@ export default defineConfig({
               "pages.spec.ts",
               "engines.spec.ts",
               "early-keys.spec.ts",
+              "note-exit.spec.ts",
               "ipv6.spec.ts",
               "signout-away.spec.ts",
               // The iPhone draws an artifact with this engine.
@@ -73,6 +74,7 @@ export default defineConfig({
               "share-steady.spec.ts",
               "engines.spec.ts",
               "early-keys.spec.ts",
+              "note-exit.spec.ts",
               "first-read.spec.ts",
               "first-script.spec.ts",
               "ipv6.spec.ts",
