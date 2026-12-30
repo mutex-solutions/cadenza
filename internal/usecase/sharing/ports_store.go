@@ -71,6 +71,10 @@ type HostRepo interface {
 	UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error
 	DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error)
+	// GetSetting and SetSetting keep that an account removed this server
+	// from its sources.
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
 	// ClearPublishNotice records that the owner was told what agents may publish.
 	ClearPublishNotice(ctx context.Context, owner kernel.OwnerID) error
 

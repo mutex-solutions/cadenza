@@ -133,7 +133,7 @@ func TestHostedOffStopsPublishingAndSync(t *testing.T) {
 	}
 	list, err := off.Hosts(ctx, f.ana)
 	must(t, err)
-	if len(list.Hosts) != 1 || len(list.Hosts[0].Copies) != 1 || list.Hosts[0].Copies[0].Version != 1 {
+	if hosts := elsewhere(list); len(hosts) != 1 || len(hosts[0].Copies) != 1 || hosts[0].Copies[0].Version != 1 {
 		t.Fatalf("hosts %+v", list.Hosts)
 	}
 	must(t, off.RemoveCopy(ctx, f.ana, sent.ID))

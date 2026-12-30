@@ -1,8 +1,10 @@
 /** Asks before somebody is out, and offers to reset the link they used in the same step. */
 import { useState } from "react";
-import { personKey, removePersonWords, setSharePerson } from "@cadenza/app-state";
+import { beginLinkCopy, personKey, removePersonWords, setSharePerson } from "@cadenza/app-state";
 import type { ShareLink, SharedWith } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Confirm, SwitchRow } from "@cadenza/ui-web";
+import { copyText } from "../../../app/clipboard.ts";
 import { useServices } from "../../../app/services.tsx";
 
 export function RemovePerson({
@@ -15,7 +17,8 @@ export function RemovePerson({
   id: string;
   person: SharedWith;
   link?: ShareLink;
-  onDone: (link?: ShareLink) => void;
+  /** With the link when it was reset; toCopy: the browser didn't copy its new address, so it has to be shown. */
+  onDone: (link?: ShareLink, toCopy?: boolean) => void;
   onClose: () => void;
 }) {
   const { client, toaster } = useServices();
@@ -29,12 +32,16 @@ export function RemovePerson({
       confirmLabel={words.action}
       danger
       onConfirm={async () => {
+        // Not useLinkCopy: the person may leave the list, and this with it, before the answer is here.
+        const { current } = beginLinkCopy();
         const { link: renewed } = await setSharePerson(client, id, personKey(person), {
           removed: true,
           ...(words.renew && renew ? { renew_link: true } : {}),
         });
-        toaster.show(words.done);
-        onDone(renewed);
+        const address = current() ? renewed?.address : undefined;
+        const copied = !!address && (await copyText(address));
+        toaster.show(copied ? `${words.done}. ${S.shareOriginal.resetCopied}` : words.done);
+        onDone(renewed, !!address && !copied);
       }}
       onClose={onClose}
     >
