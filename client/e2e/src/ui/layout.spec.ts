@@ -10,6 +10,11 @@ const problems = async (page: Page) => [...(await page.evaluate(layoutProblems))
 const reset = "<style>button, input { font: inherit } button { background: none; border: 0; padding: 0 }</style>";
 
 for (const [problem, html] of [
+  [
+    "no gap below the sign-in form",
+    `<div class="auth-in" style="display:grid"><form class="form" style="margin:0"><button class="btn" type="submit">Send</button></form>
+      <p role="status" style="margin:0"></p><button class="linkbtn">Use a code</button></div>`,
+  ],
   ["horizontal overflow", '<main style="width:500px">Too wide</main>'],
   ["viewport edge", '<div style="position:absolute;left:0">vm2</div>'],
   ["card edge", '<section class="cz-ask" style="margin-left:20px;border:1px solid">Question</section>'],

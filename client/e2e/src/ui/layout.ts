@@ -7,6 +7,12 @@ export function layoutProblems(): string[] {
   for (const el of [document.documentElement, ...Array.from(root.querySelectorAll("main, .side-list, .dlg-b, .set-cells")), root]) {
     if (el.scrollWidth > el.clientWidth + 1) problems.add(`horizontal overflow in ${describe(el)}`);
   }
+  // The first alternative needs room below the sign-in form, even with a silent live region between them.
+  const submit = root.querySelector(".auth-in > .form .btn[type=submit]");
+  const alternative = root.querySelector(".auth-in > .form ~ .linkbtn");
+  if (submit && alternative && alternative.getBoundingClientRect().top - submit.getBoundingClientRect().bottom < 4) {
+    problems.add("no gap below the sign-in form");
+  }
   for (const list of Array.from(root.querySelectorAll("ul, ol"))) {
     // Lists in an artifact's authored content are meant to have bullets.
     if (list.closest(".cz-body, .cz-ask-q") || !list.getClientRects().length) continue;

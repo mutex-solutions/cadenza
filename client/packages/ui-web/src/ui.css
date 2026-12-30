@@ -854,6 +854,7 @@ html:has(main.auth):not([data-text-size]) {
   margin-top: 0.625rem;
 }
 .auth .form + .linkbtn,
+.auth .form + .msg:empty + .linkbtn,
 .auth .links {
   margin-top: 0.5rem;
 }
