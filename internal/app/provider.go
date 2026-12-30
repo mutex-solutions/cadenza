@@ -68,8 +68,8 @@ func usecaseSettings(c Config) usecase.Settings {
 		ReservedNames: c.Accounts.ReservedNames, OffersEverybody: c.Accounts.OffersEverybody}
 }
 
-func adapterSettings(c Config, v Version) adapters.Settings {
-	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.versionAddresses(listenIPs, time.Now), ServerName: discoveryName(),
+func adapterSettings(c Config, v Version, id usecase.ServerID) adapters.Settings {
+	return adapters.Settings{Version: string(v), ServerID: string(id), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.versionAddresses(listenIPs, time.Now), ServerName: discoveryName(),
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
 		WebSources: c.webSources, HostedOff: c.HostedOff, ShareHosts: c.Hosts(), PageOrigins: c.pageOrigins(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
 		StorageKind: c.storageKind(), AgentWritesPerMinute: c.AgentWritesPerMinute}

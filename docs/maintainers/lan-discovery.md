@@ -34,6 +34,9 @@ Only these five fields leave the server: `server_id` (a random stable id kept in
 owner id or secret), `name` (the computer's host name, or `Cadenza` if unavailable), `mode`, `url`, and
 `version`. No secrets, keys, content, email addresses, user names or pairing codes are ever multicast.
 
+Who is signed in hears the same `server_id` from `/api/v1/me` and `/api/v1/version`. The apps keep it beside the account,
+to tell a server set up anew at an address from the one before. It only tells servers apart and proves nothing.
+
 The `url` is the address LAN peers reach this server at, and its host is always a private (RFC 1918) IPv4
 literal: never a public, carrier-grade NAT (`100.64.0.0/10`) or link-local address and never a `.local` host
 name. The phone app accepts only private, link-local or `.local` announced hosts, so everything the server

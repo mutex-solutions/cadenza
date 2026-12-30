@@ -88,10 +88,10 @@ func ownPush(s Settings) ([]notify.Sender, error) {
 }
 
 func vapidKeys(ctx context.Context, st sqlstore.Settings) (pub, priv string, err error) {
-	if pub, err = settingOr(ctx, st, "vapid_public", ""); err != nil {
+	if pub, err = storedSetting(ctx, st, "vapid_public"); err != nil {
 		return "", "", err
 	}
-	if priv, err = settingOr(ctx, st, "vapid_private", ""); err != nil {
+	if priv, err = storedSetting(ctx, st, "vapid_private"); err != nil {
 		return "", "", err
 	}
 	if pub != "" && priv != "" {

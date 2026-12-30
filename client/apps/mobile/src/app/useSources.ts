@@ -65,7 +65,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
-  const about = useSourceModes(list, conns, library);
+  const about = useSourceModes(list, conns, library, store);
 
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
@@ -93,7 +93,11 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
     movedTo,
     library,
     ...arrivals({
-      ...{ store, savedSources, diskOf, arriving },
+      store,
+      savedSources,
+      diskOf,
+      arriving,
+      waits: on.waits,
       newPerson: (id) => {
         nextPerson(id);
         void library.setFilter(EMPTY_FILTER);

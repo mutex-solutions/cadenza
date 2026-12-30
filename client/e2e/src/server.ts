@@ -27,6 +27,8 @@ export interface OwnServer extends RunningServer {
    * the server again from that copy, at the same address.
    */
   keep(): Promise<() => Promise<void>>;
+  /** Sets the server up anew at the same address, with nothing in it. */
+  anew(): Promise<void>;
 }
 
 const startTimeoutMs = 15_000;
@@ -97,6 +99,11 @@ export async function startServer(env: Record<string, string> = {}, host = "127.
         await cp(kept, dir, copy);
         proc = await start();
       };
+    },
+    anew: async () => {
+      await end(proc, "SIGKILL");
+      await rm(join(dir, "data"), { recursive: true, force: true, maxRetries: 5 });
+      proc = await start();
     },
     stop: async () => {
       await end(proc);

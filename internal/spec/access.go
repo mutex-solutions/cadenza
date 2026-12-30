@@ -140,6 +140,10 @@ type Me struct {
 	// as X-Cadenza-CSRF with every change. A web app on another origin
 	// can't read the API's cookie, so it learns the value here.
 	CSRF string `json:"csrf,omitempty"`
+	// ServerID is the server's own id. A server set up anew at the same
+	// address has another one; a backup restored has the one it had. It is no
+	// proof: any server can say any id. Older servers don't say it.
+	ServerID string `json:"server_id,omitempty"`
 }
 
 // Machine is a paired machine as listed to the owner.

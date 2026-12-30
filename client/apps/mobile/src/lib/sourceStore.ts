@@ -15,6 +15,7 @@ import {
   notifyKey,
   notifySettingsKey,
   personKey,
+  serverKey,
   shareDestKey,
   signInKey,
   staysHere,
@@ -151,6 +152,15 @@ function tokenWrites(store: SecureStoreLike) {
     return done;
   };
   return {
+    serverOf: async (id: string) => {
+      await writing.get(id)?.catch(() => undefined);
+      return store.getItemAsync(serverKey(id));
+    },
+    rememberServer: (id: string, server: string, firstOnly = false) =>
+      inOrder(id, async () => {
+        if (firstOnly && (await store.getItemAsync(serverKey(id)))) return;
+        await store.setItemAsync(serverKey(id), server);
+      }),
     setToken: (id: string, t: SourceToken) => inOrder(id, () => store.setItemAsync(tokenKey(id), JSON.stringify(t))),
     dropToken: (id: string) => inOrder(id, () => store.deleteItemAsync(tokenKey(id))),
   };
@@ -179,6 +189,11 @@ async function markOf(account: string, salt = Math.random().toString(36).slice(2
 async function samePerson(store: SecureStoreLike, id: string, account: string): Promise<boolean> {
   const [last, mark] = await Promise.all([store.getItemAsync(accountKey(id)), store.getItemAsync(personKey(id))]);
   return last ? last === account : !!mark && mark === (await markOf(account, mark.split(".")[0]));
+}
+
+async function sameAccount(store: SecureStoreLike, id: string, other: string): Promise<boolean> {
+  const account = await store.getItemAsync(accountKey(id));
+  return !!account && (await samePerson(store, other, account));
 }
 
 async function nameAccount(store: SecureStoreLike, id: string, account: string): Promise<void> {
@@ -370,7 +385,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
   const leftListeners = new Set<OnLeft>();
   const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
 
-  const { setToken, dropToken } = tokenWrites(store);
+  const { setToken, dropToken, serverOf, rememberServer } = tokenWrites(store);
   const { signInOf, nextTurn } = signInTurns();
   const settings = notifySettingsKept(store, signInOf);
 
@@ -380,6 +395,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     forgetLeftovers: (id: string) => allDone([dropToken(id), ...WORDS_KEYS.map((k) => store.deleteItemAsync(k(id)))]),
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
     setToken,
+    serverOf,
+    rememberServer,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
       nextTurn(id);
@@ -393,20 +410,17 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     /** Whether account is the one last signed in to the source. */
     isAccount: (id: string, account: string) => samePerson(store, id, account),
     /** Whether both sources are one account, so two addresses of one server. */
-    async sameAccount(id: string, other: string): Promise<boolean> {
-      const account = await store.getItemAsync(accountKey(id));
-      return !!account && (await samePerson(store, other, account));
-    },
+    sameAccount: (id: string, other: string) => sameAccount(store, id, other),
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
      * the source here before (listed: it was in the list already): how they shared is forgotten, and onLeft hears.
      * Rejects, with the last person still named, when the phone can't delete what they wrote: then nobody may sign in.
      */
-    async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
+    async signedInAs(id: string, account: string, listed: boolean, anotherServer = false): Promise<boolean> {
       nextTurn(id);
       try {
         const last = await store.getItemAsync(accountKey(id));
-        if (account ? await samePerson(store, id, account) : !last && !listed) {
+        if (!anotherServer && (account ? await samePerson(store, id, account) : !last && !listed)) {
           await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
           if (account && !last) await nameAccount(store, id, account);
           return false;
