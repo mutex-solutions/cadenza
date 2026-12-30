@@ -21,6 +21,9 @@ const leftOut = "This part is too large to show here."
 // CheckBounds refuses a View with more parts, or a larger part, than one
 // written here can have. It says nothing about the rest of its content.
 func CheckBounds(view json.RawMessage) error {
+	if tooManyViewParts(view) {
+		return tooManyParts()
+	}
 	var v View
 	if err := v.read(view, true); err != nil {
 		return kernel.Invalid("invalid attachment view")

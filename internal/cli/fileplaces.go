@@ -77,9 +77,9 @@ func (c *client) lastPlaces() *spec.LinkPlaces {
 
 // download saves a file from a link the server gave to dir/name and returns
 // the path.
-func (c *client) download(ctx context.Context, link, dir, name string) (string, error) {
+func (c *client) download(ctx context.Context, link, dir, name string, check func(string) error) (string, error) {
 	if err := c.checkFileLink(ctx, link); err != nil {
 		return "", err
 	}
-	return c.a.download(ctx, link, dir, name)
+	return c.a.download(ctx, link, dir, name, check)
 }

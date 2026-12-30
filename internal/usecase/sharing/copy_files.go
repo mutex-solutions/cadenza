@@ -19,10 +19,11 @@ func checkCopyRef(f media.FileRef) error {
 
 // confirmIncoming checks what another server sent: it has as much attached as
 // an artifact made here, and its files are stored.
-func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c CopyContent) error {
+func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c *CopyContent) error {
 	if err := library.CheckAttachments(c.Post.Attachments); err != nil {
 		return err
 	}
+	*c = withStoredNames(*c)
 	for _, a := range c.Post.Attachments {
 		if a.File != nil {
 			f := a.File.Stored()
@@ -40,7 +41,7 @@ func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c C
 			}
 		}
 	}
-	return s.confirmCopy(ctx, owner, c)
+	return s.confirmCopy(ctx, owner, *c)
 }
 
 // copyFiles are the files a copy refers to: attached ones and those its

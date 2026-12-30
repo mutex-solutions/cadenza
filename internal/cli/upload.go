@@ -319,38 +319,21 @@ func (c classifiedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// downloadDest is dir/name with a safe base name, refusing to replace a
-// symlink at the destination.
-func downloadDest(dir, name string) (string, string, error) {
-	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	if name == "." || name == ".." || name == "/" || name == "" {
-		name = "file"
-	}
-	dst := filepath.Join(dir, name)
-	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		return "", "", kernel.Internal(nil, "refusing to replace symlink %s", dst)
-	}
-	return dst, name, nil
-}
-
 // maxFileDownload is the largest file a server stores (a video), so a
 // hostile or broken server cannot fill the disk through a signed link.
 const maxFileDownload = media.MaxVideoBytes
 
 // download saves a file from a signed link to dir/name and returns the path.
 // Commands call client.download, which checks where the link points first.
-func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
-	return a.downloadCapped(ctx, url, dir, name, maxFileDownload)
+func (a *App) download(ctx context.Context, url, dir, name string, checks ...func(string) error) (string, error) {
+	return a.downloadCapped(ctx, url, dir, name, maxFileDownload, checks...)
 }
 
-func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit int64) (string, error) {
+func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit int64, checks ...func(string) error) (string, error) {
 	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
 		return "", err
 	}
-	dst, name, err := downloadDest(dir, name)
-	if err != nil {
-		return "", err
-	}
+	name = downloadBase(name)
 	req, err := fileRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -388,7 +371,13 @@ func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit i
 	if err := tmp.Close(); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp.Name(), dst); err != nil {
+	for _, check := range checks {
+		if err := check(tmp.Name()); err != nil {
+			return "", err
+		}
+	}
+	dst, err := downloadDest(dir, name, tmp.Name(), n)
+	if err != nil {
 		return "", err
 	}
 	rel, err := filepath.Rel(a.Cwd, dst)
