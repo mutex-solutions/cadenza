@@ -251,7 +251,8 @@ func (m *moved) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// put uploads one file, retrying twice on network errors and 5xx answers.
+// put uploads one file, retrying twice on network errors, 5xx answers other than a full disk
+// and answers that are not the storage's.
 func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCloser, error), size int64) error {
 	if up.Method != "" && up.Method != http.MethodPut {
 		return kernel.Invalid("file storage needs a PUT upload link")
@@ -283,11 +284,13 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 			last = unstored(err, sent.n.Load())
 			continue
 		}
-		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+		msg, readErr := io.ReadAll(io.LimitReader(res.Body, 2048))
 		res.Body.Close()
 		switch {
-		case res.StatusCode < 300:
+		case stored(res.StatusCode, msg, readErr):
 			return nil
+		case res.StatusCode < 300:
+			last = errNotStorages()
 		case res.StatusCode == http.StatusInsufficientStorage:
 			return errNoRoom()
 		case res.StatusCode >= 500:
@@ -300,96 +303,6 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		}
 	}
 	return last
-}
-
-// bodyReadError marks a failure reading a download's response body, which is
-// a storage/network failure, not a local write failure.
-type bodyReadError struct{ err error }
-
-func (e bodyReadError) Error() string { return e.err.Error() }
-func (e bodyReadError) Unwrap() error { return e.err }
-
-type classifiedReader struct{ r io.Reader }
-
-func (c classifiedReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	if err != nil && err != io.EOF {
-		return n, bodyReadError{err: err}
-	}
-	return n, err
-}
-
-// maxFileDownload is the largest file a server stores (a video), so a
-// hostile or broken server cannot fill the disk through a signed link.
-const maxFileDownload = media.MaxVideoBytes
-
-// download saves a file from a signed link to dir/name and returns the path.
-// Commands call client.download, which checks where the link points first.
-func (a *App) download(ctx context.Context, url, dir, name string, checks ...func(string) error) (string, error) {
-	return a.downloadCapped(ctx, url, dir, name, maxFileDownload, checks...)
-}
-
-func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit int64, checks ...func(string) error) (string, error) {
-	if err := ensureDirNoSymlinks(a.Cwd, dir); err != nil {
-		return "", err
-	}
-	name = downloadBase(name)
-	req, err := fileRequest(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := (transfer.Client{Base: a.HTTP, Idle: transfer.Idle}).Do(req)
-	if err != nil {
-		return "", &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Err: err}
-	}
-	defer res.Body.Close()
-	if res.StatusCode >= 300 {
-		return "", kernel.Unavailable("downloading %s failed: %d", name, res.StatusCode)
-	}
-	if res.ContentLength > limit {
-		return "", errTooBig(name, limit)
-	}
-	tmp, err := os.CreateTemp(dir, ".download-*")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(tmp.Name())
-	n, err := io.Copy(tmp, classifiedReader{r: io.LimitReader(res.Body, limit+1)})
-	if err != nil {
-		tmp.Close()
-		var br bodyReadError
-		if errors.As(err, &br) {
-			return "", &kernel.Error{Kind: kernel.KindUnavailable, Msg: fmt.Sprintf("downloading %s failed", name),
-				Fix: "check the network; retry the command (it is safe to retry)", Err: br.err}
-		}
-		return "", fmt.Errorf("download %s: %w", name, err)
-	}
-	if n > limit {
-		tmp.Close()
-		return "", errTooBig(name, limit)
-	}
-	if err := tmp.Close(); err != nil {
-		return "", err
-	}
-	for _, check := range checks {
-		if err := check(tmp.Name()); err != nil {
-			return "", err
-		}
-	}
-	dst, err := downloadDest(dir, name, tmp.Name(), n)
-	if err != nil {
-		return "", err
-	}
-	rel, err := filepath.Rel(a.Cwd, dst)
-	if err != nil {
-		return dst, nil
-	}
-	return rel, nil
-}
-
-func errTooBig(name string, limit int64) error {
-	return kernel.Invalid("%s is larger than %d MB, more than a server stores; it was not saved", name, limit>>20).
-		WithFix("check that the server is the one you meant")
 }
 
 // safePathPart reports whether s is one safe directory name under .cadenza:

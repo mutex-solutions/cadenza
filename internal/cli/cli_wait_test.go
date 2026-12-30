@@ -162,7 +162,7 @@ func TestWaitKeepsSavedFilesWhilePickingUp(t *testing.T) {
 	h := newCLIHarness(t)
 	f := newFakeAPI(t)
 	h.pair(f.srv.URL)
-	file := responseFile(strings.Repeat("a", 64), "note.txt", f.srv.URL+"/blob")
+	file := responseFile(shaOf("saved"), "note.txt", f.srv.URL+"/blob")
 	f.answer("GET /api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
 		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Text: "here", Files: []spec.ResponseFile{file}}})
 	var downloads, acks atomic.Int32
@@ -194,8 +194,8 @@ func TestWaitFetchesOnlyTheFilesItLacks(t *testing.T) {
 	h.pair(f.srv.URL)
 	f.answer("GET /api/v1/questions/q_1/wait", spec.WaitOutput{QuestionID: "q_1", Status: spec.QuestionAnswered,
 		Answer: &spec.Response{ID: "r_1", Kind: spec.ReplyAnswer, Files: []spec.ResponseFile{
-			responseFile(strings.Repeat("a", 64), "note.txt", f.srv.URL+"/one"),
-			responseFile(strings.Repeat("b", 64), "note.txt", f.srv.URL+"/two"),
+			responseFile(shaOf("one"), "note.txt", f.srv.URL+"/one"),
+			responseFile(shaOf("two"), "note.txt", f.srv.URL+"/two"),
 		}}})
 	var one, two atomic.Int32
 	f.handle("GET /one", func(w http.ResponseWriter, _ *http.Request) { one.Add(1); _, _ = io.WriteString(w, "one") })
@@ -467,15 +467,16 @@ func TestJSONCallsHaveDeadlineButFileTransfersDoNot(t *testing.T) {
 	if !rt.deadlines[0] {
 		t.Fatal("a JSON call must carry a per-call deadline")
 	}
-	rt.body = "bytes"
+	rt.body = "" // as storage answers an upload
 	c := &client{a: app}
 	if err := c.put(context.Background(), spec.Upload{URL: "https://blob.test/x", SHA256: "abc"},
 		func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("data")), nil }, 4); err != nil {
 		t.Fatal(err)
 	}
+	rt.body = "bytes"
 	dir := t.TempDir()
 	app.Cwd = dir // downloads are written only under the working directory
-	if _, err := app.download(context.Background(), "https://blob.test/y", dir, "f.txt"); err != nil {
+	if _, err := app.download(context.Background(), "https://blob.test/y", dir, "f.txt", ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "f.txt")); err != nil || string(b) != "bytes" {

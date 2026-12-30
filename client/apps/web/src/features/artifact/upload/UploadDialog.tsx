@@ -2,7 +2,7 @@ import { useId, useEffect, useMemo, useState } from "react";
 import { isDrawingFile, fileSize, onlyYouAudience, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../../app/useFeature.ts";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, withStored } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { navigate } from "../../../app/router.tsx";
@@ -75,7 +75,8 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       return;
     }
     let sent = refs;
-    if (!sent) {
+    const bringUp = async () => {
+      if (sent) return sent;
       setSending(true);
       try {
         sent = await upload(ok);
@@ -83,12 +84,16 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
         setSending(false);
       }
       setRefs(sent);
-    }
+      return sent;
+    };
+    const lost = () => setRefs((sent = null));
     // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
     try {
-      const out = await client.call("artifact-upload", {
-        body: { title: title.trim().normalize() || undefined, files: sent, retry_id: retryId, ...audience },
-      });
+      const add = (files: FileRef[]) =>
+        client.call("artifact-upload", {
+          body: { title: title.trim().normalize() || undefined, files, retry_id: retryId, ...audience },
+        });
+      const out = await withStored(bringUp, add, lost);
       library.returned(out.artifact_id);
       onClose();
       navigate(artifactPath(out.artifact_id));

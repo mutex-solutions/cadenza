@@ -33,15 +33,23 @@ export const isWriting = (e: unknown): boolean => e instanceof ApiError && e.rea
 /** Web Locks, which let one tab hold an editor's place. A page over plain HTTP has none. */
 export const tabLocks = () => (typeof navigator === "undefined" ? undefined : (navigator.locks as LockManager | undefined));
 
-/** Holds an editor's place among the tabs: while it is held, no other tab sends this editor's kept text. */
-export async function claim(editor: string): Promise<(() => void) | null> {
+/**
+ * Holds an editor's place among the tabs: while it is held, no other tab sends this editor's kept text. wait: for so
+ * many milliseconds when another tab holds it now.
+ */
+export async function claim(editor: string, wait = 0): Promise<(() => void) | null> {
   const locks = tabLocks();
   if (!locks) return () => undefined;
+  const enough = new AbortController();
+  const timer = wait ? setTimeout(() => enough.abort(), wait) : undefined;
+  const how = wait ? { signal: enough.signal } : { ifAvailable: true };
   return new Promise((got) => {
-    void locks.request(`cadenza.note.${editor}`, { ifAvailable: true }, (lock) => {
+    const asked = locks.request(`cadenza.note.${editor}`, how, (lock) => {
+      clearTimeout(timer);
       if (!lock) return got(null);
       return new Promise<void>((release) => got(release));
     });
+    asked.catch(() => got(null));
   });
 }
 

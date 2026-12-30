@@ -68,6 +68,7 @@ type Signin struct {
 	d         SigninDeps
 	tries     *attempts
 	graces    *refreshGraces
+	presses   *presses
 	refreshMu sync.Mutex
 	// settingsMu makes changes of the sign-in settings take turns: in
 	// PostgreSQL two transactions could both read the settings and the later
@@ -93,7 +94,7 @@ func NewSignin(d SigninDeps) *Signin {
 	if d.WebURL == "" {
 		d.WebURL = d.BaseURL
 	}
-	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces(), out: newOutbox(),
+	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces(), presses: newPresses(), out: newOutbox(),
 		passwordTurn: make(chan struct{}, 1)}
 }
 
@@ -119,6 +120,11 @@ type Client struct {
 	// Origin is the web origin a browser named on the request (its Origin
 	// header), or "".
 	Origin string
+	// Press is a random number an app makes for one press of Sign in and
+	// sends with it, so a repeat of the request is known as one.
+	Press string
+	// token is the one that press leads to (presses).
+	token string
 }
 
 // Grant is a finished sign-in: a new browser device and its token.
@@ -291,7 +297,18 @@ func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c C
 		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins").WithReason(kernel.ReasonSuspended)
 	}
 	now := s.d.Clock.Now()
-	token := kernel.NewSecret(accessdomain.PrefixWebSession)
+	pks, err := r.ListPasskeys(ctx, acct.ID)
+	if err != nil {
+		return Grant{}, err
+	}
+	needsPasskey := method == MethodRecovery || len(pks) == 0
+	token, same, err := s.newToken(ctx, r, c, acct, now)
+	if err != nil {
+		return Grant{}, err
+	}
+	if same != nil {
+		return Grant{Token: token, Device: same, knownBrowser: true, NeedsPasskey: needsPasskey}, nil
+	}
 	d := &accessdomain.Device{ID: kernel.NewID("d"), Account: acct.ID, Kind: accessdomain.DeviceBrowser, Name: c.deviceName(), Where: c.IP,
 		Method: method, TokenHash: kernel.HashSecret(token), CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(accessdomain.WebSessionTTL)}
 	if method == MethodSSO {
@@ -299,10 +316,6 @@ func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c C
 		d.ExpiresAt = accessdomain.Until(true, now, d.ExpiresAt)
 	}
 	d.TokenExpiresAt = d.ExpiresAt
-	pks, err := r.ListPasskeys(ctx, acct.ID)
-	if err != nil {
-		return Grant{}, err
-	}
 	old, err := s.endOld(ctx, r, b, c.OldToken, now)
 	if err != nil {
 		return Grant{}, err
@@ -311,7 +324,7 @@ func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c C
 		return Grant{}, err
 	}
 	known := old != nil && old.Kind == accessdomain.DeviceBrowser && old.Account == acct.ID
-	return Grant{Token: token, Device: d, knownBrowser: known, NeedsPasskey: method == MethodRecovery || len(pks) == 0}, nil
+	return Grant{Token: token, Device: d, knownBrowser: known, NeedsPasskey: needsPasskey}, nil
 }
 
 // addDevice stores a new device, logs it and tells the account's apps.

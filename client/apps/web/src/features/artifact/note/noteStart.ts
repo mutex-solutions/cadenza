@@ -1,5 +1,6 @@
 // Where a note page starts: from the text this browser kept, or the server's.
 import { isRefused, NoteHold, noteOwner, type DraftText } from "@cadenza/app-state";
+import { findDraft } from "@cadenza/app-state/web";
 import type { Client } from "@cadenza/app-transport";
 import { forgottenMark, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { claim, isNew, send, sendingEnded, tabLocks, untilForgotten, type KeptNote } from "./noteSending.ts";
@@ -33,6 +34,9 @@ function goOn(client: Client, scope: string, editor: string, release: () => void
   return { hold, text: kept.text, unsent: true, closed: kept.closed, editor, release, mark, owner, stored: now.stored };
 }
 
+/** How long a reloaded page waits for a tab that is sending its note just now. */
+const SENDING_MS = 4_000;
+
 /**
  * Where a note page starts: the newest text this browser kept for the note, else the server's. Older kept texts of
  * the same note are sent first, so they are merged in and not lost.
@@ -40,16 +44,20 @@ function goOn(client: Client, scope: string, editor: string, release: () => void
 export async function startNote(
   client: Client,
   scope: string,
-  at: { artifactId?: string; draftId?: string; onlyYou?: boolean },
+  /** newId: the note a page at New note was writing before it was loaded again. */
+  { newId, ...at }: { artifactId?: string; draftId?: string; onlyYou?: boolean; newId?: string },
   makeId: () => string = editorId,
 ): Promise<NoteStart> {
   const mark = forgottenMark(scope);
-  const key = at.artifactId ? `a:${at.artifactId}` : at.draftId ? `d:${at.draftId}` : undefined;
+  const known = at.draftId ?? newId;
+  const key = at.artifactId ? `a:${at.artifactId}` : known ? `d:${known}` : undefined;
+  // The app sends kept texts as it starts, and holds their places meanwhile.
+  if (newId) await sendingEnded();
   if (key) {
     const mine: { editor: string; release: () => void }[] = [];
     for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
       if (entry.note !== key) continue;
-      const release = await claim(editor);
+      const release = await claim(editor, newId ? SENDING_MS : 0);
       if (release) mine.push({ editor, release });
     }
     const newest = mine.pop();
@@ -65,7 +73,8 @@ export async function startNote(
     if (latest) return latest;
     newest?.release();
   }
-  if (!key) {
+  if (newId) at.draftId = (await findDraft(client, newId))?.id;
+  if (!at.artifactId && !at.draftId) {
     const again = await refusedNewNote(client, scope, mark);
     if (again) return again;
   }

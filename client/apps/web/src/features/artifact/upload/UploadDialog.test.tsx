@@ -66,3 +66,37 @@ describe.each(["owner", "level"] as const)("with New notes on %s", (start) => {
     expect(f.of("POST", `/api/v1/artifacts/${call}`)[0]!.body).toMatchObject(audience);
   });
 });
+
+describe("when the server says that the file isn't there", () => {
+  const missing = { kind: "invalid", message: 'file "plan.pdf" (ca978112ca1b) is not uploaded', reason: "not_uploaded" };
+  function setUp(refusals: number) {
+    const { services, f } = makeServices({
+      "POST /api/v1/artifacts/uploads": () =>
+        refusals-- > 0 ? { status: 400, body: { error: missing } } : { body: { artifact_id: "t_9", post_id: "p", version: 1 } },
+    });
+    const upload = vi.fn(async (files: File[]) => files.map(({ name, size, type }) => ({ sha256: "s", name, size, type })));
+    services.upload = upload;
+    const onClose = vi.fn();
+    renderWith(<UploadDialog files={[new File(["a"], "plan.pdf", { type: "application/pdf" })]} onClose={onClose} />, services);
+    return { upload, onClose, done: () => fireEvent.click(screen.getByRole("button", { name: "Done" })), f };
+  }
+
+  it("Done brings it up again by itself", async () => {
+    const { upload, onClose, done } = setUp(1);
+    done();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("the row doesn't say uploaded, and the next Done uploads anew", async () => {
+    const { upload, onClose, done, f } = setUp(2);
+    done();
+    expect((await screen.findByRole("alert")).textContent).toContain("The upload didn't reach the server's storage. Try again.");
+    expect(screen.queryByText(/· uploaded/)).toBeNull();
+    done();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledTimes(3);
+    const ids = f.of("POST", "/api/v1/artifacts/uploads").map((c) => (c.body as { retry_id: string }).retry_id);
+    expect(new Set(ids).size).toBe(1);
+  });
+});

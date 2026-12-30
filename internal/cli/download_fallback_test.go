@@ -47,8 +47,8 @@ func testDownloadWithoutLinks(t *testing.T, tryLock func(string) (*os.File, erro
 					return os.Rename(src, dst)
 				}, tryLock}
 				got, err := publisher.save(dir, "note.txt", first, 3)
-				if err != nil || got != filepath.Join(dir, "note-2.txt") {
-					t.Errorf("first: %q, %v", got, err)
+				if err != nil || got != (downloaded{path: filepath.Join(dir, "note-2.txt"), created: true}) {
+					t.Errorf("first: %+v, %v", got, err)
 				}
 			}()
 			select {
@@ -75,12 +75,13 @@ func testDownloadWithoutLinks(t *testing.T, tryLock func(string) (*os.File, erro
 				t.Error("did not wait for publication")
 			}
 			<-done
-			if err != nil || got != filepath.Join(dir, tc.want) {
-				t.Errorf("second: %q, %v; want %s", got, err, tc.want)
+			want := downloaded{path: filepath.Join(dir, tc.want), created: tc.body != "one"}
+			if err != nil || got != want {
+				t.Errorf("second: %+v, %v; want %+v", got, err, want)
 			}
 			checkDownloadBytes(t, original, "old")
 			checkDownloadBytes(t, filepath.Join(dir, "note-2.txt"), "one")
-			checkDownloadBytes(t, got, tc.body)
+			checkDownloadBytes(t, got.path, tc.body)
 			if tc.body == "one" {
 				if _, err := os.Stat(filepath.Join(dir, "note-3.txt")); !os.IsNotExist(err) {
 					t.Error("duplicate download")

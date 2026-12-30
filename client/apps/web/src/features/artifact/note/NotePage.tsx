@@ -19,6 +19,7 @@ import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
 import { useFeature } from "../../../app/useFeature.ts";
 import { pastedText } from "./pastedText.ts";
+import { keepNewNoteHere } from "./newNoteHere.ts";
 import { NoteInsert } from "./NoteInsert.tsx";
 import { useNoteDrawing } from "./useNoteDrawing.tsx";
 import { isWriting } from "./noteSending.ts";
@@ -42,10 +43,12 @@ function pasteText(e: ClipboardEvent, editor: NoteEditor, nothing: () => void): 
   else nothing();
 }
 
-function useAddress(address: string | false | undefined) {
+/** unnamed: what is written has no address yet, and will get this id. */
+function useAddress(address: string | false | undefined, unnamed: string | false | undefined) {
   useEffect(() => {
     if (address && address !== location.pathname) renameHere(address);
-  }, [address]);
+    if (unnamed) keepNewNoteHere(unnamed);
+  }, [address, unnamed]);
 }
 
 /**
@@ -89,7 +92,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const address = artifactId
     ? artifactId !== id && base + editPath(artifactId)
     : view?.draftId && `${base}${NEW_CANVAS_PATH}/${encodeURIComponent(view.draftId)}`;
-  useAddress(address);
+  useAddress(address, view && !artifactId && !view.draftId && view.status !== "saved" && session?.hold.ownId);
   const [opened, setVersions] = useState<number | "list">();
   const blocked = closed || view?.needsSave;
   const versions = blocked ? undefined : opened;

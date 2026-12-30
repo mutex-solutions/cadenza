@@ -164,6 +164,7 @@ func libraryTests() map[string]func(*testing.T, Store) {
 func accountTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"Accounts":       testAccounts,
+		"SigninAgain":    testSigninAgain,
 		"InviteLinks":    testInviteLinks,
 		"InviteSender":   testInviteSender,
 		"InviteStopLink": testInviteStopLink,

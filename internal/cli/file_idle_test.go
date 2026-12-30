@@ -35,13 +35,13 @@ func TestFileBodyStandstill(t *testing.T) {
 				start := time.Now()
 				const url = "https://store.example/file"
 				if method == http.MethodGet {
-					if _, err := a.download(t.Context(), url, a.Cwd, "one"); err == nil {
+					if _, err := a.download(t.Context(), url, a.Cwd, "one", ""); err == nil {
 						t.Fatal("stalled download succeeded")
 					}
 				} else {
 					c := client{a: a}
-					if err := c.put(t.Context(), spec.Upload{URL: url}, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("a")), nil }, 1); err != nil {
-						t.Fatal(err)
+					if err := c.put(t.Context(), spec.Upload{URL: url}, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("a")), nil }, 1); err == nil {
+						t.Fatal("half an answer counts as stored")
 					}
 				}
 				if time.Since(start) >= time.Hour {
