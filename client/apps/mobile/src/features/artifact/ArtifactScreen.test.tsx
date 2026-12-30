@@ -260,7 +260,7 @@ describe("ArtifactScreen", () => {
     await fireEvent.press(sheet.getByRole("radio", { name: "1. Red" }));
     await fireEvent.press(sheet.getByTestId("answer-send"));
     expect(s.client.call).toHaveBeenCalledWith("answer", { params: { id: "q1" }, body: { choice: "Red", again: true } });
-    expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function));
+    expect(s.shell.toast).toHaveBeenCalledWith("Correction sent to Claude Code", expect.any(Function), undefined, expect.any(Function));
     expect(screenReaderProblems()).toEqual([]);
   });
   it("says a waiting correction is one, and that taking it back leaves the earlier answer", async () => {

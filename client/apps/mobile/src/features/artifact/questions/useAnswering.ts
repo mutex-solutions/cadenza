@@ -172,8 +172,17 @@ function useTakeBack(threadId: string) {
   const { toast } = useShell();
   const refresh = () => sync.refreshThread(threadId);
   const takeBack = (reply: string) => client.call("reply-take-back", { params: { id: reply } });
-  const undo = (out: ReplyOutput) => () => void takeBack(out.reply).then(refresh, (e: unknown) => toast(errorText(e)));
-  return { refresh, takeBack, undo };
+  const sent = (text: string, { reply }: ReplyOutput) => {
+    const undo = () => void takeBack(reply).then(refresh, (e: unknown) => toast(errorText(e)));
+    toast(text, undo, undefined, (remove) => {
+      const check = () => {
+        if (sync.getState().threads[threadId]?.replies.some((r) => r.id === reply && r.delivered)) remove();
+      };
+      check();
+      return sync.subscribe(check);
+    });
+  };
+  return { refresh, takeBack, sent };
 }
 
 /** The files attached to answers: which answers still have some going up, and how they are brought up before a send. */
@@ -215,9 +224,8 @@ interface Sending {
 }
 
 /** Sending one answer, or a skip. */
-function useSendOne({ store, asked }: At, o: Answering, { run, attached, taking: { refresh, undo } }: Sending) {
+function useSendOne({ store, asked }: At, o: Answering, { run, attached, taking: { refresh, sent } }: Sending) {
   const { client } = useApp();
-  const { toast } = useShell();
   return async function answer(
     { q, state }: Asked,
     bodyOf: (words: Words) => object,
@@ -236,7 +244,7 @@ function useSendOne({ store, asked }: At, o: Answering, { run, attached, taking:
         words,
       );
       const out = "skip" in body ? await post() : await sendWords(keep, words, post);
-      toast(done(asked.filter((a) => a.state === "open").length - (state === "open" ? 1 : 0)), undo(out));
+      sent(done(asked.filter((a) => a.state === "open").length - (state === "open" ? 1 : 0)), out);
     };
     const ok = await run(q.id, () => (withFiles ? attached.with(wordsPlace(store, key), send) : send()));
     // Refused may mean that agent can't get it any more: the ones that can are offered.
