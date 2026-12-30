@@ -24,7 +24,7 @@ const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
 export function SettingsSyncSection({ say }: { say: Say }) {
   const { client, sources } = useServices();
   const st = useSources();
-  const { choice, last } = useSyncChoice();
+  const { choice, last, completed } = useSyncChoice();
   const [stopping, setStopping] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
@@ -66,12 +66,23 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     resume.current = false;
     void run(true);
   }, [via, run]);
+  const pending = useRef<{ id: symbol; mode: JoinMode } | null>(null);
   const answer = useAction(async (mode: JoinMode) => {
     if (!via) return;
-    await join(client, via, mode);
+    const id = Symbol();
+    pending.current = { id, mode };
+    await join(client, via, mode, id);
+  });
+  // Focus can finish this answer after the original request failed.
+  const { setError: clearAnswerError } = answer;
+  useEffect(() => {
+    if (!pending.current || pending.current.id !== completed) return;
+    const { mode } = pending.current;
+    pending.current = null;
+    clearAnswerError(null);
     setAsking(false);
     say(mode === "theirs" ? "This browser now uses your synced settings" : "Your other devices will use this browser's settings");
-  });
+  }, [completed, clearAnswerError, say]);
   const toggle = (c: SyncCategory) => {
     const adding = !choice.categories.includes(c);
     setSyncChoice({ ...choice, categories: adding ? [...choice.categories, c] : choice.categories.filter((x) => x !== c) });
@@ -157,6 +168,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
         <Dialog
           title="Which settings?"
           onClose={() => {
+            pending.current = null;
             answer.setError(null);
             setAsking(false);
             setSyncChoice({ ...choice, on: false, joined: false });
