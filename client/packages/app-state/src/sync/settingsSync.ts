@@ -77,19 +77,29 @@ export interface SyncResult {
  * Merges this client's stamped values with the source's and returns what to apply here.
  * Keys never stamped here go with stamp 0, so a client that just joined takes what the others chose.
  */
-export async function syncCategory(client: Client, category: SyncCategory, local: Values, stamps: Stamps, by: string): Promise<SyncResult> {
+export async function syncCategory(
+  client: Client,
+  category: SyncCategory,
+  local: Values,
+  stamps: Stamps,
+  by: string,
+  join?: JoinMode,
+): Promise<SyncResult> {
   const settings: Record<string, { v: unknown; t: number; by: string }> = {};
   for (const [k, v] of Object.entries(local)) settings[k] = { v, t: stamps[k] ?? 0, by };
   const merged = await client.call("synced-settings-merge", { params: { category }, body: { settings } });
-  return mergeAnswer(merged.settings, local, stamps);
+  return mergeAnswer(merged.settings, local, stamps, join);
 }
 
 /** Picks, from the source's merged settings, what to apply here. */
-function mergeAnswer(merged: SyncedDoc, local: Values, stamps: Stamps): SyncResult {
+function mergeAnswer(merged: SyncedDoc, local: Values, stamps: Stamps, join?: JoinMode): SyncResult {
   const apply: Values = {};
   const out = { ...stamps };
   for (const [k, m] of Object.entries(merged)) {
-    if (m.t > (stamps[k] ?? 0) && !same(m.v, local[k])) apply[k] = m.v;
+    // The server keeps its value on a tie. A chosen default and the joining client both have stamp zero.
+    const stamp = stamps[k] ?? 0;
+    const chosenDefault = join === "theirs" && stamp === 0 && m.t === 0;
+    if ((m.t > stamp || chosenDefault) && !same(m.v, local[k])) apply[k] = m.v;
     if (m.t > (out[k] ?? 0)) out[k] = m.t;
   }
   return { apply, stamps: out };

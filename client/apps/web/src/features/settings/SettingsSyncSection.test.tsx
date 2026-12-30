@@ -10,6 +10,7 @@ import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 
 afterEach(() => {
   setSyncChoice(SYNC_OFF);
+  setLook({ appearance: "auto" });
   localStorage.clear();
   sessionStorage.clear();
   textSizePref.set("m");
@@ -134,6 +135,28 @@ describe("SettingsSyncSection", () => {
     expect(currentLook()).toEqual({ style: "terminal", scheme: "cadenza", font: "plex", appearance: "auto" });
     expect(document.documentElement.getAttribute("data-style")).not.toBe("aurora");
     setLook({ font: "geist" });
+  });
+
+  it.each([
+    ["dark", "auto", "Use synced settings", "auto"],
+    ["auto", "dark", "Use synced settings", "dark"],
+    ["dark", "auto", "Use this browser's", "dark"],
+    ["auto", "dark", "Use this browser's", "auto"],
+  ] as const)("with %s here and %s synced at time zero, %s keeps %s", async (here, synced, button, expected) => {
+    setLook({ appearance: here });
+    textSizePref.set("l");
+    const doc = { appearance: { appearance: { v: synced, t: 0 }, textSize: { v: "m", t: 0 } } };
+    const { services, f } = server(doc, doc);
+    const say = vi.fn();
+    renderWith(<SettingsSyncSection say={say} />, services);
+    turnOn();
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+    await waitFor(() => expect(say).toHaveBeenCalled());
+    expect(currentLook().appearance).toBe(expected);
+    expect(textSizePref.get()).toBe(expected === here ? "l" : "m");
+    const sent = f.of("POST", "/api/v1/settings-sync/appearance")[0]?.body as { settings: Doc };
+    if (expected === here) expect(sent.settings.appearance?.t).toBeGreaterThan(0);
+    else expect(sent.settings.appearance?.t).toBe(0);
   });
 
   it("the first time, asks whose settings to use when the server holds different ones; other devices' win by default", async () => {

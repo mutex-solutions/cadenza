@@ -123,9 +123,9 @@ export function syncClient(home: Client, sources: SyncSources, through = choice.
 }
 
 /** syncNow sends this browser's chosen settings and applies what's newer on the source synced through. */
-async function syncNow(home: Client, via: Client | null): Promise<void> {
+async function syncNow(home: Client, via: Client | null, mode?: JoinMode): Promise<void> {
   if (!choice.on || !choice.joined || !via) return;
-  if (wants("appearance")) await syncAppearance(via);
+  if (wants("appearance")) await syncAppearance(via, mode);
   if (wants("notifications")) await notifications(home, via);
   if (await syncsNotes(via)) await syncNotes(via);
   last = Date.now();
@@ -133,8 +133,8 @@ async function syncNow(home: Client, via: Client | null): Promise<void> {
   changed();
 }
 
-async function syncAppearance(client: Client) {
-  const out = await syncCategory(client, "appearance", appearanceValues(), stamps(), "browser");
+async function syncAppearance(client: Client, mode?: JoinMode) {
+  const out = await syncCategory(client, "appearance", appearanceValues(), stamps(), "browser", mode);
   applying = true;
   try {
     applyAppearance(out.apply);
@@ -185,7 +185,7 @@ export async function turnOn(home: Client, via: Client): Promise<boolean> {
     for (const [category, local] of await localValues(home, via)) {
       if (asksWhose(first, local, await fetchSynced(via, category))) return true;
     }
-    await join(home, via, "theirs");
+    await join(home, via);
     return false;
   } catch (e) {
     if (choice === starting) setSyncChoice({ ...starting, on: false });
@@ -194,17 +194,17 @@ export async function turnOn(home: Client, via: Client): Promise<boolean> {
 }
 
 /** join answers the first-time question: use the settings from the other devices, or this browser's. */
-export async function join(home: Client, via: Client, mode: JoinMode): Promise<void> {
+export async function join(home: Client, via: Client, mode?: JoinMode): Promise<void> {
   const now = Date.now();
   for (const [category, local] of await localValues(home, via)) {
     const key = { appearance: STAMPS, notifications: NOTIFY_STAMPS, notes: NOTES_STAMPS }[category];
-    const joined = joinStamps(mode, local, await fetchSynced(via, category), stamps(key), now);
+    const joined = joinStamps(mode ?? "theirs", local, await fetchSynced(via, category), stamps(key), now);
     if (category === "notes") keepNotesStart(joined);
     save(key, JSON.stringify(joined));
     if (category === "notifications") save(NOTIFY_SEEN, JSON.stringify(local));
   }
   setSyncChoice({ ...choice, on: true, joined: true });
-  await syncNow(home, via);
+  await syncNow(home, via, mode);
 }
 
 /** syncThrough chooses the source to sync through (its address, "" for this server); it asks again whose settings to keep. */
