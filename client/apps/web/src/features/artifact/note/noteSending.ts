@@ -141,16 +141,19 @@ async function sendOne(client: Client, scope: string, editor: string): Promise<v
  * for the person. @internal Exported for its tests.
  */
 export function sendUnsentNotes(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
-  const pass = sendKept(client, scope, note, say).finally(() => passes.delete(pass));
-  passes.add(pass);
+  const active = passes.get(scope) ?? new Set<Promise<number>>();
+  passes.set(scope, active);
+  const pass = sendKept(client, scope, note, say).finally(() => {
+    active.delete(pass);
+    if (!active.size) passes.delete(scope);
+  });
+  active.add(pass);
   return pass;
 }
 
-/** The passes of this page that are sending now. */
-const passes = new Set<Promise<number>>();
-
-/** When this page's own sending has ended: until then it holds the places of the texts it sends. */
-export const sendingEnded = (): Promise<unknown> => Promise.allSettled([...passes]);
+/** Only passes for the editor's source can hold its text. */
+const passes = new Map<string, Set<Promise<number>>>();
+export const sendingEnded = (scope: string): Promise<unknown> => Promise.allSettled(passes.get(scope) ?? []);
 
 async function sendKept(client: Client, scope: string, note?: string, say?: (message: string) => void): Promise<number> {
   let left = 0;
@@ -195,23 +198,23 @@ interface Sources {
   scope(id: string): { client: Client } | undefined;
 }
 
-/** The same for this server and every other source that is signed in and has notes: an older one would publish. */
-export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void) {
-  let until = Infinity;
-  let other = false;
-  async function pass(id: string, target: Client) {
-    if (!unsentNotes(id).length) return;
-    if (!limited(target) && (id === "home" || (await serverHas(target, "notes")))) await sendUnsentNotes(target, id, undefined, say);
-    const deadline = deadlines.get(target);
-    if (deadline && deadline > steadyNow()) until = Math.min(until, deadline);
-    else if (unsentNotes(id).length) other = true;
+/** An older source without notes would publish instead of saving. Each write still checks its own server. */
+export async function sendSourceNotes(client: Client, sources: Sources, id: string, say?: (message: string) => void) {
+  if (id !== HOME && !sources.getState().sources.some(({ source }) => source.id === id)) return;
+  const target = id === HOME ? client : sources.scope(id)?.client;
+  if (!target || !unsentNotes(id).length) return;
+  if (!limited(target)) {
+    const ready = id === HOME ? await stillHere(target, id).catch(() => false) : await serverHas(target, "notes");
+    if (ready) await sendUnsentNotes(target, id, undefined, say);
   }
-  await pass("home", client);
-  for (const { source } of sources.getState().sources) {
-    const scope = sources.scope(source.id);
-    if (scope) await pass(source.id, scope.client);
-  }
-  return Number.isFinite(until) ? { until, other } : undefined;
+  const until = deadlines.get(target);
+  if (until && until > steadyNow()) return { until };
+}
+
+/** @internal One pass over all sources for tests. */
+export async function sendAllUnsentNotes(client: Client, sources: Sources) {
+  const ids = [HOME, ...sources.getState().sources.map(({ source }) => source.id)];
+  await Promise.all(ids.map((id) => sendSourceNotes(client, sources, id)));
 }
 
 /** Which note a kept text belongs to. */

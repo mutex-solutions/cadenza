@@ -68,7 +68,7 @@ export async function startNote(
   const known = at.draftId ?? newId;
   const key = at.artifactId ? `a:${at.artifactId}` : known ? `d:${known}` : undefined;
   // The app sends kept texts as it starts, and holds their places meanwhile.
-  if (newId) await sendingEnded();
+  if (newId) await sendingEnded(scope);
   if (key) {
     const mine: { editor: string; release: () => void }[] = [];
     for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
@@ -126,7 +126,7 @@ export async function startNote(
  */
 async function refusedNewNote(client: Client, scope: string, mark: string): Promise<NoteStart | undefined> {
   // The app sends kept texts as it starts, and holds their places meanwhile.
-  await sendingEnded();
+  await sendingEnded(scope);
   for (const { editor, entry } of unsentNotes<KeptNote>(scope).reverse()) {
     if (!isNew(entry.kept)) continue;
     const release = await claim(editor);
