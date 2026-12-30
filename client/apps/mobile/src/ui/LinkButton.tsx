@@ -7,6 +7,7 @@ export function LinkButton(props: {
   label: string;
   onPress: () => void;
   danger?: boolean;
+  shrink?: boolean;
   /** Stand on the same edge as a cell's text when outside the group. */
   inset?: boolean;
   disabled?: boolean;
@@ -25,6 +26,7 @@ export function LinkButton(props: {
       hitSlop={6}
       style={({ pressed }) => [
         styles.link,
+        props.shrink && { flexShrink: 1 },
         props.inset && { paddingHorizontal: 16 },
         { opacity: props.disabled ? 0.5 : pressed ? 0.6 : 1 },
       ]}

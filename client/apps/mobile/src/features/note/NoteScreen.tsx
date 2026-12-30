@@ -289,20 +289,22 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             disabled={busy || moving}
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
-          <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
-            ·
-          </Text>
-          <NoteWho
-            onAgents={setAgentAccess}
-            people={mentions}
-            opening={!!props.at.artifactId && !state?.artifactId}
-            failed={mentions.failed || notSaved}
-            place={place}
-            artifactId={state?.artifactId}
-            onOpen={() => setSheet("access")}
-            startsOnlyYou={n.session.current?.startsOnlyYou}
-            onFirst={() => void openFirstAccess()}
-          />
+          <View style={styles.readers}>
+            <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
+              ·
+            </Text>
+            <NoteWho
+              onAgents={setAgentAccess}
+              people={mentions}
+              opening={!!props.at.artifactId && !state?.artifactId}
+              failed={mentions.failed || notSaved}
+              place={place}
+              artifactId={state?.artifactId}
+              onOpen={() => setSheet("access")}
+              startsOnlyYou={n.session.current?.startsOnlyYou}
+              onFirst={() => void openFirstAccess()}
+            />
+          </View>
         </View>
       )}
       {state ? (
@@ -422,7 +424,8 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   status: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center" },
   statusText: { fontFamily: MONO, fontSize: 13 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
+  readers: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
+  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

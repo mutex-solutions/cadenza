@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSpokenOnIOS } from "../../ui/spoken";
 import { Text, TextInput } from "../../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +31,7 @@ import { Icon } from "../../ui/Icon";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
+import { useTextScale } from "../../ui/useLargeText";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
@@ -156,24 +157,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const disabled = d.empty || busy || !!d.question || attaching > 0;
   return (
     <AboveKeyboard>
-      <View style={[styles.nav, { borderBottomColor: colors.line }]}>
-        <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={() => void cancel()} style={styles.txtbtn}>
-          <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={[styles.mid, { color: colors.text }]}>
-          {editing ? "Edit note" : "New note"}
-        </Text>
-        <Pressable
-          testID="canvas-publish"
-          accessibilityRole="button"
-          accessibilityState={{ disabled }}
-          disabled={disabled}
-          onPress={() => void publish()}
-          style={[styles.txtbtn, { opacity: disabled ? 0.4 : 1 }]}
-        >
-          <Text style={[styles.navText, styles.strong, { color: colors.accentInk }]}>Publish</Text>
-        </Pressable>
-      </View>
+      <CanvasBar editing={editing} disabled={disabled} cancel={() => void cancel()} publish={() => void publish()} />
       {/* Beside the button, which stays in view: a long text puts everything under it off the screen. */}
       {d.stopped ? (
         <View style={styles.stopped}>
@@ -316,6 +300,51 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   );
 }
 
+function CanvasBar({
+  editing,
+  disabled,
+  cancel,
+  publish,
+}: {
+  editing: boolean;
+  disabled: boolean;
+  cancel: () => void;
+  publish: () => void;
+}) {
+  const { colors } = useTheme();
+  const [width, setWidth] = useState(useWindowDimensions().width);
+  const title = editing ? "Edit note" : "New note";
+  // Allow ten points per letter at normal size, plus the bar and button padding.
+  const crowded = width < 56 + 10 * useTextScale() * ("Cancel" + title + "Publish").length;
+  const heading = (
+    <Text accessibilityRole="header" style={[styles.mid, crowded ? styles.ownLine : styles.fill, { color: colors.text }]}>
+      {title}
+    </Text>
+  );
+  return (
+    <View
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[styles.nav, crowded && styles.wrap, { borderBottomColor: colors.line }]}
+    >
+      {crowded && heading}
+      <Pressable testID="canvas-cancel" accessibilityRole="button" onPress={cancel} style={styles.txtbtn}>
+        <Text style={[styles.navText, { color: colors.text }]}>Cancel</Text>
+      </Pressable>
+      {!crowded && heading}
+      <Pressable
+        testID="canvas-publish"
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={publish}
+        style={[styles.txtbtn, { opacity: disabled ? 0.4 : 1 }]}
+      >
+        <Text style={[styles.navText, styles.strong, { color: colors.accentInk }]}>Publish</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraft>) {
   const [attaching, setAttaching] = useState(0);
   async function attach(get: () => Promise<UploadItem[]>) {
@@ -359,12 +388,20 @@ function Question({ text, busy, choose }: { text: string; busy: boolean; choose:
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  wrap: { flexWrap: "wrap", justifyContent: "space-between" },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 48,
+    paddingHorizontal: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   txtbtn: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   navText: { fontFamily: MONO, fontSize: 16 },
   strong: { fontWeight: "700" },
   stopped: { paddingHorizontal: 12, paddingBottom: 8 },
-  mid: { flex: 1, textAlign: "center", fontFamily: MONO, fontSize: 16, fontWeight: "600" },
+  ownLine: { width: "100%" },
+  mid: { textAlign: "center", fontFamily: MONO, fontSize: 16, fontWeight: "600" },
   ed: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 96, gap: 14 },
   title: { fontFamily: MONO, fontSize: 28, lineHeight: 34, fontWeight: "700", letterSpacing: -0.56, paddingVertical: 4 },
   body: {
@@ -396,6 +433,7 @@ const styles = StyleSheet.create({
   draft: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   edbar: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     paddingTop: 8,

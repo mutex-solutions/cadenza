@@ -100,3 +100,8 @@ it("keeps the space under the plain chips", async () => {
   expect(screen.getByTestId("chips-wrap")).toHaveStyle({ paddingBottom: 4 });
   expect(headerPadding()).toBe(0);
 });
+
+it("lets the address action wrap inside the moved notice", async () => {
+  await open({ moved: true });
+  expect(screen.getByTestId("use-address-work")).toHaveStyle({ flexShrink: 1 });
+});

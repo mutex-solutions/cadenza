@@ -139,3 +139,11 @@ it("does not cut an entry's kind and source, however large the text", async () =
   await act(async () => recent.show(true));
   expect(screen.getByText(/ · a-long-server-name\.example\.com$/).props.numberOfLines).toBeUndefined();
 });
+
+it("lets Clear all move below the heading when the text is large", async () => {
+  const { recent } = await setup([art]);
+  await act(async () => recent.show(true));
+  const row = screen.getByRole("button", { name: "Clear all" }).parent;
+  expect(row).toBe(screen.getByRole("header", { name: "Recently viewed" }).parent);
+  expect(row).toHaveStyle({ flexWrap: "wrap", paddingHorizontal: 16 });
+});
