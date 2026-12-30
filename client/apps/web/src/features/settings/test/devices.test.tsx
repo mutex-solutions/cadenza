@@ -108,9 +108,14 @@ describe("Settings → Phones and browsers", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Approve Pixel 9 (Chrome)" }));
+    const approve = await screen.findByRole("button", { name: "Approve Pixel 9 (Chrome)" });
+    // The notice can appear before React runs the effect that starts polling.
+    const poll = vi.spyOn(globalThis, "setInterval");
+    fireEvent.click(approve);
     expect(await screen.findByText("Pixel 9 (Chrome) is approved")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove Pixel 9 (Chrome)" })).toBeNull();
+    await vi.waitFor(() => expect(poll).toHaveBeenCalledWith(expect.any(Function), 2000));
+    poll.mockRestore();
     collected = true;
     act(() => void vi.advanceTimersByTime(2000));
     expect(await screen.findByRole("button", { name: "Remove Pixel 9 (Chrome)" })).toBeTruthy();
