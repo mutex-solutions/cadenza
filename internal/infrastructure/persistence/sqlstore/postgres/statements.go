@@ -267,6 +267,14 @@ UPDATE device_requests SET status = 'cancelled' WHERE owner_id = $1 AND status =
 UPDATE device_requests SET status = 'cancelled'
 WHERE install_hash = $1 AND status IN ('pending', 'approved')
 `
+	case "CancelRequestsApprovedBy":
+		return `-- name: CancelRequestsApprovedBy :exec
+UPDATE device_requests SET status = 'cancelled'
+WHERE device_requests.owner_id = $1 AND device_requests.status = 'approved'
+  AND (device_requests.approved_by = $2 OR device_requests.device_id IN (
+    SELECT l.device_id FROM device_requests l WHERE l.owner_id = $1
+      AND l.status = 'linked' AND l.approved_by = $2))
+`
 	case "CancelShareInvites":
 		return `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = $1 WHERE email = $2 AND claimed_at IS NULL AND expires_at > $1
@@ -541,6 +549,11 @@ WHERE source = $1 AND status = 'pending' AND expires_at > $2 AND private_origin 
 		return `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines
 WHERE owner_id = $1 AND id = $2 AND removed_at IS NULL
+`
+	case "CountLivePairings":
+		return `-- name: CountLivePairings :one
+SELECT COUNT(*) FROM pairings WHERE code = $1 AND expires_at > $2
+  AND status IN ('pending', 'approved')
 `
 	case "CountLiveSessions":
 		return `-- name: CountLiveSessions :one
@@ -922,7 +935,10 @@ DELETE FROM key_requests WHERE state = 'closed' AND closed_at < $1
 `
 	case "DeleteDeviceRequestsBefore":
 		return `-- name: DeleteDeviceRequestsBefore :exec
-DELETE FROM device_requests WHERE expires_at < $1
+DELETE FROM device_requests WHERE device_requests.expires_at < $1
+  AND (device_requests.status <> 'linked' OR (
+    NOT EXISTS (SELECT 1 FROM trusted_devices d WHERE d.id = device_requests.device_id AND d.removed_at IS NULL)
+    AND device_requests.device_id NOT IN (SELECT l.approved_by FROM device_requests l WHERE l.status = 'linked')))
 `
 	case "DeleteDeviceSessions":
 		return `-- name: DeleteDeviceSessions :exec
@@ -1378,7 +1394,7 @@ SELECT id, owner_id, provider, token, name, created_at, last_ok_at, disabled_at,
 `
 	case "GetDeviceRequest":
 		return `-- name: GetDeviceRequest :one
-SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = $1
+SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, expires_at, kind, install_hash, location, approved_by FROM device_requests WHERE id = $1 AND status <> 'linked'
 `
 	case "GetDraft":
 		return `-- name: GetDraft :one
@@ -1475,7 +1491,7 @@ SELECT id, code, secret_hash, name, status, owner_id, device_id, created_at, exp
 `
 	case "GetPendingPairingByCode":
 		return `-- name: GetPendingPairingByCode :one
-SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1
+SELECT id, code, secret_hash, hostname, status, owner_id, machine_id, machine_name, created_at, expires_at, private_origin, source FROM pairings WHERE code = $1 AND status = 'pending' ORDER BY expires_at DESC LIMIT 1
 `
 	case "GetPost":
 		return `-- name: GetPost :one
@@ -1829,6 +1845,14 @@ FROM copy_recipients r LEFT JOIN share_profiles p ON p.owner_id = r.person_id
 WHERE r.copy_id = $1 AND r.accepted_at > 0 AND r.state <> 'taken_out'
   AND (r.accepted_at > $2 OR (r.accepted_at = $2 AND r.person_id > $3))
 ORDER BY r.accepted_at, r.person_id LIMIT CAST($4 AS BIGINT)
+`
+	case "ListDeviceApprovals":
+		return `-- name: ListDeviceApprovals :many
+SELECT s.id, s.approved_by FROM signin_devices s WHERE s.owner_id = $1 AND s.approved_by <> ''
+UNION ALL
+SELECT d.id, r.approved_by FROM trusted_devices d JOIN device_requests r ON r.device_id = d.id
+WHERE d.owner_id = $1 AND r.owner_id = d.owner_id
+  AND r.status = 'linked' AND r.approved_by <> ''
 `
 	case "ListDrafts":
 		return `-- name: ListDrafts :many

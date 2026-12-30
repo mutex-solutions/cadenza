@@ -125,9 +125,8 @@ func TestApprovedPhoneIsItsOwnClient(t *testing.T) {
 	}
 	wantKind(t, e.sg.RecentSignIn(ctx, phone), kernel.KindForbidden)
 
-	// Signing the approving browser out leaves the phone signed in: it is
-	// its own client, ended from the Clients list.
-	must(t, e.sg.EndDevice(ctx, phone, e.owner.DeviceID))
+	// Signing out on the approving browser itself leaves the phone signed in.
+	must(t, e.sg.EndDevice(ctx, e.owner, e.owner.DeviceID))
 	e.auth(t, out.Token)
 	must(t, e.sg.EndDevice(ctx, e.auth(t, ownerToken(t, e)), id))
 	if _, err := e.Access.Authenticate(ctx, out.Token); !kernel.Is(err, kernel.KindUnauthorized) {

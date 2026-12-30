@@ -61,6 +61,9 @@ type Repo interface {
 	LockRequests(ctx context.Context, owner kernel.OwnerID, machineID string) error
 	ListMachines(ctx context.Context, owner kernel.OwnerID) ([]MachineRow, error)
 
+	// LockPairings serializes choosing and looking up codes across accounts.
+	LockPairings(ctx context.Context) error
+	CountLivePairings(ctx context.Context, code string, now time.Time) (int, error)
 	CreatePairing(ctx context.Context, p *accessdomain.Pairing) error
 	GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error)
 	GetPendingPairingByCode(ctx context.Context, code string) (*accessdomain.Pairing, error)

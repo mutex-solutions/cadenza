@@ -75,8 +75,12 @@ WHERE source = sqlc.arg(source) AND status = 'pending' AND expires_at > sqlc.arg
 -- name: GetPairing :one
 SELECT * FROM pairings WHERE id = sqlc.arg(id);
 
+-- name: CountLivePairings :one
+SELECT COUNT(*) FROM pairings WHERE code = sqlc.arg(code) AND expires_at > sqlc.arg(now)
+  AND status IN ('pending', 'approved');
+
 -- name: GetPendingPairingByCode :one
-SELECT * FROM pairings WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY created_at DESC LIMIT 1;
+SELECT * FROM pairings WHERE code = sqlc.arg(code) AND status = 'pending' ORDER BY expires_at DESC LIMIT 1;
 
 -- name: ListPendingPairings :many
 -- Only pairings started from a private or loopback address may appear in the
