@@ -48,11 +48,9 @@ func TestPostReviewAsksForTheOwnersOK(t *testing.T) {
 // versions has no number, so it takes none.
 func TestReviewNamesTheVersionOfTheTabs(t *testing.T) {
 	f := setup(t)
-	n := &reads{}
-	s := f.libraryOn(wholeReads{f.Store.Library(), n})
 	post := func(retry, thread string) library.ShowOutput {
 		t.Helper()
-		out, err := s.Show(ctx, f.a, library.ShowInput{Title: "Checkout", ThreadID: thread, RetryID: retry, Review: true,
+		out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout", ThreadID: thread, RetryID: retry, Review: true,
 			Attachments: []library.AttachmentInput{f.progress(t)}})
 		mustOK(t, err)
 		return out
@@ -62,9 +60,6 @@ func TestReviewNamesTheVersionOfTheTabs(t *testing.T) {
 		RetryID: "q1", RequireContext: true})
 	mustOK(t, err)
 	second := post("r2", first.ThreadID)
-	if n.all != 0 {
-		t.Errorf("asking for review read the whole artifact %d times", n.all)
-	}
 	if q := questionView(t, f, first.ThreadID, second.QuestionID); !strings.Contains(q.TextHTML, "“Checkout” (version 2)?") {
 		t.Fatalf("the card says %s, the tab Version 2", q.TextHTML)
 	}

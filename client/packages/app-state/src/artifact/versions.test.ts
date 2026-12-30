@@ -26,8 +26,18 @@ it("keeps the latest work title when a decision follows Round 2", () => {
   expect(exportTitle("Checkout", posts, 3)).toBe("Checkout");
 });
 
-it("reads at most 512 characters of a summary line for a version title", () => {
-  const summary = "Plan".padEnd(512) + "notes";
+it("keeps the label of a link with a long address", () => {
+  const summary = `[Design](https://example.org/${"section/".repeat(65)})`;
+  expect(versionTabs([work("a", "Checkout", summary)], [], "Checkout")[0]?.label).toBe("Version 1 · Design");
+});
+
+it("shortens a summary with many unmatched brackets", () => {
+  const summary = "Plan " + "[".repeat(100_000);
+  expect(versionTabs([work("a", "Checkout", summary)], [], "Checkout")[0]?.label).toBe(`Version 1 · Plan ${"[".repeat(24)}…`);
+});
+
+it("reads at most 4096 characters of a summary line for a version title", () => {
+  const summary = "Plan".padEnd(4096) + "notes";
   expect(versionTabs([work("a", "Checkout", summary)], [], "Checkout")[0]?.label).toBe("Version 1 · Plan");
 });
 

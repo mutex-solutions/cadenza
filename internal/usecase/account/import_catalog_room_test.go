@@ -27,9 +27,6 @@ func (r catalogRoom) Stored(context.Context, kernel.OwnerID) (map[StoredKey]bool
 func (r catalogRoom) Heads(context.Context, kernel.OwnerID) ([]catalogdomain.Head, error) {
 	return r.heads, nil
 }
-func (r catalogRoom) Versions(context.Context, kernel.OwnerID, string, string) ([]catalogdomain.Stored, error) {
-	return r.versions, nil
-}
 
 func TestImportSharesCatalogRoomWithSavedNames(t *testing.T) {
 	r := catalogRoom{}
@@ -56,7 +53,7 @@ func TestImportSharesCatalogRoomWithSavedNames(t *testing.T) {
 
 func TestImportSharesVersionRoomWithSavedVersions(t *testing.T) {
 	r := catalogRoom{heads: []catalogdomain.Head{{Kind: "template", Name: "weekly", Use: 1}}}
-	for i := range 50 {
+	for i := range 99 {
 		r.versions = append(r.versions, catalogdomain.Stored{Version: i + 1, Source: "owner"})
 	}
 	check := func(source string, version int, wantFull bool) {
@@ -67,9 +64,29 @@ func TestImportSharesVersionRoomWithSavedVersions(t *testing.T) {
 			t.Errorf("%s version %d, full = %t: %v", source, version, wantFull, err)
 		}
 	}
-	check("owner", 50, false)
-	check("owner", 51, true)
-	r.versions[1].Source = "agent"
-	check("owner", 51, false)
-	check("agent", 51, true)
+	for _, source := range []string{"owner", "agent", "agent-selected"} {
+		check(source, 100, false)
+		check(source, 200, false)
+		check(source, 201, true)
+	}
+	r.versions = append(r.versions, catalogdomain.Stored{Version: 100, Source: "agent"})
+	check("owner", 100, false)
+	check("owner", 101, true)
+	check("agent", 101, true)
+}
+
+func TestImportCountsDistinctProposalsPerName(t *testing.T) {
+	table := Table{Name: "blocks"}
+	for i := range 100 {
+		table.Rows = append(table.Rows, Row{"name": "card", "version": i + 1, "source": "agent"})
+	}
+	table.Rows = append(table.Rows, table.Rows[0], Row{"name": "other", "version": 1})
+	check := func() error { return new(Service).checkImportQuota(t.Context(), catalogRoom{}, "o_1", []Table{table}) }
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+	table.Rows = append(table.Rows, Row{"name": "card", "version": 101, "source": "agent"})
+	if err := check(); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("101 proposals: %v", err)
+	}
 }
