@@ -25,14 +25,15 @@ func ownedBy(path string, sid *windows.SID) bool {
 	return err == nil && owner != nil && owner.Equals(sid)
 }
 
-// processEnded reports whether there is surely no process pid. Windows
-// refuses to open another user's process, but says "invalid parameter" only
-// for one that isn't there.
+// processEnded reports whether the process is gone or has exited. Windows
+// keeps an exited process openable until its last handle closes. If access
+// is denied, leave the file alone.
 func processEnded(pid int) bool {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)) //nolint:gosec // newFileProcess reads 31 bits
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // newFileProcess reads 31 bits
 	if err != nil {
 		return errors.Is(err, windows.ERROR_INVALID_PARAMETER)
 	}
+	state, err := windows.WaitForSingleObject(h, 0)
 	_ = windows.CloseHandle(h)
-	return false
+	return err == nil && state == windows.WAIT_OBJECT_0
 }
