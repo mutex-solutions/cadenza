@@ -5,6 +5,9 @@ import { useServices } from "../../app/services.tsx";
 import { changeSigninSettings } from "./changeSigninSettings.ts";
 import { SSOSheet } from "./SSOSheet.tsx";
 
+/** The ways to sign in with a switch of their own. */
+type Method = "passkey" | "email_link" | "password";
+
 /** One line about company SSO, as the row shows it. */
 function ssoLine(s: SigninSettings): string {
   const sso = s.sso;
@@ -63,10 +66,17 @@ export function SigninMethodsPanel({
   useEffect(() => {
     if (s) onSettings?.(s);
   }, [s, onSettings]);
+  const [pressed, setPressed] = useState<Method>();
   const save = useAction(async (change: SigninSettingsChange) => {
     setS(await changeSigninSettings(client, change));
     onChanged?.();
   });
+  const flip = (method: Method) => {
+    setPressed(method);
+    void save.run({ [method]: !s?.[method] });
+  };
+  // Beside the switch that didn't change.
+  const refused = (method: Method) => pressed === method && <ErrorText error={save.error} />;
   const only = !!s?.sso?.on && !!s.sso.only;
   return (
     <section className="set-section" aria-labelledby="signin-title">
@@ -85,8 +95,9 @@ export function SigninMethodsPanel({
             }
             on={s.passkey}
             disabled={save.busy}
-            onToggle={() => void save.run({ passkey: !s.passkey })}
+            onToggle={() => flip("passkey")}
           />
+          {refused("passkey")}
           <button type="button" className="cell" onClick={() => setEditing(true)}>
             <span className="set-acc-badge" aria-hidden="true">
               <Icon name="key" size={14} />
@@ -108,15 +119,17 @@ export function SigninMethodsPanel({
             }
             on={s.email_link && !only}
             disabled={only || save.busy}
-            onToggle={() => void save.run({ email_link: !s.email_link })}
+            onToggle={() => flip("email_link")}
           />
+          {refused("email_link")}
           <SwitchRow
             label="Password"
             hint={passwordHint(s, methods)}
             on={s.password && !only}
             disabled={only || save.busy}
-            onToggle={() => void save.run({ password: !s.password })}
+            onToggle={() => flip("password")}
           />
+          {refused("password")}
           <a className="cell" href="/signin/preview" target="_blank" rel="noopener">
             <span className="tx">Preview the sign-in page</span>
             <span className="set-chev" aria-hidden="true">
@@ -125,7 +138,6 @@ export function SigninMethodsPanel({
           </a>
         </div>
       )}
-      <ErrorText error={save.error} />
       {s && editing && (
         <SSOSheet
           settings={s}
