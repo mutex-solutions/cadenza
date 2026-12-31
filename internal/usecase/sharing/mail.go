@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -80,10 +81,14 @@ func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile
 func (s *Service) noMail() bool { return s.d.Mailer == nil || !s.d.Mailer.Enabled() }
 
 // mailTo sends the email about a delivery after its transaction committed. It
-// goes out behind the answer, which takes as long for everybody.
+// goes out behind the answer, which takes as long for everybody, and after the
+// emails to the same address before it: the newest invitation arrives last.
 func (s *Service) mailTo(ctx context.Context, d delivered) {
 	if d.mail != nil {
+		wait, done := s.mailing.turn(d.mail.To)
 		s.mails.Go(func() {
+			defer done()
+			wait()
 			// The reply is already on its way. As with a send error, log the
 			// failure without including anything the mailer may have seen.
 			defer func() {
@@ -93,6 +98,37 @@ func (s *Service) mailTo(ctx context.Context, d delivered) {
 			}()
 			s.sendMail(context.WithoutCancel(ctx), d.mail)
 		})
+	}
+}
+
+// mailOrder is the last email on its way to each address.
+type mailOrder struct {
+	mu   sync.Mutex
+	last map[string]chan struct{}
+}
+
+// turn takes the next place for an email to an address: wait returns once the
+// one before it is done, and done lets the next one go.
+func (o *mailOrder) turn(to string) (wait, done func()) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.last == nil {
+		o.last = map[string]chan struct{}{}
+	}
+	before, mine := o.last[to], make(chan struct{})
+	o.last[to] = mine
+	wait = func() {
+		if before != nil {
+			<-before
+		}
+	}
+	return wait, func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		if o.last[to] == mine {
+			delete(o.last, to)
+		}
+		close(mine)
 	}
 }
 
