@@ -80,13 +80,17 @@ const stepped = () => {
   if (!passing && heldStep()) return;
   passing = false;
   arrived = ++steps;
-  moves++;
+  // A link to a place on this screen, such as Skip to content, leaves nothing.
+  if (location.pathname !== last.path || location.search !== last.search) moves++;
   notify();
 };
 
 export function subscribe(f: () => void) {
   listeners.add(f);
-  if (listeners.size === 1) window.addEventListener("popstate", stepped);
+  if (listeners.size === 1) {
+    last = here();
+    window.addEventListener("popstate", stepped);
+  }
   return () => {
     listeners.delete(f);
     if (listeners.size === 0) window.removeEventListener("popstate", stepped);

@@ -1,5 +1,5 @@
 // What a note's saving and its page know of each other: what the page shows, and the editor as saving needs it.
-import type { NoteStrip, OldDraft } from "@cadenza/app-state";
+import { NoteClosed, type NoteStrip, type OldDraft } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 export interface NoteView {
@@ -18,6 +18,9 @@ export interface NoteView {
   deleted: boolean;
   needsSave?: boolean;
 }
+
+/** Nothing can be written now: an older draft waits for a choice, or the note is closed to you. */
+export const isLocked = (view: NoteView): boolean => !!view.old || !!view.needsSave || view.error instanceof NoteClosed;
 
 /** The editor as saving needs it: the title is its first line. */
 export interface NotePaper {
