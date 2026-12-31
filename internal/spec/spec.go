@@ -292,6 +292,9 @@ const (
 	FeatureMemberAgents = "member-agents"
 	// FeatureInviteLinkCheck: a member invite can be checked before asking for a name.
 	FeatureInviteLinkCheck = "invite-link-check"
+	// FeatureInviteResend: invite-create ends the invite it resends (resends) in
+	// the same step. An older server ignores that and refuses: revoke it first.
+	FeatureInviteResend = "invite-resend"
 	// FeatureAgentNotes: shared-comment and shared-note-save also work on a note
 	// of the agent's own person that it may edit.
 	FeatureAgentNotes = "agent-notes"
@@ -313,7 +316,7 @@ const (
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureOneSSOSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
-		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt, FeatureInviteLinkCheck,
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt, FeatureInviteLinkCheck, FeatureInviteResend,
 		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureAgentNotes, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
 }
 

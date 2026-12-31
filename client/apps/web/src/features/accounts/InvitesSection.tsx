@@ -1,4 +1,5 @@
 import { errorLine, PlainError } from "@cadenza/app-transport";
+import { askServerHas } from "@cadenza/app-state";
 import { useCallback, useEffect, useState } from "react";
 import { dayLabel } from "@cadenza/app-state/web";
 import { MemberLinks } from "./MemberLinks.tsx";
@@ -46,8 +47,14 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
   const canInvite = signin === null || (!!signin?.mail_ready && signin.email_link && !ssoOnly);
   const update = useAction(async (i: Invite, resend: boolean) => {
     setDone("");
+    const same = { email: i.email, role: i.role };
     try {
-      // Revoke first, then make the new one: a failure leaves no live link rather than two, and an
+      if (resend && (await askServerHas(client, "invite-resend"))) {
+        // In one step: a refusal leaves the old invite as it is.
+        setSent({ invite: await client.call("invite-create", { body: { ...same, resends: i.id } }), resent: true });
+        return;
+      }
+      // On an older server, revoke first, then make the new one: a failure leaves no live link rather than two, and an
       // invite already accepted or revoked elsewhere stops here (404) instead of minting a fresh one.
       await client.call("invite-revoke", { params: { id: i.id } });
       setSent((last) => (last?.invite.id === i.id ? null : last));
@@ -56,7 +63,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
         return;
       }
       try {
-        setSent({ invite: await client.call("invite-create", { body: { email: i.email, role: i.role } }), resent: true });
+        setSent({ invite: await client.call("invite-create", { body: same }), resent: true });
       } catch (e) {
         throw new PlainError(`The old invite to ${i.email} is revoked, but a new one couldn't be made: ${errorLine(e)}`, { cause: e });
       }
@@ -127,7 +134,7 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
                 {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}
                 {(owner || i.role !== "admin") && (
                   <span className="set-actions">
-                    {/* Resending ends the old invite first, so it is offered only when a new one can be made. */}
+                    {/* An older server ends the old invite before it makes the new one, so it is offered only when a new one can be made. */}
                     {canInvite && (
                       <Button
                         variant="link"

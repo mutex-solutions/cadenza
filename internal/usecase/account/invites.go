@@ -27,7 +27,8 @@ func (s *Service) UseInviteSignIn(check func(context.Context) (bool, error)) {
 
 // Invite invites someone to make an account (Public mode only). Each inviter
 // may send InvitesPerDay a day, and an address that asked for no invites
-// gets none. The link is in the answer once, in case delivery fails.
+// gets none. The link is in the answer once, in case delivery fails. With
+// Resends, the old invite ends in the same step, or stays when this one is refused.
 func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInput) (InviteOutput, error) {
 	if !s.Public() {
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
@@ -73,10 +74,10 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 			return err
 		}
 		var err error
-		if by, err = s.checkInvite(ctx, r, actor, email, now); err != nil {
+		if by, err = s.checkInvite(ctx, r, actor, email, in.Resends, now); err != nil {
 			return err
 		}
-		if err := r.CreateInvite(ctx, inv); err != nil {
+		if err := s.storeInvite(ctx, r, inv, in.Resends); err != nil {
 			return err
 		}
 		return s.log(ctx, r, actor, "invite", email, role)
@@ -103,7 +104,8 @@ func (s *Service) requireInviteSignIn(ctx context.Context) error {
 
 // checkInvite returns the inviter, who must be an admin still. Only a verified
 // email counts as having an account; a pending address never blocks an invite.
-func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID, email string, now time.Time) (*Account, error) {
+// The invite that is resent, if any, doesn't count as waiting.
+func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID, email, resends string, now time.Time) (*Account, error) {
 	by, err := actingAdmin(ctx, r, actor)
 	if err != nil {
 		return nil, err
@@ -131,7 +133,7 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 		return nil, err
 	}
 	for i := range open {
-		if open[i].Email == email {
+		if open[i].Email == email && open[i].ID != resends {
 			return nil, kernel.Conflict("%s is already invited", email).WithFix("resend that invite, or revoke it and invite again")
 		}
 	}
@@ -228,36 +230,6 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 		out.Invites = append(out.Invites, v)
 	}
 	return out, nil
-}
-
-// RevokeInvite cancels an invite; its link stops working.
-func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id string) error {
-	return s.d.Store.InTx(ctx, func(r Repo) error {
-		// An admin's invite is the owner's to cancel, as an admin's account is.
-		me, err := holdAdmin(ctx, r, actor)
-		if err != nil {
-			return err
-		}
-		if me.Role != RoleOwner {
-			open, err := r.OpenInvites(ctx, s.d.Clock.Now())
-			if err != nil {
-				return err
-			}
-			for _, inv := range open {
-				if inv.ID == id && inv.Role == RoleAdmin {
-					return kernel.Forbidden("only the owner can cancel an admin's invite")
-				}
-			}
-		}
-		ok, err := r.CloseInvite(ctx, id, s.d.Clock.Now())
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return kernel.NotFound("no open invite %s", id)
-		}
-		return s.log(ctx, r, actor, "invite-revoke", id, "")
-	})
 }
 
 func (s *Service) usableInvite(ctx context.Context, r inviteReader, token string) (*Invite, error) {
