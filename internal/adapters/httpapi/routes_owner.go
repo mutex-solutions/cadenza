@@ -6,7 +6,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
-	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
@@ -58,48 +57,6 @@ func (a *API) signupMode(hasOwner bool, m access.SigninMethods) string {
 	return specmap.Signup(a.d.Signin.Signup())
 }
 
-// adminStatus is the server's health and settings for its admins: whether
-// email, file storage, push and Turnstile are set up and working, with the
-// mode, sign-up and default quotas. It names no secret and no address.
-func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-	ctx := r.Context()
-	out := spec.ServerStatus{Version: a.d.Version, Mode: a.d.Mode, Signup: specmap.Signup(a.d.Signin.Signup()),
-		Push: spec.Check{Configured: true, OK: true, Detail: "browsers only"}}
-	if a.d.Accounts != nil {
-		out.Mode = a.d.Accounts.Mode()
-		fair := a.d.Accounts.FairUse()
-		out.FairUse = &fair
-		q := a.d.Accounts.DefaultQuota()
-		out.Quotas = spec.AccountQuotaInput{MaxArtifacts: q.MaxArtifacts, MaxBytes: q.MaxBytes}
-	}
-	out.WebSources = a.webSources(out.Mode)
-	if a.d.PushApps {
-		out.Push.Detail = "browsers and phone apps"
-	}
-	out.Email = spec.Check{Configured: a.d.Signin.MailReady(), Detail: "not set up: sign-in links, codes and invites can't be sent"}
-	if out.Email.Configured {
-		out.Email.OK, out.Email.Detail = true, ""
-		if a.checks != nil {
-			if err := a.checks.Mail(); err != nil {
-				out.Email.OK, out.Email.Detail = false, "failing: the server log says why"
-			}
-		}
-	}
-	out.Storage = spec.Check{Configured: true, OK: true, Detail: a.d.StorageKind}
-	if a.checks != nil {
-		if err := a.checks.Storage(ctx); err != nil {
-			out.Storage.OK, out.Storage.Detail = false, a.d.StorageKind+": failing, the server log says why"
-			tracework.Log(r.Context(), a.d.Log).Warn("admin status: storage check failed", "error", err)
-		}
-	}
-	on := a.humanSiteKey() != ""
-	out.Turnstile = spec.Check{Configured: on, OK: on}
-	if !on {
-		out.Turnstile.Detail = "off: public forms are not checked for bots"
-	}
-	return ok(w, out)
-}
-
 // nonNil makes JSON say [] not null.
 func nonNil(v []string) []string {
 	if v == nil {
@@ -128,7 +85,7 @@ func (a *API) ownerRoutes() map[string]handler {
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
 		"sessions": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Access.Sessions(r.Context(), p.Owner)
+			out, err := a.d.Access.Sessions(r.Context(), p)
 			if err != nil {
 				return err
 			}

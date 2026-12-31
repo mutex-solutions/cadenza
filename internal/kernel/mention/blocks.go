@@ -12,7 +12,8 @@ const maxNested = 100
 // block is a paragraph or heading: its lines without the marks of the quotes
 // and lists around it.
 type block struct {
-	text string
+	firstInItem bool
+	text        string
 	// from is where each line begins in text, at where in the source.
 	from, at []int
 	// farIn are the lines four columns in or more: none is the one under a
@@ -168,7 +169,8 @@ const (
 
 // container is a quote or a list item.
 type container struct {
-	quote bool
+	started bool // already has a child block
+	quote   bool
 	// indent is how far the text of an item is in.
 	indent int
 	// empty is an item with nothing yet: a blank line ends it.
@@ -182,9 +184,10 @@ type splitter struct {
 	out  []block
 	defs labels
 
-	open []container
-	leaf leaf
-	para []line // the lines of an open paragraph
+	open        []container
+	leaf        leaf
+	firstInItem bool
+	para        []line // the lines of an open paragraph
 	// until ends the open leaf: the fence, or what ends the HTML ("" for a
 	// blank line).
 	until string
@@ -207,7 +210,13 @@ func (s *splitter) line(l line) {
 		s.insideLeaf(&l)
 		return
 	}
+	first := false
 	for !l.blank() && len(s.open) <= maxNested {
+		if matched > 0 {
+			parent := &s.open[matched-1]
+			first = !parent.quote && !parent.started
+			parent.started = true
+		}
 		if l.indent() >= 4 {
 			if s.leaf != paragraph {
 				s.closeTo(matched) // indented code
@@ -215,7 +224,7 @@ func (s *splitter) line(l line) {
 			}
 			break
 		}
-		if s.startLeaf(&l, matched) {
+		if s.startLeaf(&l, matched, first) {
 			return
 		}
 		c, ok := s.startContainer(&l, matched)
@@ -233,6 +242,7 @@ func (s *splitter) line(l line) {
 	if s.leaf != paragraph { // else it goes on, also without the marks around it
 		s.closeTo(matched)
 		s.leaf = paragraph
+		s.firstInItem = first
 	}
 	l.farIn = l.indent() >= 4
 	l.skip(l.indent())
@@ -287,20 +297,20 @@ func (s *splitter) insideLeaf(l *line) {
 }
 
 // startLeaf reads a line that is a block by itself or begins code or HTML.
-func (s *splitter) startLeaf(l *line, matched int) bool {
+func (s *splitter) startLeaf(l *line, matched int, first bool) bool {
 	rest := strings.TrimLeft(l.rest(), " \t")
 	level := len(rest) - len(strings.TrimLeft(rest, "#"))
 	switch {
 	case isUnderline(rest) && s.leaf == paragraph && matched == len(s.open):
 		if !s.underline(matched) {
-			return s.startLeaf(l, matched) // no text to be a heading: the line is read by itself
+			return s.startLeaf(l, matched, first) // no text to be a heading: the line is read by itself
 		}
 	case isRule(rest):
 		s.closeTo(matched)
 	case level >= 1 && level <= 6 && strings.TrimLeft(rest[level:], " \t\r") != rest[level:], level >= 1 && level <= 6 && len(rest) == level:
 		s.closeTo(matched)
 		l.skip(l.indent())
-		s.out = append(s.out, block{text: l.text[l.at+level:], from: []int{0}, at: []int{l.src + l.at + level}})
+		s.out = append(s.out, block{firstInItem: first, text: l.text[l.at+level:], from: []int{0}, at: []int{l.src + l.at + level}})
 	case fenceOf(rest) != "":
 		s.closeTo(matched)
 		s.leaf, s.until = fenced, fenceOf(rest)
@@ -365,7 +375,7 @@ func (s *splitter) startContainer(l *line, matched int) (container, bool) {
 func (s *splitter) closeTo(n int) {
 	if s.leaf == paragraph {
 		var text strings.Builder
-		b := block{}
+		b := block{firstInItem: s.firstInItem}
 		for i, l := range s.para {
 			if i > 0 {
 				text.WriteByte('\n')

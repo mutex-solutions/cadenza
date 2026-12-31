@@ -1,6 +1,7 @@
 // Account totals and the same warning in Settings and the library. An absent limit is unknown, not zero.
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Usage } from "@cadenza/app-transport/api";
+import { restoreDays } from "../artifact/remove.ts";
 
 type Totals = Pick<Usage, "artifacts" | "bytes" | "machines"> & Partial<Usage>;
 /** 12,345 or 1.5. By hand: toLocaleString takes a phone some milliseconds each time, and the library shows these as it opens. */
@@ -53,9 +54,9 @@ export function accountUsage(u: Totals) {
   const label = rows.every((r) => r.percent === 100) ? "Artifacts and stored files" : high.label;
   const [used, max] = [size(u.bytes), u.max_bytes ? size(u.max_bytes) : ""];
   const warning = percent < NEARLY ? "" : `${label}: ${percent >= 100 ? "limit reached" : `${Math.floor(percent)}% used`}`;
-  const hint =
-    "Your artifacts, drafts and the files they use count here." +
-    (u.max_artifacts || u.max_bytes ? " Delete artifacts you no longer need to make room." : "");
+  // A deleted artifact is off the number at once; its files go with it for good only later.
+  const later = u.max_bytes ? ` Their files count for ${restoreDays} more days.` : "";
+  const room = u.max_artifacts || u.max_bytes ? `Delete artifacts you no longer need.${later}` : "";
   return {
     rows,
     used,
@@ -65,7 +66,8 @@ export function accountUsage(u: Totals) {
     near: { artifacts: near(0), bytes: near(1) },
     notice: warning && `${warning}.`,
     reminder: warning && `${warning} · Settings`,
-    hint,
+    room,
+    hint: "Your artifacts, drafts and the files they use count here." + (room ? ` ${room}` : ""),
     other: (publicMode = false, admin = false) => otherLimits(u.limits, publicMode, admin),
   };
 }

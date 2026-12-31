@@ -4,8 +4,8 @@ import { inlineEdit } from "../drawing/inlineEdit.ts";
 import { useServices } from "../../../app/services.tsx";
 import { usePaper } from "../drawing/paper.ts";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
-import { useContext, useEffect, useRef } from "react";
-import { headingCounts, isAnothers, isDrawingFile, pinnedReplies, postPages } from "@cadenza/app-state";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { drawingPicture, headingCounts, isAnothers, isDrawingFile, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import {
   backCloses,
@@ -103,7 +103,7 @@ export function PostCard({
   const dark = (scene || hasInline) && mode === "dark";
   const paper = usePaper(dark);
   const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
-  const editInline = hasInline && actions?.edit && actions.note;
+  const editInline = hasInline && actions?.note && (actions.pending ? "pending" : actions.edit);
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const { inline, shown } = visibleAttachments(post, hasInline, !!actions?.opened && !!convert);
@@ -207,10 +207,12 @@ export function PostCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
   }, [post.id, dark, paper, convert, keep, staticBlocks]);
 
-  useEffect(() => {
+  // Before the text is first painted: a drawing's room and its button are there from the start.
+  useLayoutEffect(() => {
     const el = summary.current;
     const previews = inlinePreviews.current;
     const marks: (() => void)[] = [];
+    const all = post.attachments.flatMap((a) => a.file ?? []);
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
       if (!file || file.block) return [];
@@ -232,7 +234,8 @@ export function PostCard({
           if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
           marks.push(inlineEdit(img, file, actions, resolveFile, app));
         }
-      return [{ ...file, type: "image/png" }];
+      const { width, height } = file.width && file.height ? file : (drawingPicture(all, file) ?? file);
+      return [{ ...file, type: "image/png", drawn: true, width, height }];
     });
     const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
     if (el && inline.size)

@@ -454,6 +454,7 @@ type Machine struct {
 	CreatedAt  int64
 	LastSeenAt int64
 	RemovedAt  sql.NullInt64
+	ApprovedBy string
 }
 
 type MemberMark struct {

@@ -2,7 +2,7 @@
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { S } from "@cadenza/strings";
-import { drawingPicture, isDrawingFile, noteName, retryDelay, type NoteOwner } from "@cadenza/app-state";
+import { drawingPicture, isDrawingFile, noteName, retryDelay, roomFor, type NoteOwner } from "@cadenza/app-state";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
@@ -43,8 +43,12 @@ export interface Note {
   canRedo: boolean;
   task: NoteSelection["task"];
   reload: () => void;
+  /** Throws when the note has no room for it. */
   addBlock: (file: FileRef, label: string) => void;
-  /** Uploads pictures and puts them at the caret, unless they are not wanted any more by then: that throws. */
+  /**
+   * Uploads pictures and puts them at the caret, unless they are not wanted any more by then: that throws. So does a
+   * picture there is no room for, once the others are in.
+   */
   addPictures: (files: File[], wanted?: () => boolean) => Promise<void>;
 }
 
@@ -264,14 +268,19 @@ function useWaysOut(session: NoteSession | undefined): void {
   }, [session]);
 }
 
-/** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
+/** A drawing comes with its picture. */
+const filesOf = (file: { name: string; type: string }) => (isDrawingFile(file) ? 2 : 1);
+const roomIn = <T extends { name: string; type: string }>(session: NoteSession, files: readonly T[]) =>
+  roomFor(session.current().files.length, files, filesOf);
+
+/** Uploads pictures, attaches them under names of their own, and puts them at the caret. Says which had no room left. */
 async function putPictures(
   { editor, session }: Live,
   urls: Sources,
   picked: File[],
   upload: Services["upload"],
   wanted = () => true,
-): Promise<void> {
+): Promise<string> {
   const previews: FileRef[] = [];
   const shown = new Map<FileRef, HTMLImageElement>();
   const refs: FileRef[] = [];
@@ -288,7 +297,7 @@ async function putPictures(
     }
   } else refs.push(...(await upload(picked)));
   if (!wanted()) throw new PlainError(S.drawing.lost);
-  attach(refs, session, editor, undefined, previews, (ref, name) => {
+  return attach(refs, session, editor, undefined, previews, (ref, name) => {
     const url = shown.get(ref)?.src;
     if (!url) return;
     // Under the names usePictures looks for, which then asks for no other.
@@ -297,16 +306,19 @@ async function putPictures(
   });
 }
 
+/** Says which files had no room left; "" when all went in. */
 function attach(
-  refs: FileRef[],
+  added: FileRef[],
   session: NoteSession,
   editor: NoteEditor,
   description?: string,
   previews: FileRef[] = [],
   /** Hears what each is called here, before it is in the text. */
   named: (ref: FileRef, name: string) => void = () => undefined,
-) {
+): string {
   // Asked for now: another picture may have come in while this one went up.
+  const { fit: refs, over } = roomIn(session, added);
+  if (!refs.length) return over;
   const files = [...session.attached()];
   const taken = new Set(files.map((f) => f.name));
   const inserts = refs.map((ref) => {
@@ -316,12 +328,15 @@ function attach(
     return { ...ref, name };
   });
   files.push(...inserts);
-  for (const preview of previews) {
+  for (const ref of refs) {
+    const preview = drawingPicture(previews, ref);
+    if (!preview) continue;
     if (!taken.has(preview.name)) files.push(preview);
     taken.add(preview.name);
   }
   session.setFiles(files);
   for (const file of inserts) editor.insertPicture(file.name, isDrawingFile(file) ? S.drawing.name : description);
+  return over;
 }
 
 /** A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again. */
@@ -371,11 +386,16 @@ function useLoading() {
 
 function useInserts(live: Live | undefined, urls: Sources, upload: Services["upload"]) {
   const addBlock = (file: FileRef, label: string) => {
-    if (live) attach([file], live.session, live.editor, label);
+    const over = live && attach([file], live.session, live.editor, label);
+    if (over) throw new PlainError(over);
   };
   const addPictures = useCallback(
     async (picked: File[], wanted?: () => boolean) => {
-      if (live && picked.length) await putPictures(live, urls, picked, upload, wanted);
+      if (!live || !picked.length) return;
+      // Before anything goes up or in.
+      const { fit, over } = roomIn(live.session, picked);
+      const late = fit.length ? await putPictures(live, urls, fit, upload, wanted) : "";
+      if (over || late) throw new PlainError([late, over].filter(Boolean).join(" "));
     },
     [live, urls, upload],
   );

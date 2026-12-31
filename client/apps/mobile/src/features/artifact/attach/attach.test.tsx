@@ -480,7 +480,7 @@ describe("files with a comment", () => {
 it("files go with a request for changes, and none with an approval", async () => {
   const client = fakeClient({ answer: () => ({ reply: "r9" }), version: () => ({ features: [] }) });
   const q = aQuestion({ review: true, choices: undefined });
-  await renderInApp(<ReviewCard q={q} agent="codex" onDone={jest.fn()} />, { client });
+  await renderInApp(<ReviewCard threadId="t1" q={q} agent="codex" onDone={jest.fn()} />, { client });
   expect(screen.queryByRole("button", { name: /^Attach files/ })).toBeNull();
   await fireEvent.press(screen.getByTestId("ask-changes"));
   await attach("Photos and videos", photo);
@@ -499,7 +499,7 @@ it("files go with a request for changes, and none with an approval", async () =>
 it("an approval sends none of the files of a request for changes begun before it, and they leave the phone", async () => {
   const client = fakeClient({ answer: () => ({ reply: "r9" }), version: () => ({ features: [] }) });
   const q = aQuestion({ review: true, choices: undefined });
-  await renderInApp(<ReviewCard q={q} agent="codex" onDone={jest.fn()} />, { client });
+  await renderInApp(<ReviewCard threadId="t1" q={q} agent="codex" onDone={jest.fn()} />, { client });
   // Another card of the same question wrote it.
   await act(async () =>
     unsent.keep("src1", wordsKey.changes("q1"), { files: JSON.stringify([{ id: "1", ...refOf("shot.webp"), ref: refOf("shot.webp") }]) }),

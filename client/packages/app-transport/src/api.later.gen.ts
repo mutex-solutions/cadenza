@@ -125,13 +125,13 @@ export const laterEndpoints = {
   "events": { method: "GET", path: "/api/v1/events", auth: "owner" },
   /** Server-sent events: each new change as it happens. */
   "events-stream": { method: "GET", path: "/api/v1/events/stream", auth: "owner" },
-  /** Rename a machine. */
+  /** Rename a machine. A device approved by code only one it paired. */
   "machine-rename": { method: "POST", path: "/api/v1/machines/{id}/rename", auth: "owner" },
-  /** Remove a machine; its keys stop working at once. What it showed stays. */
+  /** Remove a machine; its keys stop working at once. What it showed stays. A device approved by code only one it paired. */
   "machine-remove": { method: "DELETE", path: "/api/v1/machines/{id}", auth: "owner" },
   /** Live agent sessions on all machines. */
   "sessions": { method: "GET", path: "/api/v1/sessions", auth: "owner" },
-  /** Revoke one agent session's key. */
+  /** Revoke one agent session's key. A device approved by code only on a machine it paired. */
   "session-revoke": { method: "DELETE", path: "/api/v1/sessions/{id}", auth: "owner" },
   /** Which push providers are enabled, and the Web Push public key. */
   "push-config": { method: "GET", path: "/api/v1/push/config", auth: "owner" },
@@ -385,7 +385,7 @@ export const laterEndpoints = {
   "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner" },
   /** Add a share host with a host key made on it. */
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner" },
-  /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. */
+  /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id. */
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. */
   "share-host-can": { method: "GET", path: "/api/v1/share-hosts/{id}/can", auth: "owner" },

@@ -21,7 +21,7 @@ export interface Shell {
   look: LookPrefs;
   setLook: (l: Partial<LookPrefs>) => void;
   /** A short message at the bottom; with undo, an Undo button. It stays for ms when that is not the usual time. */
-  toast: (text: string, undo?: () => void, ms?: number) => void;
+  toast: (text: string, undo?: () => void, ms?: number, watchUndo?: (remove: () => void) => () => void) => void;
   /** Says what happened by itself, with Open when there is something to open, or Undo. It waits while there is an Undo. */
   news: (text: string, open?: () => void, undo?: () => void) => void;
   /** Hides the notice that a source needs a newer app until the app starts again; absent once hidden. */

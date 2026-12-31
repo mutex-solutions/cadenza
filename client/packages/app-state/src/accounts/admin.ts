@@ -1,5 +1,5 @@
 /** The rules and words behind the web's /admin area; admins see counts and sizes, never content. */
-import type { Account, AccountQuotaInput } from "@cadenza/app-transport/api";
+import type { Account, AccountQuotaInput, SigninSettings } from "@cadenza/app-transport/api";
 import { megabytes } from "./accounts.ts";
 
 /** One section of /admin: its path part, its menu label and the line under it. */
@@ -93,9 +93,27 @@ export function quotaLabel(n: number, kind: "artifacts" | "bytes"): string {
   return kind === "bytes" ? megabytes(n) : `${n} ${n === 1 ? "artifact" : "artifacts"}`;
 }
 
-/** The sign-up mode in words. */
-export function signupLabel(signup: string | undefined): string {
-  return signup === "open" ? "Open: anyone can create an account" : "Invite only: people join from an invite";
+/** Company SSO can admit people even when open sign-up by email is off. */
+export function signupLabel(signup: string | undefined, sso?: SigninSettings["sso"], methods?: readonly string[]): string {
+  if (signup === "open") return "Open: anyone can create an account";
+  if (sso?.on && !sso.only) return "Colleagues can join through company SSO without an invite. Others need an invite.";
+  if (sso?.on || methods?.includes("sso")) return "New members join through company SSO without an invite";
+  return "Invite only: people join from an invite";
+}
+
+/** Why open sign-up by email differs from CADENZA_SIGNUP, once the settings are here. */
+export function signupReason(
+  signup: string,
+  set: string,
+  settings: Pick<SigninSettings, "email_link" | "mail_ready" | "sso"> | undefined,
+): string {
+  if (set !== "open" || signup === "open") return "Set by CADENZA_SIGNUP on the server.";
+  if (!settings) return "";
+  const open = "CADENZA_SIGNUP is open on the server, but";
+  if (settings.sso?.on && settings.sso.only) return `${open} SSO only is on.`;
+  const needs = `${open} open sign-up needs an email code, and`;
+  if (!settings.email_link) return `${needs} Email code is off.`;
+  return settings.mail_ready ? "" : `${needs} the server can't send email.`;
 }
 
 const METHOD_NAMES: Record<string, string> = { passkey: "Passkeys", email: "Email code", password: "Password", sso: "Company SSO" };

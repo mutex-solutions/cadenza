@@ -300,4 +300,7 @@ type ThreadSummary struct {
 // ThreadList is a page of threads.
 type ThreadList struct {
 	Threads []ThreadSummary `json:"threads"`
+	// Next is set when there are more than the list holds: that this is only
+	// the first part, and how to reach the rest.
+	Next string `json:"next,omitempty"`
 }

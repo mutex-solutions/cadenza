@@ -10,6 +10,7 @@ import {
   methodsLabel,
   quotaLabel,
   signupLabel,
+  signupReason,
   usageLabel,
 } from "./admin.ts";
 
@@ -81,5 +82,17 @@ describe("server words", () => {
     expect(signupLabel(undefined)).toMatch(/^Invite only/);
     expect(methodsLabel(["passkey", "email"])).toBe("Passkeys, Email code");
     expect(methodsLabel([])).toBe("None");
+  });
+  it("says why open sign-up by email is unavailable", () => {
+    const all = { email_link: true, mail_ready: true };
+    const sso = { on: true, only: true, name: "", issuer: "", client_id: "" };
+    const setting = "Set by CADENZA_SIGNUP on the server.";
+    const needs = "CADENZA_SIGNUP is open on the server, but open sign-up needs an email code, and";
+    expect(signupReason("invite", "invite", { ...all, email_link: false })).toBe(setting);
+    expect(signupReason("open", "open", undefined)).toBe(setting);
+    expect(signupReason("invite", "open", { ...all, email_link: false })).toBe(`${needs} Email code is off.`);
+    expect(signupReason("invite", "open", { ...all, sso })).toBe("CADENZA_SIGNUP is open on the server, but SSO only is on.");
+    expect(signupReason("invite", "open", { ...all, mail_ready: false })).toBe(`${needs} the server can't send email.`);
+    expect(signupReason("invite", "open", undefined)).toBe("");
   });
 });

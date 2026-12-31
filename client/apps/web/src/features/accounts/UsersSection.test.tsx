@@ -163,7 +163,7 @@ describe("Admin → Users", () => {
     fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, member" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove the name @bad.word" }));
     const dialog = screen.getByRole("dialog", { name: "Remove the name @bad.word?" });
-    expect(dialog.textContent).toContain("Alex gets another @name, is told, and can choose a new one.");
+    expect(dialog.textContent).toContain("Alex is told, and is offered another @name or can choose one.");
     const calls = () => f.of("POST", "/api/v1/accounts/o_3/handle/remove").map((c) => c.body);
     expect(calls()).toEqual([]);
     const take = () => fireEvent.click(within(dialog).getByRole("button", { name: "Remove @name" }));

@@ -1,5 +1,6 @@
 import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
+import { canEncodeWebP } from "../src/png.ts";
 import { pasteItem } from "../src/clipboard.ts";
 
 // The note page around the text: focus, the address after the first save, who can read it, and pictures.
@@ -68,7 +69,8 @@ test("a picture pasted into a canvas goes into its text and is not uploaded a se
   await pasteItem(page, "image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
   await expect(canvasText(page).getByRole("img", { name: "Picture" })).toBeVisible();
   await expectSaved(page);
-  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toMatch(/!\[[^\]]*\]\([^)]*\.webp\)/);
+  const picture = (await page.evaluate(canEncodeWebP)) ? /!\[[^\]]*\]\([^)]*\.webp\)/ : /!\[[^\]]*\]\([^)]*\.png\)/;
+  await expect.poll(() => canvasBody(cadenza.owner.client, id)).toMatch(picture);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 

@@ -11,10 +11,10 @@ import {
   type RefObject,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { menuItems, moveFocus } from "./focus.ts";
+import { focusedRow, menuItems, moveFocus, sameRow } from "./focus.ts";
 import { Icon } from "./Icon.tsx";
 import { MenuButton, type MenuParts } from "./MenuButton.tsx";
-import { useOpeningClick } from "./useOpeningClick.ts";
+import { openedByKey, useOpeningClick } from "./useOpeningClick.ts";
 
 /** What a menu keeps free between itself, its button and the window's edge, in px. */
 const EDGE = 12;
@@ -39,7 +39,7 @@ export interface MenuProps {
   label: string;
   /** What the button shows (an icon, a word). */
   button: ReactNode;
-  /** The menu's content; `close` closes it and puts focus back on the button. */
+  /** The menu's content; `close` closes it and puts focus back on the button, or on the row a key opened it from. */
   children: (close: () => void) => ReactNode;
   buttonClass?: string;
   /** Opened from outside, e.g. by a key. */
@@ -55,7 +55,8 @@ export interface MenuProps {
 
 /**
  * A button that drops a menu down under itself (above it near the window's lower edge), or a sheet from the bottom on
- * a phone. A letter runs the item that shows it; Esc closes and returns focus to the button.
+ * a phone. A letter runs the item that shows it; Esc closes and returns focus to the button, or to the row of a list
+ * where a key opened it, so that the next key is for that row.
  */
 export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex, long }: MenuProps) {
   const [own, setOwn] = useState(false);
@@ -128,9 +129,15 @@ export function MenuPopup({
   const [end, more] = useMoreBelow(open && long, pop, room);
 
   useOpeningClick(open);
+  const from = useRef<HTMLElement>(undefined);
+  // Before the first item takes focus, below.
+  useLayoutEffect(() => {
+    from.current = open && openedByKey() ? focusedRow() : undefined;
+  }, [open]);
   const close = useCallback(() => {
+    const back = sameRow(from.current) ?? btn.current;
     setOpen(false);
-    btn.current?.focus();
+    back?.focus();
   }, [btn, setOpen]);
 
   useLayoutEffect(() => {

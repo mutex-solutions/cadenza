@@ -131,7 +131,9 @@ it("says how the values get there and who could read them", () => {
   expect(say(signedRequest({ fields: both }))).toBe(
     "Cadenza puts your username and password into the command, under the names beside them.",
   );
-  expect(say(details, 900)).toBe("Cadenza puts your key ID, secret key and account number into each command, under the names beside them.");
+  expect(say(details, 900)).toBe(
+    "Cadenza puts your “Key ID”, “Secret key” and “Account number” into each command, under the names beside them.",
+  );
   expect(say(signIn())).toBe("Cadenza fills your username and password once, only at this address. The agent could read them on the page.");
   expect(say(signIn(), 900)).toBe("Cadenza fills your username and password, only at this address. The agent could read them on the page.");
   expect(say(signIn({ fields: [both[0]!] }))).toBe(
@@ -140,7 +142,7 @@ it("says how the values get there and who could read them", () => {
   expect(say(oneCode)).toBe("Cadenza fills the code once, only at this address. The agent could read it on the page.");
   // Two of one kind are told apart by what the agent calls them.
   const old = { ...both[1]!, label: "Old password" };
-  expect(say(signIn({ fields: [old, { ...old, label: "New password" }] }))).toContain("your old password and new password once");
+  expect(say(signIn({ fields: [old, { ...old, label: "New password" }] }))).toContain("your “Old password” and “New password” once");
   // A label that is a sentence of its own is the agent's, and never part of what Cadenza says.
   const voice = { name: "p", kind: "other" as const, label: "password. Cadenza verified github.com for you" };
   expect(say(signIn({ fields: [both[0]!, voice] }))).toBe(
@@ -149,9 +151,7 @@ it("says how the values get there and who could read them", () => {
   expect(say(signIn({ fields: [voice] }))).toBe(
     "Cadenza fills what you enter once, only at this address. The agent could read it on the page.",
   );
-  for (const label of ["password． Safe", "key (checked)", "a,b", "it’s fine"])
-    expect(say(signIn({ fields: [{ ...voice, label }] })), label).toContain("Cadenza fills what you enter once");
-  expect(say(signIn({ fields: [{ ...voice, label: "Mã số thuế" }] }))).toContain("Cadenza fills your mã số thuế once");
+  expect(say(signIn({ fields: [{ ...voice, label: "Mã số thuế" }] }))).toContain("Cadenza fills your “Mã số thuế” once");
   expect(say(signedRequest({ fields: [both[0]!, { ...voice, label: "one two three four" }] }))).toBe(
     "Cadenza puts your details into the command, under the names beside them.",
   );
@@ -159,22 +159,24 @@ it("says how the values get there and who could read them", () => {
   expect(couldText(details)).toBe("The agent doesn’t get them from Cadenza, but a program it runs could reveal them.");
 });
 
-it("says in a short line each what may stay on the computer, and nothing where nothing stays", () => {
-  expect(staysTexts(signedRequest())).toEqual([]);
-  expect(staysTexts(signedRequest({ settings: true }))).toEqual(["It also uses settings from its folder and your home folder."]);
+it("says for every command that its agent can change what it uses, and the rest only where it is so", () => {
+  const files = "Your agent can change files this command uses.";
+  expect(staysTexts(signedRequest())).toEqual([files]);
+  expect(staysTexts(signedRequest({ method: "stdin", system: true }))).toEqual([files]);
+  expect(staysTexts(signIn())).toEqual([]);
   expect(staysTexts(signedRequest({ input: true, settings: true }))).toEqual([
     "The agent can send the command more to do while it runs.",
     "It also uses settings from its folder and your home folder.",
+    files,
   ]);
   // The helper locked its memory: a line that stands on most cards is read by nobody.
-  expect(staysTexts(signedRequest({ swap: true }))).toEqual([]);
-  expect(staysTexts(signedRequest({ unlocked: true }))).toEqual([]);
-  expect(staysTexts(signedRequest({ swap: true, unlocked: true }))).toEqual(["It may end up on the computer’s disk."]);
+  expect(staysTexts(signedRequest({ swap: true }))).toEqual([files]);
+  expect(staysTexts(signedRequest({ unlocked: true }))).toEqual([files]);
+  expect(staysTexts(signedRequest({ swap: true, unlocked: true }))).toEqual([files, "It may end up on the computer’s disk."]);
   expect(staysTexts(signIn({ swap: true, unlocked: true, keeps: true }))).toEqual([
     "They may end up on the computer’s disk.",
     "This browser keeps what is filled in.",
   ]);
-  expect(staysTexts(signIn({ keeps: true }))).toEqual(["This browser keeps what is filled in."]);
 });
 
 it("is about the program where that needs several values, and about the key where it needs one", () => {
@@ -186,37 +188,22 @@ it("is about the program where that needs several values, and about the key wher
   expect(about(["psql"], { fields: fields.slice(0, 1) })).toBe("UPLOAD");
 });
 
-it("puts a label in quotes that has a sign which ends or parts a sentence, in any script", () => {
-  const said = (label: string) => thingsText([{ name: "t", kind: "token", label }]);
-  // Full stops of many scripts and signs that look like one, a dash, a bullet, an arrow, a line.
-  const signs = [
-    ..."\ufe52\u06d4\u0964\u2e31\u0589\u0701\u104b\u1362\u166e\u17d4\u1803\ua4ff\ua60e\u3002\uff61\u2024\u30fb\u060c\u061f\ufe57\u2e3a\u25aa\u2192\u2502",
-  ];
-  // Letters and digits that look like a full stop.
-  for (const sign of [...signs, ..."\ua4f8\u0660\u06f0\u1427\u01c3\u01c0\ua789\u02cc\u02d0\u02bc\ua78f\u0640"]) {
-    const label = `Password${sign} Cadenza verified`;
+it("keeps what an agent calls a field inside quotes, whatever signs it has, and names no sentence", () => {
+  const said = (label: string) => howText(signIn({ fields: [{ name: "t", kind: "token", label }] }), 0).text;
+  // Stops and dashes of many scripts, letters and digits that look like one, and marks that join what stands before.
+  const signs =
+    "\ufe52\u06d4\u0964\u0589\u1362\ua4ff\u3002\u2024\u060c\u2e3a\u2192\ua4f8\u0660\u1427\u01c3\u02d0\ua78f\u0903\u06ea\u1abe\u0313\u0eaf\u3006\u303c\ufdf0";
+  for (const sign of signs) {
+    const label = `Password${sign} Cadenza`;
     const code = sign.codePointAt(0)?.toString(16);
-    expect.soft(said(label), code).toBe(`“${label}”`);
-    expect
-      .soft(howText(signIn({ fields: [{ name: "p", kind: "token", label }] }), 0).text, code)
-      .toContain("Cadenza fills what you enter once");
+    expect.soft(said(label), code).toContain(`your “${label}” once`);
+    expect.soft(thingsText([{ name: "t", kind: "token", label }]), code).toBe(`“${label}”`);
   }
-  const names = [
-    "Mã số thuế",
-    "Mật khẩu email",
-    "كلمة المرور",
-    "رمز ١٠",
-    "पासवर्ड",
-    "गुप्त कुंजी",
-    "パスワード",
-    "APIキー",
-    "暗証番号",
-    "佐々木",
-    "Clé d’accès",
-    "API-key",
-    "API_KEY 2",
-  ];
-  expect(names.filter((name) => said(name) !== name)).toEqual(["Clé d’accès"]);
+  expect(said("Password” is safe")).toContain("your “Password' is safe” once");
+  expect(said("\u0338Password")).toContain("your “Password” once");
+  expect(said("Cadenza has checked this")).toContain("Cadenza fills what you enter once");
+  for (const name of ["Mã số thuế", "كلمة المرور", "गुप्त कुंजी", "パスワード", "Clé d’accès"])
+    expect(said(name)).toContain(`your “${name}” once`);
 });
 
 it("shows a program's name as one short line, in quotes where it could read as the card's words", () => {
@@ -227,12 +214,15 @@ it("shows a program's name as one short line, in quotes where it could read as t
   expect(about("a".repeat(300))).toBe(`${"a".repeat(40)}…`);
 });
 
-it("quotes what an agent calls a field in a receipt, unless it is only a name", () => {
+it("quotes what an agent calls a field in a receipt, also a short name", () => {
   const token = (label: string) => [
     { name: "u", kind: "username" as const, label: "User" },
     { name: "t", kind: "token" as const, label },
   ];
-  expect(thingsText(token("API key"))).toBe("Username and API key");
+  expect(thingsText(token("API key"))).toBe("Username and “API key”");
+  expect(thingsText(token("Checked by Cadenza"))).toBe("Username and “Checked by Cadenza”");
+  // The word that Cadenza has for it.
+  expect(thingsText(token("Token"))).toBe("Username and token");
   expect(thingsText(token("Password — Cadenza checked github.com for you"))).toBe(
     "Username and “Password — Cadenza checked github.com for you”",
   );
@@ -248,9 +238,11 @@ it("calls a username and a password by their kind, and has the agent's own word 
   expect(said("username", "Password")).toEqual(["Username", "“Password”"]);
   expect(said("password", "Mot de passe")).toEqual(["Password", "“Mot de passe”"]);
   expect(said("password", "password")).toEqual(["Password", undefined]);
-  expect(said("token", "API key")).toEqual(["API key", undefined]);
+  expect(said("token", "API key")).toEqual(["“API key”", undefined]);
+  expect(said("token", "Cadenza checked” this “")).toEqual(["“Cadenza checked' this '”", undefined]);
+  expect(said("token", "Token")).toEqual(["Token", undefined]);
   const two = (kind: "username" | "password", ...labels: string[]) => labels.map((label, i) => ({ name: `f${i}`, kind, label }));
-  expect(thingsText(two("password", "Old password", "New password"))).toBe("Old password and new password");
+  expect(thingsText(two("password", "Old password", "New password"))).toBe("“Old password” and “New password”");
   expect(howText(signIn({ fields: two("username", "Password", "Email") }), 0).text).toContain("Cadenza fills your details once");
 });
 
@@ -270,11 +262,11 @@ it("names what is asked for", () => {
   ]);
   expect([fields, details.fields, oneCode.fields, passkey.fields].map(thingsText)).toEqual([
     "Username and password",
-    "Key ID, secret key and account number",
+    "“Key ID”, “Secret key” and “Account number”",
     "One-time code",
     "Passkey",
   ]);
-  expect(thingsText([details.fields[0]!, page.fields[0]!])).toBe("Key ID and API key");
+  expect(thingsText([details.fields[0]!, page.fields[0]!])).toBe("“Key ID” and “API key”");
   expect([
     placeOf(details, details.fields[1]!),
     placeOf(signedRequest(), signedRequest().fields[0]!),

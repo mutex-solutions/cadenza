@@ -1,8 +1,10 @@
 /** The @name screen after every kind of sign-up, and every way past it: nobody gets stuck there. */
+import { Profiler } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { own } from "@cadenza/app-state/test/names";
+import { NameScreen } from "../features/names/NameScreen.tsx";
 import { notFree, oldOwn } from "../features/names/fixtures.ts";
 import { App } from "./App.tsx";
 import { libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
@@ -75,6 +77,20 @@ describe("the @name screen after signing up", () => {
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
     expect(posts()).toEqual([{ handle_seen: true }]);
     expect(document.body.textContent).not.toMatch(/@name|@mai/);
+  });
+
+  it("adds a Back step before the first paint of the name screen", () => {
+    const { services } = makeServices({ "POST /api/v1/people": () => ({ body: asked }) });
+    const before = history.length;
+    // The profiler sees the commit after layout effects, before passive effects can run.
+    let first: number | undefined;
+    renderWith(
+      <Profiler id="name" onRender={() => (first ??= history.length)}>
+        <NameScreen people={asked} owner={false} onDone={vi.fn()} />
+      </Profiler>,
+      services,
+    );
+    expect(first).toBe(before + 1);
   });
 
   it("goes on with the browser's Back, still signed in", async () => {

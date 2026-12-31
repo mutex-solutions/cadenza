@@ -16,7 +16,7 @@ async function send(id: string, conn: SourceConn, retry: (e?: ApiError) => void)
   const still = store.samePerson();
   await sendWaiting(store, {
     open: (key) => openNotes.has(id, key),
-    link: ({ state }) => (state ? sourceLink({ id, name: conn.source.name, client: conn.client }, { state }, still) : undefined),
+    link: ({ state }) => (state ? sourceLink({ id, name: conn.source.name, client: conn.client }, { state }, still, true) : undefined),
     away: sourceAway,
     closed: noteClosed,
     refused: (e) => {

@@ -262,6 +262,14 @@ func TestStart(t *testing.T) {
 	}
 }
 
+// A key has only so many starts, and says so by a word that the command reads.
+func TestAKeyHasOnlySoManyStarts(t *testing.T) {
+	q := request(t, allowed(t), live, ask(900, keywire.Token))
+	if err := q.Start(start("run", 2000), keydomain.Starts{Total: 1000, Last: 1000}, now); !kernel.HasReason(err, kernel.ReasonStartLimit) {
+		t.Errorf("%v", err)
+	}
+}
+
 // Only the first hundred starts keep their command.
 func TestLaterCommandsAreNotKept(t *testing.T) {
 	q := request(t, allowed(t), live, ask(900, keywire.Token))

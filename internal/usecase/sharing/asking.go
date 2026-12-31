@@ -100,7 +100,9 @@ func (s *Service) startAction(ctx context.Context, owner kernel.OwnerID, kind as
 		return ctx, func() {}
 	}
 	a := &sourceAction{service: s, owner: owner, kind: kind}
+	done := s.followHosts(owner)
 	return context.WithValue(ctx, actionKey{}, a), func() {
+		done()
 		if a.leave != nil {
 			a.leave()
 		}

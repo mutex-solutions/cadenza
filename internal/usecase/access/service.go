@@ -248,7 +248,7 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 // person revoked.
 func errSessionRevoked() error {
 	return kernel.Unauthorized("this agent session was revoked").
-		WithFix("stop and tell the person: they revoked it in Clients, and it stays revoked. To carry on, they start a new agent session")
+		WithFix("stop and tell the person: they revoked it in Settings → Devices, and it stays revoked. To carry on, they start a new agent session")
 }
 
 // errMachineRemoved is a key of a machine the person removed, or of one of
@@ -354,8 +354,8 @@ func (s *Service) PendingPairings(ctx context.Context) (PendingPairingList, erro
 	return out, nil
 }
 
-// PairApprove is the owner accepting a code typed into the app.
-func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, name string) (PairApproveOutput, error) {
+// pairApprove pairs the computer showing code; by is the device that said so.
+func (s *Service) pairApprove(ctx context.Context, owner kernel.OwnerID, by, code, name string) (PairApproveOutput, error) {
 	code = accessdomain.NormalizeCode(code)
 	guessed, err := s.takeGuess(owner)
 	if err != nil {
@@ -397,7 +397,7 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		if err != nil {
 			return err
 		}
-		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now,
+		m := &accessdomain.Machine{ID: kernel.NewID("m"), Owner: owner, Name: name, CreatedAt: now, LastSeenAt: now, ApprovedBy: by,
 			// Placeholder hash until the machine claims its key; no key matches it.
 			KeyHash: "unclaimed:" + p.ID}
 		if err := r.CreateMachine(ctx, m); err != nil {
@@ -431,43 +431,6 @@ func (s *Service) checkStillThere(ctx context.Context, r Repo, owner kernel.Owne
 		return errSuspended()
 	}
 	return err
-}
-
-// PairPoll is the CLI checking on its pairing. The machine key is returned on
-// the first poll after approval and never again.
-func (s *Service) PairPoll(ctx context.Context, pairID, secret string) (PairPollOutput, error) {
-	var out PairPollOutput
-	err := s.store.InTx(ctx, func(r Repo) error {
-		p, err := r.GetPairing(ctx, pairID)
-		if err != nil {
-			return err
-		}
-		if !kernel.SecretEqual(p.SecretHash, kernel.HashSecret(secret)) {
-			return kernel.Forbidden("wrong pairing secret")
-		}
-		now := s.clock.Now()
-		switch {
-		case p.Status == accessdomain.PairingClaimed:
-			return kernel.Conflict("this pairing was already used").WithFix("run `cadenza login` again")
-		case p.Status == accessdomain.PairingPending && p.Expired(now):
-			out.Status = PairExpired
-			return nil
-		case p.Status == accessdomain.PairingPending:
-			out.Status = PairPending
-			return nil
-		}
-		key := kernel.NewSecret(accessdomain.PrefixMachine)
-		if err := r.SetMachineKey(ctx, p.Owner, p.MachineID, kernel.HashSecret(key)); err != nil {
-			return err
-		}
-		p.Status = accessdomain.PairingClaimed
-		if err := r.UpdatePairing(ctx, p, accessdomain.PairingApproved); err != nil {
-			return err
-		}
-		out = PairPollOutput{Status: PairApproved, MachineID: p.MachineID, MachineName: p.MachineName, MachineKey: key}
-		return nil
-	})
-	return out, err
 }
 
 // maxName is how many characters the name of a machine, device or passkey keeps.

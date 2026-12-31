@@ -1,4 +1,4 @@
-/** Admin → a user → Take @name away, after a report: they get another one, and nobody can have this one here again. */
+/** Admin → a user → Take @name away, after a report: they are offered another one, and nobody can have this one here again. */
 import { accountName, firstName, type AdminUser } from "@cadenza/app-state/web";
 import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -28,7 +28,7 @@ export function TakeNameDialog({
       }}
     >
       <p>
-        No one can have @{handle} on this server again. {firstName(name)} gets another @name, is told, and can choose a new one. What they
+        No one can have @{handle} on this server again. {firstName(name)} is told, and is offered another @name or can choose one. What they
         shared stays. This is in the security log.
       </p>
     </Confirm>

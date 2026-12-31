@@ -94,6 +94,7 @@ describe("the library from the keyboard", () => {
     press("g");
     press("g");
     expect(document.activeElement).toBe(draft);
+    for (const key of [".", "s", "S", "y"]) expect(press(key), key).toBe(false);
     press("j");
     expect(at()).toBe("t1");
     press("k");
@@ -171,6 +172,40 @@ describe("the library from the keyboard", () => {
     fireEvent.keyDown(document.activeElement ?? menu, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await waitFor(() => expect(document.activeElement?.closest(".row, [data-row], li, .lib-list")).not.toBeNull());
+  });
+
+  it.each([
+    ["f", "Filter"],
+    [".", "More for Checkout redesign"],
+  ])("%s from a row: esc gives that row focus back", async (key, menu) => {
+    await page();
+    press("j");
+    expect(at()).toBe("t1");
+    press(key);
+    const open = await screen.findByRole("menu", { name: menu });
+    await waitFor(() => expect(open.contains(document.activeElement)).toBe(true));
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(at()).toBe("t1");
+  });
+
+  it("a menu opened with the mouse or from its own button gives the button focus back", async () => {
+    await page();
+    press("j");
+    const filter = screen.getByRole("button", { name: "Filter" });
+    // Safari leaves focus on the row when a button is clicked.
+    fireEvent.pointerDown(filter);
+    fireEvent.click(filter, { detail: 1 });
+    const byMouse = await screen.findByRole("menu", { name: "Filter" });
+    await waitFor(() => expect(byMouse.contains(document.activeElement)).toBe(true));
+    press("Escape");
+    expect(document.activeElement).toBe(filter);
+    press("Enter");
+    fireEvent.click(filter);
+    const byButton = await screen.findByRole("menu", { name: "Filter" });
+    await waitFor(() => expect(byButton.contains(document.activeElement)).toBe(true));
+    press("Escape");
+    expect(document.activeElement).toBe(filter);
   });
 
   it("gives focus to the row that takes the place of one that went away", async () => {

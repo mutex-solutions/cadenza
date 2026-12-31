@@ -33,6 +33,7 @@ export const agentKeys = {
     andAny: "And any command",
     pageAgain: "This page again",
     until: (time: string) => `until ${time}`,
+    important: "For something important, choose Once.",
     details: "Details",
     folder: "Folder",
     program: "Program",

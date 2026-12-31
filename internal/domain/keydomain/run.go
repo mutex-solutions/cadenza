@@ -34,7 +34,7 @@ func (q *Request) Start(s keywire.Statement, had Starts, now time.Time) error {
 		return over()
 	}
 	if had.Total >= maxStarts {
-		return kernel.Conflict("this key has reached its limit of starts").WithFix("ask again for what you want to run")
+		return kernel.Conflict("this key has reached its limit of starts").WithReason(kernel.ReasonStartLimit).WithFix("ask again for what you want to run")
 	}
 	if s.Attempt <= had.Last {
 		return kernel.Conflict("this start was asked for before").WithFix("never ask for the same start twice")

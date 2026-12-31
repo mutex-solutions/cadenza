@@ -3,6 +3,9 @@
 package launch
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,16 +34,24 @@ func (all Files) readSettings() bool {
 	return slices.ContainsFunc(all, func(f File) bool { return f.By || f.Started && readsSettings(f.Path) })
 }
 
-func (l *looking) settings() error {
-	for _, name := range settingsNames {
-		path := settingsAt(name, l.folder)
-		if path == "" {
-			l.files = append(l.files, File{Name: name, Above: l.folder, Gone: true})
-		} else if !l.add(path, File{Name: name, Above: l.folder}) {
-			return &UnclearError{path}
-		}
+// settings are always read, whatever the guesses before them left: they are few,
+// and small.
+func (l *looking) settings() {
+	l.always = true
+	for _, name := range folderSettings {
+		l.setting(name, l.folder)
 	}
-	return nil
+	for _, name := range homeSettings {
+		l.setting(name, homeFolder())
+	}
+	l.files = append(l.files, File{Name: gitHooks, Above: l.folder, Sum: sumOfHooks(l.folder)})
+}
+
+func (l *looking) setting(name, above string) {
+	path := settingsAt(name, above)
+	if path == "" || !l.add(path, File{Name: name, Above: above}) {
+		l.files = append(l.files, File{Name: name, Above: above, Gone: true})
+	}
 }
 
 func readsSettings(path string) bool {
@@ -48,45 +59,87 @@ func readsSettings(path string) bool {
 	return readers.MatchString(filepath.Base(path)) || err == nil && readers.MatchString(filepath.Base(whole))
 }
 
-// settingsNames are such files in a folder, or in the nearest one above it that
-// has them. They are remembered as the program is. In a worktree or submodule
-// of git the folder has only a file .git, which says where the rest is.
-const (
-	gitFile     = ".git"
-	gitCommon   = gitFile + " commondir"
-	gitConfig   = gitFile + " config"
-	gitWorktree = gitFile + " config.worktree"
-	dirCommon   = ".git/commondir" // git follows it in a folder of that name, too
-	dirConfig   = dirCommon + " config"
+// folderSettings are such files in a folder, or in the nearest one above it that
+// has them, and homeSettings those in the home. They are remembered as the
+// program is. The list is of the best known, and never whole.
+var (
+	folderSettings = []string{
+		gitFile, ".git/commondir", ".git/config", ".git/config.worktree", ".hg/hgrc", ".npmrc", "package.json", ".yarnrc", ".yarnrc.yml",
+		"GNUmakefile", "makefile", "Makefile", "justfile",
+	}
+	homeSettings = []string{
+		".gitconfig", ".config/git/config", ".hgrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".curlrc", ".wgetrc", ".psqlrc", ".ssh/config", ".subversion/config",
+	}
 )
 
-var settingsNames = []string{".git/config", ".git/config.worktree", gitFile, gitCommon, gitConfig, gitWorktree, dirCommon, dirConfig, ".npmrc", "package.json"}
+const (
+	gitFile  = ".git"
+	gitHooks = ".git/hooks"
+)
 
 // settingsAt is where the settings of this name are for folder, "" if there are
 // none.
 func settingsAt(name, folder string) string {
-	file, of, split := strings.Cut(name, " ")
-	path := nearest(file, folder)
-	if !split || path == "" {
-		return path
+	inGit, is := strings.CutPrefix(name, gitFile+"/")
+	if !is {
+		return nearest(name, folder)
 	}
-	word := "gitdir: "
-	if file == dirCommon {
-		word = ""
-	}
-	own := leadsTo(path, word)
-	if own == "" {
+	path := gitFolder(folder, inGit != "commondir" && inGit != "config.worktree")
+	if path == "" || !regular(path+"/"+inGit) {
 		return ""
 	}
-	if of == "config" {
-		if common := leadsTo(own+"/commondir", ""); common != "" {
-			own = common
+	return path + "/" + inGit
+}
+
+// gitFolder is where git keeps what belongs to folder, or what all its
+// worktrees have in common. In a worktree or a submodule .git is only a file,
+// which says where the rest is.
+func gitFolder(folder string, common bool) string {
+	path := above(gitFile, folder, func(path string) bool {
+		return regular(path) || regular(path+"/HEAD") || regular(path+"/config") || regular(path+"/commondir")
+	})
+	if regular(path) {
+		path = leadsTo(path, "gitdir: ")
+	}
+	if path != "" && common {
+		if other := leadsTo(path+"/commondir", ""); other != "" {
+			return other
 		}
 	}
-	if path = own + "/" + of; !regular(path) {
+	return path
+}
+
+// mostHooks is how much of a folder's hooks is read. Of what is longer the size
+// and the times count.
+const mostHooks = 1 << 20
+
+// sumOfHooks is of the names and contents of what git starts by itself, "" if
+// there is nothing.
+func sumOfHooks(folder string) string {
+	git := gitFolder(folder, true)
+	if git == "" {
 		return ""
 	}
-	return path
+	entries, err := os.ReadDir(git + "/hooks")
+	if err != nil || len(entries) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	for _, e := range entries {
+		info, err := os.Stat(git + "/hooks/" + e.Name())
+		if err != nil {
+			continue
+		}
+		contents := ""
+		if info.Mode().IsRegular() && info.Size() <= mostHooks {
+			contents = sumOf(git+"/hooks/"+e.Name(), info)
+		}
+		if contents == "" {
+			contents = fmt.Sprint(stampOf(info))
+		}
+		fmt.Fprintf(h, "%q %v %s\n", e.Name(), info.Mode(), contents)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // leadsTo is the folder that a file of git names after a word, "" if it names
@@ -117,15 +170,18 @@ func regular(path string) bool {
 }
 
 // nearest is the file called name in folder or the nearest one above it, "" if
-// there is none. Programs look for it above the folder that a link leads to.
-func nearest(name, folder string) string {
+// there is none.
+func nearest(name, folder string) string { return above(name, folder, regular) }
+
+// above is the nearest path of that name that is one. Programs look for it above
+// the folder that a link leads to.
+func above(name, folder string, is func(string) bool) string {
 	folder, err := filepath.EvalSymlinks(folder)
 	if err != nil {
 		return ""
 	}
 	for dir := folder; ; dir = filepath.Dir(dir) {
-		path := filepath.Join(dir, name)
-		if regular(path) {
+		if path := filepath.Join(dir, name); is(path) {
 			return path
 		}
 		if dir == filepath.Dir(dir) {

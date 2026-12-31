@@ -6,6 +6,13 @@ import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web
 import { useServices } from "../../app/services.tsx";
 import { InviteReceipt, inviteExpiry, linkReference } from "./InviteReceipt.tsx";
 
+/** Who joined by a link. Its count keeps everybody who did; a deleted account has no name any more. */
+function joinedLine({ joined, used }: InviteLink): string {
+  const names = joined.filter(Boolean);
+  const gone = used - names.length;
+  return [names.join(", "), gone > 0 && `${gone} ${gone === 1 ? "account" : "accounts"} deleted since`].filter(Boolean).join(" · ");
+}
+
 interface MemberLinksProps {
   links: InviteLink[] | undefined;
   load: () => void;
@@ -78,7 +85,7 @@ export function MemberLinks({ links, load, enabled, error }: MemberLinksProps) {
                   {l.used} of {l.people} joined ·{" "}
                   {l.used === l.people ? "Full" : l.ended ? "Ended" : `expires ${inviteExpiry(l.expires_at)}`} · by {l.invited_by}
                 </small>
-                {l.joined.length > 0 && <small>Joined: {l.joined.join(", ")}</small>}
+                {joinedLine(l) && <small>Joined: {joinedLine(l)}</small>}
               </span>
               {!l.ended && (
                 <Button

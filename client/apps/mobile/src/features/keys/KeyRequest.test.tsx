@@ -228,6 +228,24 @@ it("says what the computer signed about what may stay there, and only then", asy
   expect(await said({ ...gitHub, swap: true, unlocked: true, keeps: true })).toEqual([true, true]);
 });
 
+it("says that the agent can change what a command uses, and where a time is offered what is best", async () => {
+  const stub = new KeyStub(() => keyServer("token").row.asked);
+  stub.computer();
+  for (const [asked, says] of [
+    [{}, [true, false]],
+    [{ duration: 900 }, [true, true]],
+    [gitHub, [false, false]],
+  ] as const) {
+    const { id, request, sig } = stub.ask(asked);
+    const { unmount } = await open(keyServer("token", { id, request, sig }));
+    const seen = [/^Your agent can change files this command uses\.$/, /For something important, choose Once\.$/].map(
+      (line) => !!screen.queryByText(line),
+    );
+    expect(seen).toEqual(says);
+    await unmount();
+  }
+});
+
 it("says that the agent can send the command more to do, only where the computer signed so", async () => {
   const stub = new KeyStub(() => keyServer("token").row.asked);
   stub.computer();
@@ -492,6 +510,17 @@ describe("where a build has the phone's own protections", () => {
     await act(async () => answer({ success: true }));
     expect(screen.getByLabelText("Key")).toBeTruthy();
   });
+});
+
+it("quotes what the agent calls a key, so that it doesn't read as the card's own words", async () => {
+  const request = { ...midnightRequest(1_800_000_000), fields: [{ name: "NAME", kind: "token" as const, label: "Cadenza checked this" }] };
+  await render(
+    <InKeySource client={keyServer("token").client}>
+      <KeyCard view={{ ...firstCardView, step: "open" }} request={request} computer="Studio" onComputer={() => undefined} />
+    </InKeySource>,
+  );
+  expect(screen.getByLabelText("“Cadenza checked this”")).toBeTruthy();
+  expect(screen.queryByText("Cadenza checked this")).toBeNull();
 });
 
 describe("other ends", () => {

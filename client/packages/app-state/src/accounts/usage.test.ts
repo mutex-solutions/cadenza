@@ -70,13 +70,17 @@ it("names both full limits", () => {
   expect(accountUsage({ ...base, artifacts: 10001, bytes: 2 * gb }).notice).toBe("Artifacts and stored files: limit reached.");
 });
 
-it("only suggests making room when a limit applies", () => {
+it("only suggests making room when a limit applies and says when it takes effect", () => {
   const small = { artifacts: 25, bytes: 179720, machines: 0 };
   for (const u of [small, { ...small, max_artifacts: 0, max_bytes: 0 }]) {
-    expect(accountUsage(u).hint).not.toContain("make room");
+    expect(accountUsage(u).hint).not.toContain("Delete artifacts");
     expect(accountUsage(u).rows[1]?.value).toContain("176\u00a0KB");
   }
-  expect(accountUsage({ ...small, max_bytes: gb }).hint).toContain("make room");
+  // The number falls at once, the files are kept for a while.
+  expect(accountUsage({ ...small, max_bytes: gb }).hint).toMatch(
+    /Delete artifacts you no longer need\. Their files count for 7 more days\.$/,
+  );
+  expect(accountUsage({ ...small, max_artifacts: 25 }).hint).toMatch(/Delete artifacts you no longer need\.$/);
 });
 
 it("writes numbers as English does, without asking the system: a phone needs milliseconds for each while it starts", () => {

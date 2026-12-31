@@ -36,6 +36,13 @@ export function inlineEdit(
     return made;
   };
   const edit = button(S.drawing.edit, "cz-btn draw-inline");
+  // Keep the exact button size until membership is known, without offering any actions.
+  if (actions.pending) {
+    edit.style.visibility = "hidden";
+    edit.disabled = true;
+    img.after(edit);
+    return () => edit.remove();
+  }
   edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
   edit.onclick = () => actions.open(start);
   // Spans, for the picture stands in a paragraph.

@@ -65,6 +65,21 @@ func TestRenameHostKey(t *testing.T) {
 	}
 }
 
+// wantFix checks that err names the page it says to open as the apps do.
+func wantFix(t *testing.T, err error, page, gone string) {
+	t.Helper()
+	if said := err.Error(); !strings.Contains(said, page) || !strings.Contains(said, "by code") || strings.Contains(said, gone) {
+		t.Errorf("%s; want it to name %s and connecting by code, not %q", said, page, gone)
+	}
+}
+
+// People connect servers by code; no page makes a host key any more.
+func TestAnUnknownHostKeySaysToConnectByCode(t *testing.T) {
+	_, err := setup(t).Sharing.AuthenticateHostKey(ctx, sharingdomain.PrefixHostKey+"gone")
+	wantKind(t, err, kernel.KindUnauthorized, "an unknown host key")
+	wantFix(t, err, "Settings → Sharing", "make a new host key")
+}
+
 // Suspending an account stops its host keys and takes its public pages
 // offline at once; lifting the suspension brings the pages back.
 func TestSuspensionStopsHostKeysAndPages(t *testing.T) {

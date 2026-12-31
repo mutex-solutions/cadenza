@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -38,6 +39,7 @@ type Config struct {
 
 // Store keeps files on disk and signs links to its own Handler.
 type Store struct {
+	publish  sync.Mutex // final rename and proof, never the transfer
 	dir      string
 	baseURL  string
 	secret   []byte

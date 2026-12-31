@@ -7,6 +7,9 @@ import { sessionCookie, type Owner } from "../src/owner.ts";
 import { sessions } from "../src/scenario.ts";
 import { twoPeople } from "../src/two-people.ts";
 
+// Let page.route see the requests it holds back.
+test.use({ serviceWorkers: "block" });
+
 const scene = JSON.stringify({
   type: "excalidraw",
   elements: [{ type: "text", id: "label", text: "Checkout", x: 20, y: 30, width: 100, height: 40, fontSize: 20, fontFamily: 6 }],

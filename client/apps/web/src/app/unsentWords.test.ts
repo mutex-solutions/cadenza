@@ -100,6 +100,9 @@ it.each(["answer", "draft", "note"] as const)(
     forgetWords(WORK);
     // A tab of Ana's that was about to write does so only now.
     expect(words.keep(WORK, kind, "k1", '{"note":"Ana"}', signInAt(mark))).toBe(false);
+    expect(localStorage.getItem(words.nameOf(WORK, kind, "k1"))).toBeNull();
+    // One that wrote at the same moment.
+    localStorage.setItem(words.nameOf(WORK, kind, "k1"), text);
     expect(words.read(WORK, kind, "k1")).toBeNull();
     expect(words.all(WORK, kind)).toEqual([]);
     expect([hasUnsaved(), hasUnsentNotes()]).toEqual([false, false]);

@@ -31,7 +31,7 @@ func TestADeletedOrSuspendedAccountPairsNoMachine(t *testing.T) {
 			if _, err := e.Access.PairApprove(ctx, mai, start.Code, ""); err == nil {
 				t.Fatal("the account paired a machine")
 			}
-			if ms, err := e.Access.Machines(ctx, mai); err != nil || len(ms.Machines) != 0 {
+			if ms, err := e.Access.Machines(ctx, person(mai)); err != nil || len(ms.Machines) != 0 {
 				t.Fatalf("machines = %+v, %v", ms, err)
 			}
 			if poll, err := e.Access.PairPoll(ctx, start.PairID, start.Secret); err != nil || poll.Status != access.PairPending {

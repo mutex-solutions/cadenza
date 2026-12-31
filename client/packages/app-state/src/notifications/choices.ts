@@ -9,6 +9,7 @@ import type { NotificationSettings } from "@cadenza/app-transport/api";
 type Hears = (saved: NotificationSettings, bySync: boolean, fields?: string[]) => void;
 
 interface Choices {
+  pending?: boolean;
   made: number;
   turn?: Promise<unknown>;
   /** Ends when no choice is on its way. */
@@ -38,6 +39,11 @@ export function unchanged(client: Client) {
   return () => c.made === made;
 }
 
+/** Only the newest choice needs an answer before sync starts. */
+export function notificationsWait(client: Client): boolean {
+  return !!of(client).pending;
+}
+
 /** Says that the server has other settings now. */
 export function settingsSaved(client: Client, saved: NotificationSettings, bySync: boolean): void {
   of(client).heard.forEach((f) => f(saved, bySync));
@@ -52,14 +58,16 @@ export function choosing<T extends NotificationSettings | void>(
 ): Promise<T> {
   const c = of(client);
   const made = ++c.made;
+  c.pending = true;
+  const finish = () => {
+    if (made === c.made) c.pending = false;
+  };
   const listeners = [...c.heard];
-  const ended = saving.then(
-    (saved) => {
-      if (!saved || made !== c.made || !current()) return;
-      for (const f of listeners) if (c.heard.has(f)) f(saved, false, fields?.());
-    },
-    () => undefined,
-  );
+  const ended = saving.then((saved) => {
+    finish();
+    if (!saved || made !== c.made || !current()) return;
+    for (const f of listeners) if (c.heard.has(f)) f(saved, false, fields?.());
+  }, finish);
   c.underWay = Promise.all([c.underWay, ended]);
   return saving;
 }

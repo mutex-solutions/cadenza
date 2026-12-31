@@ -53,6 +53,8 @@ export interface EditorOpen {
   titleLine?: boolean;
   readOnly?: boolean;
   vim?: boolean;
+  /** The page brings the caret's row back in sight when its size changes. */
+  caretStays?: boolean;
 }
 
 export interface EditorEvents {
@@ -217,7 +219,8 @@ export class EditorLink {
     // A page that opens another text forgets the pictures it was told of.
     const pictures = this.opened ? { pictures: this.urls } : {};
     this.opened = true;
-    this.post({ type: "open", text: w.text, titleLine: w.titleLine ?? true, readOnly: w.readOnly, vim: w.vim, ...pictures });
+    const { text, titleLine = true, readOnly, vim, caretStays } = w;
+    this.post({ type: "open", text, titleLine, readOnly, vim, caretStays, ...pictures });
   }
 
   private keep(message: ToPage): void {

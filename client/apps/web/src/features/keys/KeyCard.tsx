@@ -119,6 +119,7 @@ function KeyTime({
           <div>
             <b>{fill ? words.pageAgain : words.andAny}</b>
             {words.until(end)}
+            <p>{words.important}</p>
           </div>
         </div>
       )}

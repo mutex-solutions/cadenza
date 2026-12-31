@@ -14,7 +14,8 @@ type ArchiveTable struct {
 	ViaPosts bool
 	// Replace: the account has one row (a setting); an import replaces it.
 	Replace bool
-	// Skip are columns the export leaves out: ones the importing server fills itself.
+	// Skip are columns the export leaves out: ones the importing server fills itself,
+	// or that name something only this server has.
 	Skip []string
 	// Zero are columns an import starts at 0, for triggers to count up.
 	Zero []string
@@ -39,7 +40,7 @@ var authorColumns = []string{"author_id", "author_agent"}
 // writes them. A new table with an owner_id must be added here or to
 // NotArchived; a test fails until it is (storetest).
 var ArchiveTables = []ArchiveTable{
-	{Name: "machines", Place: "removed_at"},
+	{Name: "machines", Place: "removed_at", Skip: []string{"approved_by"}},
 	{Name: "agent_sessions", Place: "revoked_at"},
 	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words", "agents_hidden"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "agent_archives"},

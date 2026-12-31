@@ -42,7 +42,7 @@ func TestTemplatesCountForTheAccountsRoom(t *testing.T) {
 			body, token = map[string]any{"text": string(raw)}, w.maiToken
 		}
 		code, e := w.call(t, "POST", path, token, body, nil)
-		if code != 403 || !strings.HasPrefix(e.Message, "this would exceed the storage limit: ") || e.Fix != "delete artifacts you no longer need, then try again" {
+		if code != 403 || !strings.HasPrefix(e.Message, "this would exceed the storage limit: ") || e.Fix != "delete artifacts you no longer need. Deleted artifacts count for 7 more days" {
 			t.Errorf("%s over the room: %d %+v", path, code, e)
 		}
 	}

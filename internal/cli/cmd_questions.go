@@ -199,7 +199,13 @@ func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Dur
 	if out.Status == spec.AnswersClosed {
 		return a.exit(out, spec.ExitAnswered)
 	}
-	return a.exit(out, spec.ExitStillOpen)
+	return a.exit(openAnswers{out, stoppedNext(id, " with questions still open", "check `cadenza inbox`, or ")}, spec.ExitStillOpen)
+}
+
+// openAnswers is what wait prints for a post with questions still open.
+type openAnswers struct {
+	spec.PostAnswers
+	Next string `json:"next"`
 }
 
 // waitAnswers polls until the wait is over. Only then are the answers' files

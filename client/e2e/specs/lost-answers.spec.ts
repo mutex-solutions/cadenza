@@ -89,11 +89,12 @@ test("one press of Sign in whose answers get lost makes one device", async ({ pa
   spoil = { method: "POST", path: /\/auth\/login$/, how: answerLost };
   await page.getByRole("button", { name: /^Sign in/ }).click();
   await expect(page.getByRole("alert")).toBeVisible();
+  // A browser may send the POST again on its own. Even before the second press there must be exactly one new device.
+  expect(spoiled).toBeGreaterThanOrEqual(1);
+  expect((await owner.client.call("signin-devices")).devices).toHaveLength(before + 1);
   spoil = undefined;
   await page.getByRole("button", { name: /^Sign in/ }).click();
   await expect(page.getByRole("searchbox", { name: "Find an artifact" })).toBeVisible();
-  // Chromium sends it again by itself.
-  expect(spoiled).toBeGreaterThan(1);
   expect((await owner.client.call("signin-devices")).devices).toHaveLength(before + 1);
 });
 

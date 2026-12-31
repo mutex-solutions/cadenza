@@ -36,6 +36,7 @@ export {
   methodsLabel,
   quotaLabel,
   signupLabel,
+  signupReason,
   usageLabel,
 } from "./accounts/admin.ts";
 export type { AdminSection, AdminUser } from "./accounts/admin.ts";

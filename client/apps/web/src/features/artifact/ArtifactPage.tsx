@@ -286,7 +286,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             refresh={askWhose}
           />
         )}
-        <DrawingActions.Provider value={drawing.tools.actions}>
+        <DrawingActions.Provider value={{ ...drawing.tools.actions, pending }}>
           <FilesOf.Provider value={filesOf}>
             <Reading
               shared={shared}

@@ -39,7 +39,7 @@ func looked(t *testing.T, plan keywire.Request) Files {
 func (all Files) paths() []string {
 	var paths []string
 	for _, f := range all {
-		if !f.Gone && f.Above == "" {
+		if !f.Gone && f.Above == "" && !f.Folder {
 			paths = append(paths, f.Path)
 		}
 	}
@@ -118,7 +118,7 @@ func TestFileArgumentsCountByContentsNotFirstLine(t *testing.T) {
 			t.Fatal(err)
 		}
 		files := looked(t, keywire.Request{Program: reader, Argv: []string{"reader", "script"}, Folder: dir})
-		if !slices.Equal(files.paths(), []string{reader, script}) || files[1].Started || files[1].Sum == "" || !files.Same() {
+		if !slices.Equal(files.paths(), []string{reader, script}) || files[2].Started || files[2].Sum == "" || !files.Same() {
 			t.Fatalf("%q: expected only the reader and its unchanged input, got %q", line, files.paths())
 		}
 		file(t, dir, "script", line+"\nchanged")
@@ -218,8 +218,8 @@ func TestAFileTooLargeToReadDoesNotCount(t *testing.T) {
 		}
 	}
 	files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "large", "one", "two"}, Folder: dir})
-	if files[1].Sum != "" || files[2].Sum == "" || !files.Same() {
-		t.Errorf("remembered %+v", files[1:3])
+	if files[2].Sum != "" || files[3].Sum == "" || !files.Same() {
+		t.Errorf("remembered %+v", files[2:4])
 	}
 }
 
@@ -232,7 +232,7 @@ func TestAFileOfTwoPathsIsReadOnce(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	l := looking{folder: dir, given: true}
+	l := looking{folder: dir}
 	defer func() { l.files.Close() }()
 	if err := l.arguments([]string{"one"}); err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestAFileThatGrowsStaysWithinTheLimit(t *testing.T) {
 
 // Settings of the folder are remembered for programs that read them.
 func TestTheSettingsOfTheFolderAreRemembered(t *testing.T) {
-	for _, name := range []string{".git/config", ".git/config.worktree", ".npmrc", "package.json"} {
+	for _, name := range []string{".git/config", ".npmrc", "package.json"} {
 		for _, there := range []bool{false, true} {
 			top := t.TempDir()
 			below := filepath.Join(top, "a", "b")

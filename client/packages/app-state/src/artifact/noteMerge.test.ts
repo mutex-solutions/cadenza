@@ -138,6 +138,29 @@ describe("mergeNote", () => {
     expect(mergeNote(note("Plan", "a"), note("Mine", "a"), note("Theirs", "a"), true).text).toEqual(note("Mine", "Theirs\na"));
   });
 
+  it("gives independent pictures free names before merging identical lines and leaves existing edits alone", () => {
+    const common = "![a](a%20b.png)";
+    const base = note("t", "start", [file("old", "before")]);
+    const mine = note("t", `start\n${common}\n[a b.png](<a b.png> "title")`, [
+      file("a b.png", "local"),
+      file("a b-2.png"),
+      file("old", "edit"),
+    ]);
+    const theirs = note("t", `start\n${common}`, [file("a b.png", "remote"), file("a b-3.png"), file("old", "other")]);
+    const out = mergeNote(base, mine, theirs).text;
+    expect(out.body).toBe(`start\n![a](a%20b-4.png)\n[a b.png](<a%20b-4.png> "title")\n${common}`);
+    expect(out.files).toEqual([file("a b-4.png", "local"), file("a b-2.png"), file("old", "edit"), ...theirs.files.slice(0, 2)]);
+    expect(mergeNote(base, mine, mine).text).toEqual(mine);
+  });
+
+  it("keeps a new picture beside a line changed on both devices, without restoring the other words", () => {
+    const mine = note("t", "mine\nend\n![mine](a.png)", [file("a.png", "local")]);
+    const theirs = note("t", "![remote](a.png)\ntheirs\nend", [file("a.png", "remote")]);
+    const out = mergeNote(note("t", "start\nend"), mine, theirs);
+    expect(out.clashes).toBe(1);
+    expect(out.text.body).toBe("mine\n![remote](a.png)\nend\n![mine](a-2.png)");
+  });
+
   it("keeps files either side added and drops files either side removed", () => {
     const base = note("t", "", [file("a.png"), file("b.png"), file("c.png")]);
     const mine = note("t", "", [file("a.png"), file("c.png"), file("mine.png")]);

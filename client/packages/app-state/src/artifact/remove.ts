@@ -1,13 +1,15 @@
 // Deleting an artifact, with its copies when asked, and undoing it. The web and the phone say and do the same.
 import { errorLine, type Client } from "@cadenza/app-transport";
 
+export const restoreDays = 7;
+
 export const DELETE_TEXT = {
   message:
-    "It's removed from your library and agents can no longer read it. After 7 days it's deleted for good. " +
+    `It's removed from your library and agents can no longer read it. After ${restoreDays} days it's deleted for good. ` +
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them here or later in Settings → Sharing.",
   /** For a server that can't remove the copies with the artifact. */
   messageOnly:
-    "It's removed from your library and agents can no longer read it. After 7 days it's deleted for good. " +
+    `It's removed from your library and agents can no longer read it. After ${restoreDays} days it's deleted for good. ` +
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them in Settings → Sharing.",
   copies: "Also remove the copies",
   copiesHint: "If one can't be removed, the artifact isn't deleted.",

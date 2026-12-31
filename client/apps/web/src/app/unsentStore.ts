@@ -13,6 +13,7 @@ import {
   placeOf,
   PREFIX,
   readOwn,
+  SERVERS,
   signed,
   signInAt,
   UNKNOWN,
@@ -34,6 +35,8 @@ export const words = {
     if (by.startsWith(UNKNOWN) || markOf(source).startsWith(UNKNOWN)) return false;
     // Late words go to the server they were written for, whichever is there now.
     const [signIn = "", server = ""] = by.split("|");
+    // Forgotten since, here or in another tab: nobody could read them.
+    if (signIn !== signInAt(markOf(source)).split("|")[0]) return false;
     const place = `${bare(source)}|${server}`;
     const name = nameOf(place, kind, key);
     write(name, signed(text, signIn));
@@ -71,10 +74,14 @@ export function dropOldAnswer(key: string): void {
 /** One account name for the address, whichever server is there. */
 const whoKey = (source: string) => `${placeOf(`${source}|`)}who`;
 
-/** Who signed in to another source last, at the server that is there now; null once they signed out. */
+/**
+ * Who signed in to another source last, at the server that is there now; null once they signed out. Every tab says the
+ * same, also one that goes on in the place of the server before.
+ */
 export function personAt(source: string): string | null {
   const who = read(whoKey(source));
-  return who && placeOf(source) + who;
+  const [first, now] = (read(SERVERS + source) ?? "").split(" ");
+  return who && placeOf(`${source}|${now === first ? "" : (now ?? "")}`) + who;
 }
 
 /**

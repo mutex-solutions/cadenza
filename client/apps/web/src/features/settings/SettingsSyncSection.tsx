@@ -10,6 +10,7 @@ import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode } from "
 import { useServices } from "../../app/services.tsx";
 import {
   addCategory,
+  dropLater,
   join,
   setSyncChoice,
   syncClient,
@@ -17,8 +18,8 @@ import {
   takeSyncSource,
   turnOn,
   useSyncChoice,
-  type Category,
 } from "../../app/settingsSync.ts";
+import type { Category } from "../../app/settingsHere.ts";
 import { rememberAlso } from "../sources/also.ts";
 import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
@@ -34,7 +35,7 @@ const WHAT: { category: Category; label: string; hint: string }[] = [
 export function SettingsSyncSection({ say }: { say: Say }) {
   const { client, sources } = useServices();
   const st = useSources();
-  const { choice: confirmed, last, completed } = useSyncChoice();
+  const { choice: confirmed, last, completed, later, settled, unnamed } = useSyncChoice();
   const [proposal, setProposal] = useState<typeof confirmed>();
   const choice = proposal ?? confirmed;
   const [stopping, setStopping] = useState(false);
@@ -113,7 +114,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   const add = useAction(async (c: Category) => {
     const to = syncClient(client, sources);
     // Paused: it is chosen, and syncs with the others once this browser is signed in there again.
-    if (!to) return setSyncChoice({ ...choice, categories: [...choice.categories, c] });
+    if (!to && settled && !later.length) return setSyncChoice({ ...choice, categories: [...choice.categories, c] });
     setAdding(c);
     let ask = false;
     try {
@@ -123,8 +124,15 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     }
     if (ask) setAsking(true);
   });
+  // Chosen while an earlier answer waited: its question comes now, one at a time.
+  const { run: runAdd, busy: addBusy } = add;
+  const next = settled && via && !unnamed && !asking && !adding && !addBusy ? later[0] : undefined;
+  useEffect(() => {
+    if (next) void runAdd(next);
+  }, [next, runAdd]);
   const toggle = (c: Category) => {
-    if (choice.categories.includes(c)) setSyncChoice({ ...choice, categories: choice.categories.filter((x) => x !== c) });
+    if (later.includes(c)) dropLater(c);
+    else if (choice.categories.includes(c)) setSyncChoice({ ...choice, categories: choice.categories.filter((x) => x !== c) });
     else if (choice.joined) void add.run(c);
     else {
       setSyncChoice({ ...choice, categories: [...choice.categories, c] });
@@ -171,7 +179,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
               key={w.category}
               label={w.label}
               hint={w.hint}
-              on={choice.categories.includes(w.category) || adding === w.category}
+              on={choice.categories.includes(w.category) || adding === w.category || later.includes(w.category)}
               disabled={turn.busy || add.busy}
               onToggle={() => toggle(w.category)}
             />
@@ -202,8 +210,13 @@ export function SettingsSyncSection({ say }: { say: Say }) {
           Sync is paused: this browser isn't signed in to {where}. Sign in under Settings → Sources, or choose another source.
         </p>
       )}
+      {choice.on && via && unnamed && (
+        <p className="set-note" role="status">
+          Sync waits until you sign out of {where} and in again under Settings → Sources.
+        </p>
+      )}
       <p className="set-note">
-        {choice.on && choice.joined && via && last
+        {choice.on && choice.joined && via && last && !unnamed
           ? `Synced through ${where} ${timeAgo(last) === "now" ? "just now" : `${timeAgo(last)} ago`}. `
           : ""}
         {offerHosted ? `Cadenza Hosted keeps your settings on ${HOSTED_LINK_HOST}: you sign in there once in this browser. ` : ""}

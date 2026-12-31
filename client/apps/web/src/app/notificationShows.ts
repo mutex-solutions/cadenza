@@ -25,6 +25,10 @@ interface State {
   said?: NotificationSettings;
   /** A choice to show more that is on its way. */
   trying?: Shows;
+  /** One that waits until what was chosen before it is answered. It shows already. */
+  next?: Shows;
+  /** The answers to what was chosen on this page, each with its number. */
+  own?: NotificationSettings[];
   busy?: boolean;
   /** What didn't get through: the last choice to show more, or the one to show less that is kept. */
   unsaved?: "more" | "less";
@@ -50,8 +54,10 @@ export class ShowsSending {
   /** Goes up with each choice: only the last one says how it went. */
   private turn = 0;
   private stopWaiting?: () => void;
-  /** Only a confirmed choice can give the next click a new number. Refusals return none. */
-  private flight?: Promise<NotificationSettings | void>;
+  /** The newest request. */
+  private flight?: Promise<void>;
+  /** Ends once every request of this page is answered, also those a newer one has overtaken. */
+  private underWay?: Promise<void>;
   private marking: Promise<unknown> = Promise.resolve();
   /** What the browser had no room to keep. */
   private unwritten?: Kept;
@@ -71,6 +77,11 @@ export class ShowsSending {
     return k?.account === accountOf(this.client) ? k : undefined;
   }
 
+  /** Whether a choice still waits here: one to show less until the server has it, one to show more until it goes out. */
+  waits(): boolean {
+    return !!this.getState().next || !!this.kept();
+  }
+
   /** The newer of what the page read and what a choice was answered. */
   newest(server: NotificationSettings): NotificationSettings {
     const { said } = this.getState();
@@ -83,29 +94,36 @@ export class ShowsSending {
     return () => account === accountOf(this.client) && signedIn === read(SIGNED_IN);
   }
 
-  /** Sends a choice made on what the server said last. True once the server has it and nothing else was chosen since. */
+  /** What server became through this page's own choices alone, never past one made elsewhere while the page was behind. */
+  private past(server: NotificationSettings): NotificationSettings {
+    const next = this.getState().own?.find((s) => s.shows_rev === (server.shows_rev ?? 0) + 1);
+    return next ? this.past(next) : server;
+  }
+
+  /**
+   * Sends a choice made on what the server said last. One to show more waits for those before it, and doesn't go when a
+   * newer one is made meanwhile. True once the server has it and nothing else was chosen since.
+   */
   async choose(server: NotificationSettings, shows: Shows): Promise<boolean> {
     const turn = ++this.turn;
     const same = this.sameSignIn();
     const current = () => turn === this.turn && same();
     this.stopWaiting?.();
     const more = showsMore(shows, this.getState().trying ?? this.kept()?.shows ?? showsNow(server));
-    this.set({ trying: undefined, unsaved: undefined });
+    this.set({ trying: undefined, unsaved: undefined, next: more ? shows : undefined });
     if (!more) await this.less(shows, server.shows_rev);
     else {
-      // Only step past our own choice, never one made elsewhere while the page was behind.
-      let confirmed = this.flight && (await this.flight);
-      if (current() && this.kept()) confirmed = await this.resend();
-      const base = confirmed && confirmed.shows_rev === (server.shows_rev ?? 0) + 1 ? confirmed : server;
+      while (this.underWay && current()) await this.underWay;
+      if (current() && this.kept()) await this.resend();
       if (!current()) return false;
-      if (this.kept()) this.set({ unsaved: "more" });
-      else await this.fly(this.more(base, shows, current));
+      if (this.kept()) this.set({ unsaved: "more", next: undefined });
+      else await this.fly(this.more(this.past(server), shows, current));
     }
     return current() && !this.getState().unsaved;
   }
 
   /** Sends again what is kept, unless something is on its way. */
-  async resend(): Promise<NotificationSettings | void> {
+  async resend(): Promise<void> {
     write("cadenza.notify-more", null); // Discard any choice left by an earlier version.
     const k = this.kept();
     if (this.flight) return this.flight;
@@ -117,7 +135,7 @@ export class ShowsSending {
   forget(): void {
     this.turn++;
     this.stopWaiting?.();
-    this.flight = undefined;
+    this.flight = this.underWay = undefined;
     this.state = idle;
     this.keep(undefined);
   }
@@ -129,22 +147,29 @@ export class ShowsSending {
     this.heard.forEach((f) => f());
   }
 
-  private fly(work: Promise<NotificationSettings | void>) {
+  private fly(work: Promise<void>) {
     const flight = work.finally(() => {
       if (this.flight !== flight) return;
       this.flight = undefined;
       this.set({ busy: false });
     });
     this.flight = flight;
+    const all = Promise.allSettled([this.underWay, flight]).then(() => {
+      if (this.underWay === all) this.underWay = undefined;
+    });
+    this.underWay = all;
     this.set({ busy: true });
     return flight;
   }
 
   private send(shows: Shows, rev: number | undefined, noWait: boolean, current: () => boolean) {
+    const same = this.sameSignIn();
     const body = { shows, shows_rev: rev };
-    return choosing(this.client, this.client.call("notification-settings-change", { body, keepalive: true, noWait }), current, () => [
-      "shows",
-    ]);
+    const saving = this.client.call("notification-settings-change", { body, keepalive: true, noWait }).then((said) => {
+      if (same()) this.set({ own: [...(this.getState().own ?? []), said] });
+      return said;
+    });
+    return choosing(this.client, saving, current, () => ["shows"]);
   }
 
   /** A navigation can cut off the answer shortly before pagehide. */
@@ -167,9 +192,9 @@ export class ShowsSending {
     const before = showsNow(server);
     let undo = false;
     let handedOff = false;
-    let confirmed: NotificationSettings | undefined;
+    let confirmed = false;
     const saved = (said: NotificationSettings) => {
-      confirmed = said; // The next click may already be waiting for this number.
+      confirmed = true;
       if (current()) this.set({ said, unsaved: undefined });
     };
     const leaving = () => {
@@ -181,7 +206,7 @@ export class ShowsSending {
       });
     };
     window.addEventListener("pagehide", leaving, { once: true });
-    this.set({ trying: shows });
+    this.set({ trying: shows, next: undefined });
     // Leave room for pagehide only within the transport’s change limit.
     const deadline = performance.now() + 60_000;
     try {
@@ -200,7 +225,6 @@ export class ShowsSending {
     }
     // After handoff even a late server failure says nothing about the other send.
     if (undo && !handedOff && current() && this.newest(server) === server) await this.less(before, server.shows_rev);
-    return confirmed;
   }
 
   private less(shows: Shows, rev = 0) {
@@ -214,14 +238,15 @@ export class ShowsSending {
       if (JSON.stringify(this.kept()) === JSON.stringify(k)) this.keep(undefined);
       const { unsaved } = this.getState();
       this.set({ said, unsaved: unsaved === "less" ? undefined : unsaved });
-      return said;
     };
     const flight = this.fly(
       this.send(shows, rev, false, current).then(settled, (e: unknown) => {
         // Refused: somebody chose since, and that shows even less.
         const now = refusal(e);
+        const { next, unsaved } = this.getState();
         if (now) settled(now);
-        else if (current()) this.set({ unsaved: this.getState().unsaved ?? "less" });
+        // A newer choice says itself how it went.
+        else if (current() && !next) this.set({ unsaved: unsaved ?? "less" });
       }),
     );
     return flight;
@@ -254,13 +279,33 @@ export function showsSending(client: Client): ShowsSending {
   return sending;
 }
 
-/** Sends what is kept when the app opens, comes back or has a connection again. Returns how to stop. */
+/** How long after a failure what is kept goes out again: twice as long each time. */
+const [FIRST_WAIT, LONGEST_WAIT] = [5_000, 300_000];
+
+/**
+ * Sends what is kept when the app opens, comes back or has a connection again, and by itself after a while. Returns how
+ * to stop.
+ */
 export function sendKeptShows(client: Client): () => void {
-  const send = () => void showsSending(client).resend();
+  const sending = showsSending(client);
+  let wait = FIRST_WAIT;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = () => void sending.resend();
+  const later = () => {
+    clearTimeout(timer);
+    if (!sending.kept()) wait = FIRST_WAIT;
+    else if (!sending.getState().busy) {
+      timer = setTimeout(send, wait);
+      wait = Math.min(2 * wait, LONGEST_WAIT);
+    }
+  };
+  const unsubscribe = sending.subscribe(later);
   send();
   window.addEventListener("online", send);
   window.addEventListener("focus", send);
   return () => {
+    clearTimeout(timer);
+    unsubscribe();
     window.removeEventListener("online", send);
     window.removeEventListener("focus", send);
   };

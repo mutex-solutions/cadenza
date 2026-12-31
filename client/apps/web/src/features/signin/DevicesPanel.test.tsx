@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { S } from "@cadenza/strings";
 import { makeServices, press, renderWith } from "../../app/test/helpers.tsx";
 import { DevicesPanel } from "./DevicesPanel.tsx";
 
@@ -23,6 +24,14 @@ describe("Settings → Devices on a source people sign in to", () => {
     expect(await screen.findByRole("button", { name: "Sign out Browser 2" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign out Browser 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+    expect(screen.getByText(S.settings.signsOutOnlyOwn)).toBeTruthy();
+  });
+
+  it("says nothing of the sort where every device can be signed out", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/devices": () => ({ body: { devices: [device(0, true), device(1)] } }) });
+    renderWith(<DevicesPanel say={say} />, services);
+    expect(await screen.findByRole("button", { name: "Sign out Browser 1" })).toBeTruthy();
+    expect(screen.queryByText(/approved with a code/)).toBeNull();
   });
 
   it("lists phones and browsers apart, by the name each one has, with this browser first", async () => {

@@ -63,7 +63,7 @@ For your human's theme start from `templates web-page` (both colors). Secrets in
 ## Asking, reviews and waiting
 
 `cadenza ask` returns an id at once: keep working, and run `cadenza wait <id>`
-**in the background**. Exit codes: 0 answered (the answer is printed), 2 still open at your timeout (wait again or carry on), 3 dismissed, withdrawn, denied or not found, 4 replaced by a newer question or round.
+**in the background**. Exit codes: 0 answered (the answer is printed), 2 stopped, no answer collected: check inbox, wait again, 3 dismissed, withdrawn, denied or not found, 4 replaced by a newer question or round.
 `--review` on `post` or `ask` requests a verdict: approval or changes.
 Only a `plan` asks without it; a new version without it closes the open review. `--replaces <id>` replaces an older open question.
 Several questions? Not a web page: `post --ask` (`cadenza post --help`), then `cadenza wait <post-id>`. Ask at the page or block it's about.

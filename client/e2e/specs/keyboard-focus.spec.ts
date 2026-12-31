@@ -3,6 +3,7 @@
 import type { Locator, Page, Response } from "@playwright/test";
 import { canvasText } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
 const answered = (page: Page, method: string, path: RegExp): Promise<Response> =>
@@ -54,8 +55,8 @@ test("the ring around the last row of a group follows its round corners", async 
   await app.settings("server");
   const row = page.getByRole("link", { name: /^Open-source licences/ });
   await row.focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await page.keyboard.press(tabKey(page));
   await expect(row).toBeFocused();
   const [ring, group] = await row.evaluate((el) => [el, el.closest(".set-cells")!].map((e) => getComputedStyle(e).borderBottomLeftRadius));
   expect(group).not.toBe("0px");

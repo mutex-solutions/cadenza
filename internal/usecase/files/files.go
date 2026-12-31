@@ -82,6 +82,9 @@ type Repo interface {
 	// UploadGrants are the owner's upload grants for the file made at or
 	// after since, newest first.
 	UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 string, since time.Time) ([]Grant, error)
+	// UploadOpen reports whether anybody was handed an upload of the file at or
+	// after since and has not used it up.
+	UploadOpen(ctx context.Context, sha256 string, since time.Time) (bool, error)
 	// UnfinishedBytes is the size of the files the owner was handed an upload
 	// of at or after since and has no record of, each file once.
 	UnfinishedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error)

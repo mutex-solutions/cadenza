@@ -13,8 +13,9 @@ const UNSAVED = {
 /**
  * What a notification shows: one of three, each with an example of its words, and who can read them on the way. It
  * stands on its own, wherever the notification settings are. While a choice is saved the others are not disabled,
- * which would take the keyboard's focus away. An older server, without a number for the choice, gets the last one picked
- * meanwhile through onChange; any other gets each as app/notificationShows.ts says.
+ * which would take the keyboard's focus away: the newest one shows at once and goes out last. An older server, without a
+ * number for the choice, gets the last one picked meanwhile through onChange; any other gets each as
+ * app/notificationShows.ts says.
  */
 export function NotificationShows(props: {
   prefs: NotificationSettings;
@@ -43,9 +44,9 @@ export function NotificationShows(props: {
     onChange((s) => withShows(s, picked));
   }, [busy, picked, onChange]);
   const sending = showsSending(client);
-  const { trying, busy: underWay, unsaved } = useSyncExternalStore(sending.subscribe, sending.getState);
+  const { trying, next, busy: underWay, unsaved } = useSyncExternalStore(sending.subscribe, sending.getState);
   const server = sending.newest(props.prefs);
-  const now = picked ?? trying ?? sending.kept()?.shows ?? showsNow(server);
+  const now = picked ?? next ?? trying ?? sending.kept()?.shows ?? showsNow(server);
   const pick = async (shows: Shows) => {
     if (!server.shows_rev) setPicked(shows);
     else if (await sending.choose(server, shows)) props.say(SHOWS_TOAST[showsNow(sending.newest(server))]);
@@ -54,7 +55,7 @@ export function NotificationShows(props: {
   return (
     <>
       <h3 className="set-lbl">{SHOWS_TITLE}</h3>
-      <fieldset className="set-radios" aria-busy={busy || !!underWay}>
+      <fieldset className="set-radios" aria-busy={busy || !!underWay || !!next}>
         <legend className="sr-only">{SHOWS_TITLE}</legend>
         {showsChoices(props.prefs).map((c) => (
           <label key={c.value} className="set-radio">

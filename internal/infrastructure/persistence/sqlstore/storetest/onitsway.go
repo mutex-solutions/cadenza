@@ -214,19 +214,21 @@ func lateCopy(t *testing.T, s Store, meet Meet, end func(Store) error, refused [
 	}
 }
 
+// sessionEnds are what ends an agent's session.
+var sessionEnds = map[string]func(Store, agentWork) error{
+	"revoked": func(s Store, w agentWork) error {
+		return newRaceServices(s).access.RevokeSession(ctx, owner, w.a.SessionID)
+	},
+	"machine removed": func(s Store, w agentWork) error {
+		return newRaceServices(s).access.RemoveMachine(ctx, owner, w.a.MachineID)
+	},
+	"account deleted": func(s Store, _ agentWork) error { return accountEnds["deleted"].end(s) },
+}
+
 // PostsOfAnEndedSession checks that what an agent was posting when its session
 // was revoked, its machine removed or its account deleted is refused, and
 // leaves nothing.
 func PostsOfAnEndedSession(t *testing.T, open func(t *testing.T) Store, meet Meet) {
-	ends := map[string]func(Store, agentWork) error{
-		"revoked": func(s Store, w agentWork) error {
-			return newRaceServices(s).access.RevokeSession(ctx, owner, w.a.SessionID)
-		},
-		"machine removed": func(s Store, w agentWork) error {
-			return newRaceServices(s).access.RemoveMachine(ctx, owner, w.a.MachineID)
-		},
-		"account deleted": func(s Store, _ agentWork) error { return accountEnds["deleted"].end(s) },
-	}
 	posts := map[string]func(agentWork) library.ShowInput{
 		"a new artifact": func(agentWork) library.ShowInput { return library.ShowInput{NewThread: true} },
 		"a version":      func(w agentWork) library.ShowInput { return library.ShowInput{ThreadID: w.thread} },
@@ -234,7 +236,7 @@ func PostsOfAnEndedSession(t *testing.T, open func(t *testing.T) Store, meet Mee
 			return library.ShowInput{ThreadID: w.thread, Questions: []library.PostQuestion{{Text: "Which?"}}}
 		},
 	}
-	for how, end := range ends {
+	for how, end := range sessionEnds {
 		for what, input := range posts {
 			t.Run(how+"/"+what, func(t *testing.T) {
 				s := open(t)

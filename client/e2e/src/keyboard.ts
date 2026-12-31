@@ -2,6 +2,11 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /** What the keyboard-only specs share: pressing keys in a row and reading where focus and the page are. */
 
+/** In Safari on a Mac, Option-Tab includes links and buttons in the tab order. */
+export function tabKey(page: Page): string {
+  return process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+}
+
 /** Presses keys one after the other, the way a hand does: "g", "s" is g then s. */
 export async function press(page: Page, ...keys: string[]): Promise<void> {
   for (const k of keys) await page.keyboard.press(k);

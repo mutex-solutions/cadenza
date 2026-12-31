@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -209,9 +210,23 @@ func (f openFile) against(open sqlstore.OpenThings, withOlder bool) (closed sqls
 	}
 	out = f.reopened(closed, older)
 	closed.Shares = f.compareShares(open.Shares, &out)
-	f.compareAccess(open, &closed, &out)
+	var missing []string
+	if f.Access == nil {
+		missing = append(missing, "This list cannot check sign-ins or machines.")
+	} else {
+		f.compareAccess(open, &closed, &out)
+	}
 	f.compareHelpers(open, &closed, &out)
-	f.compareAnswers(open, &closed, &out)
+	out.Library = []LibraryChange{}
+	if f.Stops == nil || f.Answers == nil {
+		missing = append(missing, "This list cannot check invitations, who stopped them, or what people took out of their library.")
+	} else {
+		f.compareAnswers(open, &closed, &out)
+	}
+	if len(missing) > 0 {
+		out.Warning += " " + strings.Join(missing, " ") + " Use a new list from the later database."
+	}
+	out.Warning = strings.TrimSpace(out.Warning)
 	if withOlder {
 		closed.Links = append(closed.Links, older...)
 	}
@@ -301,10 +316,6 @@ func CloseAgain(ctx context.Context, t Target, file string, withOlder bool, now 
 }
 
 func (f openFile) compareAccess(open sqlstore.OpenThings, closed *sqlstore.OpenThings, out *Reopened) {
-	if f.Access == nil {
-		out.Warning += " This list cannot check sign-ins or machines. Use a new list from the later database."
-		return
-	}
 	since := f.SavedAt.UnixMilli()
 	out.Access = map[string]int{}
 	for _, a := range open.Access {

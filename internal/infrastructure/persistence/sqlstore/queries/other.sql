@@ -102,6 +102,10 @@ SELECT size, upload_id, session_id FROM upload_grants
 WHERE owner_id = sqlc.arg(owner_id) AND sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since)
 ORDER BY created_at DESC, upload_id;
 
+-- name: OpenUploads :one
+-- How many uploads of a file anybody was handed since and has not used up.
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = sqlc.arg(sha256) AND created_at >= sqlc.arg(since);
+
 -- name: UnfinishedBytes :one
 -- The size of the files handed out since and not on record, each file once.
 SELECT CAST(COALESCE(SUM(u.size), 0) AS BIGINT) AS bytes FROM (

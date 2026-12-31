@@ -321,6 +321,10 @@ func (d droppedFrom) LockRoom(kernel.OwnerID) func() { return func() {} }
 
 func (d droppedFrom) Settled(context.Context, ...string) error { return nil }
 
+func (d droppedFrom) DropWritten(c context.Context, shas []string) error {
+	return d.DropUnused(c, shas)
+}
+
 func (d droppedFrom) DropUnused(_ context.Context, shas []string) error {
 	for _, sha := range shas {
 		delete(d.b.objs, sha)

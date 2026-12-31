@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -15,7 +16,7 @@ import (
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
-const keyHelp = `cadenza key pair | status
+var keyHelp = `cadenza key pair | status
   Compare the eight words in your own terminal on each phone and browser.
 cadenza key use NAME --why TEXT [--field KIND:VARIABLE[:LABEL]] [--stdin | --input] [--env NAME=VALUE] -- PROGRAM [ARG...]
 cadenza key ask NAME --for 15m|1h|1d --why TEXT [same options] -- PROGRAM [ARG...]
@@ -23,7 +24,8 @@ cadenza key run NAME -- PROGRAM [ARG...]
   use runs once. ask runs the first command and asks for time for any command.
   Commands run where the key was asked for. run from a sandbox that is stricter than that is refused:
   ask inside the sandbox instead. On a Mac this can't be told: there run leaves the caller's sandbox.
-  The person may choose Once instead. Allow ten minutes to answer; background it if needed.
+  The person may choose Once instead. Allow ` + strconv.Itoa(w.AnswerSeconds/60) + ` minutes to answer, ` +
+	strconv.Itoa(w.OTPAnswerSeconds/60) + ` for a one-time code; background it if needed.
   In a container or a sandbox keep the shell that started it until then: later commands have to come from the same agent.
   If your agent is a script, keep it running while it uses the key. Run ask as a command of its own, not from a program
   or a line of commands that goes on for a few seconds and ends: in a container or a sandbox on Linux the key ends with
@@ -68,13 +70,15 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.
   To run a script directly, use #!/absolute/interpreter, with one option at most, or #!/usr/bin/env name on its first
   line. The name has to be in the program's PATH, see above. Otherwise use -- INTERPRETER SCRIPT.
-  Before the first command starts, the helper checks the program, file arguments and their interpreters.
-  It refuses a program or script to run that can't be read, unless only the system can change it.
-  If it detects a change since your human was asked, it stops. It compares contents where it can;
-  large or unreadable programs are compared by size and time. What these load or start themselves isn't compared.
-  A file counts in most spellings: x, --file=x, -fx, @x, x for x.js. One that the command doesn't name can't be seen.
-  The files a command is given may be 512 MB together. One larger than 256 MB isn't read and doesn't count.
-  Settings of the folder and the home count too: your human sees that on the card.
+  It refuses a program or script to run that can't be read, unless only the system can change it, and words before the
+  program that could change what starts or where: env with an option or PATH=, sudo -D. Go to the folder first.
+  A key goes to the command and to every file it uses, and you can change files it uses: a yes to "make" is a yes to
+  whatever the Makefile says. Your human sees that on the card. As a help against mistakes the helper compares some files
+  just before the first command starts, and refuses if one is another than when your human was asked: the program and
+  what runs it, its folder, files named in the command and well-known settings of the folder and the home. It can't know
+  every file. Later runs aren't compared.
+  It reads 512 MB at most, the program too. A file larger than 256 MB is compared by its size and times only.
+  For something important, fill a page or use a key once: a key for a time serves any command.
   Copied keys and signed-in sessions go on.
 `
 

@@ -50,7 +50,7 @@ func TestKeyQuestionNamesAProgramOthersCanChange(t *testing.T) {
 
 func TestKeyVariablesThatRunProgramsAreRefused(t *testing.T) {
 	a, _, errs, _ := newHelpApp(t)
-	for _, name := range []string{"LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "NODE_OPTIONS", "BASH_ENV", "ENV", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "GIT_SSH_COMMAND", "GH_PAGER", "npm_config_script_shell", "NPM_CONFIG_NODE_OPTIONS", "PATH", "HOME", "CADENZA_RUN", "CURL_HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "GOCACHEPROG"} {
+	for _, name := range []string{"LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "NODE_OPTIONS", "BASH_ENV", "ENV", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "GIT_SSH_COMMAND", "GH_PAGER", "npm_config_script_shell", "NPM_CONFIG_NODE_OPTIONS", "PATH", "HOME", "CADENZA_RUN", "CURL_HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "GOCACHEPROG", "RCLONE_SFTP_SSH", "GOAUTH"} {
 		for says, more := range map[string][]string{"--env can't add " + name + ": it decides what the program loads or runs": {"--env", name + "=x"}, "in a variable named " + name + ":": {"--field", "token:" + name}} {
 			errs.Reset()
 			err := a.cmdKey(t.Context(), slices.Concat([]string{"use", "TOKEN", "--why", "work"}, more, []string{"--", emptyProgram}))

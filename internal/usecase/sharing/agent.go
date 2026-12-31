@@ -26,7 +26,11 @@ import (
 func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in AgentShareInput) (AgentShareOutput, error) {
 	ctx, endAction := s.startAction(ctx, a.Owner, agentAsk)
 	defer endAction()
-	if (in.To == "") == (in.ToPerson == "") {
+	if in.To != "" && in.ToPerson != "" {
+		return AgentShareOutput{}, kernel.Invalid("choose only one place to share it").
+			WithFix("leave out --to to send it to the person, or leave out --to-person to publish it")
+	}
+	if in.To == "" && in.ToPerson == "" {
 		return AgentShareOutput{}, kernel.Invalid("say where to share it").
 			WithFix("use --to <host> to publish, or --to-person <email|@handle> to send")
 	}
@@ -143,6 +147,11 @@ func (s *Service) PublishRequestState(ctx context.Context, a library.Actor, id s
 	req, err := s.askedRequest(ctx, a, id)
 	if err != nil {
 		return AgentShareOutput{}, err
+	}
+	if s.settleInterrupted(ctx, req) {
+		if req, err = s.askedRequest(ctx, a, id); err != nil {
+			return AgentShareOutput{}, err
+		}
 	}
 	switch {
 	case req.Waiting(), req.Undoable(s.d.Clock.Now()):
@@ -388,9 +397,15 @@ func closeUnanswered(ctx context.Context, r Repo, rec *recorder, old *sharingdom
 	return rec.add(ctx, old.Owner, sharingdomain.EventPublishDecided, old.ArtifactID, old.ID, at)
 }
 
-// canAsk refuses a request whose session ended or whose artifact was deleted
-// since the agent called, and keeps both as they are until the transaction ends.
+// canAsk refuses a request whose source was replaced or removed, whose session
+// ended or whose artifact was deleted since the agent called, and keeps all
+// three as they are until the transaction ends.
 func canAsk(ctx context.Context, r Repo, req *sharingdomain.PublishRequest) error {
+	if there, err := holdHost(ctx, r, req.Owner, req.HostID); err != nil {
+		return err
+	} else if !there {
+		return kernel.Conflict("the connection to that source was replaced or removed meanwhile").WithFix("share it again")
+	}
 	live, err := r.SubjectLive(ctx, req.Owner, permissiondomain.ScopeSession, req.SessionID)
 	if err != nil {
 		return err
@@ -420,7 +435,7 @@ func mergeReason(ctx context.Context, r Repo, rec *recorder, open, repeat *shari
 
 // PublishRequests lists agents' publish and send requests waiting for the owner.
 func (s *Service) PublishRequests(ctx context.Context, owner kernel.OwnerID) (PublishRequestList, error) {
-	reqs, err := s.d.Store.ListOpenPublishRequests(ctx, owner)
+	reqs, err := s.waitingRequests(ctx, owner)
 	if err != nil {
 		return PublishRequestList{}, err
 	}

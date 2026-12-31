@@ -72,6 +72,24 @@ async function hold(page: Page, match: RegExp | ((url: URL) => boolean)) {
   return { release, asked: () => asked };
 }
 
+test("a draft does not open the previous artifact's menu", async ({ page }) => {
+  await page.route("**/api/v1/drafts", (route) =>
+    route.fulfill({ json: { drafts: [{ id: "d1", title: "Sketch", updated_at: Date.now() }] } }),
+  );
+  await page.goto(site);
+  const draft = page.getByRole("link", { name: "Sketch, Only you" });
+  await expect(draft).toBeVisible();
+  await page.keyboard.press("j");
+  const red = page.locator('a[data-row="red"]');
+  await expect(red).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press(".");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.press("j");
+  await expect(red).toBeFocused();
+});
+
 for (const size of [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },

@@ -76,6 +76,9 @@ type Machine struct {
 	CreatedAt  int64  `json:"created_at"`
 	LastSeenAt int64  `json:"last_seen_at"`
 	Sessions   int    `json:"sessions"`
+	// EndRefused is true when this sign-in can't rename or remove the computer:
+	// a device approved by code can only those it paired.
+	EndRefused bool `json:"end_refused,omitempty"`
 }
 
 // MachineList is the owner's machines.
@@ -93,6 +96,8 @@ type Session struct {
 	Repo       string `json:"repo,omitempty"`
 	CreatedAt  int64  `json:"created_at"`
 	LastUsedAt int64  `json:"last_used_at"`
+	// EndRefused is Machine's, for ending a session on that computer.
+	EndRefused bool `json:"end_refused,omitempty"`
 }
 
 // SessionList is the agent sessions on a machine.

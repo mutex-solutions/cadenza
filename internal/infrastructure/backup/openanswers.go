@@ -48,11 +48,6 @@ func (f *openFile) saveAnswers(open sqlstore.OpenThings) {
 }
 
 func (f openFile) compareAnswers(open sqlstore.OpenThings, closed *sqlstore.OpenThings, out *Reopened) {
-	out.Library = []LibraryChange{}
-	if f.Stops == nil || f.Answers == nil {
-		out.Warning += " This list cannot check invitations, who stopped them, or what people took out of their library. Use a new list from the later database."
-		return
-	}
 	f.compareStops(open, closed, out)
 	type key struct {
 		copy, person string

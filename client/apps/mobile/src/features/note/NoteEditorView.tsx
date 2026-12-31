@@ -9,6 +9,7 @@ import { editorPage } from "../../native/editorPage";
 import { fontFiles } from "../../native/fontFiles";
 import { LookContext, useTheme } from "../../theme";
 import { TypeContext } from "../../ui/Text";
+import { textFirst } from "./useNoteRoom";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
@@ -23,10 +24,13 @@ export interface NoteEditorHandle {
   act(action: PageAction): void;
   /** Puts an attached picture at the caret. */
   picture(name: string): void;
+  /** Takes the caret out of the text, and the keyboard goes: `Keyboard.dismiss` knows only the app's own fields. */
+  rest(): void;
 }
 
 interface Props extends EditorEvents {
   ref?: Ref<NoteEditorHandle>;
+  measure?: (height: number) => void;
   /** The note's text when the editor opens: the title is its first line. */
   text: string;
   /** Somebody else's note: the title is theirs, and no line of the text. */
@@ -90,7 +94,7 @@ export function NoteEditorView(props: Props) {
 
   // Once: later texts come through apply, so nothing typed is replaced.
   useEffect(() => {
-    link.open({ text: props.text, titleLine: !props.bodyOnly, readOnly: props.readOnly, vim: props.vim });
+    link.open({ text: props.text, titleLine: !props.bodyOnly, readOnly: props.readOnly, vim: props.vim, caretStays: textFirst() });
     return () => link.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the text at opening only
   }, [link]);
@@ -116,6 +120,7 @@ export function NoteEditorView(props: Props) {
       apply: (next, from) => link.apply(next, from),
       act: (action) => link.act(action),
       picture: (name) => link.picture(name, name),
+      rest: () => web.current?.injectJavaScript("document.activeElement?.blur();true;"),
     }),
     [link],
   );
@@ -136,7 +141,11 @@ export function NoteEditorView(props: Props) {
   );
 
   return (
-    <View testID="note-editor" style={[styles.fill, { backgroundColor: colors.bg }]}>
+    <View
+      testID="note-editor"
+      onLayout={props.measure ? (e) => props.measure?.(e.nativeEvent.layout.height) : undefined}
+      style={[styles.page, { backgroundColor: colors.bg }]}
+    >
       {!shown ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {page === undefined ? null : (
         <Web
@@ -175,4 +184,8 @@ export function NoteEditorView(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // Never without a size, however little room there is: Android then takes the focus away, and what is typed is lost.
+  page: { flex: 1, minHeight: 1 },
+});

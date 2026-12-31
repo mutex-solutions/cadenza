@@ -33,6 +33,7 @@ describe("Server", () => {
     expect(await screen.findByLabelText("Version, 0.3.16")).toBeTruthy();
     expect(screen.getByLabelText("Address, cz.local")).toBeTruthy();
     expect(screen.getByTestId("storage").props.accessibilityLabel).toMatch(/^Storage, 1\.2\sGB of 10\sGB$/);
+    expect(screen.getByText(/Their files count for 7 more days\./)).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Pictures, Smaller" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep archived items, Forever" })).toBeTruthy();
     expect(screen.queryByTestId("server-admin")).toBeNull();

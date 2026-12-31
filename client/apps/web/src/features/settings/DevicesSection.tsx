@@ -112,6 +112,7 @@ export function DevicesSection({ say }: { say: Say }) {
         </li>
       </ul>
       {!connecting && <ErrorText error={requests.error} />}
+      {devices?.some((d) => d.end_refused) && <p className="set-note">{S.settings.removesOnlyOwn}</p>}
       <p className="set-note">Local mode has no accounts. Each new phone or browser is approved once from a client you already trust.</p>
       {connecting && (
         <ConnectDevice

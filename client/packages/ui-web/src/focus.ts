@@ -22,6 +22,19 @@ export function trapTab(e: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefa
   }
 }
 
+/** The row of a list moved through with keys that has focus, or nothing. What else stands in such a list is no row. */
+export function focusedRow(): HTMLElement | undefined {
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el.matches("[data-keylist] .row") ? el : undefined;
+}
+
+/** That row on the page now: drawn anew in another group it is another element. */
+export function sameRow(row: HTMLElement | undefined): HTMLElement | undefined {
+  if (!row || row.isConnected) return row;
+  const { row: id } = row.dataset;
+  return id ? (document.querySelector<HTMLElement>(`[data-keylist] .row[data-row="${CSS.escape(id)}"]`) ?? undefined) : undefined;
+}
+
 /** Items of a menu (menuitem, menuitemradio, menuitemcheckbox) that can take focus. */
 export function menuItems(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')];

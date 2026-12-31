@@ -181,7 +181,7 @@
         },
         {
           "code": 2,
-          "meaning": "still open at your timeout (wait again or carry on)"
+          "meaning": "stopped, no answer collected: check inbox, wait again"
         },
         {
           "code": 3,
@@ -1938,7 +1938,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Rename a machine.",
+      "summary": "Rename a machine. A device approved by code only one it paired.",
       "input": "RenameMachineInput"
     },
     {
@@ -1948,7 +1948,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove a machine; its keys stop working at once. What it showed stays."
+      "summary": "Remove a machine; its keys stop working at once. What it showed stays. A device approved by code only one it paired."
     },
     {
       "name": "sessions",
@@ -1967,7 +1967,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Revoke one agent session's key."
+      "summary": "Revoke one agent session's key. A device approved by code only on a machine it paired."
     },
     {
       "name": "push-config",
@@ -3287,7 +3287,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Rename a share host, change its key, or switch agents' publishing and your server's publishing.",
+      "summary": "Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id.",
       "input": "ShareHostSettings",
       "output": "ShareHost"
     },

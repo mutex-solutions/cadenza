@@ -43,6 +43,8 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 		}
 		sent.RemoteID, sent.Link = out.ID, out.Link
 		sent.Renamed(out.To)
+		ctx, cancel := outlast(ctx, recordTime)
+		defer cancel()
 		return out, s.keepSent(ctx, sent, h.Name, ownWork)
 	}
 	fresh, err := s.begin(ctx, h, sent, ownWork)
@@ -53,6 +55,8 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 	ctx = context.WithoutCancel(ctx)
 	in.ID = sent.ID
 	out, err := s.remote(conn).Create(ctx, conn, in)
+	ctx, cancel := outlast(ctx, recordTime)
+	defer cancel()
 	if !fresh && sent.Audience != sharingdomain.AudiencePerson && kernel.Is(err, kernel.KindNotFound) {
 		// The page arrived the first time and was removed there, for good: a new one gets a new id.
 		now := s.d.Clock.Now()
@@ -95,10 +99,10 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 			return err
 		}
 		// Only the key a copy was asked for with can finish or remove it (SetHost).
-		if now, err := s.host(ctx, r, sent.Owner, h.ID); err != nil {
-			return err
-		} else if now.Key != h.Key {
+		if _, err := s.host(ctx, r, sent.Owner, h.ID); kernel.Is(err, kernel.KindNotFound) && s.replacedBy(sent.Owner, h.ID) != "" {
 			return kernel.Conflict("%s was connected again meanwhile", h.Name).WithFix("share it again")
+		} else if err != nil {
+			return err
 		}
 		if published, err := r.HoldPublished(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
@@ -219,16 +223,16 @@ func errTakenFromAgents() error {
 // removed: its source never takes a removed one again.
 func nextCopyID(id string) string { return kernel.DerivedID("sc", id) }
 
-// settledOn refuses another key for h while a copy on it was not confirmed:
+// settledOn refuses another key for h, whose id is old, while a copy on it was not confirmed:
 // its source finds that copy only under the key it was asked for with, and
 // would answer the new one that nothing is there.
-func settledOn(ctx context.Context, r Repo, h *sharingdomain.Host) error {
+func settledOn(ctx context.Context, r Repo, old string, h *sharingdomain.Host) error {
 	sent, err := r.ListActiveSent(ctx, h.Owner, "")
 	if err != nil {
 		return err
 	}
 	for i := range sent {
-		if sent[i].HostID == h.ID && sent[i].Unfinished() {
+		if sent[i].HostID == old && sent[i].Unfinished() {
 			return kernel.Conflict("the copy of %q on %s was not confirmed, and only the present connection can settle it", sent[i].Title, h.Name).
 				WithFix("share it again or remove it first, or add %s as a new source instead", h.Name)
 		}

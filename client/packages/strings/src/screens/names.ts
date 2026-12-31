@@ -12,7 +12,8 @@ export const names = {
   couldntSave: "Couldn't save.",
   kept: (name: string) => `@${name} is reserved for you. No one sees it until you share or accept something.`,
   on: (name: string, server: string) => `@${name} on ${server}`,
-  taken: (was: string, name: string) => `An admin removed @${was}. You're @${name} now.`,
+  taken: (was: string, name: string) =>
+    `An admin removed @${was}. @${name} is reserved for you instead. No one sees it until you share or accept something.`,
   keptUntil: (day: string) => `Reserved for you until ${day}.`,
   changeAt: (day: string) => `You can change your @name again on ${day}.`,
   takeBack: "Take it back",

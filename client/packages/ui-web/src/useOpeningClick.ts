@@ -10,6 +10,11 @@ import { useLayoutEffect } from "react";
 let pressed: Element | null = null;
 /** A dialog or menu opened since that press. */
 let opened = false;
+/** The last thing pressed was a key. */
+let key = false;
+
+/** Whether what opens now was opened with a key, not with a mouse or a finger. */
+export const openedByKey = (): boolean => key;
 
 function onMouse(e: MouseEvent) {
   const on = e.target instanceof Element ? e.target.closest("button, a") : null;
@@ -27,6 +32,8 @@ if (typeof window !== "undefined") {
   // On the window, before anything on the page hears it.
   window.addEventListener("mousedown", onMouse, true);
   window.addEventListener("click", onMouse, true);
+  window.addEventListener("keydown", () => (key = true), true);
+  window.addEventListener("pointerdown", () => (key = false), true);
 }
 
 /**

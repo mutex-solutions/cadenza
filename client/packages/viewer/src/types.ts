@@ -215,8 +215,14 @@ export interface PostViewer {
 export interface ChartModule {
   renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>, signal?: AbortSignal): Promise<void>;
 }
+/** What reads a diagram's source as mermaid does. */
+export interface DiagramReader {
+  getDiagramFromText(source: string): Promise<{ db: unknown }>;
+}
+/** Makes a finished diagram fit to be shown. An older diagram file on a phone gives no reader and doesn't wait. */
+export type CleanDiagram = (drawn: ParentNode, reader?: DiagramReader) => void | Promise<void>;
 export interface DiagramModule {
-  renderDiagram(el: HTMLElement, source: string, id: string, rules: MermaidConfig, clean: (drawn: ParentNode) => void): Promise<void>;
+  renderDiagram(el: HTMLElement, source: string, id: string, rules: MermaidConfig, clean: CleanDiagram): Promise<void>;
 }
 
 /** One paged attachment on screen. */

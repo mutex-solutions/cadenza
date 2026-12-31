@@ -2,6 +2,17 @@
 import { fileSize } from "../fileSize.ts";
 import { countFiles, MAX_FILES, type AttachedFile } from "./keptFiles.ts";
 
+/** The most names in one sentence; the others are counted. */
+const MOST_NAMES = 5;
+
+/** "a.png", "a.png and b.png", "a.png, b.png and 7 more". */
+function listed(names: readonly string[]): string {
+  const more = names.length - MOST_NAMES;
+  const all = more > 0 ? [...names.slice(0, MOST_NAMES), `${more} more`] : names;
+  const last = all[all.length - 1] ?? "";
+  return all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${last}` : last;
+}
+
 export const attachWords = {
   attach: "Attach",
   list: "Attached files",
@@ -19,7 +30,7 @@ export const attachWords = {
   goingUp: (name: string) => `Uploading ${name}`,
   removed: (name: string) => `${name} removed`,
   tooMany: (names: readonly string[]) =>
-    `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more weren't` : " wasn't"} added. You can attach up to ${MAX_FILES} files.`,
+    `${listed(names)} ${names.length > 1 ? "weren't" : "wasn't"} added: you can attach up to ${MAX_FILES} files.`,
   /** Once a video is attached: its own data isn't taken out. */
   videos: "Videos keep the place and time they were filmed.",
   needsWords: "Write a few words to go with the files.",

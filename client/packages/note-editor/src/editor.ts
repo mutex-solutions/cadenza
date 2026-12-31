@@ -13,6 +13,7 @@ import { liveMarkdown, redraw } from "./live.ts";
 import { look } from "./look.ts";
 import { moveKeys } from "./moves.ts";
 import type { NoteEditor, NoteEditorOptions, NoteSelection, VimMode } from "./types.ts";
+import { wordAndReturn } from "./wordAndReturn.ts";
 
 interface Held {
   next: string;
@@ -93,6 +94,7 @@ class Editor implements NoteEditor {
       EditorView.perLineTextDirection.of(true),
       // The page around it says in CSS how much of its top is covered by bars.
       EditorView.scrollMargins.of((view) => ({ top: parseFloat(getComputedStyle(view.dom).scrollMarginTop) || 0 })),
+      wordAndReturn(),
       linesPutIn,
       finishedWords(),
       EditorView.contentAttributes.of({

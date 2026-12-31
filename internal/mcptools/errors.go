@@ -42,6 +42,7 @@ var toolPhrases = strings.NewReplacer(
 	"see cadenza templates <name>", `call templates with "name"`,
 	"cadenza withdraw <question id or post id>…", `call withdraw with "ids": ["q_…"] or "ids": ["p_…"]`,
 	"`cadenza post --ask` printed", `post returned for your questions`,
+	"post a new version of each with `cadenza post --artifact <id>`:", `call post once for each of these artifacts, with its id as "thread_id":`,
 	"`cadenza withdraw <id>`", `withdraw with "ids": ["<id>"]`,
 	"`cadenza post notes.md --title \"…\" --artifact <id>`", `call post with "template": "note", "data": {"body": "…"} and "thread_id": "<id>"`,
 	"pass a new --retry-id or ask without one", "change the question text and call ask again",

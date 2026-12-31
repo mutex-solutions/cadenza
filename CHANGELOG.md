@@ -3,6 +3,49 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.28
+
+Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
+
+### What you notice
+
+- **Notes on small phones.** Android: the files of a note no longer take the room of the text while you type. They become one line, such as "4 files", and **Show** brings the list back. With the phone on its side, the text stays in view, too.
+- **Many pictures in one note.** The first 20 files are added and the rest are named, in notes and in the library. The line that says so stays beside the save status while you write. Pictures added on two devices at once both stay, also under the same name.
+- **Notifications show what you chose last.** An older choice from another device never shows more by itself, and quick changes end on the last one.
+- **Settings sync belongs to the person who turned it on.** When somebody else signs in at the other server in the same browser, nothing of yours goes to them.
+- **Undo** on the phone goes away once the agent has read your answer or your decision on a review.
+- **Admin → Server** says when the last email was sent or failed, and why. It says "refused" only when the mail server really refused.
+- **Devices** says why one device can't sign out another, and what to do.
+- **Screen readers** hear what a diagram connects, as a list.
+
+### Repairs
+
+- Android: Return after a word that the keyboard corrected adds one line, not several.
+- Android: typed letters are no longer lost where no line of the note's text fitted on the screen.
+- Web, Phone: a press on text below pictures puts the caret where you pressed.
+- Web, Phone: **Remove** takes away one file, also when another has the same contents.
+- Web: a note keeps room for a drawing and its **Edit** button, so nothing jumps when the drawing arrives.
+- Web: keys such as s or y on a draft in the library no longer act on another artifact. After Esc in a menu, the next key is for the same row.
+- An @name counts only where the page shows it as text, not inside code, a web address or an email.
+- Two emails to one address arrive in the order they were sent, so the last invitation has the link that works.
+- Opening a damaged `.cadenza` file never removes what somebody else is uploading at that moment.
+- **Usage** says that the files of deleted artifacts still count for 7 days.
+
+### For agents
+
+- `cadenza wait` looks once more when the computer slept past the timeout, and says what to do next when it stops without an answer.
+- An archived artifact says that nothing can be added to it.
+- When the config folder can't be written, the CLI says which variable to set.
+
+### If you run your own server
+
+- **A device that was approved with a code** can rename or remove only the computers it connected itself. For computers connected before this version, use a device you signed in to yourself; on a Local server, use a browser on the server's own computer.
+- **The last way to sign in that works for the owner can't be switched off.** On a server opened by its IP address passkeys don't work, and switching off **Email code** could lock everybody out.
+- **Company sign-in** gives an invited person the role of their invitation, when the provider has confirmed the same address and no group decides.
+- **After a new set-up at the same address,** only the same person keeps the list of other servers and unsent words in that browser. Anybody else starts clean.
+- Another key for a connected server makes it another connection: what an agent was allowed to send over the old one doesn't go out over the new one.
+- `open-links check` says in one place what an older list can't check.
+
 ## v0.3.27
 
 Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
@@ -11,7 +54,7 @@ Back up your server before you upgrade: this version changes the database, and a
 
 - **Use synced settings** takes over everything: the look, notes and notifications. It also holds when the other server is away, or when you sign out before it is done. A newer choice always wins, and **No names** in notifications is never replaced by an older, more open choice.
 - **Your other servers stay in the list** when a new server answers at your address. They are shown signed out, with name and address, and what you haven't sent yet waits there until you sign in again.
-- **Devices you approved with a code** can sign out only themselves and the devices they approved. For the others, the apps say how to do it.
+- **Devices you approved with a code** can sign out only themselves and the devices they approved. To sign out another one, use a device you signed in to yourself, or sign in again with a passkey or a code sent by email.
 - **A full phone** still keeps your answers, comments and notes: the app holds some room free for them.
 - **Long notes with large text.** iPhone: the line you write in stays in view, and **Find** shows a long match from its beginning.
 - **Links and invitations made before v0.3.26** show their sender's name again.

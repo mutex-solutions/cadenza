@@ -1,8 +1,10 @@
 // Choosing who can read an upload when more than one CLI is paired.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { notesStartPref } from "../../../app/notePrefs.ts";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import { UploadHost } from "./UploadHost.tsx";
+import { requestUpload } from "./uploadRequests.ts";
 import UploadDialog from "./UploadDialog.tsx";
 
 vi.mock("../drawing/importDrawing.ts", () => ({ importDrawing: async () => ({ scene: { sha256: "s" } }) }));
@@ -99,4 +101,41 @@ describe("when the server says that the file isn't there", () => {
     const ids = f.of("POST", "/api/v1/artifacts/uploads").map((c) => (c.body as { retry_id: string }).retry_id);
     expect(new Set(ids).size).toBe(1);
   });
+});
+
+const batch = (n: number) => Array.from({ length: n }, (_, i) => new File(["x"], `p${i + 1}.png`, { type: "image/png" }));
+
+it.each([19, 20, 21, 45])("only sends the first twenty of %i pictures", async (n) => {
+  const { services } = makeServices({
+    "POST /api/v1/artifacts/uploads": () => ({ body: { artifact_id: "t_9", post_id: "p", version: 1 } }),
+  });
+  const upload = vi.fn(async (files: File[]) => files.map(({ name, size, type }) => ({ sha256: "s", name, size, type })));
+  services.upload = upload;
+  const files = batch(n);
+  const close = vi.fn();
+  renderWith(<UploadDialog files={files} onClose={close} />, services);
+  const notice = screen.queryByText(/you can attach up to/);
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(upload.mock.calls.map(([sent]) => sent.map((f) => f.name))).toEqual([files.slice(0, 20).map((f) => f.name)]);
+  if (n <= 20) expect(notice).toBeNull();
+  else
+    expect(notice?.textContent).toBe(
+      n === 21
+        ? "p21.png wasn't added: you can attach up to 20 files."
+        : "p21.png, p22.png, p23.png, p24.png, p25.png and 20 more weren't added: you can attach up to 20 files.",
+    );
+});
+
+it("cancels a large pick without sending it or counting it against the next one", async () => {
+  const { services } = makeServices({});
+  services.upload = vi.fn();
+  renderWith(<UploadHost />, services);
+  act(() => requestUpload(batch(21)));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("p21.png wasn't added");
+  act(() => requestUpload(batch(20)));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect((await screen.findByRole("dialog", { name: "Upload 20 files" })).textContent).not.toContain("p21.png");
+  expect(services.upload).not.toHaveBeenCalled();
 });

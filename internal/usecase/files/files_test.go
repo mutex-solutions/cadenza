@@ -84,6 +84,12 @@ func (m *memRepo) UploadGrants(_ context.Context, owner kernel.OwnerID, sha stri
 	return out, nil
 }
 
+func (m *memRepo) UploadOpen(_ context.Context, sha string, since time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.ContainsFunc(m.grants, func(g grant) bool { return strings.HasSuffix(g.key, sha) && !g.at.Before(since) }), nil
+}
+
 func (m *memRepo) UnfinishedBytes(_ context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

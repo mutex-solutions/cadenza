@@ -85,7 +85,7 @@ func (a *App) waitShared(ctx context.Context, c *client, id string, limit time.D
 	}
 	switch out.Status {
 	case spec.ShareWaiting:
-		return a.exit(out, spec.ExitStillOpen)
+		return a.exit(shared{out, stoppedNext(id, "; your human has not answered yet", "carry on, or ")}, spec.ExitStillOpen)
 	case spec.ShareDenied:
 		return a.exit(out, spec.ExitDismissed)
 	}

@@ -165,7 +165,8 @@ type Rekey struct {
 // SessionRow is a live agent session with its machine's name.
 type SessionRow struct {
 	accessdomain.AgentSession
-	MachineName string
+	MachineName       string
+	MachineApprovedBy string
 }
 
 // MachineRow is a machine with its live session count, for listings.

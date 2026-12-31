@@ -166,6 +166,8 @@ func (k *keyAgent) lastEnd(op, result string) error {
 
 const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name a program that is in the PATH the command gets. Your human was not asked. Give the interpreter and the script as the command instead."
 
+const unsureStart = "no key: unclear. With %s cadenza can't tell which program starts, or in which folder. Your human was not asked. Go to the folder first and name the program by its whole path. These work: env NAME=VALUE PROGRAM [ARG...], sudo -uUSER PROGRAM [ARG...]."
+
 // notAsked is what the agent hears where the helper saw by itself that it
 // couldn't give or keep the key.
 var notAsked = map[string]string{
@@ -185,7 +187,7 @@ func (k *keyAgent) refuse(reason string) error {
 		return k.a.keyError("no key: lost. If this follows every ask, this sandbox ends the keeper: use key use.")
 	case w.Refused, w.Stopped, w.Expired, w.Offline, w.FieldMissing, w.FieldAmbiguous, w.PageChanged, w.FieldBlocked, w.FillFailed, w.WrongSite:
 	case keyChanged:
-		return k.a.keyError("no key: changed. The program, what runs it, a file it is given or a settings file of its folder is another one now than when your human was asked. Ask again.")
+		return k.a.keyError("no key: changed. The program, what runs it, its folder, a file it is given or a settings file is another one now than when your human was asked. Ask again.")
 	case keyGone:
 		return k.a.keyError("no key: lost. The program that asked, or the helper that kept the key, has ended. Ask again, with ask as a command of its own.")
 	case keyUnfit:
@@ -198,6 +200,8 @@ func (k *keyAgent) refuse(reason string) error {
 		return k.a.keyError("no key: blocked. Your human stopped requests from this computer. Carry on without it.")
 	case kernel.ReasonStale:
 		return k.a.keyError("no key: stale. This computer's clock is wrong.")
+	case kernel.ReasonStartLimit:
+		return k.a.keyError("no key: limit. This key has started as many commands as one key may. Ask again for what you want to run.")
 	case kernel.ReasonNeedsUpdate:
 		return k.a.keyError("no key: needs_update. The server is older than this command.")
 	case w.Over:
@@ -250,6 +254,9 @@ func (k *keyAgent) deliver(ctx context.Context, c *net.UnixConn, args keyArgs, r
 		}
 		if reply.Error == keyUnclear {
 			return a.keyError(fmt.Sprintf(unclearScript, reply.Script))
+		}
+		if reply.Error == keyUnsure {
+			return a.keyError(fmt.Sprintf(unsureStart, reply.Script))
 		}
 		if reply.Error == kernel.ReasonTooMany {
 			return a.keyWait(reply.Wait)

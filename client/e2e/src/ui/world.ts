@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { createClient } from "@cadenza/app-transport";
 import { test as base } from "@playwright/test";
+import { keepFromCrashing } from "../firefox.ts";
 import { mockdataBin } from "../paths.ts";
 
 export interface World {
@@ -50,6 +51,10 @@ async function serve(name: string, use: (world: World) => Promise<void>) {
 }
 
 export const test = base.extend<object, { world: World; empty: World; dense: World }>({
+  context: async ({ context }, use) => {
+    await keepFromCrashing(context);
+    await use(context);
+  },
   dense: [({}, use) => serve("dense", use), { scope: "worker", timeout: 240_000 }],
   world: [({}, use) => serve("default", use), { scope: "worker" }],
   empty: [({}, use) => serve("empty", use), { scope: "worker" }],

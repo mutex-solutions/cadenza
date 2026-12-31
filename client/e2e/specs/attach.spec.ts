@@ -5,6 +5,9 @@ import { alone, type Alone } from "../src/profile.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
 // Files attached to an answer in a real browser: dropped, pasted and picked, followed while they go up, and got by the agent.
+// Let page.route see the requests it holds back.
+test.use({ serviceWorkers: "block" });
+
 test.setTimeout(90_000);
 
 let a: Alone;

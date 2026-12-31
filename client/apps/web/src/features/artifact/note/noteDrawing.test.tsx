@@ -58,12 +58,15 @@ const inText = (editor: FakeEditor) => editor.text().split(".excalidraw)").lengt
 
 /** A note that was left: it has a version, and its draft another id. */
 async function leftNote() {
-  const { editor } = await open();
-  await act(() => editor.type("Trip\nThe station."));
-  await waitFor(() => expect(server.drafts.size).toBe(1), { timeout: 3000 });
-  cleanup();
-  await waitFor(() => expect(server.versions("t_1")).toHaveLength(1));
-  return [...server.drafts.keys()][0]!;
+  const { client } = services();
+  const { id, revision } = await client.call("draft-save", {
+    body: { new_id: "d_trip", title: "Trip", body: "The station.", live: true, only_you: true },
+  });
+  await client.call("draft-publish", { params: { id }, query: { revision, keep: true } });
+  expect(server.drafts.size).toBe(1);
+  expect(server.drafts.get(id)?.artifact_id).toBe("t_1");
+  expect(server.versions("t_1")).toEqual(["The station."]);
+  return id;
 }
 
 beforeEach(() => {
