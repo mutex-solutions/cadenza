@@ -41,3 +41,12 @@ func TestGrowthTellsASquareFromAProportion(t *testing.T) {
 		t.Errorf("work that grows with the square grows only %.1f times", g)
 	}
 }
+
+// Work far shorter than a coarse clock's step is repeated until the clock
+// shows it, so it never looks as if it had cost nothing.
+func TestGrowthSeesVeryShortWork(t *testing.T) {
+	const parts, size = 8, 1 << 14
+	if g := Growth(parts, func() { work(size / parts) }, func() { work(size) }); g < 0.5 || g > 2 {
+		t.Errorf("very short work in proportion grows %.2f times", g)
+	}
+}

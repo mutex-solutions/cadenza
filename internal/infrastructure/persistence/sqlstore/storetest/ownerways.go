@@ -98,8 +98,8 @@ func testEmailOwnerKeepsAWayIn(t *testing.T, s Store) {
 	on, off := true, false
 	noEmail, noPasskey := access.SigninSettingsChange{EmailLink: &off}, access.SigninSettingsChange{Passkey: &off}
 	both := access.DefaultSettings()
-	with := func(passkey, email bool, sso access.SSOSettings) access.Settings {
-		return access.Settings{Passkey: passkey, EmailLink: email, SSO: sso}
+	with := func(email bool, sso access.SSOSettings) access.Settings {
+		return access.Settings{Passkey: true, EmailLink: email, SSO: sso}
 	}
 	none := access.SSOSettings{}
 	w := newWaysServer(t, s, false)
@@ -107,25 +107,25 @@ func testEmailOwnerKeepsAWayIn(t *testing.T, s Store) {
 		{name: "IP: email off", mail: true, now: both, change: noEmail, refused: true},
 		{name: "IP: email off beside a passkey from when it had a name", mail: true, passkey: true, now: both, change: noEmail, refused: true},
 		{name: "IP: passkeys off", mail: true, now: both, change: noPasskey},
-		{name: "IP: email off, connected to the company", mail: true, now: with(true, true, companyAt(ourIssuer, false)), change: noEmail},
-		{name: "IP: email off, not connected", mail: true, now: with(true, true, companyAt(otherIssuer, false)), change: noEmail, refused: true},
+		{name: "IP: email off, connected to the company", mail: true, now: with(true, companyAt(ourIssuer, false)), change: noEmail},
+		{name: "IP: email off, not connected", mail: true, now: with(true, companyAt(otherIssuer, false)), change: noEmail, refused: true},
 		{name: "name: email off without a passkey", named: true, mail: true, now: both, change: noEmail, refused: true},
 		{name: "name: email off with a passkey", named: true, mail: true, passkey: true, now: both, change: noEmail},
 		{name: "name: passkeys off, email can't be sent", named: true, passkey: true, now: both, change: noPasskey, refused: true},
 		{name: "name: passkeys off, email on", named: true, mail: true, passkey: true, now: both, change: noPasskey},
 		{name: "name: a password is no way in by itself", named: true, mail: true, now: access.Settings{Passkey: true, EmailLink: true, Password: true}, change: noEmail, refused: true},
-		{name: "company off, the only way", now: with(true, true, companyAt(ourIssuer, false)), change: companyChange(false, ourIssuer, false), refused: true},
-		{name: "another company, the only way", now: with(true, true, companyAt(ourIssuer, false)), change: companyChange(true, otherIssuer, false), refused: true},
-		{name: "company off, email on", mail: true, now: with(true, true, companyAt(ourIssuer, false)), change: companyChange(false, ourIssuer, false)},
-		{name: "SSO only, no other way", now: with(true, true, companyAt(ourIssuer, false)), change: companyChange(true, ourIssuer, true), refused: true},
+		{name: "company off, the only way", now: with(true, companyAt(ourIssuer, false)), change: companyChange(false, ourIssuer, false), refused: true},
+		{name: "another company, the only way", now: with(true, companyAt(ourIssuer, false)), change: companyChange(true, otherIssuer, false), refused: true},
+		{name: "company off, email on", mail: true, now: with(true, companyAt(ourIssuer, false)), change: companyChange(false, ourIssuer, false)},
+		{name: "SSO only, no other way", now: with(true, companyAt(ourIssuer, false)), change: companyChange(true, ourIssuer, true), refused: true},
 		{name: "SSO only, email works", mail: true, now: both, change: companyChange(true, otherIssuer, true)},
 		{name: "SSO only, a passkey works", named: true, passkey: true, now: both, change: companyChange(true, otherIssuer, true)},
-		{name: "SSO only keeps the owner's email though it is off", named: true, mail: true, passkey: true, now: with(true, false, none), change: companyChange(true, otherIssuer, true)},
-		{name: "SSO only off, email off", mail: true, now: with(true, false, companyAt(otherIssuer, true)), change: companyChange(true, otherIssuer, false), refused: true},
-		{name: "SSO only already, another name", now: with(true, true, companyAt(ourIssuer, true)), change: companyChange(true, ourIssuer, true)},
+		{name: "SSO only keeps the owner's email though it is off", named: true, mail: true, passkey: true, now: with(false, none), change: companyChange(true, otherIssuer, true)},
+		{name: "SSO only off, email off", mail: true, now: with(false, companyAt(otherIssuer, true)), change: companyChange(true, otherIssuer, false), refused: true},
+		{name: "SSO only already, another name", now: with(true, companyAt(ourIssuer, true)), change: companyChange(true, ourIssuer, true)},
 		{name: "no way before: passwords on", now: both, change: access.SigninSettingsChange{Password: &on}},
 		{name: "no way before: email off", now: both, change: noEmail},
-		{name: "no way before: email on", mail: true, now: with(true, false, none), change: access.SigninSettingsChange{EmailLink: &on}},
+		{name: "no way before: email on", mail: true, now: with(false, none), change: access.SigninSettingsChange{EmailLink: &on}},
 		{name: "Local: email off", mail: true, local: true, now: both, change: noEmail},
 	})
 }

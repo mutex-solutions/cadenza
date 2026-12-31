@@ -1,6 +1,5 @@
 // Two devices of one person add a picture to one note while one of them has no connection: each picture stays in the note
 // with its own bytes, and one that both have is there once.
-import { fileLink } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
 import { emptyTest as test, expect, type Cadenza } from "../src/fixtures.ts";
@@ -32,7 +31,7 @@ async function onServer({ owner, server }: Cadenza, client: Client, id: string) 
     names.map(async (name) => {
       const file = files.find((f) => f.name === name);
       if (!file) return { name, bytes: 0 };
-      const { url } = await fileLink(owner.client, file.sha256, file.name);
+      const { url } = await owner.client.call("file-url", { params: { sha256: file.sha256 }, query: { name: file.name } });
       return { name, bytes: (await (await fetch(new URL(url, server.url))).arrayBuffer()).byteLength, size: file.size, sha: file.sha256 };
     }),
   );
