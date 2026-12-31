@@ -26,7 +26,7 @@ function page(text: string, html: string) {
   return { html, lit: row.names.map((name) => `@${name}`) };
 }
 
-/** What a post's page holds once its Markdown is drawn, and the names of @ma, @mai and @lan that light up in it. */
+/** What a post's page holds once its Markdown is drawn, and the names that light up in it. */
 export const drawnMentions: { html: string; lit: string[] }[] = [
   page("</span title='note'>\n@mai", "&lt;/span title='note'&gt;\n@mai"),
   page("Ask _@mai_-</ span>next", "Ask <em>@mai</em>-&lt;/ span&gt;next"),
@@ -37,6 +37,15 @@ export const drawnMentions: { html: string; lit: string[] }[] = [
   page("_@mai_-<a@b.>", "<em>@mai</em>-&lt;a@b.&gt;"),
   page("_@mai_-<abcdefghijklmnopqrstuvwxyz12345678:note>", "<em>@mai</em>-&lt;abcdefghijklmnopqrstuvwxyz12345678:note&gt;"),
   page("_@mai_-", "<em>@mai</em>-"),
+  // The server parts an @ from its word where the two are no name.
+  page("\\@tam", "@<!-- -->tam"),
+  page("<b>@hoa</b>", "<!-- raw HTML omitted -->@<!-- -->hoa<!-- raw HTML omitted -->"),
+  page("&commat;bao and &#64;lan and &#x40;mai", "@<!-- -->bao and @<!-- -->lan and @<!-- -->mai"),
+  page("*word*@anh", "<em>word</em>@<!-- -->anh"),
+  page("[@thu][ref], so ask @thu", "[@<!-- -->thu][<!-- -->ref], so ask @thu"),
+  // And brackets from those before them, so that they are read as no link and no address of one.
+  page("@mai [@thu][ref]: x @lan", "@mai [@<!-- -->thu][<!-- -->ref]: x @lan"),
+  page("([@thu]\\[ref])", "([@thu][<!-- -->ref])"),
   { html: "@ma<strong>i</strong>", lit: [] },
   { html: "<em>@ma</em>i", lit: [] },
   { html: "@ma<!-- note -->i", lit: [] },

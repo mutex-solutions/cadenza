@@ -1,6 +1,12 @@
 package library
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
+)
 
 // In a post with pages a question names a page, a part of a page or a part
 // alone, and the place always says the page.
@@ -32,3 +38,43 @@ func TestFindPlaceInPages(t *testing.T) {
 		t.Errorf("hint %q", hint)
 	}
 }
+
+// Older apps make a space of every tag in a list of questions, so an @ in one
+// stays with its word.
+func TestAQuestionKeepsAnAtWithItsWord(t *testing.T) {
+	d, html := RenderQuestion(apartRenderer{}, "Use @types/node?", QuestionDetail{Proposal: "@types/node 20"})
+	if strings.Contains(html+d.AskHTML+d.ProposalHTML, mention.Apart) || !strings.Contains(html, "@types/node?") || d.ProposalHTML != "@types/node 20" {
+		t.Errorf("%q, %+v", html, d)
+	}
+}
+
+// The same when an agent asks: with a post, and on its own.
+func TestANewQuestionKeepsAnAtWithItsWord(t *testing.T) {
+	s := &Service{render: apartRenderer{}}
+	const text = "Use @types/node?"
+	if d, html := s.detailOf(PostQuestion{Text: text, Choices: []string{"yes"}, Recommend: "yes"}, nil); d.AskHTML != text || !strings.HasPrefix(html, text) {
+		t.Errorf("with a post: %q, %+v", html, d)
+	}
+	repo := &askedRepo{}
+	thread := &Thread{ID: "artifact", Owner: "owner"}
+	_, err := s.newQuestion(t.Context(), repo, &recorder{repo: repo}, Actor{Owner: "owner", SessionID: "session"}, thread, questionSpec{text: text, quiet: true})
+	if err != nil || repo.asked == nil || repo.asked.TextHTML != text {
+		t.Errorf("on its own: %+v (%v)", repo.asked, err)
+	}
+}
+
+type askedRepo struct {
+	Repo
+	asked *Question
+}
+
+func (r *askedRepo) CreateQuestion(_ context.Context, q *Question) error {
+	r.asked = q
+	return nil
+}
+
+func (r *askedRepo) AddTrace(context.Context, TraceLine) error { return nil }
+
+type apartRenderer struct{}
+
+func (apartRenderer) Render(md string) string { return strings.ReplaceAll(md, "@", "@"+mention.Apart) }
