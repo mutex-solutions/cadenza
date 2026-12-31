@@ -33,11 +33,11 @@ function fakeServer(held: Record<string, Doc> = {}, features: string[] = []) {
   const docs: Record<string, Doc> = { appearance: {}, notes: {}, notifications: {}, sources: {}, ...held };
   let prefs = { ...PREFS };
   const sent: Record<string, Doc[]> = {};
-  const who = { account: "ana" };
+  const who: { account: string; server?: string } = { account: "ana" };
   const call = jest.fn(async (name: string, opts?: { params?: { category: string }; body?: unknown }) => {
     const cat = opts?.params?.category ?? "";
     if (name === "version") return { features };
-    if (name === "me") return { owner_id: who.account };
+    if (name === "me") return { owner_id: who.account, server_id: who.server };
     if (name === "synced-settings") return { settings: docs[cat] };
     if (name === "synced-settings-merge") {
       const inDoc = (opts?.body as { settings: Doc }).settings;
@@ -322,6 +322,68 @@ describe("useSettingsSync", () => {
     expect(server.sent.sources).toEqual([]);
     expect(ref.current!.choice).toEqual(SYNC_OFF);
     await view.unmount();
+  });
+
+  /** Every home server calls its owner the same; its own id tells it from the next one. */
+  describe("on a home server", () => {
+    const stampsKept = () => JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!) as { server?: string };
+    async function synced(first: string | undefined, older = false) {
+      const server = fakeServer();
+      Object.assign(server.who, { account: "o_owner", server: first });
+      const made = setup(server, [home]);
+      const view = await render(<made.Probe list={[home]} />);
+      await act(async () => void (await made.ref.current!.turnOn(home.url, ["appearance"])));
+      await act(() => made.ref.current!.syncNow());
+      await view.unmount();
+      // As the version before kept it.
+      if (older) mockKept.set(STORE_KEYS.settingsSyncStamps, JSON.stringify({ ...stampsKept(), server: undefined }));
+      server.sent.appearance = [];
+      await render(<made.Probe list={[home]} />);
+      return { ...made, server };
+    }
+
+    it("turns off, sending nothing, when another server is there with the same owner name", async () => {
+      const { ref, server, setAppearance } = await synced("one");
+      server.who.server = "two";
+      const before = structuredClone(server.docs);
+      await act(() => ref.current!.syncNow());
+      expect(server.sent.appearance).toEqual([]);
+      expect(server.docs).toEqual(before);
+      expect(setAppearance).not.toHaveBeenCalled();
+      expect(ref.current!.choice).toEqual(SYNC_OFF);
+    });
+
+    it("goes on after a restart on the same server", async () => {
+      const { ref, server } = await synced("one");
+      await act(() => ref.current!.syncNow());
+      expect(server.sent.appearance).toHaveLength(1);
+      expect(ref.current!.choice.on).toBe(true);
+    });
+
+    it("takes the server that is there for a choice of an older version, once, also when the round fails", async () => {
+      const { ref, server } = await synced("one", true);
+      const answer = server.call.getMockImplementation()!;
+      server.call.mockImplementation(async (name, opts) => {
+        if (name === "synced-settings-merge") throw new Error("away");
+        return answer(name, opts);
+      });
+      await act(async () => expect(ref.current!.syncNow()).rejects.toThrow("away"));
+      server.call.mockImplementation(answer);
+      expect(ref.current!.choice.on).toBe(true);
+      expect(stampsKept().server).toBe("one");
+      server.who.server = "two";
+      await act(() => ref.current!.syncNow());
+      expect(server.sent.appearance).toEqual([]);
+      expect(ref.current!.choice).toEqual(SYNC_OFF);
+    });
+
+    it.each([undefined, "one"])("goes on when the server is too old to say its id (known before: %s)", async (first) => {
+      const { ref, server } = await synced(first);
+      server.who.server = undefined;
+      await act(() => ref.current!.syncNow());
+      expect(server.sent.appearance).toHaveLength(1);
+      expect(ref.current!.choice.on).toBe(true);
+    });
   });
 
   it.each([0, 5])("can keep this phone's settings instead (source stamp %i)", async (t) => {

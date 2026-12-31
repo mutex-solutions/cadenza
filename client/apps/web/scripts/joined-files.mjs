@@ -17,6 +17,7 @@ export const JOINED = {
       "app/settingsHere.ts",
       "app/settingsSync.ts",
       "app/shell/CornerNote.tsx",
+      "app/syncOwner.ts",
       "app/unsentStore.ts",
       "app/useCopy.ts",
       "features/artifact/drawing/keptInNote.ts",
