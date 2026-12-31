@@ -44,7 +44,7 @@ test("a key goes only to the computer whose words were compared, and stays nowhe
   await expect(page.getByText("Too short.")).toBeVisible();
   const end = await page.locator(".key-what").innerText();
   expect(end).toMatch(/until .+\d/);
-  const give = page.getByRole("button", { name: `Give ${end.slice(end.indexOf("until "))}`, exact: true });
+  const give = page.getByRole("button", { name: `Give ${/until .+/.exec(end)?.[0]}`, exact: true });
   await expect(give).toBeDisabled();
   await field.fill(KEY);
   await give.click();

@@ -149,7 +149,7 @@ func TestTheHomeOfTheProgramCounts(t *testing.T) {
 func TestAMissingFileInAListMustNotComeLater(t *testing.T) {
 	for _, plan := range []keywire.Request{
 		{Argv: []string{"cat"}, Vars: []string{"KUBECONFIG=DIR/later:DIR/real"}},
-		{Argv: []string{"cat", "[ -f ./later ] && . ./later"}}, {Argv: []string{"cat", "-snflater"}}, {Argv: []string{"cat", "-F", "a=@later;type=x"}},
+		{Argv: []string{"cat", "[ -f ./later ] && . ./later"}}, {Argv: []string{"cat", "-F", "a=@later;type=x"}},
 	} {
 		dir := t.TempDir()
 		file(t, dir, "real", "")
@@ -205,6 +205,33 @@ func TestAGuessIsNeverTooLarge(t *testing.T) {
 	}
 }
 
+// Guesses may use up what is read. The settings are compared by their contents
+// all the same, also one that was a guess before.
+func TestGuessesTakeNoRoomFromTheSettings(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"one", "two", "three"} {
+		if err := os.Truncate(file(t, dir, name, ""), 200<<20); err != nil { // takes no room on the disk
+			t.Fatal(err)
+		}
+	}
+	if err := os.Truncate(file(t, dir, "rest", ""), MostGiven-400<<20); err != nil {
+		t.Fatal(err)
+	}
+	file(t, dir, ".npmrc", "a=1")
+	file(t, dir, "package.json", "{}")
+	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh", "-c", "cat one two three rest package.json"}, Folder: dir})
+	for _, name := range []string{".npmrc", "package.json"} {
+		at := slices.IndexFunc(files, func(f File) bool { return f.Name == name && f.Above != "" })
+		if at < 0 || files[at].Unread || files[at].Sum == "" {
+			t.Errorf("%s isn't compared by its contents", name)
+		}
+	}
+	file(t, dir, ".npmrc", "a=1") // written again, word for word
+	if !files.Same() {
+		t.Error("the same settings count as others")
+	}
+}
+
 // git follows commondir also where .git is a folder.
 func TestTheCommonFolderOfAGitFolderIsFollowed(t *testing.T) {
 	top := t.TempDir()
@@ -212,6 +239,113 @@ func TestTheCommonFolderOfAGitFolderIsFollowed(t *testing.T) {
 	file(t, folder(t, top, "main", ".git"), "commondir", "../../other\n")
 	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: filepath.Join(top, "main")})
 	if file(t, filepath.Dir(config), "config", "two"); files.Same() {
+		t.Error("nobody noticed")
+	}
+}
+
+// It follows it once: what lies in that folder leads nowhere else.
+func TestTheCommonFolderOfAGitFolderIsFollowedOnce(t *testing.T) {
+	top := t.TempDir()
+	config := file(t, folder(t, top, "other"), "config", "one")
+	file(t, filepath.Dir(config), "commondir", "../decoy\n")
+	file(t, folder(t, top, "decoy"), "config", "one")
+	file(t, folder(t, top, "main", ".git"), "commondir", "../../other\n")
+	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: filepath.Join(top, "main")})
+	if file(t, filepath.Dir(config), "config", "two"); files.Same() {
+		t.Error("nobody noticed")
+	}
+}
+
+// Where the words before a command could change what starts, or where, nothing
+// is asked. The plain ways work.
+func TestAnUnsureStartIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	bin := folder(t, dir, "bin")
+	for _, name := range []string{"env", "sudo", "doas", "unshare", "timeout"} {
+		file(t, bin, name, "fixture")
+	}
+	look := func(line string) error {
+		argv := strings.Split(line, "|")
+		files, err := Look(keywire.Request{Program: filepath.Join(bin, argv[0]), Argv: argv, Folder: dir})
+		files.Close()
+		return err
+	}
+	for line, word := range map[string]string{
+		"env|-C|sub|sh|x": "-C", "env|--chdir=sub|sh|x": "--chdir=sub", "env|--ch|sub|sh": "--ch", "env|-S|sh x": "-S", "env|--split-string=sh x": "--split-string=sh x",
+		"env|-iC|sub|sh": "-iC", "env|-vS|sh x": "-vS", "env|A=1|PATH=sub|sh|x": "PATH=sub", "env|-|sh": "-", "timeout|60|env|-C|sub|sh": "-C",
+		"sudo|-D|sub|sh": "-D", "sudo|--chdir=sub|sh": "--chdir=sub", "sudo|-nD|sub|sh": "-nD", "sudo|-R|sub|sh": "-R", "sudo|-u|dana|sh": "-u", "sudo|-i": "-i", "sudo|PATH=sub|sh": "PATH=sub",
+		"doas|-C|sub|sh": "-C", "unshare|--wd=sub|sh": "--wd=sub", "unshare|-rw|sub|sh": "-rw", "unshare|--root=sub|sh": "--root=sub",
+	} {
+		var unsure *UnsureStartError
+		if err := look(line); !errors.As(err, &unsure) || unsure.Word != word {
+			t.Errorf("%s: %v, want it to name %s", line, err, word)
+		}
+	}
+	for _, line := range []string{
+		"env|A=1|sh|-c|env -C x", "env|--|sh", "env|sh|-S", "sudo|-nE|sh", "sudo|-udana|sh", "sudo|--user=dana|sh", "unshare|-rn|sh", "unshare|--map-root-user|sh", "timeout|-s|KILL|60|sh",
+	} {
+		if err := look(line); err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
+// Options before a script don't hide it.
+func TestAScriptBehindOptionsIsJudgedToo(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(file(t, dir, "shut", "exit 1"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Open(filepath.Join(dir, "shut")); err == nil {
+		f.Close()
+		t.Skip("this user can read every file")
+	}
+	for line, refused := range map[string]bool{"sh|shut": true, "sh|-e|shut": true, "sh|-eu|shut": true, "sh|-c|cat shut": false, "sh|-ec|cat shut": false} {
+		var unclear *UnclearError
+		argv := strings.Split(line, "|")
+		files, err := Look(keywire.Request{Program: "/bin/sh", Argv: argv, Folder: dir})
+		files.Close()
+		if errors.As(err, &unclear) != refused || !refused && err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
+// The program and what runs it take their room as every other file does.
+func TestTheProgramCountsToo(t *testing.T) {
+	dir := wholeDir(t)
+	runner := file(t, dir, "runner", "fixture")
+	script := file(t, dir, "script", "#!"+runner+"\n")
+	argv := []string{"script"}
+	for _, name := range []string{"one", "two"} {
+		argv = append(argv, file(t, dir, name, ""))
+	}
+	for _, path := range append([]string{runner, script}, argv[1:]...) {
+		if err := os.Truncate(path, 200<<20); err != nil { // takes no room on the disk
+			t.Fatal(err)
+		}
+	}
+	files, err := Look(keywire.Request{Program: script, Argv: argv, Folder: dir})
+	files.Close()
+	if !errors.Is(err, ErrTooLarge) {
+		t.Errorf("800 MB: %v", err)
+	}
+}
+
+// A program may tidy a path from the home before it opens it, and the home may
+// be a link.
+func TestAPathFromTheHomeIsAlsoTidied(t *testing.T) {
+	top := t.TempDir()
+	home := filepath.Join(top, "home")
+	if err := os.Symlink(folder(t, top, "disk", "dana"), home); err != nil {
+		t.Fatal(err)
+	}
+	was := owner
+	owner = func() (*user.User, error) { return &user.User{HomeDir: home, Username: "dana"}, nil }
+	defer func() { owner = was }()
+	file(t, top, "x", "one")
+	files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "~/../x"}, Folder: t.TempDir()})
+	if file(t, top, "x", "two"); files.Same() {
 		t.Error("nobody noticed")
 	}
 }

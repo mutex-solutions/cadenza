@@ -262,13 +262,28 @@ func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		session()
 		f.ask(out, p)
 	default:
-		if f.mode == "start limit" && strings.HasSuffix(r.URL.Path, "/"+w.OpStart) {
-			out.Header().Set("Retry-After", "90")
-			out.WriteHeader(http.StatusTooManyRequests)
-			return
+		if !f.refusesStart(out, r.URL.Path) {
+			send(f.operation(r.URL.Path, p, token))
 		}
-		send(f.operation(r.URL.Path, p, token))
 	}
+}
+
+// refusesStart answers a start as the mode says.
+func (f *keyFixture) refusesStart(out http.ResponseWriter, path string) bool {
+	reason, conflict := strings.CutPrefix(f.mode, "conflict ")
+	switch {
+	case !strings.HasSuffix(path, "/"+w.OpStart):
+		return false
+	case f.mode == "start limit":
+		out.Header().Set("Retry-After", "90")
+		out.WriteHeader(http.StatusTooManyRequests)
+	case conflict:
+		out.WriteHeader(http.StatusConflict)
+		send(out, &spec.Error{Error: spec.ErrorBody{Kind: "conflict", Reason: reason}})
+	default:
+		return false
+	}
+	return true
 }
 
 func send(out http.ResponseWriter, v any) { _ = json.NewEncoder(out).Encode(v) }

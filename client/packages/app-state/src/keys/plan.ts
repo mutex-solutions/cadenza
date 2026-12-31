@@ -83,10 +83,10 @@ export const isPasskey = (r: SignedRequest): boolean => r.fields[0]?.kind === "p
 
 /**
  * An agent's words as they stand inside the quotes of a card: no sign of theirs ends those, or what follows would read
- * as the card's own.
+ * as the card's own, and none joins the quote before them.
  */
 export const ownWords = (text: string): string =>
-  text.replace(/["\u02ba\u02dd\u02ee\u201c-\u201f\u2033\u2036\u275d\u275e\u301d-\u301f\uff02]/g, "'");
+  text.replace(/^\p{M}+/u, "").replace(/["\u02ba\u02dd\u02ee\u201c-\u201f\u2033\u2036\u275d\u275e\u301d-\u301f\uff02]/g, "'");
 
 /** The agent as people know it; a computer signs "claude-code", in any case. Any other name is its own word for itself: in quotes. */
 export const agentOf = ({ agent }: SignedRequest): string => {
@@ -109,38 +109,31 @@ export function asksText(r: SignedRequest): string {
 
 const KINDS = { username: "Username", password: "Password", otp: "One-time code", passkey: "Passkey" };
 
+/** What the agent calls a field, in quotes: it is the agent's word. Only the name of its kind is Cadenza's as well. */
+const quoted = ({ kind, label }: AskedField): string => (label.toLowerCase() === kind ? label : `“${ownWords(label)}”`);
+
 /** What stands over a field: its kind, so that a field people can read is never called a password; or what the agent calls it. */
-export const labelOf = ({ kind, label }: AskedField): string => KINDS[kind as "otp"] ?? label;
+export const labelOf = (field: AskedField): string => KINDS[field.kind as "otp"] ?? quoted(field);
 
-/** What the agent calls a username or a password, where that says more than its kind. In quotes: it is the agent's word. */
-export const calledOf = ({ kind, label }: AskedField): string | undefined =>
-  (kind === "username" || kind === "password") && label.toLowerCase() !== kind ? `“${ownWords(label)}”` : undefined;
+/** What the agent calls a username or a password, where that says more than its kind. */
+export const calledOf = (field: AskedField): string | undefined =>
+  (field.kind === "username" || field.kind === "password") && field.label.toLowerCase() !== field.kind ? quoted(field) : undefined;
 
-/** "Key ID" becomes "key ID", and "API key" stays. */
-const low = (name: string) => (/^.[A-Z]/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1));
+/** "One-time code" becomes "one-time code". What stands in quotes stays as it is. */
+const low = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
 
 const alone = (fields: AskedField[], { kind }: AskedField) => fields.filter((f) => f.kind === kind).length < 2;
 
-/**
- * A word without a sign that ends or joins sentences: no punctuation and no symbol of any script, but for - and _. Some
- * letters look like one: the modifiers of every script, of which only those that repeat or lengthen what stands before
- * them count, the clicks of African languages, and a few dots. Two zeros of Arabic look like a full stop, so such a zero
- * has to follow another digit. Made from a string: the phone's build would else write out a large table for the classes.
- */
-const WORD =
-  "(?:[^\\s\\p{P}\\p{S}\\p{Lm}\\u01c0-\\u01c3\\u1427-\\u1429\\ua78f\\u0660-\\u0669\\u06f0-\\u06f9][\\u0e46\\u0ec6\\u3005\\u303b\\u309d\\u309e\\u30fc-\\u30fe\\uff70]*|[-_]|[\\u0661-\\u0669\\u06f1-\\u06f9][\\u0660\\u06f0]*)+";
-/** A label that is a name of at most three words: only such a one may stand in a sentence of Cadenza's own. */
-const NAME = new RegExp(`^${WORD}( ${WORD}){0,2}$`, "u");
+/** Whether a label is a name and no sentence: only such a one stands in a sentence of Cadenza's own, in quotes. */
+const isName = ({ label }: AskedField) => label.trim().split(/\s+/).length < 4;
 
 /**
- * "Username and password", or two passwords by what the agent calls them: in quotes where that is more than a name. A
- * receipt says what was asked for, never a value.
+ * "Username and password", or two passwords by what the agent calls them. A receipt says what was asked for, never a
+ * value.
  */
 export const thingsText = (fields: AskedField[]): string => {
-  const own = (field: AskedField) => (field.kind === "password" && !alone(fields, field) ? field.label : labelOf(field));
-  const name = (field: AskedField) =>
-    NAME.test(own(field)) || KINDS[field.kind as "otp"] === own(field) ? own(field) : `“${ownWords(own(field))}”`;
+  const name = (field: AskedField) => (field.kind === "password" && !alone(fields, field) ? quoted(field) : labelOf(field));
   return listed(fields.map((field, i) => (i ? low(name(field)) : name(field))));
 };
 
@@ -150,9 +143,9 @@ export const thingsText = (fields: AskedField[]): string => {
  */
 function yours({ fields }: SignedRequest): string {
   const byKind = (field: AskedField) => (alone(fields, field) ? KINDS[field.kind as "otp"] : undefined);
-  if (fields.some((field) => !byKind(field) && (field.kind === "username" || !NAME.test(field.label))))
+  if (fields.some((field) => !byKind(field) && (field.kind === "username" || !isName(field))))
     return fields.length > 1 ? "your details" : "what you enter";
-  return `your ${listed(fields.map((field) => low(byKind(field) ?? field.label)))}`;
+  return `your ${listed(fields.map((field) => low(byKind(field) ?? quoted(field))))}`;
 }
 
 /** The sentence about how the values get there, in pieces: code is a variable's name. On a page it also says who could read them. */
@@ -184,13 +177,14 @@ export const couldText = (r: SignedRequest): string =>
     : "The agent doesn’t get this key from Cadenza, but a program it runs could reveal it.";
 
 /**
- * What else its helper signed: that the agent can write to the program while it runs, settings that the program reads by itself, and what may stay of
- * it there. A line each, and none where nothing does. A swap others may read counts only where the helper couldn't lock
- * its memory: a line on every card is read by nobody.
+ * What else a person has to know before they say yes, a line each: that the agent can write to the program, or change
+ * what it uses, and what may stay on the computer. Of a swap only where the helper couldn't lock its memory.
  */
 export const staysTexts = (r: SignedRequest): string[] => [
   ...(r.input ? ["The agent can send the command more to do while it runs."] : []),
   ...(r.settings ? ["It also uses settings from its folder and your home folder."] : []),
+  // Always, for a program that gets a key: no look at files finds all that it uses.
+  ...(r.method === "fill" ? [] : ["Your agent can change files this command uses."]),
   ...(r.swap && r.unlocked ? [`${r.fields.length > 1 ? "They" : "It"} may end up on the computer’s disk.`] : []),
   ...(r.keeps ? ["This browser keeps what is filled in."] : []),
 ];

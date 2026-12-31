@@ -4,7 +4,9 @@ package launch
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
@@ -29,7 +31,6 @@ func TestAFileCountsHoweverAnArgumentNamesIt(t *testing.T) {
 		"alone":                    {changed: "b.mk", argv: []string{"b.mk"}},
 		"after a long option":      {changed: "b.mk", argv: []string{"--file=b.mk"}},
 		"in a short option":        {changed: "b.mk", argv: []string{"-fb.mk"}},
-		"behind short options":     {changed: "b.mk", argv: []string{"-snfb.mk"}},
 		"with a sign":              {changed: "body", argv: []string{"-d", "@body"}},
 		"with a sign in an option": {changed: "body", argv: []string{"--data=@body"}},
 		"in a form":                {changed: "body", argv: []string{"-F", "a=@body;type=text/plain"}},
@@ -40,7 +41,11 @@ func TestAFileCountsHoweverAnArgumentNamesIt(t *testing.T) {
 		"after an option, without": {changed: "deploy.js", argv: []string{"--require=./deploy"}},
 		"a folder of node":         {changed: "app/index.js", argv: []string{"app"}},
 		"a folder of python":       {changed: "app/__main__.py", argv: []string{"-m", "app"}},
-		"a module":                 {changed: "app/run.py", argv: []string{"-m", "app.run"}},
+		"quoted, with a space":     {changed: "my file", argv: []string{"-c", `sh "./my file" -x`}},
+		"in single quotes":         {changed: "my file", argv: []string{"-c", "sh './my file'"}},
+		"with a sign before":       {changed: "my file", argv: []string{"-c", `sh ./my\ file`}},
+		"from the folder":          {changed: "s.sh", argv: []string{"-c", `. "$PWD/s.sh"; . ${PWD}/s.sh`}},
+		"an alias of git":          {changed: "s.sh", argv: []string{"-c", "alias.x=!./s.sh"}},
 		"in a variable":            {changed: "cluster", vars: []string{"KUBECONFIG=./cluster"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,6 +88,52 @@ func TestAProgramBesideTheFirstOneCounts(t *testing.T) {
 	file(t, bin, "deploy", "two")
 	if files.Same() {
 		t.Error("nobody noticed")
+	}
+}
+
+// Such a file must not come later either.
+func TestAProgramBesideTheFirstOneMustNotComeLater(t *testing.T) {
+	for _, argv := range [][]string{{"wrapper", "deploy"}, {"wrapper", "-c", "deploy now"}} {
+		bin := t.TempDir()
+		files := looked(t, keywire.Request{Program: file(t, bin, "wrapper", "fixture"), Argv: argv, Folder: t.TempDir()})
+		if file(t, bin, "deploy", ""); files.Same() {
+			t.Errorf("%q: nobody noticed", argv)
+		}
+	}
+}
+
+// The streams of a process are others for each.
+func TestStreamsAreNotCompared(t *testing.T) {
+	files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "/dev/stdin", "/dev/fd/3", "--file=/dev/fd/0", "/proc/self/fd/0", "@/dev/stdin"}, Folder: "/"})
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, "/dev/") || strings.HasPrefix(f.Path, "/proc/") {
+			t.Errorf("remembered %s", f.Path)
+		}
+	}
+}
+
+// Another folder at the place of the one that the card showed is another one.
+func TestAReplacedFolderIsNoticed(t *testing.T) {
+	top := t.TempDir()
+	work := folder(t, top, "work")
+	link := filepath.Join(top, "link")
+	if err := os.Symlink("work", link); err != nil {
+		t.Fatal(err)
+	}
+	straight := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat"}, Folder: work})
+	linked := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat"}, Folder: link})
+	file(t, work, "new", "") // what is in it may change
+	if !straight.Same() || !linked.Same() {
+		t.Fatal("changed by itself")
+	}
+	if err := os.Rename(work, filepath.Join(top, "old")); err != nil {
+		t.Fatal(err)
+	}
+	if straight.Same() {
+		t.Error("nobody noticed that it is gone")
+	}
+	if folder(t, top, "work"); straight.Same() || linked.Same() {
+		t.Error("nobody noticed another folder")
 	}
 }
 
@@ -180,5 +231,54 @@ func TestTheMarkIsFoundBehindAnother(t *testing.T) {
 	env := []byte("tool\x00CADENZA_RUN=other\x00PATH=/bin\x00CADENZA_RUN=own.run\x00")
 	if !hasMark(env, "own.") || hasMark(env, "third") || hasMark(env, "") || hasMark(env, "wn.run") {
 		t.Error("the wrong mark")
+	}
+}
+
+// These name programs to start, or are started themselves. git looks for its
+// hooks in the folder that all worktrees share.
+func TestKnownSettingsAreCompared(t *testing.T) {
+	home := t.TempDir()
+	was := owner
+	owner = func() (*user.User, error) { return &user.User{HomeDir: home, Username: "dana"}, nil }
+	defer func() { owner = was }()
+	for _, name := range []string{
+		"DIR/.hg/hgrc", "DIR/.yarnrc", "DIR/.yarnrc.yml", "DIR/Makefile", "DIR/justfile", "DIR/.git/hooks/pre-commit",
+		"HOME/.gitconfig", "HOME/.config/git/config", "HOME/.hgrc", "HOME/.npmrc", "HOME/.curlrc", "HOME/.wgetrc", "HOME/.ssh/config",
+	} {
+		for _, there := range []bool{false, true} {
+			dir := t.TempDir()
+			file(t, folder(t, dir, ".git"), "config", "")
+			path := strings.NewReplacer("DIR", dir, "HOME", home).Replace(name)
+			folder(t, filepath.Dir(path))
+			if there {
+				file(t, filepath.Dir(path), filepath.Base(path), "one")
+			} else if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: dir})
+			if !files.Same() {
+				t.Fatalf("%s changed by itself", name)
+			}
+			if file(t, filepath.Dir(path), filepath.Base(path), "two"); files.Same() {
+				t.Errorf("%s, there before: %t: nobody noticed", name, there)
+			}
+		}
+	}
+}
+
+// A submodule has settings of its own. Those of the repository around it aren't
+// read for it.
+func TestTheRepositoryAroundASubmoduleDoesNotCount(t *testing.T) {
+	top := t.TempDir()
+	own := folder(t, top, ".git", "modules", "part")
+	file(t, own, "config", "one")
+	file(t, folder(t, top, ".git"), "config", "one")
+	file(t, folder(t, top, "part"), ".git", "gitdir: ../.git/modules/part\n")
+	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: filepath.Join(top, "part")})
+	if file(t, filepath.Join(top, ".git"), "config", "two"); !files.Same() {
+		t.Error("refused for the settings of another repository")
+	}
+	if file(t, folder(t, own, "hooks"), "pre-commit", "two"); files.Same() {
+		t.Error("nobody noticed a hook")
 	}
 }

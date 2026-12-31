@@ -194,7 +194,7 @@ function Scope(props: { end: string; request: SignedRequest; view: CardView; dis
           onPick={props.onPick}
         />
       ) : null}
-      {pick ? <KeyClock big={fill ? words.pageAgain : words.andAny} small={words.until(props.end)} /> : null}
+      {pick ? <KeyClock big={fill ? words.pageAgain : words.andAny} small={words.until(props.end)} note={words.important} /> : null}
     </KeyBox>
   );
 }

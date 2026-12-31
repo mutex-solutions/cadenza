@@ -32,6 +32,7 @@ type File struct {
 	Search  string `json:",omitempty"` // the folders of that search. Of the program: the ones of its PATH
 	Above   string `json:",omitempty"` // the folder in which, and above which, Name was looked for instead
 	Unread  bool   `json:",omitempty"` // its contents aren't compared: there was no room for them
+	Folder  bool   `json:",omitempty"` // the one that the command runs in: only which one it is counts
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
 	By      bool   `json:",omitempty"` // a first line led to it
@@ -77,9 +78,9 @@ type looking struct {
 	resolved       string // the folder as the system calls it, once that was asked for
 	beside         string // the program's own folder, if it is searched too
 	files          Files
-	guessing       bool  // what comes now is only found by its name
-	given          bool  // the program is done, and what it is given is next
-	read           int64 // of that
+	guessing       bool // what comes now is only found by its name
+	always         bool // what comes now is read whatever room is left
+	read           int64
 	tooLarge       bool
 }
 
@@ -90,11 +91,27 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 	if !l.follow(plan.Program) {
 		return &UnclearError{plan.Program}
 	}
-	l.given = true
+	l.inFolder()
 	if err := l.started(plan); err != nil {
 		return err
 	}
 	return l.arguments(given(plan))
+}
+
+// inFolder remembers which folder the command runs in: another one at its place
+// has other files.
+func (l *looking) inFolder() {
+	held, err := hold(l.folder)
+	if err != nil {
+		return // it can't start there either
+	}
+	info, err := held.Stat()
+	if err != nil || !info.IsDir() {
+		_ = held.Close()
+		return
+	}
+	f := stampOf(info)
+	l.files = append(l.files, File{Path: l.folder, Folder: true, Dev: f.Dev, Ino: f.Ino, held: held})
 }
 
 func (l *looking) knows(path string) bool {
@@ -121,7 +138,7 @@ func (l *looking) add(path string, as File) bool {
 
 // fits counts what sumOf will read of a file that isn't known yet.
 func (l *looking) fits(info os.FileInfo) bool {
-	if !l.given || info.Size() > mostRead {
+	if l.always || info.Size() > mostRead {
 		return true
 	}
 	if l.read+info.Size() > MostGiven {
@@ -166,8 +183,21 @@ func (all Files) Same() bool {
 	return !slices.ContainsFunc(all, func(f File) bool { return !f.same() })
 }
 
+func (f File) sameFolder() bool {
+	info, err := os.Stat(f.Path)
+	if err != nil {
+		return false
+	}
+	now := stampOf(info)
+	return now.Dev == f.Dev && now.Ino == f.Ino
+}
+
 func (f File) same() bool {
 	switch {
+	case f.Folder:
+		return f.sameFolder()
+	case f.Name == gitHooks:
+		return sumOfHooks(f.Above) == f.Sum
 	case f.Above != "":
 		if settingsAt(f.Name, f.Above) != f.Path {
 			return false
@@ -181,6 +211,10 @@ func (f File) same() bool {
 		info, err := os.Stat(f.Path)
 		return f.Path == "" || err != nil || !info.Mode().IsRegular()
 	}
+	return f.sameContents()
+}
+
+func (f File) sameContents() bool {
 	info, err := os.Stat(f.Path)
 	if err != nil {
 		return false
@@ -226,8 +260,8 @@ func (all Files) Close() {
 	}
 }
 
-// lookAt remembers the file at path. One of known that is this very file was
-// read already, by whatever path. Any other is read if it fits. If it doesn't, a
+// lookAt remembers the file at path. One of known that is this very file may
+// have been read already, by whatever path. Any other is read if it fits. If it doesn't, a
 // guess is remembered without that.
 func lookAt(path string, known Files, fits func(os.FileInfo) bool, guess bool) (File, bool) {
 	held, err := hold(path)
@@ -249,7 +283,7 @@ func lookAt(path string, known Files, fits func(os.FileInfo) bool, guess bool) (
 	f := stampOf(info)
 	f.Path, f.held = path, held
 	if twin := known.twin(info); twin != nil {
-		f.Sum, f.Unread = twin.Sum, twin.Unread
+		f.Sum = twin.Sum
 	} else if fits(info) {
 		f.Sum = sumOf(path, info)
 	} else if f.Unread = guess; !guess {
@@ -259,10 +293,11 @@ func lookAt(path string, known Files, fits func(os.FileInfo) bool, guess bool) (
 	return f, true
 }
 
-// twin is the one of them that is the file info is about, unchanged.
+// twin is the one of them that is the file info is about, unchanged. One that
+// wasn't read for want of room is none.
 func (all Files) twin(info os.FileInfo) *File {
 	for i := range all {
-		if !all[i].Gone && all[i].is(info) {
+		if !all[i].Gone && !all[i].Unread && all[i].is(info) {
 			return &all[i]
 		}
 	}

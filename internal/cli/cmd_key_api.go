@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -63,6 +64,8 @@ type keyAnswer struct {
 	ok      bool          // state is an answer
 	unknown bool          // the server's own word that it knows no such request of this computer
 	wait    time.Duration // it took no call, and takes the next one after this
+	away    bool          // it can't be reached, or is in trouble: later it may be there
+	reason  string        // why it refused, where that helps the agent
 }
 
 // longestQuiet is how long the helper asks nothing at the most, whatever the
@@ -101,22 +104,35 @@ func (k *keyAgent) say(ctx context.Context, s w.Statement) keyAnswer {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, e := client.Do(req)
 	if e != nil {
-		return keyAnswer{}
+		return keyAnswer{away: true}
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusTooManyRequests {
+	return readKeyAnswer(resp, s.ID)
+}
+
+// readKeyAnswer reads what a server says to a signed call about the request id.
+func readKeyAnswer(resp *http.Response, id string) keyAnswer {
+	body := json.NewDecoder(io.LimitReader(resp.Body, 65536))
+	var said spec.Error
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		var state w.State
+		if body.Decode(&state) != nil || state.ID != id {
+			return keyAnswer{}
+		}
+		return keyAnswer{state: state, ok: true}
+	case resp.StatusCode == http.StatusTooManyRequests:
 		return keyAnswer{wait: min(max(retryAfter(resp.Header.Get("Retry-After")), time.Second), longestQuiet)}
-	}
-	if resp.StatusCode == http.StatusForbidden {
-		var said spec.Error
-		read := json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&said) == nil
-		return keyAnswer{unknown: read && said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature}
-	}
-	var state w.State
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&state) != nil || state.ID != s.ID {
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return keyAnswer{away: true}
+	case body.Decode(&said) != nil:
 		return keyAnswer{}
+	case resp.StatusCode == http.StatusForbidden:
+		return keyAnswer{unknown: said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature}
+	case resp.StatusCode == http.StatusConflict && slices.Contains([]string{kernel.ReasonStartLimit, kernel.ReasonStale}, said.Error.Reason):
+		return keyAnswer{reason: said.Error.Reason}
 	}
-	return keyAnswer{state: state, ok: true}
+	return keyAnswer{}
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)

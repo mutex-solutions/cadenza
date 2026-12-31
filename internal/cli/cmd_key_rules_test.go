@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -125,7 +126,7 @@ func TestKeyHelpExplainsProgramComparison(t *testing.T) {
 	if !strings.Contains(keyHelp, "only the system can change it") {
 		t.Error("missing rule for unreadable programs")
 	}
-	if !strings.Contains(keyHelp, "large or unreadable programs are compared by size and time") {
+	if !strings.Contains(keyHelp, "compared by its size and times only") {
 		t.Error("the help doesn't explain when the helper compares size and time")
 	}
 }
@@ -133,7 +134,7 @@ func TestKeyHelpExplainsProgramComparison(t *testing.T) {
 // What the help says of the input, of variables and of files is what the tests of
 // those show.
 func TestKeyHelpSaysWhatACommandGets(t *testing.T) {
-	for _, s := range []string{"A command gets no input from you.", "With --input it does", "Only names of a secret or a login are", "x, --file=x, -fx, @x, x for x.js", "in a container or a sandbox on Linux the key ends with\n  whoever asked", "Elsewhere a running command goes on until it ends, Stop or the end of the time.", "-- env NAME=VALUE PROGRAM", "Without --submit no button is pressed."} {
+	for _, s := range []string{"A command gets no input from you.", "With --input it does", "Only names of a secret or a login are", "in a container or a sandbox on Linux the key ends with\n  whoever asked", "Elsewhere a running command goes on until it ends, Stop or the end of the time.", "-- env NAME=VALUE PROGRAM", "Without --submit no button is pressed."} {
 		if !strings.Contains(keyHelp, s) {
 			t.Errorf("the help doesn't say %q", s)
 		}
@@ -321,11 +322,23 @@ func TestKeyHelpPromisesOnlyWhatIsSo(t *testing.T) {
 	for _, line := range []string{
 		"If your agent is a script, keep it running while it uses the key.",
 		"later runs get it too, and your human sees it on the card. Only names of a secret or a login are taken,",
+		"A key goes to the command and to every file it uses, and you can change files it uses:",
+		"As a help against mistakes the helper compares some files",
+		"It can't know every file. Later runs aren't compared.",
+		"For something important, fill a page or use a key once",
 		"On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.",
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(keyHelp), " "), line) {
 			t.Errorf("missing: %s", line)
 		}
+	}
+}
+
+// The help says how long a request really waits.
+func TestKeyHelpSaysHowLongToAllow(t *testing.T) {
+	line := fmt.Sprintf("Allow %d minutes to answer, %d for a one-time code;", w.AnswerSeconds/60, w.OTPAnswerSeconds/60)
+	if !strings.Contains(keyHelp, line) || w.AnswerSeconds%60 != 0 || w.OTPAnswerSeconds%60 != 0 {
+		t.Errorf("missing: %s", line)
 	}
 }
 

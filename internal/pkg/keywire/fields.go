@@ -10,11 +10,12 @@ import (
 	"strings"
 )
 
-// Field and site limits are bytes; code deadlines are seconds.
+// Field and site limits are bytes; deadlines are seconds.
 const (
 	MaxFields        = 8
 	MaxLabel         = 64 // as long as a name: a key alone is labelled with its own
 	MaxSite          = 300
+	AnswerSeconds    = 600
 	OTPAnswerSeconds = 120
 	OTPUseSeconds    = 15
 )
