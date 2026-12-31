@@ -115,7 +115,7 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
-  await enterAccount(services, me.owner_id, me.server_id);
+  await enterAccount(services, me.owner_id, me.server_id, me);
   setMe(me);
   noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);

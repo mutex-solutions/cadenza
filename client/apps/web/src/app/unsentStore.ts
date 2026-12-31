@@ -35,6 +35,8 @@ export const words = {
     if (by.startsWith(UNKNOWN) || markOf(source).startsWith(UNKNOWN)) return false;
     // Late words go to the server they were written for, whichever is there now.
     const [signIn = "", server = ""] = by.split("|");
+    // Forgotten since, here or in another tab: nobody could read them.
+    if (signIn !== signInAt(markOf(source)).split("|")[0]) return false;
     const place = `${bare(source)}|${server}`;
     const name = nameOf(place, kind, key);
     write(name, signed(text, signIn));

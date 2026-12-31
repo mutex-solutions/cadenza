@@ -93,7 +93,7 @@ export async function signUpPerson(url: string, sink: SmtpSink, handle: string, 
  * browser does: ask for a code, then send the code the sink caught with the
  * same browser's binding cookie.
  */
-async function signInByCode(url: string, sink: SmtpSink, email: string): Promise<Person> {
+export async function signInByCode(url: string, sink: SmtpSink, email: string): Promise<Person> {
   const before = sink.mail.length;
   const asked = await fetch(`${url}/api/v1/auth/email`, {
     method: "POST",
