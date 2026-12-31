@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"sync"
@@ -161,7 +163,7 @@ func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	}
 	if m.user != "" {
 		if err := c.Auth(smtp.PlainAuth("", m.user, m.pass, m.host)); err != nil {
-			return unavailable("the mail server refused the sign-in", err)
+			return stopped("sign-in", err)
 		}
 	}
 	if err := m.deliver(c, mail); err != nil {
@@ -224,23 +226,39 @@ var ErrNoTLS = &kernel.Error{Kind: kernel.KindUnavailable, Msg: "smtp: the mail 
 
 func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
 	if err := c.Mail(Address(m.from)); err != nil {
-		return unavailable("the mail server refused the sender", err)
+		return stopped("sender", err)
 	}
 	if err := c.Rcpt(Address(mail.To)); err != nil {
-		return unavailable("the mail server refused the address", err)
+		return stopped("address", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return unavailable("sending the message failed", err)
+		return stopped("message", err)
 	}
 	if _, err := w.Write(Message(m.from, mail, time.Now())); err != nil {
 		w.Close()
-		return unavailable("sending the message failed", err)
+		return stopped("message", err)
 	}
 	if err := w.Close(); err != nil {
-		return unavailable("the mail server refused the message", err)
+		return stopped("message", err)
 	}
 	return nil
+}
+
+// stopped says what ended a step: only a final reply is a refusal. A server
+// that hangs, drops the line or defers has nothing against what it was told.
+func stopped(step string, err error) error {
+	var reply *textproto.Error
+	var lost net.Error
+	switch {
+	case errors.As(err, &reply) && reply.Code >= 500:
+		return unavailable("the mail server refused the "+step, err)
+	case errors.As(err, &reply) && reply.Code >= 400:
+		return unavailable("the mail server asks to try again later ("+step+")", err)
+	case errors.As(err, &lost), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return unavailable("the mail server didn't answer ("+step+")", err)
+	}
+	return unavailable("sending stopped at the "+step, err)
 }
 
 func unavailable(msg string, err error) error {
