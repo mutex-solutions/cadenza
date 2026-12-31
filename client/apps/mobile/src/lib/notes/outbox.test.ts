@@ -87,6 +87,17 @@ describe("sendWaiting", () => {
     expect((await s.store.list()).every((r) => r.unsent)).toBe(true);
   });
 
+  it("begins with the note after the one the last round ended at, and with the oldest when that one is gone", async () => {
+    const s = setup(["a", "b", "c"].map((key, i) => note(key, { updatedAt: i })));
+    await s.ready;
+    s.server.down = true;
+    const asked: string[] = [];
+    const round = (after?: string) =>
+      sendWaiting(s.store, { open: () => false, link: s.link, away, after, refused: (_, key) => void asked.push(key) });
+    for (const after of [undefined, "a", "b", "c", "gone"]) await round(after);
+    expect(asked).toEqual(["a", "b", "c", "a", "a"]);
+  });
+
   it("takes the text the source answers with: lines written elsewhere are in it", async () => {
     const s = setup([note("a")]);
     await s.ready;

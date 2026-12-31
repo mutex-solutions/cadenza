@@ -13,7 +13,12 @@ const MINUTE = 60_000;
 type State = "connecting" | "live" | "offline";
 
 function setup(start: State) {
-  const server = noteServer();
+  const fails = { status: 0, only: "" };
+  const server = noteServer(({ method, body }) =>
+    fails.status && method === "POST" && (!fails.only || (body as { body?: string } | undefined)?.body === fails.only)
+      ? { status: fails.status, body: { error: { kind: "internal", message: "failed" } } }
+      : undefined,
+  );
   const asked: number[] = [];
   const client = createClient({
     fetch: (...args) => {
@@ -24,12 +29,17 @@ function setup(start: State) {
   let state = start;
   const heard = new Set<() => void>();
   const connection = { getState: () => ({ connection: state }), subscribe: (f: () => void) => (heard.add(f), () => void heard.delete(f)) };
-  const text = { title: "Trip", body: "pack", files: [] };
-  keepUnsentNote("e1", { scope: "home", note: "d:n1", at: 1, kept: { text, state: new NoteHold(client).snapshot() } });
+  const keep = (body: string, n = 1) => {
+    const text = { title: "Trip", body, files: [] };
+    keepUnsentNote(`e${n}`, { scope: "home", note: `d:n${n}`, at: n, kept: { text, state: new NoteHold(client).snapshot() } });
+  };
+  keep("pack");
   const sources = { getState: () => ({ sources: [] }), scope: () => undefined };
   stop = sendKeptNotes(connection, (id) => sendSourceNotes(client, sources, id));
   return {
     server,
+    fails,
+    keep,
     asked,
     says(next: State) {
       state = next;
@@ -85,4 +95,24 @@ it("asks a server that is away for an hour once a minute at the most, and nothin
   s.asked.length = 0;
   await vi.advanceTimersByTimeAsync(60 * MINUTE);
   expect([s.asked.length, vi.getTimerCount()]).toEqual([0, 0]);
+});
+
+it.each([500, 502, 503])("sends it after the server answered %i once", async (status) => {
+  const s = setup("live");
+  s.fails.status = status;
+  await vi.advanceTimersByTimeAsync(100);
+  expect(unsentNotes("home")).toHaveLength(1);
+  s.fails.status = 0;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect([s.server.notes.size, s.server.versions("t_1")]).toEqual([1, ["pack"]]);
+});
+
+it("sends the others beside a text the server always fails at", async () => {
+  const s = setup("live");
+  Object.assign(s.fails, { status: 500, only: "pack" });
+  s.keep("two", 2);
+  s.keep("three", 3);
+  await vi.advanceTimersByTimeAsync(2 * MINUTE);
+  expect([...s.server.notes.values()].flatMap((n) => n.versions.map((v) => v.body))).toEqual(["two", "three"]);
+  expect(unsentNotes("home")).toHaveLength(1);
 });

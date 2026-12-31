@@ -7,6 +7,10 @@ describe("retryDelay", () => {
   it("backs off from 2 s and settles at 30 s", () => {
     expect([0, 1, 2, 3, 4, 10].map((n) => retryDelay(n))).toEqual([2000, 4000, 8000, 16000, 30000, 30000]);
   });
+
+  it("grows on to the longest pause it is given", () => {
+    expect([3, 4, 7, 8, 5000].map((n) => retryDelay(n, undefined, 300_000))).toEqual([16_000, 32_000, 256_000, 300_000, 300_000]);
+  });
 });
 
 it("waits at least as long as the server says before asking again", () => {
