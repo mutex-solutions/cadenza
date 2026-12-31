@@ -205,6 +205,54 @@ func TestKeyAsksNothingForTooMuchToRead(t *testing.T) {
 	}
 }
 
+// Where a word could change what starts, or where, the agent hears which one and
+// what works instead.
+func TestKeyAsksNothingForAnUnsureStart(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	for word, argv := range map[string][]string{"-C": {"-C", "/", "/bin/sh"}, "PATH=/tmp": {"PATH=/tmp", "sh"}, "-S": {"-S", "sh x"}} {
+		got := run(3, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--", "/usr/bin/env"}, argv)...)
+		if !strings.Contains(got, "no key: unclear. With "+word+" ") || !strings.Contains(got, "env NAME=VALUE PROGRAM") {
+			t.Errorf("%s: %q", word, got)
+		}
+	}
+	f.Lock()
+	defer f.Unlock()
+	if f.plan.ID != "" {
+		t.Error("somebody was asked")
+	}
+}
+
+// Another folder at the place of the one on the card has other files.
+func TestKeyDoesNotStartInAReplacedFolder(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	top := t.TempDir()
+	work := filepath.Join(top, "work")
+	must(t, os.Mkdir(work, 0o700))
+	t.Chdir(work)
+	f.asked = func() {
+		must(t, os.Rename(work, filepath.Join(top, "old")))
+		must(t, os.Mkdir(work, 0o700))
+	}
+	if got := run(3, "use", "TOKEN", "--why", "read", "--", "/bin/sh", "-c", "exit 6"); !strings.Contains(got, "no key: changed.") {
+		t.Errorf("%q", got)
+	}
+}
+
+// /dev/stdin is another file in the helper than in the program.
+func TestKeyProgramMayReadItsStream(t *testing.T) {
+	in, err := os.CreateTemp(t.TempDir(), "input")
+	must(t, err)
+	defer in.Close()
+	_, err = in.WriteString("from-the-stream\n")
+	must(t, err)
+	_, err = in.Seek(0, 0)
+	must(t, err)
+	_, run, _ := keyRunnerWithInput(t, in)
+	if got := run(0, "use", "TOKEN", "--input", "--why", "read", "--", "/bin/cat", "/dev/stdin"); !strings.Contains(got, "from-the-stream") {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestKeyWithExplicitInterpreter(t *testing.T) {
 	dir := t.TempDir()
 	reader := filepath.Join(dir, "reader")

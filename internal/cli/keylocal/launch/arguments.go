@@ -12,10 +12,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
-// What a command really starts is judged strictly: see started. Which other files
-// it opens for its arguments, only the program knows. So every spelling in which
-// an argument can hold a path is looked at, and what lies there is remembered.
-// It is only a guess, and never refuses a command by itself.
+// What a command really starts is judged strictly: see started. The files that
+// its words name are compared as a help against a swap after the question. Which
+// others it opens only the program knows, so no list of ways is whole: the card
+// says that the agent can change them.
 
 // endings are what an interpreter puts behind a name that it is given.
 var endings = []string{
@@ -24,17 +24,10 @@ var endings = []string{
 }
 
 // firstFiles are what it opens in a folder that it is given.
-var firstFiles = []string{"index.js", "index.cjs", "index.mjs", "index.json", "index.node", "index.ts", "index.tsx", "index.jsx", "package.json", "__main__.py", "__init__.py"}
+var firstFiles = []string{"/index.js", "/index.cjs", "/index.mjs", "/index.json", "/index.ts", "/package.json", "/__main__.py"}
 
-// longestPath is the longest path that a system takes.
-const longestPath = 4096
-
-// separators stand between a path and what else an argument says.
-// Those of a shell stand in few paths, the others in some: python@3 has a folder.
-const (
-	shellSeparators = " \t\n;'\"`()<>|&"
-	separators      = shellSeparators + "=@:,{}[]$"
-)
+// mostCompleted is for how many arguments such files are looked for.
+const mostCompleted = 32
 
 // given are the words after the program's name, and what the agent's variables
 // say.
@@ -68,169 +61,124 @@ func spelled(arg string) []string {
 	return slices.DeleteFunc(all, func(path string) bool { return path == "" })
 }
 
-// parts are what else in an argument could be a path: words are what stands
-// between two separators, options what stands behind each of several short ones,
-// and ends go from a separator to the end, for a path may have one in it.
-func parts(arg string) (words, options, ends []string) {
-	arg = home.Replace(arg)
-	words = strings.FieldsFunc(arg, func(r rune) bool { return strings.ContainsRune(shellSeparators, r) })
-	isSeparator := func(r rune) bool { return strings.ContainsRune(separators, r) }
-	for at := 0; at < len(arg); {
-		rest := arg[at:]
-		end := strings.IndexFunc(rest, isSeparator)
-		if end < 0 {
-			words = append(words, rest)
-			break
-		}
-		if end > 0 {
-			words, ends = append(words, rest[:end]), append(ends, rest)
-		}
-		at += end + 1
-	}
-	if strings.HasPrefix(arg, "-") {
-		for at := 1; at < len(arg)-1 && isLetter(arg[at]); at++ {
-			options = append(options, arg[at+1:])
+// wordsOf are those of a shell's line, without their quotes, and the parts of a
+// list. Nothing else of a shell is followed.
+func wordsOf(line string) []string {
+	var all []string
+	var word []byte
+	quote := byte(0)
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote == 0 && (c == '"' || c == '\''):
+			quote = c
+		case quote != '\'' && c == '\\' && i+1 < len(line):
+			i++
+			word = append(word, line[i])
+		case quote == 0 && strings.IndexByte(" \t\n;`()<>|&!", c) >= 0:
+			all, word = append(all, string(word)), nil
+		default:
+			word = append(word, c)
 		}
 	}
-	return words, options, ends
+	all = append(all, string(word))
+	for _, one := range all {
+		if parts := strings.FieldsFunc(one, func(r rune) bool { return strings.ContainsRune("=@:,;", r) }); len(parts) > 1 {
+			all = append(all, parts...)
+		}
+	}
+	return slices.DeleteFunc(all, func(word string) bool { return word == "" })
 }
 
-// home is how a shell's line names the home folder.
-var home = strings.NewReplacer("${HOME}/", "~/", "$HOME/", "~/")
-
-func isLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' || c >= '0' && c <= '9' }
-
-func (l *looking) arguments(words []string) error {
+func (l *looking) arguments(args []string) error {
 	// What is given as it stands comes first: a guess takes nothing from its room.
-	for _, word := range words {
-		for _, name := range spelled(word) {
-			for _, path := range l.ways(name) {
-				if !l.argument(path) {
-					return ErrTooLarge
-				}
+	for _, arg := range args {
+		for _, name := range spelled(arg) {
+			if !l.names(name) {
+				return ErrTooLarge
 			}
 		}
 	}
 	l.guessing = true
-	reads := l.files.readSettings()
-	names := folders{}
-	seen := map[string]bool{}
-	isNew := func(name string) bool {
-		was := seen[name] || len(name) > longestPath
-		seen[name] = true
-		return !was
-	}
-	for _, word := range words {
-		within, options, ends := parts(word)
-		reads = reads || slices.ContainsFunc(within, l.namesReader)
-		for _, name := range slices.Concat(spelled(word), within, options) {
-			if isNew(name) {
-				l.guess(name, names)
-			}
+	for i, arg := range args {
+		if i == mostCompleted {
+			break
 		}
-		for _, name := range ends {
-			if isNew(name) {
-				l.whole(name)
+		for _, name := range spelled(arg) {
+			l.completed(name)
+		}
+	}
+	reads := l.files.readSettings()
+	seen := map[string]bool{}
+	for _, arg := range args {
+		for _, word := range append(wordsOf(arg), arg) {
+			if seen[word] {
+				continue
+			}
+			seen[word] = true
+			reads = reads || l.namesReader(word)
+			l.names(word)
+			if l.beside != "" && !strings.Contains(word, "/") {
+				l.compared(l.beside + "/" + word)
 			}
 		}
 	}
 	if reads || l.files.readSettings() {
-		return l.settings()
+		l.settings()
 	}
 	return nil
 }
 
-// whole remembers the file of a name that has a separator in it.
-func (l *looking) whole(name string) {
+// names remembers the files that a name may mean. It is false for one that is
+// too large.
+func (l *looking) names(name string) bool {
 	for _, path := range l.ways(name) {
-		l.found(path)
+		if l.compared(path) && runs(path) {
+			l.follow(path) // what runs it is remembered too, where it can be told
+		}
+		if l.tooLarge {
+			return false
+		}
+	}
+	return true
+}
+
+// completed remembers what an interpreter may open for a name instead.
+func (l *looking) completed(name string) {
+	for _, path := range l.ways(name) {
+		if regular(path) {
+			continue
+		}
+		for _, more := range slices.Concat(endings, firstFiles) {
+			if regular(path + more) {
+				l.compared(path + more)
+			}
+		}
 	}
 }
 
-// argument remembers the file at path, or that there is none. If it can be run
-// it may name what runs it, and that is remembered where it can be told. It is
-// false for a file that is too large.
-func (l *looking) argument(path string) bool {
-	if l.found(path) {
-		if runs(path) {
-			l.follow(path)
-		}
-	} else if !l.knows(path) && !l.tooLarge {
+// ownStreams are other files for each process.
+var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/[^/]+/fd/)`)
+
+// compared remembers the file at path by its contents, or that there is none.
+// It is true if there is one.
+func (l *looking) compared(path string) bool {
+	if ownStreams.MatchString(filepath.Clean(path)) {
+		return false
+	}
+	if regular(path) && l.add(path, File{Started: runs(path)}) {
+		return true
+	}
+	if !l.tooLarge && !l.knows(path) {
 		l.files = append(l.files, File{Path: path, Gone: true})
 	}
-	return !l.tooLarge
-}
-
-// found remembers the file at path by its contents, if there is one.
-func (l *looking) found(path string) bool {
-	info, err := look(path)
-	return err == nil && info.Mode().IsRegular() && l.add(path, File{Started: runs(path)})
+	return false
 }
 
 // look is a look at what lies at a path. Tests count them.
 var look = os.Stat
-
-// guess remembers the file that name leads to, or that there is none, and those
-// that an interpreter may open for it instead: with an ending, or the first one
-// of a folder. A module of Python has dots for its folders. A program beside
-// the one that is started may be meant, too: that folder is searched as well.
-func (l *looking) guess(name string, in folders) {
-	if l.beside != "" && !strings.Contains(name, "/") {
-		l.found(l.beside + "/" + name)
-	}
-	for _, path := range l.ways(name) {
-		if l.argument(path); regular(path) {
-			continue
-		}
-		if len(filepath.Base(path)) > longestName {
-			continue
-		}
-		dir, base := filepath.Split(path)
-		all := []string{path}
-		if strings.Contains(base, ".") && module.MatchString(base) {
-			all = append(all, dir+strings.ReplaceAll(base, ".", "/"))
-		}
-		for _, path := range all {
-			dir, base := filepath.Split(path)
-			for _, ending := range endings {
-				if in.may(dir, base+ending) {
-					l.found(path + ending)
-				}
-			}
-			if in.may(dir, base) || strings.Trim(base, ".") == "" {
-				for _, first := range firstFiles {
-					if in.may(path+"/", first) {
-						l.found(path + "/" + first)
-					}
-				}
-			}
-		}
-	}
-}
-
-var module = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
-
-// longestName is the longest name of a file that a system takes.
-const longestName = 255
-
-// folders are the names in each folder that was looked into, in small letters:
-// a Mac doesn't tell them apart. One look at a folder is enough for all endings.
-type folders map[string]map[string]bool
-
-func (f folders) may(dir, name string) bool {
-	names, known := f[dir]
-	if !known {
-		names = map[string]bool{}
-		if info, err := look(dir); err == nil && info.IsDir() {
-			entries, _ := os.ReadDir(dir)
-			for _, e := range entries {
-				names[strings.ToLower(e.Name())] = true
-			}
-		}
-		f[dir] = names
-	}
-	return names[strings.ToLower(name)]
-}
 
 // ways are the paths a program may open for a name. The first is the one as it
 // is given: it isn't cleaned, for the system follows a link before the ".."
@@ -239,8 +187,15 @@ func (f folders) may(dir, name string) bool {
 // as it is written or as the system calls it. Where that makes other paths, the
 // files there are remembered too. The home is the one that the program gets.
 func (l *looking) ways(name string) []string {
-	if rest, ok := strings.CutPrefix(name, "~/"); ok {
-		return []string{l.folder + "/" + name, homeFolder() + "/" + rest}
+	for _, home := range []string{"~/", "$HOME/", "${HOME}/"} {
+		if rest, ok := strings.CutPrefix(name, home); ok {
+			return []string{l.folder + "/" + name, homeFolder() + "/" + rest, filepath.Join(homeFolder(), rest)}
+		}
+	}
+	for _, here := range []string{"$PWD/", "${PWD}/"} {
+		if rest, ok := strings.CutPrefix(name, here); ok {
+			name = rest
+		}
 	}
 	if filepath.IsAbs(name) {
 		return slices.Compact([]string{name, filepath.Clean(name)})

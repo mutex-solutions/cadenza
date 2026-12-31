@@ -121,6 +121,27 @@ func TestKeyWaitsWhereTheServerHasNoRoomForTheQuestion(t *testing.T) {
 	}
 }
 
+// A key has only so many starts. The agent hears of that limit, and of a wrong
+// clock, not that the server is away; and nothing is reported of such a start.
+func TestKeyThatStartedAsOftenAsItMaySaysSo(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.duration = w.QuarterHour
+	run(0, "ask", "JOB", "--for", "15m", "--why", "read", "--", emptyProgram)
+	for reason, want := range map[string]string{kernel.ReasonStartLimit: "no key: limit. ", kernel.ReasonStale: "no key: stale. "} {
+		f.Lock()
+		f.mode, f.reports = "conflict "+reason, nil
+		f.Unlock()
+		if got := run(3, "run", "JOB", "--", emptyProgram); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", reason, got)
+		}
+		f.Lock()
+		if len(f.reports) != 0 {
+			t.Errorf("%s: reports %q", reason, f.reports)
+		}
+		f.Unlock()
+	}
+}
+
 // A start the server had no room for: the agent hears how long to wait, from a
 // server and from what stands before one. Nothing is reported of it, for the
 // server never saw it.

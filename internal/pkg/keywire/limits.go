@@ -12,7 +12,6 @@ const (
 	maxBody    = 16 << 10
 	maxSays    = 200
 	MaxCommand = 8 << 10
-	maxSeconds = 600
 	keySize    = 1216      // an X-Wing public key
 	maxNumber  = 1<<53 - 1 // the apps count no further exactly
 	helperSize = 16        // letters of a helper's name
@@ -94,7 +93,7 @@ func (r Request) identityFits() bool {
 
 func (r Request) fits() bool {
 	return len(r.Key) == keySize && r.identityFits() && namePattern.MatchString(r.Name) && r.planFits() && r.Duration.Valid() &&
-		words(r.Why, maxSays) && counts(r.Asked, r.Deadline) && r.Asked < r.Deadline && r.Deadline-r.Asked <= maxSeconds
+		words(r.Why, maxSays) && counts(r.Asked, r.Deadline) && r.Asked < r.Deadline && r.Deadline-r.Asked <= AnswerSeconds
 }
 
 func (s Statement) noCommand() bool { return len(s.Argv) == 0 && s.Program == "" && s.Folder == "" }

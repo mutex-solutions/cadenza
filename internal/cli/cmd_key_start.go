@@ -111,6 +111,10 @@ func (h *keeper) authorize(ctx context.Context, c *net.UnixConn, start keyStart,
 		h.wait = said.wait
 		return fail(kernel.ReasonTooMany)
 	}
+	if said.reason != "" { // it refused this start, and knows why
+		h.attempt--
+		return fail(said.reason)
+	}
 	state, valid := said.state, said.ok
 	notRun := func(reason string) {
 		report := w.Statement{ID: s.ID, Op: w.OpReport, Attempt: s.Attempt, Result: w.DidNotRun}

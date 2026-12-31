@@ -42,13 +42,17 @@ const keyChanged = "changed"
 // would run it, so nobody could say either that it is still the same.
 const keyUnclear = "unclear"
 
+// keyUnsure refuses a command before anybody is asked where a word of it could
+// change which program starts, or in which folder.
+const keyUnsure = "unsure"
+
 // keyTooLarge refuses a command before anybody is asked: its files are more
 // than is read to tell whether they are still the same.
 const keyTooLarge = "too_large"
 
 type keyReply struct {
 	ID, Error string
-	Script    string // with unclear
+	Script    string // with unclear; with unsure the word
 	Execute   bool
 	Got       []string // with Execute: names of variables the program gets by the question
 	Notes     []string // what the agent should know before anybody is asked

@@ -179,7 +179,7 @@ together("a token", 3, () => {
     await type(page, "Key", KEY);
     const end = await page.locator(".key-what").innerText();
     expect(end).toMatch(/until .+\d/);
-    const give = page.getByRole("button", { name: `Give ${end.slice(end.indexOf("until "))}`, exact: true });
+    const give = page.getByRole("button", { name: `Give ${/until .+/.exec(end)?.[0]}`, exact: true });
     await give.click();
     expect(await asked.result).toMatchObject({ code: 0, stdout: HIDDEN });
     expect(await world.cli(agent, ["key", "run", "TOKEN", "--", ...program(21)])).toMatchObject({ code: 21, stdout: HIDDEN });
