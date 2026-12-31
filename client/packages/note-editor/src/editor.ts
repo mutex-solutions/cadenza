@@ -22,6 +22,9 @@ interface Held {
   done: (applied: boolean) => void;
 }
 
+/** Line ends of other systems in text that is put in. What a note already holds keeps its own. */
+const ownLines = (text: string): string => text.replace(/\r\n?/g, "\n");
+
 /**
  * Text with a line break that the browser puts in by itself (not a paste, not Return) is put in here instead: read
  * back from the page, it joined two lines above when the top of a long note was out of view.
@@ -36,6 +39,19 @@ const linesPutIn = EditorView.domEventHandlers({
     event.preventDefault();
     return true;
   },
+});
+
+/** A phone's keyboard hands over its clipboard as typed text. A word replaced in a Windows line keeps that line's end. */
+const linesTyped = EditorView.inputHandler.of((view, from, to, text) => {
+  if (view.composing || !text.includes("\r") || view.state.sliceDoc(from, to).includes("\r")) return false;
+  const insert = ownLines(text);
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    userEvent: "input.type",
+    scrollIntoView: true,
+  });
+  return true;
 });
 
 class Editor implements NoteEditor {
@@ -88,6 +104,7 @@ class Editor implements NoteEditor {
       this.vimKeys.of(this.vimNow),
       // Only "\n" ends a line, so "\r" stays in the text and Windows files come back unchanged.
       EditorState.lineSeparator.of("\n"),
+      EditorView.clipboardInputFilter.of(ownLines),
       history(),
       lastPress,
       this.finder.of(this.findNow),
@@ -97,6 +114,7 @@ class Editor implements NoteEditor {
       EditorView.perLineTextDirection.of(true),
       // The page around it says in CSS how much of its top is covered by bars.
       EditorView.scrollMargins.of((view) => ({ top: parseFloat(getComputedStyle(view.dom).scrollMarginTop) || 0 })),
+      linesTyped,
       wordAndReturn(),
       linesPutIn,
       finishedWords(),
@@ -195,7 +213,7 @@ class Editor implements NoteEditor {
 
   insert(text: string): void {
     // A quick Backspace after a paste must not join the deletion to the insertion.
-    this.view.dispatch(this.view.state.replaceSelection(text), {
+    this.view.dispatch(this.view.state.replaceSelection(ownLines(text)), {
       userEvent: "input",
       annotations: isolateHistory.of("full"),
       scrollIntoView: true,

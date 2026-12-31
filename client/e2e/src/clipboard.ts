@@ -35,3 +35,16 @@ export async function pasteItem(page: Page, type: "text/html" | "image/png", bas
   );
   await page.keyboard.press("ControlOrMeta+v");
 }
+
+/** Copies words in one or more forms, as another program does, and pastes them with the keys where the focus is. */
+export async function pasteItems(page: Page, items: Record<string, string>): Promise<void> {
+  await allowClipboard(page.context());
+  await page.evaluate(
+    (all) =>
+      navigator.clipboard.write([
+        new ClipboardItem(Object.fromEntries(Object.entries(all).map(([t, v]) => [t, new Blob([v], { type: t })]))),
+      ]),
+    items,
+  );
+  await page.keyboard.press("ControlOrMeta+v");
+}
