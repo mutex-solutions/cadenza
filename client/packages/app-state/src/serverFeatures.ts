@@ -24,6 +24,7 @@ export type Feature =
   | "give"
   | "mentions"
   | "member-agents"
+  | "invite-resend"
   | "share";
 
 /** What is kept of an answer. places: where the server's links point, null when it is too old to say. */

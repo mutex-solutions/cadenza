@@ -1116,6 +1116,7 @@ export interface InviteInfo {
 export interface InviteInput {
   email: string;
   role: string;
+  resends?: string;
 }
 
 export interface InviteJoinInput {

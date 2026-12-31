@@ -123,7 +123,7 @@ describe("Admin → Invites", () => {
     expect(await screen.findByText("https://cadenza.test/invite/cz_inv_x")).toBeTruthy();
   });
 
-  it("revokes before resending: a failed replacement says the old link is gone, and leaves no two live links", async () => {
+  it("revokes before resending on an older server: a failed replacement says the old link is gone, and leaves no two live links", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
       "DELETE /api/v1/invites/iv_1": () => ({ body: {} }),
@@ -133,6 +133,55 @@ describe("Admin → Invites", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/revoked, but a new one couldn't be made/);
     expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
+  });
+
+  const resends = { "GET /api/v1/version": () => ({ body: { features: ["invite-resend"] } }) };
+
+  it("leaves the old invite alone when the server refuses the new one, and says why", async () => {
+    const { services, f } = makeServices({
+      ...resends,
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /api/v1/invites/iv_1": () => ({ body: {} }),
+      "POST /api/v1/invites": () => ({
+        status: 403,
+        body: { error: { kind: "forbidden", message: "you sent 20 invites today, the most for one day", fix: "try again tomorrow" } },
+      }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /^You sent 20 invites today, the most for one day\.\s?Try again tomorrow\.$/,
+    );
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(0);
+    expect(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" })).toBeTruthy();
+  });
+
+  it("resends in one call where the server ends the old invite itself", async () => {
+    const { services, f } = makeServices({
+      ...resends,
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "POST /api/v1/invites": () => ({ body: { ...pending, id: "iv_2", link: "https://cadenza.test/invite/cz_inv_x", emailed: false } }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
+    expect(await screen.findByText("https://cadenza.test/invite/cz_inv_x")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/invites").map((c) => c.body)).toEqual([{ email: "bo@acme.dev", role: "admin", resends: "iv_1" }]);
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(0);
+  });
+
+  it("changes nothing while the server can't say whether it resends in one step", async () => {
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => {
+        throw new TypeError("Failed to fetch");
+      },
+      "GET /api/v1/invites": () => ({ body: { invites: [pending] } }),
+      "DELETE /api/v1/invites/iv_1": () => ({ body: {} }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(0);
+    expect(f.of("POST", "/api/v1/invites")).toHaveLength(0);
   });
 
   it("makes no new invite when the old one was already accepted or revoked", async () => {
@@ -177,7 +226,7 @@ describe("Admin → Invites", () => {
     await waitFor(() => expect(screen.getByText(/No pending invites/)).toBeTruthy());
   });
 
-  it("resends as a fresh invite with the same address and role", async () => {
+  it("resends as a fresh invite with the same address and role on an older server", async () => {
     const { services, f } = setup(true);
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
