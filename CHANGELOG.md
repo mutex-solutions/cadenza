@@ -12,7 +12,7 @@ Back up your server before you upgrade: this version changes the database, and a
 - **Notes on small phones.** Android: the files of a note no longer take the room of the text while you type. They become one line, such as "4 files", and **Show** brings the list back. With the phone on its side, the text stays in view, too.
 - **Many pictures in one note.** The first 20 files are added and the rest are named, in notes and in the library. The line that says so stays beside the save status while you write. Pictures added on two devices at once both stay, also under the same name.
 - **Notifications show what you chose last.** An older choice from another device never shows more by itself, and quick changes end on the last one.
-- **Settings sync belongs to the person who turned it on.** When somebody else signs in at the other server in the same browser, nothing of yours goes to them.
+- **Settings sync belongs to the person who turned it on.** When somebody else signs in at the other server in the same browser, sync stops until **Settings sync** is opened there.
 - **Undo** on the phone goes away once the agent has read your answer or your decision on a review.
 - **Admin → Server** says when the last email was sent or failed, and why. It says "refused" only when the mail server really refused.
 - **Devices** says why one device can't sign out another, and what to do.
@@ -27,15 +27,15 @@ Back up your server before you upgrade: this version changes the database, and a
 - Web: a note keeps room for a drawing and its **Edit** button, so nothing jumps when the drawing arrives.
 - Web: keys such as s or y on a draft in the library no longer act on another artifact. After Esc in a menu, the next key is for the same row.
 - An @name counts only where the page shows it as text, not inside code, a web address or an email.
-- Two emails to one address arrive in the order they were sent, so the last invitation has the link that works.
+- Two invitations to one address arrive in the order they were sent, so the last one has the link that works.
 - Opening a damaged `.cadenza` file never removes what somebody else is uploading at that moment.
 - **Usage** says that the files of deleted artifacts still count for 7 days.
 
 ### For agents
 
 - `cadenza wait` looks once more when the computer slept past the timeout, and says what to do next when it stops without an answer.
-- An archived artifact says that nothing can be added to it.
-- When the config folder can't be written, the CLI says which variable to set.
+- An archived artifact says that no new posts can be added to it.
+- When the CLI can't write to its config folder, it says which variable to set.
 
 ### If you run your own server
 
