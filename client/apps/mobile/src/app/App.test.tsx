@@ -171,7 +171,7 @@ it("opens nothing for a request for a key where the source doesn't offer keys", 
 it("ignores a key notification after signing out even if the server still offers keys", async () => {
   const home = mockSources.conns.home;
   const previous = home.client;
-  home.client = fakeClient({ version: () => ({ features: ["agent-keys-v2"] }) });
+  home.client = fakeClient({ version: () => ({ features: ["agent-keys-v3"] }) });
   home.signedIn = false;
   try {
     await render(<App />);
@@ -186,7 +186,7 @@ it("ignores a key notification after signing out even if the server still offers
 
 it("asks a source nothing about a key once its person has signed out of it", async () => {
   const before = mockSources.conns.home;
-  const client = fakeClient({ version: () => ({ features: ["agent-keys-v2"] }) });
+  const client = fakeClient({ version: () => ({ features: ["agent-keys-v3"] }) });
   try {
     mockSources.conns.home = { ...before, signedIn: false, client };
     await render(<App />);
@@ -205,7 +205,7 @@ it.each<[string, { signedIn: boolean }]>([
 ])("opens no key screen when the person %s while the source is asked", async (_what, now) => {
   const before = mockSources.conns.home;
   let answer: (v: unknown) => void = () => undefined;
-  const yes = { features: ["agent-keys-v2"] };
+  const yes = { features: ["agent-keys-v3"] };
   try {
     mockSources.conns.home = { ...before, client: fakeClient({ version: () => new Promise((done) => (answer = done)) }) };
     await render(<App />);
@@ -232,7 +232,7 @@ it("keeps the library mounted when a newer read withdraws keys while a tap waits
       if (!first) return { features: [] };
       first = false;
       await late;
-      return { features: ["agent-keys-v2"] };
+      return { features: ["agent-keys-v3"] };
     },
   });
   try {
@@ -265,7 +265,7 @@ it("ignores a key tap if the sign-in changed while finding its relay source", as
     await render(<App />);
     await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", server: "relay" }));
     expect(saved).toHaveBeenCalledWith("home");
-    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v2"] }) }) };
+    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v3"] }) }) };
     await act(async () => mockHooks.on?.kept?.("Home", "home"));
     jest.mocked(before.client.call).mockClear();
     await act(async () => finish());
@@ -307,7 +307,7 @@ it("adds the relay's id after a tap only once an earlier client of the source is
 it("closes an open key screen when the person signs out, though the server still says yes", async () => {
   const before = mockSources.conns.home;
   try {
-    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v2"] }) }) };
+    mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v3"] }) }) };
     await render(<App />);
     await act(async () =>
       mockShell.nav?.({ type: "push", screen: { name: "agent-keys", source: "home", client: mockSources.conns.home.client } }),
@@ -324,7 +324,7 @@ it("closes an open key screen when the person signs out, though the server still
 
 it("closes an open key request when another sign-in replaces the first one", async () => {
   const before = mockSources.conns.home;
-  const signedIn = () => ({ ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v2"] }) }) });
+  const signedIn = () => ({ ...before, client: fakeClient({ version: () => ({ features: ["agent-keys-v3"] }) }) });
   try {
     mockSources.conns.home = signedIn();
     await render(<App />);
@@ -345,7 +345,7 @@ it("closes an open key request when another sign-in replaces the first one", asy
 it("closes a mounted key screen when the same source no longer offers keys on tap", async () => {
   const home = mockSources.conns.home;
   const previous = home.client;
-  let features = ["agent-keys-v2"];
+  let features = ["agent-keys-v3"];
   home.client = fakeClient({ version: () => ({ features }) });
   const tap = () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: home.source.url });
   try {

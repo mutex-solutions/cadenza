@@ -103,7 +103,7 @@ const ENDS: Record<string, string> = {
   stopped: "Stopped",
   expired: "Ended with its time",
   lost: "Ended with the agent or Cadenza on the computer",
-  unheard: "Ended: Cadenza couldn’t reach the server",
+  unheard: "Ended: Cadenza couldn’t check with the server",
 };
 
 /** What became of one start. */

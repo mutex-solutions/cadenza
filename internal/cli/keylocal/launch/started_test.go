@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -21,14 +22,14 @@ func tools(t *testing.T) (dir, bin string) {
 	t.Helper()
 	dir = wholeDir(t)
 	bin = folder(t, dir, "node@26", "bin")
-	file(t, bin, "own-node", "fixture")
+	file(t, bin, "node-99", "fixture")
 	file(t, bin, "gh", "fixture")
-	file(t, folder(t, dir, "node@26", "lib"), "npm-cli.js", "#!/usr/bin/env own-node\none")
+	file(t, folder(t, dir, "node@26", "lib"), "npm-cli.js", "#!/usr/bin/env node-99\none")
 	if err := os.Symlink("../lib/npm-cli.js", filepath.Join(bin, "npm")); err != nil {
 		t.Fatal(err)
 	}
-	file(t, bin, "pip", "#!"+bin+"/own-node\none")
-	file(t, bin, "brew", "#!/usr/bin/env -S own-node --flag\n")
+	file(t, bin, "pip", "#!"+bin+"/node-99\none")
+	file(t, bin, "brew", "#!/usr/bin/env -S node-99 --flag\n")
 	return dir, bin
 }
 
@@ -45,9 +46,9 @@ func words(command, bin string) []string {
 // An ordinary tool finds its interpreter beside itself. Both are remembered.
 func TestOrdinaryToolsRunAndAreCompared(t *testing.T) {
 	for _, c := range []struct{ program, argv, changed string }{
-		{"npm", "npm publish", "bin/own-node"}, {"npm", "npm publish", "lib/npm-cli.js"}, {"pip", "pip install x", "bin/own-node"},
-		{"own-node", "own-node BIN/npm publish", "lib/npm-cli.js"},
-		{"/bin/sh", "sh -c BIN/own-node\tBIN/npm\tpublish", "lib/npm-cli.js"},
+		{"npm", "npm publish", "bin/node-99"}, {"npm", "npm publish", "lib/npm-cli.js"}, {"pip", "pip install x", "bin/node-99"},
+		{"node-99", "node-99 BIN/npm publish", "lib/npm-cli.js"},
+		{"/bin/sh", "sh -c BIN/node-99\tBIN/npm\tpublish", "lib/npm-cli.js"},
 	} {
 		dir, bin := tools(t)
 		program := c.program
@@ -59,7 +60,7 @@ func TestOrdinaryToolsRunAndAreCompared(t *testing.T) {
 		if !files.Same() {
 			t.Fatalf("%q changed by itself", argv)
 		}
-		if file(t, dir+"/node@26", c.changed, "#!/usr/bin/env own-node\ntwo"); files.Same() {
+		if file(t, dir+"/node@26", c.changed, "#!/usr/bin/env node-99\ntwo"); files.Same() {
 			t.Errorf("%q: nobody noticed %s", argv, c.changed)
 		}
 	}
@@ -108,8 +109,8 @@ func TestWhatIsPassedOnIsJudgedStrictly(t *testing.T) {
 	passer := func(name string) string { return file(t, bin, name, "fixture") }
 	timeout, env := passer("timeout"), passer("nice")
 	// Names of their own: a system folder may have an npm, and it comes first.
-	file(t, bin, "own-tool", "#!/usr/bin/env own-node\none")
-	file(t, bin, "own-odd", "#!/usr/bin/env -S own-node --flag\n")
+	file(t, bin, "own-tool", "#!/usr/bin/env node-99\none")
+	file(t, bin, "own-odd", "#!/usr/bin/env -S node-99 --flag\n")
 	odd := file(t, dir, "odd", "#!/usr/bin/env -S no-such -e\n")
 	for _, argv := range [][]string{{timeout, "60", "./odd"}, {env, "-n", "5", timeout, "60", odd}, {timeout, "60", "own-odd"}} {
 		var unclear *UnclearError
@@ -119,7 +120,7 @@ func TestWhatIsPassedOnIsJudgedStrictly(t *testing.T) {
 		}
 	}
 	files := looked(t, keywire.Request{Program: timeout, Argv: []string{"timeout", "60", "own-tool", "publish"}, Folder: dir})
-	if file(t, bin, "own-node", "two"); files.Same() {
+	if file(t, bin, "node-99", "two"); files.Same() {
 		t.Error("nobody noticed another interpreter of what is passed on")
 	}
 }
@@ -298,7 +299,7 @@ func TestAnUnsureStartIsRefused(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"env|A=1|sh|-c|env -C x", "env|sh|-S", "env|A=1|gh|-C", "timeout|-s|KILL|60|sh", "nice|-10|sh", "nice|-5|timeout|1|sh", "nohup|sh",
+		"env|A=1|sh|-c|env -C x", "env|sh|-e", "env|A=1|gh|-C", "timeout|-s|KILL|60|sh", "nice|-10|sh", "nice|-5|timeout|1|sh", "nohup|sh",
 		strings.Repeat(passed, 7) + "sh", "timeout|60",
 	} {
 		if err := look(line); err != nil {
@@ -451,8 +452,23 @@ func TestTheProgramThatIsLookedAtIsTheOneThatStarts(t *testing.T) {
 		if err != nil {
 			t.Skip("no busybox in the PATH here: its env, nice, nohup and timeout weren't tried")
 		}
-		startsWhatWasLookedAt(t, func(string) (string, error) { return busybox, nil })
+		has, err := exec.CommandContext(t.Context(), busybox, "--list").Output()
+		if err != nil {
+			t.Skip("this busybox doesn't say which programs it is")
+		}
+		programs := strings.Fields(string(has)) // Ubuntu's has no nice and no nohup
+		startsWhatWasLookedAt(t, func(name string) (string, error) {
+			if !slices.Contains(programs, name) {
+				return "", exec.ErrNotFound
+			}
+			return busybox, nil
+		})
 	})
+}
+
+// knowsLongWords: BusyBox has none, and a Mac's own nice says so and starts nothing.
+func knowsLongWords(name, file string) bool {
+	return !strings.HasPrefix(filepath.Base(file), "busybox") && (name != "nice" || runtime.GOOS != "darwin")
 }
 
 func startsWhatWasLookedAt(t *testing.T, find func(name string) (string, error)) {
@@ -488,7 +504,7 @@ func startsWhatWasLookedAt(t *testing.T, find func(name string) (string, error))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(filepath.Base(whole), "busybox") {
+		if knowsLongWords(c.name, whole) {
 			c.plain = append(c.plain, c.more...)
 		}
 		_, path := searchPaths(systemDirs(), program)
@@ -530,12 +546,12 @@ func TestAnInterpreterWithItsVersionReadsTheSameOptions(t *testing.T) {
 		f.Close()
 		t.Skip("this user can read every file")
 	}
-	for link, c := range map[string]struct{ name, option string }{"python": {"python3.12", "-c"}, "php": {"php8.3", "-r"}, "node": {"node-22", "-e"}} {
+	for link, c := range map[string]struct{ name, option, other string }{"python": {"python3.12", "-c", "-u"}, "bash": {"bash-5.3", "-c", "-e"}, "perl": {"perl5.42.0", "-e", "-w"}} {
 		file(t, bin, c.name, "fixture")
 		if err := os.Symlink(c.name, filepath.Join(bin, link)); err != nil {
 			t.Fatal(err)
 		}
-		for option, refused := range map[string]bool{c.option: false, "-x": true} {
+		for option, refused := range map[string]bool{c.option: false, c.other: true} {
 			files, err := Look(keywire.Request{Program: filepath.Join(bin, link), Argv: []string{link, option, "shut"}, Folder: bin})
 			files.Close()
 			var unclear *UnclearError
@@ -590,7 +606,7 @@ func TestAScriptBehindOptionsIsJudgedToo(t *testing.T) {
 // The program and what runs it take their room as every other file does.
 func TestTheProgramCountsToo(t *testing.T) {
 	dir := wholeDir(t)
-	runner := file(t, dir, "runner", "fixture")
+	runner := file(t, dir, "sh", "fixture")
 	script := file(t, dir, "script", "#!"+runner+"\n")
 	argv := []string{"script"}
 	for _, name := range []string{"one", "two"} {

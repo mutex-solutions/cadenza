@@ -5,7 +5,10 @@ import "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 // FeatureAgentKeys names that a person can let an agent fill a page or run a program without
 // giving the agent the key. A server names it only while that is switched on,
 // so ServerFeatures leaves it out.
-const FeatureAgentKeys = "agent-keys-v2"
+//
+// The number is keywire.Version. Whoever changes what is said about keys gives both the
+// next one: an app, a command and a server of two shapes can't read each other.
+const FeatureAgentKeys = "agent-keys-v3"
 
 // AuthKeyHelper is the helper of the request the call names, by its signed
 // statement.

@@ -31,12 +31,12 @@ async function open(features: string[]) {
 it("runs the code of the screens about keys only once a source offers them", async () => {
   await open(["share"]);
   expect(count.keyScreensRun ?? 0).toBe(0);
-  await open(["agent-keys-v2"]);
+  await open(["agent-keys-v3"]);
   expect(count.keyScreensRun).toBe(1);
 });
 
 it("closes an open screen about keys when the source says it has them no more", async () => {
-  const { client, onBack } = await open(["agent-keys-v2"]);
+  const { client, onBack } = await open(["agent-keys-v3"]);
   expect(await screen.findByTestId("agent-keys")).toBeTruthy();
   await act(async () => heardFeatures(client, ["share"]));
   expect(screen.queryByTestId("agent-keys")).toBeNull();

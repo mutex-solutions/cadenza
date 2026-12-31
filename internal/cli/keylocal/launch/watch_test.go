@@ -491,7 +491,10 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 // Of a script that is the program itself the interpreter counts too.
 func TestAChangedInterpreterIsNoticed(t *testing.T) {
 	j := newJob(t, "")
-	own := ownProgram(t, j.dir)
+	own := filepath.Join(j.dir, "sh")
+	if err := os.Rename(ownProgram(t, j.dir), own); err != nil {
+		t.Fatal(err)
+	}
 	j.Plan.Program = file(t, j.dir, "script", "#!"+own+"\nexit 6\n")
 	j.Plan.Argv, j.Files = []string{"script"}, nil
 	j.Files = looked(t, j.Plan)

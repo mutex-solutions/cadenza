@@ -112,7 +112,7 @@ func (r Request) passkeyFits() bool {
 }
 
 func (r Request) fieldFits(f Field) bool {
-	if !words(f.Label, MaxLabel) {
+	if !ShownText(f.Label, MaxLabel) {
 		return false
 	}
 	switch f.Kind {

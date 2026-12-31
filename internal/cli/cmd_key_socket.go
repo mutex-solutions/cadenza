@@ -53,13 +53,21 @@ const keyUnsure = "unsure"
 // through.
 const keyThrough = "through"
 
+// keyNoFolder refuses a command before anybody is asked: the folder that it would
+// run in isn't there.
+const keyNoFolder = "no_folder"
+
+// keyUnread says that the server took no request because it couldn't read it.
+const keyUnread = "unread"
+
 // keyTooLarge refuses a command before anybody is asked: its files are more
 // than is read to tell whether they are still the same.
 const keyTooLarge = "too_large"
 
 type keyReply struct {
 	ID, Error string
-	Script    string // with unclear and shut; with unsure the word, with through the program
+	Script    string // with unclear and shut; with unsure the word, with through the program, with no_folder that one, with unfit the whole sentence
+	By        string // with unclear: the interpreter to name instead, "" if that isn't known; with unsure: the one whose option the word is, "" if it is none
 	Execute   bool
 	Got       []string // with Execute: names of variables the program gets by the question
 	Notes     []string // what the agent should know before anybody is asked
@@ -125,17 +133,43 @@ func keyFileConn(f *os.File) *net.UnixConn {
 }
 
 // lockKey gives no file where another helper has the lock, and an error where
-// nobody can have it.
+// nobody can have it. One that is only looked at is free again in a moment.
 func lockKey(path string) (*os.File, error) {
-	f, e := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
+	f, e := openLock(path)
 	if e != nil {
 		return nil, e
 	}
-	if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
-		_ = f.Close()
-		return nil, nil //nolint:nilerr // no lock is an answer here: somebody else has it
+	for until := time.Now().Add(longestLook); ; time.Sleep(2 * time.Millisecond) {
+		if unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil {
+			return f, nil
+		}
+		if unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) != nil || time.Now().After(until) {
+			_ = f.Close()
+			return nil, nil //nolint:nilerr // no lock is an answer here: somebody else has it
+		}
+		_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
 	}
-	return f, nil
+}
+
+// longestLook is for a command that was stopped while it looked.
+const longestLook = 2 * time.Second
+
+// lookAtLock gives the lock's file if no helper has it, and keeps others from
+// starting one until that is closed.
+func lookAtLock(path string) *os.File {
+	f, e := openLock(path)
+	if e != nil {
+		return nil
+	}
+	if unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) != nil {
+		_ = f.Close()
+		return nil
+	}
+	return f
+}
+
+func openLock(path string) (*os.File, error) {
+	return os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0600)
 }
 
 func removeSocket(path string, original os.FileInfo) {

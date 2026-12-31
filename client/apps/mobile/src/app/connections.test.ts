@@ -515,12 +515,12 @@ describe("a change made while the source is known to be away", () => {
     const conn = connect(source, deps());
     try {
       await noticed(conn);
-      heardFeatures(conn.client, ["agent-keys-v2"]);
+      heardFeatures(conn.client, ["agent-keys-v3"]);
       let checks = 0;
       const sent: unknown[] = [];
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(String(input)).pathname;
-        if (path.endsWith("/version")) return Response.json({ features: ++checks === 1 ? ["agent-keys-v2"] : [] });
+        if (path.endsWith("/version")) return Response.json({ features: ++checks === 1 ? ["agent-keys-v3"] : [] });
         if (path.endsWith("/devices") && init?.method === "POST") {
           sent.push({ offered: keysKnown(conn.client, source.url), body: JSON.parse(String(init.body)) });
           return Response.json({ device_id: "d" });

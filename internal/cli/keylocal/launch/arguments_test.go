@@ -3,9 +3,11 @@
 package launch
 
 import (
+	"errors"
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -134,6 +136,71 @@ func TestAReplacedFolderIsNoticed(t *testing.T) {
 	}
 	if folder(t, top, "work"); straight.Same() || linked.Same() {
 		t.Error("nobody noticed another folder")
+	}
+}
+
+// Which folder it is has to be known, or there is nothing to compare: one that
+// isn't there, or is no folder, is refused.
+func TestAFolderThatIsNotThereIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	dangling := filepath.Join(dir, "dangling")
+	if err := os.Symlink("nothing", dangling); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{filepath.Join(dir, "gone"), file(t, dir, "plain", ""), dangling, filepath.Join(dir, "plain", "in"), ""} {
+		files, err := Look(keywire.Request{Program: "/bin/cat", Argv: []string{"cat"}, Folder: folder})
+		files.Close()
+		var none *NoFolderError
+		if !errors.As(err, &none) || none.Folder != folder {
+			t.Errorf("%q: %v", folder, err)
+		}
+	}
+}
+
+// A command that was looked at starts in the folder that is held since then, and
+// never by its path instead.
+func TestNothingStartsWithoutTheFolderThatWasLookedAt(t *testing.T) {
+	for name, lose := range map[string]func(Files) Files{
+		"not remembered": func(all Files) Files { return slices.DeleteFunc(all, func(f File) bool { return f.Folder }) },
+		"not held": func(all Files) Files {
+			for i := range all {
+				if all[i].Folder {
+					all[i].held = nil
+				}
+			}
+			return all
+		},
+	} {
+		j := newJob(t, `echo ran > "$1/ran"`)
+		j.Plan.Folder = j.dir
+		j.Files = lose(slices.Clone(looked(t, j.Plan)))
+		if e := j.begin().end(); e != (Ending{-1, Changed}) || regular(j.dir+"/ran") {
+			t.Errorf("%s: ended %+v, ran: %t", name, e, regular(j.dir+"/ran"))
+		}
+	}
+}
+
+// Git starts a hook by its name, also where nobody may list them. What they are
+// can't be compared then, so such a folder is refused.
+func TestHooksThatCannotBeListedAreRefused(t *testing.T) {
+	dir := wholeDir(t)
+	hooks := folder(t, dir, ".git", "hooks")
+	file(t, filepath.Dir(hooks), "config", "")
+	file(t, hooks, "pre-commit", "#!/bin/sh\n")
+	plan := keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: dir}
+	before := looked(t, plan)
+	if err := os.Chmod(hooks, 0o300); err != nil { //nolint:gosec // a folder of the test that nobody can list
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(hooks, 0o700) }) //nolint:gosec // so that it can be removed
+	if _, err := os.ReadDir(hooks); err == nil {
+		t.Skip("this user can list every folder")
+	}
+	files, err := Look(plan)
+	files.Close()
+	var unclear *UnclearError
+	if !errors.As(err, &unclear) || !unclear.Shut || unclear.Script != hooks || before.Same() {
+		t.Errorf("%v, the same as before: %t", err, before.Same())
 	}
 }
 

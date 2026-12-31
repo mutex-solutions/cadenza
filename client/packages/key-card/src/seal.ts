@@ -39,7 +39,7 @@ function putValue(plain: Uint8Array, offset: number, text: string | undefined, u
 async function sealFor(body: string, key: Uint8Array, plain: Uint8Array): Promise<string> {
   const suite = new CipherSuite({ kem: new XWing(), kdf: new OwnHkdf(), aead: new Chacha20Poly1305() });
   const recipientPublicKey = await suite.kem.deserializePublicKey(key);
-  const info = concatBytes(utf8("cadenza key answer v2\n"), sha256(utf8(body)));
+  const info = concatBytes(utf8("cadenza key answer v3\n"), sha256(utf8(body)));
   const { enc, ct } = await suite.seal({ recipientPublicKey, info }, plain);
   const sealed = concatBytes(new Uint8Array(enc), new Uint8Array(ct));
   if (sealed.length !== sealedSize) throw new Error("another size than every answer has");

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -33,6 +34,7 @@ type keyAgent struct {
 	a                 *App
 	server, dir, path string
 	late              lateWords
+	others            sync.WaitGroup // what is said of the session's other keys
 	machine           [32]byte
 	identity          keylocal.Identity
 	clock             keylocal.Clock
@@ -165,7 +167,7 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 	if c.Server != cfg.Server || c.Machine != cfg.MachineID || c.Account == "" {
 		return nil, a.keyError("no key: offline")
 	}
-	k, e := a.localIdentity(c, m)
+	k, e := a.pairedIdentity(c, m, args.Op)
 	if e != nil {
 		return nil, e
 	}
@@ -183,11 +185,33 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 		return nil, a.keyError("no key: offline")
 	}
 	k.c = cl
-	k.path = filepath.Join(k.dir, keyHash(cl.sess.Agent, cl.sess.ID, args.Plan.Name))
+	k.path = k.pathOf(args.Plan.Name)
 	if len(k.path) > 103 {
 		return nil, a.keyError("Home path too long for the key socket.")
 	}
 	return k, nil
+}
+
+// pairedIdentity is this computer's own identity. One that an older version paired
+// is good only for pairing anew.
+func (a *App) pairedIdentity(c w.Context, machine, op string) (*keyAgent, error) {
+	k, e := a.localIdentity(c, machine)
+	if e != nil || !pairing.Older(k.dir) {
+		return k, e
+	}
+	if op != "pair" {
+		return nil, a.keyError(olderPairing)
+	}
+	a.tell("This computer was paired under an older version of cadenza. It is paired anew: your human compares the eight words again.\n")
+	return k, nil
+}
+
+const olderPairing = "This computer was paired under an older version of cadenza. Run cadenza key pair, then your human compares the eight words again on each phone and browser."
+
+// pathOf is where the helper of this session's key of that name listens. Its lock
+// lies beside it.
+func (k *keyAgent) pathOf(name string) string {
+	return filepath.Join(k.dir, keyHash(k.c.sess.Agent, k.c.sess.ID, name))
 }
 
 func (k *keyAgent) status(ctx context.Context, m string, c w.Context, pair bool) error {

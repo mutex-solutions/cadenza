@@ -65,10 +65,10 @@ func TestTheRelayReadsNoFreeName(t *testing.T) {
 	machine := str(list(long.ok("GET", "/api/v1/machines", nil), "machines")[0], "name")
 
 	own := long.posts("Free plan", "Dates.")
-	says("Claude Code posted work to look at", "On "+machine+".")
+	says("Claude Code posted work to look at", "On “"+machine+"”.")
 	long.env = map[string]string{"CADENZA_SESSION": "s-9", "CADENZA_AGENT": "freely named"}
 	long.posts("Second free plan", "Dates.")
-	says("An agent posted work to look at", "On "+machine+".")
+	says("An agent posted work to look at", "On “"+machine+"”.")
 
 	long.ok("POST", "/api/v1/artifacts/"+own.thread+"/people", obj{"to": "@khoa", "role": "view"})
 	khoa.ok("POST", "/api/v1/shared/"+own.thread+"/decide", obj{"decision": "once"})

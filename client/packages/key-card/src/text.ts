@@ -1,6 +1,6 @@
 /** Which text a message about a key may hold, and how bytes stand in it. The helper and the server have the same rules. */
 
-import { hidden, visibleText } from "@cadenza/app-transport/keyText";
+import { hidden, showsLetter, visibleText } from "@cadenza/app-transport/keyText";
 
 export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -13,7 +13,7 @@ export const isReadable = (text: string, limit: number): boolean => utf8(text).l
 export const isPathText = (text: string, limit: number): boolean => isReadable(text, limit) && !hidden.test(text);
 
 /** One rule for everything an agent says, its name, its reason and its labels: it fits and has a letter that shows. */
-export const isWords = (text: string, limit: number): boolean => isReadable(text, limit) && /[^ \p{M}]/u.test(text);
+export const isWords = (text: string, limit: number): boolean => isReadable(text, limit) && showsLetter(text);
 
 /** The same rule for a part of a command, which may also be empty or plain spaces: a card shows both. */
 export const isArgument = (text: string, limit: number): boolean => isReadable(text.replace(/[\t\n]/g, " "), limit);

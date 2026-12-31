@@ -7,7 +7,7 @@ export interface Field {
   label: string;
 }
 export interface KeyRequest extends Context {
-  v: 2;
+  v: 3;
   kind: "key";
   id: string;
   helper: string;

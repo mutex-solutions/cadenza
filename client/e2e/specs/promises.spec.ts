@@ -125,7 +125,7 @@ test("a relay gets who and where by default, no name with No names, and a title 
     };
     // Nobody chose yet.
     const named = (await post("who")).join("\n");
-    expect(named).toMatch(/Claude Code[^"]*","body":"On vm0\./);
+    expect(named).toMatch(/Claude Code[^"]*","body":"On “vm0”\./);
     expect(named).not.toMatch(/Đề xuất|Payment/);
     await owner.client.call("notification-settings-change", { body: { shows: "nothing" } });
     const hidden = await post("one");

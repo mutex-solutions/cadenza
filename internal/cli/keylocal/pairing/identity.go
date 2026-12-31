@@ -58,7 +58,7 @@ func load(dir, user string) (*identity, error) {
 	}
 	i := &identity{dir: dir, user: user, system: runtime.GOOS, public: key.Public().(ed25519.PublicKey), now: time.Now,
 		sign: func(message []byte) []byte { return ed25519.Sign(key, message) }}
-	if err := i.readPairing(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := i.readPairing(); err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errOlder) {
 		return nil, err
 	}
 	return i, nil
@@ -126,7 +126,8 @@ func (i *identity) Pair(c keywire.Context) (keywire.Signed, error) {
 }
 
 // keepPairing ties the helper to c. A pairing that is on disk already stays:
-// an earlier try got that far and then failed, so it is read instead.
+// an earlier try got that far and then failed, so it is read instead. One of an
+// older version is replaced.
 func (i *identity) keepPairing(c keywire.Context) error {
 	s, err := i.statement(c)
 	if err != nil {
@@ -136,7 +137,11 @@ func (i *identity) keepPairing(c keywire.Context) error {
 	if err != nil {
 		return err
 	}
-	err = keep(i.dir, keylocal.PairingFile, keylocal.PublicMode, b, os.Link)
+	place := os.Link
+	if Older(i.dir) {
+		place = os.Rename
+	}
+	err = keep(i.dir, keylocal.PairingFile, keylocal.PublicMode, b, place)
 	if err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
@@ -153,6 +158,9 @@ func (i *identity) statement(c keywire.Context) (keywire.Signed, error) {
 
 func (i *identity) readPairing() error {
 	p, err := readPairing(i.dir)
+	if errors.Is(err, errOlder) {
+		return i.ofOlder()
+	}
 	if err != nil {
 		return err
 	}

@@ -106,7 +106,7 @@ describe("the lists", () => {
     expect(row.getByText("15 min left")).toBeTruthy();
     // Its signature is of another request.
     const other = within(screen.getByTestId("key-row-kr_other"));
-    expect(other.getByText("Studio")).toBeTruthy();
+    expect(other.getByText("“Studio”")).toBeTruthy();
     expect(other.queryByText(/TOKEN/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(row.getByRole("button", { name: "Stop uses of TOKEN" }));
@@ -165,7 +165,7 @@ describe("the computers", () => {
   const states = async (server: Server, compared = true) => {
     await open(server, {}, compared);
     await tab("Computers");
-    await fireEvent.press(await screen.findByRole("button", { name: /^Studio/ }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^“Studio”/ }));
     await screen.findByTestId("key-computer");
   };
 
@@ -222,9 +222,9 @@ describe("the computers", () => {
     const server = keyServer("token");
     await open(server, {}, false);
     await tab("Computers");
-    await fireEvent.press(await screen.findByRole("button", { name: "Studio, Allowed · Not compared here" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "“Studio”, Allowed · Not compared here" }));
     await press("Compare");
-    expect(screen.getByText(/If they don’t match, Studio can’t ask any more/)).toBeTruthy();
+    expect(screen.getByText(/If they don’t match, “Studio” can’t ask any more/)).toBeTruthy();
     await press("They don’t match");
     await screen.findByText(/The words didn’t match/);
     expect(server.bodies("key-helper-nomatch")).toHaveLength(1);
@@ -276,9 +276,9 @@ describe("the computers", () => {
     await press("Back to Computers");
     // At the first list Back leaves for wherever it was opened from.
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("button", { name: /^Studio/ }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^“Studio”/ }));
     await press("Back to Computers");
-    expect(screen.getByRole("button", { name: /^Studio/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^“Studio”/ })).toBeTruthy();
   });
 
   it("without any it says what to run", async () => {

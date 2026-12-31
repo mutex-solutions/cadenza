@@ -108,6 +108,7 @@ const guideAsking = `
 ` + "`--review`" + ` on ` + "`post`" + ` or ` + "`ask`" + ` requests a verdict: approval or changes.
 Only a ` + "`plan`" + ` asks without it; a new version without it closes the open review. ` + "`--replaces <id>`" + ` replaces an older open question.
 Several questions? Not a web page: ` + "`post --ask`" + ` (` + "`cadenza post --help`" + `), then ` + "`cadenza wait <post-id>`" + `. Ask at the page or block it's about.
+Never ask for a password or key: ` + "`cadenza key --help`" + `, if your server offers it.
 `
 
 const guideReplies = `
@@ -134,7 +135,6 @@ const guideThreads = `
 The same ` + "`post`" + ` returns the first; ` + "`--retry-id <new id>`" + ` makes another.
 Revisions and fixes go in new versions.
 By default the same ` + "`ask`" + ` keeps its id until you pick up the answer.
-Older servers reuse only open questions: check ` + "`inbox --no-ack`" + ` before retrying.
 
 Ask about new work (` + "`post --review`" + `), a version (` + "`ask --about <post>`" + `), or
 ` + "`ask`" + ` with ` + "`--why`" + ` and ` + "`--if-yes`" + `/` + "`--if-no`" + ` (or ` + "`--choice`" + `s): a standalone version. Give context.

@@ -148,7 +148,7 @@ func TestStartAndReportAreDistinct(t *testing.T) {
 }
 
 func TestRequestByteLimits(t *testing.T) {
-	r := Request{V: 2, Kind: KindKey, ID: "kr_1", Server: "https://example.test", Account: "o_1", Machine: "m_1", Helper: "0123456789abcdef",
+	r := Request{V: Version, Kind: KindKey, ID: "kr_1", Server: "https://example.test", Account: "o_1", Machine: "m_1", Helper: "0123456789abcdef",
 		Agent: "agent", Session: "s_1", Asked: 1, Deadline: 601, Name: "TOKEN",
 		Fields: []Field{{Name: "TOKEN", Kind: Token, Label: "TOKEN"}}, Method: Env, Why: strings.Repeat("é", 100), Argv: []string{strings.Repeat("a", 8191)}, Program: "/tool", Folder: "/", Suite: Suite, Key: make([]byte, keySize)}
 	body, err := EncodeRequest(r)
@@ -163,8 +163,8 @@ func TestRequestByteLimits(t *testing.T) {
 			t.Error("blank reason accepted")
 		}
 	}
-	r.Folder += strings.Repeat("x", maxBody-len(body))
-	if body, err = EncodeRequest(r); err != nil || len(body) != maxBody {
+	r.Folder += strings.Repeat("x", MaxRequest-len(body))
+	if body, err = EncodeRequest(r); err != nil || len(body) != MaxRequest {
 		t.Fatal("exact limit", err)
 	}
 	if _, err = ParseRequest(body); err != nil {
@@ -224,7 +224,7 @@ func checkCardText(t *testing.T, r Request) {
 }
 
 func TestAnswerScopeDuration(t *testing.T) {
-	r := Request{Duration: QuarterHour, V: 2, Kind: KindKey,
+	r := Request{Duration: QuarterHour, V: Version, Kind: KindKey,
 		ID: "kr_1", Server: "https://example.test", Account: "o_1", Machine: "m_1", Helper: "0123456789abcdef",
 		Agent: "agent", Session: "s_1", Asked: 1, Deadline: 601, Name: "TOKEN",
 		Fields: []Field{{Name: "TOKEN", Kind: Token, Label: "TOKEN"}}, Method: Env, Why: "test",

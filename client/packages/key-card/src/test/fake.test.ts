@@ -13,7 +13,7 @@ it("never seals and keeps pins in memory only", async () => {
 it("gives screens signed waiting rows, but no comparison or answer by default", async () => {
   for (const kind of ["token", "fill", "otp", "passkey"] as const) {
     const { tools, features, row, expected, pin, pair } = fakeKeyCard(kind, true);
-    expect(features).toEqual(["agent-keys-v2"]);
+    expect(features).toEqual(["agent-keys-v3"]);
     expect(tools.crypto.checkPair(pair.body, pair.sig, expected).ok).toBe(true);
     expect(await tools.pins.readPin(tools.store, expected)).toBeUndefined();
     const check = () => tools.crypto.checkRequest(row.request, row.sig, pin, expected, row.asked);

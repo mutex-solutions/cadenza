@@ -1,15 +1,19 @@
 /** The computers that may ask, for both apps: which buttons each has, and the only calls that allow, block or remove one. */
 import { ApiError, type Client } from "@cadenza/app-transport";
+import { showsLetter } from "@cadenza/app-transport/keyText";
 import type { KeyHelperRow } from "@cadenza/app-transport/keysApi";
 import { keyCalls, keyServer, type KeyCall } from "./calls.ts";
-import { computerName } from "./known.ts";
+import { computerName, plainName } from "./known.ts";
 import type { KeyParts, KeyPin, SignedPair, WhyNot } from "./parts.ts";
 import { Watched } from "./watch.ts";
 
 /** One computer as this device knows it. */
 export interface KeyComputer {
   machine: string;
+  /** As it stands on the screen. */
   name: string;
+  /** What is kept with its words, without the quotes of the screen. */
+  called: string;
   state: "new" | "allowed" | "blocked" | "nomatch";
   /** Its words were compared on this very device. */
   compared: boolean;
@@ -81,10 +85,12 @@ export class KeyComputers extends Watched<KeyComputersState> {
     const pair = checked.ok ? checked.pair : undefined;
     const compared = !!pin && !!pair && samePin(pair, pin);
     const state = row.state === "allowed" || row.state === "blocked" || row.state === "nomatch" ? row.state : "new";
-    const name = computerName((compared && pin?.name) || row.name, row.machine);
+    const own = plainName((compared && pin?.name) || row.name);
+    const called = showsLetter(own) ? own : row.machine;
     return {
       machine: row.machine,
-      name,
+      name: computerName(called, row.machine),
+      called,
       state,
       compared,
       changed: !!pin && !!pair && !compared,
@@ -105,7 +111,7 @@ export class KeyComputers extends Watched<KeyComputersState> {
       const { pair, words, row } = c;
       if (!pair || !this.account || words.length !== 8 || !words.every(Boolean)) return;
       const { pins, store } = this.tools;
-      const pin = { pub: pair.public, server: pair.server, name: c.name, user: pair.user };
+      const pin = { pub: pair.public, server: pair.server, name: c.called, user: pair.user };
       await pins.savePin(store, { server: keyServer(this.client), account: this.account, machine: c.machine }, pin);
       if (c.state !== "blocked") await this.approve(c, row, pair, c.state === "nomatch");
     });

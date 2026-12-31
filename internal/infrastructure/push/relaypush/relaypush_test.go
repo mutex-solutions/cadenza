@@ -300,10 +300,10 @@ func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 // what shows, and for each choice.
 func TestNotificationsThroughTheRelay(t *testing.T) {
 	for shows, want := range map[string][2]string{
-		"":                           {"Claude Code asks a question", "On vm-03."},
+		"":                           {"Claude Code asks a question", "On “vm-03”."},
 		notifydomain.ShowsNothing:    {"", ""},
-		notifydomain.ShowsWho:        {"Claude Code asks a question", "On vm-03."},
-		notifydomain.ShowsEverything: {"Claude Code asks on vm-03", "q? · launch codes?"},
+		notifydomain.ShowsWho:        {"Claude Code asks a question", "On “vm-03”."},
+		notifydomain.ShowsEverything: {"Claude Code asks on “vm-03”", "q? · launch codes?"},
 	} {
 		d := askThroughRelay(t, shows)
 		if d.Title != want[0] || d.Text != want[1] {

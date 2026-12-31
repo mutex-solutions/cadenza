@@ -29,7 +29,7 @@ func TestKeyLookupForgetsAnEarlierYes(t *testing.T) {
 	set := "on"
 	a.Getenv = func(k string) string { return map[string]string{"CADENZA_AGENT_KEYS": set}[k] }
 	a.HTTP = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"features":["agent-keys-v2"]}`))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"features":["agent-keys-v3"]}`))}, nil
 	})}
 	if on, err := a.agentKeysOn(t.Context(), nil); !on || err != nil {
 		t.Fatal("the server offered keys")

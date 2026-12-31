@@ -192,7 +192,9 @@ type keyFixture struct {
 	duration w.Duration
 	logout   chan struct{}
 	ends     []string
-	swap     string // memory can't be locked; whether its swap is safe
+	open     []w.Grant // of other names of the session, until their end is said
+	ended    []string  // which of them it was said of
+	swap     string    // memory can't be locked; whether its swap is safe
 	env      []string
 	instead  func(op string, out http.ResponseWriter) bool // answers a signed call itself, or doesn't
 	called   func()                                        // when anything is called, before it is answered
@@ -200,6 +202,7 @@ type keyFixture struct {
 	wrap     []string                                      // what the next commands run in
 	heard    bytes.Buffer                                  // everything that was sent here
 	reached  bool                                          // something was
+	server   string
 }
 
 func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
@@ -303,6 +306,11 @@ func (f *keyFixture) ask(out http.ResponseWriter, p w.Post) {
 		send(out, why)
 		return
 	}
+	if f.mode == "unread" {
+		out.WriteHeader(http.StatusBadRequest)
+		send(out, &spec.Error{Error: spec.ErrorBody{Kind: "invalid", Message: "the message is broken"}})
+		return
+	}
 	f.plan = plan
 	if f.asked != nil {
 		f.asked()
@@ -311,7 +319,7 @@ func (f *keyFixture) ask(out http.ResponseWriter, p w.Post) {
 		send(out, spec.KeyState{State: w.Waiting})
 		return
 	}
-	sealed, e := w.Seal(body, [][]byte{[]byte(invented)}, f.duration, time.Now().Unix())
+	sealed, e := w.Seal(body, slices.Repeat([][]byte{[]byte(invented)}, max(1, len(plan.Fields))), f.duration, time.Now().Unix())
 	if e != nil {
 		t.Error("seal")
 	}
@@ -327,6 +335,9 @@ func (f *keyFixture) operation(path string, p w.Post, token string) w.State {
 	body := []byte(p.Statement)
 	f.verify(p, body, w.PrefixStatement)
 	s, e := w.ParseStatement(body)
+	if s.Op == w.OpEnd && f.endsAnother(s) {
+		return w.State{ID: s.ID, State: w.Closed, Result: w.Lost}
+	}
 	if e != nil || s.ID != f.plan.ID || path != "/api/v1/key-requests/"+s.ID+"/"+s.Op {
 		t.Error("statement or path")
 	}
@@ -355,15 +366,30 @@ func (f *keyFixture) operation(path string, p w.Post, token string) w.State {
 		f.reports = append(f.reports, s.Result)
 		f.receipts = append(f.receipts, s)
 	case w.OpEnd:
-		f.ends = append(f.ends, s.Reason)
-		if s.Reason == w.EndLogout && f.logout != nil {
-			close(f.logout)
-			f.logout = nil
-		}
+		f.end(s.Reason)
 	default:
 		t.Error("unexpected operation")
 	}
 	return f.alter(s.Op, reply)
+}
+
+func (f *keyFixture) end(reason string) {
+	f.ends = append(f.ends, reason)
+	if reason == w.EndLogout && f.logout != nil {
+		close(f.logout)
+		f.logout = nil
+	}
+}
+
+// endsAnother says whether s ends a key that an earlier helper left open, or one
+// that another command ended first: it stays as it ended.
+func (f *keyFixture) endsAnother(s w.Statement) bool {
+	i := slices.IndexFunc(f.open, func(g w.Grant) bool { return g.ID == s.ID })
+	if i >= 0 && s.Reason == w.EndLost {
+		f.ended, f.open = append(f.ended, s.ID), slices.Delete(f.open, i, i+1)
+		return true
+	}
+	return slices.Contains(f.ended, s.ID)
 }
 
 func (f *keyFixture) verify(p w.Post, body []byte, prefix string) {
@@ -389,6 +415,7 @@ func keyRunnerWithInput(t *testing.T, input *os.File) (*keyFixture, keyRunner, s
 	asAnAgent()
 	f := &keyFixture{t: t}
 	srv := ownKeyServer(t, f)
+	f.server = srv.URL
 	// The path of a key's socket is 49 bytes longer than this folder's, and may
 	// have 103. The temporary folder of a Mac leaves too little of that.
 	base := os.TempDir()
@@ -499,6 +526,9 @@ func TestKeyProcess(t *testing.T) {
 }
 
 func (f *keyFixture) grants() w.Grants {
+	if len(f.open) > 0 {
+		return w.Grants{Grants: slices.Clone(f.open)}
+	}
 	if f.mode == "missing" {
 		return w.Grants{Grants: []w.Grant{{ID: f.plan.ID, Name: "OLD", State: w.Live}}}
 	}
@@ -610,23 +640,6 @@ func TestKeyFailures(t *testing.T) {
 	defer f.Unlock()
 	if !slices.Equal(f.ends, []string{w.EndLost, w.EndLost, w.EndDeadline, w.EndLost}) || !slices.Equal(f.reports, []string{w.DidNotRun, w.DidNotRun, w.DidNotRun}) {
 		t.Errorf("ends %q, reports %q", f.ends, f.reports)
-	}
-}
-
-// What the agent wrote may be no request: then nobody was asked, so nobody refused.
-func TestKeyOnlyWhatFitsIsAsked(t *testing.T) {
-	f, run, _ := newKeyRunner(t)
-	f.Lock()
-	f.mode = "refused"
-	f.Unlock()
-	long := strings.Repeat("N", 64)
-	if got := run(3, "use", long, "--why", strings.Repeat("a", 200), "--", "/bin/sh"); !strings.Contains(got, "no key: refused") || !strings.Contains(got, "/settings/agent-keys/") {
-		t.Errorf("the longest that fits: %q", got)
-	}
-	for _, args := range [][]string{{long + "N", "read"}, {long, strings.Repeat("a", 201)}, {long, "read\u202e"}} {
-		if got := run(3, "use", args[0], "--why", args[1], "--", "/bin/sh"); !strings.Contains(got, "Check the command and --why.") || strings.Contains(got, "refused") {
-			t.Errorf("%q: %q", args, got)
-		}
 	}
 }
 

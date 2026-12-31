@@ -8,7 +8,7 @@ describe("a test that reached this phone", () => {
       {},
     );
     expect(arrivedTest({ title: "Cadenza", body: "Test notification", data: { kind: "question" } })).toBeNull();
-    expect(arrivedTest({ title: "Claude Code asks a question", body: "On laptop." })).toBeNull();
+    expect(arrivedTest({ title: "Claude Code asks a question", body: "On “laptop”." })).toBeNull();
   });
 });
 

@@ -273,8 +273,9 @@ var EnvVars = []EnvVar{
 		About: "`text` or `json` (one object per line, for log shippers)."},
 	{Name: "CADENZA_LOG_LEVEL", Default: "info", Mode: InAnyMode, Group: GroupOps,
 		About: "`debug`, `info`, `warn` or `error`."},
-	{Name: agentKeysVar, Default: "off", Mode: InAnyMode, Group: GroupServer, Hidden: true,
-		About: "`on` or `off`. Unfinished: whether people can let an agent's program use a key. Needs an `https://` public address."},
+	{Name: agentKeysVar, Default: "off", Mode: InAnyMode, Group: GroupServer,
+		About: "`on` lets people give an agent's program a password or key, for one use or for a time, without the agent being given it. " +
+			"Needs an `https://` address in `CADENZA_PUBLIC_URL`; without one it stays off."},
 }
 
 // envDefault is the variable's default from EnvVars.

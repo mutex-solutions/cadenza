@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -437,9 +438,15 @@ func (s *Service) checkStillThere(ctx context.Context, r Repo, owner kernel.Owne
 const maxName = 64
 
 // clipName is a name as it is kept: on one line and without signs nobody sees,
-// since a program may suggest it and notifications show a machine's.
+// since a program may suggest it and notifications show a machine's. One of
+// spaces, of signs that only go onto a letter and of codes without a picture
+// shows nothing: it is none.
 func clipName(name string) string {
-	return kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(kernel.ShortName(name)))), maxName)
+	name = kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(kernel.ShortName(name)))), maxName)
+	if !strings.ContainsFunc(name, func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.IsMark(r) }) {
+		return ""
+	}
+	return name
 }
 
 // clip keeps the first n bytes of s, for ids and paths.
