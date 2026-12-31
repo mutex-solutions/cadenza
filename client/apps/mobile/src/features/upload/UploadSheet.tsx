@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { sourceWords, onlyYouAudience, sharpChoice, uploadProblem, uploadTitle, uploadTo } from "@cadenza/app-state";
+import { sourceWords, onlyYouAudience, roomFor, sharpChoice, uploadProblem, uploadTitle, uploadTo } from "@cadenza/app-state";
 import { ApiError, withStored, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -31,8 +31,8 @@ export interface PendingUpload {
   title?: string;
 }
 
-function rowsOf(p: PendingUpload | null): Row[] {
-  if (!p) return [];
+function rowsOf(p: PendingUpload | null) {
+  if (!p) return { fit: [], over: "" };
   const files: Omit<Row, "key">[] = p.files.map((f) => ({
     file: f,
     // An unknown size (some shares) is left to the server to check; a photo is checked after it shrinks to WebP.
@@ -45,7 +45,8 @@ function rowsOf(p: PendingUpload | null): Row[] {
     problem: uploadProblem({ name: x.name, type: x.type, size: x.data.size }),
     state: "waiting",
   }));
-  return [...files, ...photos].map((r, key) => ({ ...r, key }));
+  const rows = [...files, ...photos].map((r, key) => ({ ...r, key, name: r.file.name }));
+  return roomFor(0, rows, (row) => (row.problem ? 0 : 1));
 }
 
 /** The toast after Done: what was added, and any file the source refused. */
@@ -78,7 +79,8 @@ export function UploadSheet(props: {
   const [keep, setKeep] = useState(false);
   const { to } = chosen;
   const asks = saved !== undefined && start === undefined;
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
+  const { fit, over } = useMemo(() => rowsOf(props.pending), [props.pending]);
+  const [rows, setRows] = useState<Row[]>(fit);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // The name the owner typed; null while it still follows the files.
@@ -99,13 +101,13 @@ export function UploadSheet(props: {
   useEffect(() => {
     shown.current = props.pending;
     setBusy(false);
-    setRows(rowsOf(props.pending));
+    setRows(fit);
     setTyped(null);
     setChoice("owner");
     setKeep(false);
     setError("");
     retryId.current = uploadRetryId();
-  }, [props.pending]);
+  }, [props.pending, fit]);
 
   // What one source refused is tried again when the files are to go to another.
   useEffect(() => {
@@ -211,6 +213,7 @@ export function UploadSheet(props: {
       step={rows.map((r) => r.key).join()}
       testID="upload-sheet"
     >
+      {over ? <Note tone="error">{over}</Note> : null}
       <View style={styles.list}>
         {rows.map((r) => (
           <UploadRow key={r.key} row={r} busy={busy} onRemove={() => remove(r.key)} />
