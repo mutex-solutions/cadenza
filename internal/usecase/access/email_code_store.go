@@ -41,9 +41,14 @@ type EmailCodeRepo interface {
 	// CreateEmailCode stores a live attempt; Conflict while the same client
 	// has another live attempt for this address and purpose.
 	CreateEmailCode(ctx context.Context, c *EmailCode) error
-	// RetireEmailCodes ends one client's live attempt for this address and
-	// purpose; other clients' attempts stay.
-	RetireEmailCodes(ctx context.Context, email, purpose, bindingHash string, at time.Time) error
+	// RetireEmailCodes ends the live attempt of c's client for this address
+	// and purpose, unless EmailCodeAsked(c, since) would find it: one stored
+	// after that looked stays, and CreateEmailCode refuses c beside it. Other
+	// clients' attempts stay.
+	RetireEmailCodes(ctx context.Context, c *EmailCode, since, at time.Time) error
+	// EmailCodeAsked reports whether c's client has a live attempt for the
+	// same address, purpose and data that it asked for after since.
+	EmailCodeAsked(ctx context.Context, c *EmailCode, since time.Time) (bool, error)
 	// TryEmailCode counts one more code checked against a live attempt of
 	// this purpose (not used, not expired at now, under maxTries) and
 	// returns it as counted; NotFound when there is no such attempt.

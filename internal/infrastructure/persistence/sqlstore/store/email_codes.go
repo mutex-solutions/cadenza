@@ -28,9 +28,15 @@ func (r *repo) CreateEmailCode(ctx context.Context, c *access.EmailCode) error {
 	return wrap(err, "create email code")
 }
 
-func (r *repo) RetireEmailCodes(ctx context.Context, email, purpose, bindingHash string, at time.Time) error {
-	return wrap(r.q.RetireEmailCodes(ctx, db.RetireEmailCodesParams{UsedAt: nullMS(&at), Email: email, Purpose: purpose,
-		BindingHash: bindingHash}), "retire email codes")
+func (r *repo) RetireEmailCodes(ctx context.Context, c *access.EmailCode, since, at time.Time) error {
+	return wrap(r.q.RetireEmailCodes(ctx, db.RetireEmailCodesParams{UsedAt: nullMS(&at), Email: c.Email, Purpose: c.Purpose,
+		BindingHash: c.BindingHash, Data: string(c.Data), Since: ms(since)}), "retire email codes")
+}
+
+func (r *repo) EmailCodeAsked(ctx context.Context, c *access.EmailCode, since time.Time) (bool, error) {
+	n, err := r.q.CountEmailCodesAsked(ctx, db.CountEmailCodesAskedParams{Email: c.Email, Purpose: c.Purpose, BindingHash: c.BindingHash,
+		Data: string(c.Data), Since: ms(since)})
+	return n > 0, wrap(err, "email code asked for")
 }
 
 func (r *repo) TryEmailCode(ctx context.Context, attemptHash, purpose string, now time.Time, maxTries int) (*access.EmailCode, error) {

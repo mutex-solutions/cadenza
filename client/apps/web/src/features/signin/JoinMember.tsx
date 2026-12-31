@@ -4,6 +4,7 @@ import { readVersion } from "@cadenza/app-state";
 import { ApiError, type Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
+import { joining, keepJoin } from "../../app/kept.ts";
 import { useServices } from "../../app/services.tsx";
 import { RecoveryCodesDialog } from "./RecoveryCodesDialog.tsx";
 import { TermsCheck } from "./TermsCheck.tsx";
@@ -20,23 +21,31 @@ export function JoinMember({ token, onDone }: { token: string; onDone: () => voi
     setError(null);
     void readVersion(client)
       .then(async (v) => {
-        if (v.features?.includes("invite-link-check")) await client.call("invite-link-check", { body: { token } });
-        return v;
+        const link = v.features?.includes("invite-link-check") && (await client.call("invite-link-check", { body: { token } }));
+        // Joined in another tab of this browser: that account opens.
+        if (link && link.joined) onDone();
+        else setVersion(v);
       })
-      .then(setVersion, setError);
-  }, [client, token]);
+      .catch(setError);
+  }, [client, onDone, token]);
   useEffect(load, [load]);
+  useEffect(() => () => void (joining.now = false), []);
   const terms = version?.legal?.terms_version;
   const ready = !!version && !!name.trim() && (!terms || accepted);
   const join = useAction(async () => {
     const turnstile = await human.ready();
+    joining.now = true;
     try {
       const noPasskey = !globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON;
       const joined = await client.call("invite-link-join", {
         body: { token, name: name.trim(), turnstile, accept_terms: terms, no_passkey: noPasskey || undefined },
       });
+      keepJoin(null);
       if (joined.recovery_codes?.length) setCodes(joined.recovery_codes);
       else onDone();
+    } catch (e) {
+      joining.now = false;
+      throw e;
     } finally {
       human.reset();
     }

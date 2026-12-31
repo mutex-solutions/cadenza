@@ -5,6 +5,7 @@ import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { useAskSignOut } from "../../app/useAskSignOut.tsx";
+import { onNewLink } from "./newLink.ts";
 
 const VERIFY_PATH = "/account/verify-email";
 const TOKEN_STORAGE = "cadenza.verifyEmailToken";
@@ -58,6 +59,7 @@ export function VerifyEmailPage({ go = (u) => location.assign(u) }: { go?: (url:
       setError(e);
     });
   }, [client]);
+  useEffect(() => onNewLink(() => tokenRef.current), []);
   const signOut = async () => {
     setSigningOut(true);
     forgetWords();
