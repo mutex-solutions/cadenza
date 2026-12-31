@@ -417,8 +417,14 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
 	out, err := b.Wait(ctx, in.QuestionID, d, ready)
-	if answers, ok := out.(spec.PostAnswers); ok {
-		out = ShownAnswers(answers, in.Brief)
+	switch v := out.(type) {
+	case spec.WaitOutput:
+		v.NextStep = toolFix(v.NextStep)
+		out = v
+	case spec.PostAnswers:
+		v = ShownAnswers(v, in.Brief)
+		v.NextStep = toolFix(v.NextStep)
+		out = v
 	}
 	return out, err
 }

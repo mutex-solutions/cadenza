@@ -1,6 +1,9 @@
 package mcptools
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -12,20 +15,28 @@ import (
 func ShownAnswers(out spec.PostAnswers, brief bool) spec.PostAnswers {
 	brief = brief && out.Status == spec.AnswersOpen
 	items := make([]spec.PostAnswer, 0, len(out.Items))
-	var files []string
+	var all, files []string
 	for _, it := range out.Items {
+		var from []string
+		if it.Answer != nil {
+			from = media.SentBy(it.Answer.From, len(it.Answer.Files))
+		}
+		all = append(all, from...)
 		if brief && (it.PickedUp || it.Status == spec.QuestionOpen || it.Status == spec.QuestionWithdrawn) {
 			continue
 		}
 		it.PickedUp = false
-		if it.Answer != nil {
-			files = append(files, media.SentBy(it.Answer.From, len(it.Answer.Files))...)
-		}
+		files = append(files, from...)
 		items = append(items, it)
 	}
 	out.Items = items
 	if brief {
-		out.NextStep = media.FilesStepFrom(files)
+		// What comes before the files stays with an answer it can be about.
+		step := strings.TrimSpace(strings.TrimSuffix(out.NextStep, media.FilesStepFrom(all)))
+		if !slices.ContainsFunc(items, func(it spec.PostAnswer) bool { return it.Answer != nil }) {
+			step = ""
+		}
+		out.NextStep = media.WithFilesStep(step, files)
 	}
 	return out
 }

@@ -2,6 +2,8 @@ package library
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -49,8 +51,47 @@ func (s *Service) questionState(ctx context.Context, a Actor, questionID string)
 	}
 	// Only a session that got the first answer has something to redo.
 	resp.Correction = resp.Correction && mine
-	out.Answer, out.NextStep = &resp, media.FilesStepFrom(media.SentBy(resp.From, len(resp.Files)))
+	var sends []sendKey
+	if mine {
+		sends = append(sends, rep.sendKey())
+	}
+	comments, err := s.commentsStep(ctx, a, sends)
+	if err != nil {
+		return out, q, err
+	}
+	out.Answer, out.NextStep = &resp, media.WithFilesStep(comments, media.SentBy(resp.From, len(resp.Files)))
 	return out, q, nil
+}
+
+// commentsStep tells an agent that waits of the comments that came in the same
+// sends as its answers and that it has not read, "" for none. They stay in its
+// inbox. The apps call a note on the whole of a version a comment, too.
+func (s *Service) commentsStep(ctx context.Context, a Actor, sends []sendKey) (string, error) {
+	sends = slices.DeleteFunc(sends, func(k sendKey) bool { return k.id == "" })
+	if len(sends) == 0 {
+		return "", nil
+	}
+	cursor, err := s.store.GetCursor(ctx, a.SessionID)
+	if err != nil {
+		return "", err
+	}
+	unread, err := s.store.Undelivered(ctx, a.Owner, a.SessionID, cursor, inboxPage+maxSend)
+	if err != nil {
+		return "", err
+	}
+	n := 0
+	for i := range unread {
+		if k := unread[i].Kind; (k == librarydomain.ReplyComment || k == librarydomain.ReplyNote) && slices.Contains(sends, unread[i].sendKey()) {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return "", nil
+	case 1:
+		return "There is 1 comment: run `cadenza inbox`.", nil
+	}
+	return fmt.Sprintf("There are %d comments: run `cadenza inbox`.", n), nil
 }
 
 // waitAnswer is the answer the caller may see: its own to read as in its inbox

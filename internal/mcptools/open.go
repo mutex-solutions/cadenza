@@ -3,7 +3,6 @@ package mcptools
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -213,17 +212,13 @@ func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 		WithFix("open one of them by id")
 }
 
-// Acknowledgement acknowledges everything an inbox returned: its replies
-// up to the cursor and the new versions it told of.
+// Acknowledgement acknowledges everything an inbox returned: its replies, up
+// to the cursor and each by its id, and the new versions it told of. A cursor
+// alone doesn't say when your human took one back since the inbox was read.
 func Acknowledgement(out spec.ResponsesOutput) spec.AckInput {
 	in := spec.AckInput{Cursor: out.Cursor}
-	// Files take a while to get. Naming the replies then says when your human
-	// took one back meanwhile, which a cursor doesn't.
-	hasFiles := func(r spec.Response) bool { return len(r.Files) > 0 }
-	if len(out.Items) <= MaxAckRepliesOld && slices.ContainsFunc(out.Items, hasFiles) {
-		for i := range out.Items {
-			in.ReplyIDs = append(in.ReplyIDs, out.Items[i].ID)
-		}
+	for i := range out.Items {
+		in.ReplyIDs = append(in.ReplyIDs, out.Items[i].ID)
 	}
 	for _, u := range out.Updates {
 		in.Versions = append(in.Versions, u.ArtifactVersion)

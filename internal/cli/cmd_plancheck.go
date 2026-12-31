@@ -246,6 +246,16 @@ func fileSaid(f spec.ResponseFile, retry string) string {
 	return name
 }
 
+// commentsSaid is the server's word, after sep, that comments came with the
+// answer and wait in the inbox. filesSaid tells of the files.
+func commentsSaid(out spec.WaitOutput, sep string) string {
+	files := media.FilesStepFrom(media.SentBy(out.Answer.From, len(out.Answer.Files)))
+	if step := strings.TrimSpace(strings.TrimSuffix(out.NextStep, files)); step != "" {
+		return sep + step
+	}
+	return ""
+}
+
 // planSaid starts what Claude Code is told with who did it. An invited
 // person's words come with that already.
 func planSaid(ans *spec.Response, did string) string {
@@ -272,11 +282,11 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		var allow hookAllow
 		allow.HookSpecificOutput.HookEventName = "PreToolUse"
 		allow.HookSpecificOutput.PermissionDecision = "allow"
-		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace(planSaid(ans, "approved the plan in Cadenza. ")+ans.Text) + filesSaid(ans, " ")
+		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace(planSaid(ans, "approved the plan in Cadenza. ")+ans.Text) + filesSaid(ans, " ") + commentsSaid(out, " ")
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
 		a.tell("%s%s\nRevise the plan, then present it again.\n",
-			planSaid(ans, "asked for changes to the plan in Cadenza: "), asWritten(changesSaid(ans)+filesSaid(ans, "\n")))
+			planSaid(ans, "asked for changes to the plan in Cadenza: "), asWritten(changesSaid(ans)+filesSaid(ans, "\n")+commentsSaid(out, "\n")))
 	case out.Status == spec.QuestionOpen:
 		a.tell("Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)

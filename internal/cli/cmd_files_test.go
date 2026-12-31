@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,6 +204,58 @@ func TestTheInboxIsReadAgainWhenAReplyWasTakenBack(t *testing.T) {
 	})
 	if res := f.run("", "inbox"); res.code != 0 || strings.Contains(res.out.String(), "never mind") || !strings.Contains(res.out.String(), "photo.webp") {
 		t.Errorf("exit %d: %s %s", res.code, res.out.String(), res.errOut.String())
+	}
+}
+
+// An approval taken back between the read of the inbox and its pick-up is not
+// printed, and what was sent instead is.
+func TestAnApprovalTakenBackAtThePickUpIsNotPrinted(t *testing.T) {
+	f := newFakeAPI(t)
+	f.handle("GET /api/v1/responses", func(w http.ResponseWriter, _ *http.Request) {
+		out := spec.ResponsesOutput{Items: []spec.Response{{ID: "r_1", Verdict: spec.VerdictApprove}}, Cursor: 1, NextStep: "Approved: carry on with the next step."}
+		if f.called(ackCall) > 0 {
+			out = spec.ResponsesOutput{Items: []spec.Response{{ID: "r_2", Verdict: spec.VerdictRequestChanges}}, Cursor: 2, NextStep: "Changes requested."}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	})
+	f.handle(ackCall, func(w http.ResponseWriter, _ *http.Request) {
+		var in spec.AckInput
+		f.body(ackCall, &in)
+		if slices.Contains(in.ReplyIDs, "r_1") {
+			writeFakeError(w, http.StatusNotFound, "not_found", "reply r_1 was taken back", "")
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	})
+	res := f.run("", "inbox")
+	if said := res.out.String(); res.code != 0 || strings.Contains(said, "Approved") || !strings.Contains(said, "Changes requested") {
+		t.Errorf("exit %d: %s %s", res.code, said, res.errOut.String())
+	}
+}
+
+// A server that takes fewer replies at once than one send can hold gets the
+// place in the inbox alone, as before.
+func TestAnOlderServerGetsThePlaceOfALargeInbox(t *testing.T) {
+	f := newFakeAPI(t)
+	out := spec.ResponsesOutput{Cursor: 9}
+	for i := range mcptools.MaxAckRepliesOld + 1 {
+		out.Items = append(out.Items, spec.Response{ID: fmt.Sprintf("r_%d", i)})
+	}
+	f.answer("GET /api/v1/responses", out)
+	f.handle(ackCall, func(w http.ResponseWriter, _ *http.Request) {
+		var in spec.AckInput
+		f.body(ackCall, &in)
+		if len(in.ReplyIDs) > mcptools.MaxAckRepliesOld {
+			writeFakeError(w, http.StatusBadRequest, "invalid", "acknowledge at most 200 replies at once", "")
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	})
+	res := f.run("", "inbox")
+	var in spec.AckInput
+	f.body(ackCall, &in)
+	if res.code != 0 || f.called(ackCall) != 2 || in.Cursor != 9 || len(in.ReplyIDs) != 0 {
+		t.Errorf("exit %d after %d calls, last %+v: %s", res.code, f.called(ackCall), in, res.errOut.String())
 	}
 }
 

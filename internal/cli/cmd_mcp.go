@@ -75,7 +75,13 @@ type localBackend struct {
 	f *flags
 }
 
-func (b *localBackend) client(ctx context.Context) (*client, error) { return b.a.agentClient(ctx, b.f) }
+func (b *localBackend) client(ctx context.Context) (*client, error) {
+	c, err := b.a.agentClient(ctx, b.f)
+	if err == nil {
+		c.within = mcptools.MaxWait
+	}
+	return c, err
+}
 
 func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	c, err := b.client(ctx)
@@ -229,7 +235,7 @@ func (b *localBackend) Open(ctx context.Context, in mcptools.OpenArgs) (any, err
 	if err != nil {
 		return nil, err
 	}
-	ask.Wait = wait
+	ask.Wait, c.within = wait, mcptools.MaxWait
 	o := newOpener(c, wait, in.DecisionsBefore)
 	res, err := mcptools.OpenFor(ctx, o, ask)
 	if err != nil || res.Content == nil {

@@ -258,3 +258,31 @@ func TestPlanCheckSaysThatFilesCame(t *testing.T) {
 		}
 	}
 }
+
+// Comments sent with the verdict stay in the inbox, and Claude Code is told to
+// look there, once.
+func TestPlanCheckTellsOfCommentsSentWithIt(t *testing.T) {
+	for verdict, exit := range map[string]int{spec.VerdictRequestChanges: spec.ExitPlanBlocked, spec.VerdictApprove: 0} {
+		w := newWorld(t)
+		w.login()
+		w.planCheck("Rewrite everything", "--timeout", "0")
+		question := w.pendingQuestion()
+		thread := w.mustRun("artifacts")["threads"].([]any)[0].(map[string]any)["id"].(string)
+		view, err := w.Library.ThreadView(t.Context(), w.owner, thread)
+		must(t, err)
+		post := view.Posts[0].ID
+		file := w.Upload("sketch.txt", media.TypeOctetStream, []byte("a sketch"))
+		_, err = w.Library.SendAnswers(t.Context(), w.owner, thread, library.SendAnswersInput{SendID: "send-0001",
+			Review:   &library.QueuedReview{QuestionID: question, Verdict: verdict, Text: "mind the notes", PostID: post, Files: []media.FileRef{file}},
+			Comments: []library.QueuedComment{{PostID: post, Kind: spec.ReplyNote, Text: "one"}, {PostID: post, Kind: spec.ReplyNote, Text: "two"}}})
+		must(t, err)
+		out, code := w.planCheck("Rewrite everything", "--timeout", "0")
+		said := out + w.stderr.String()
+		if code != exit || strings.Count(said, "There are 2 comments: run `cadenza inbox`.") != 1 || strings.Count(said, media.FilesStep(1)) != 1 {
+			t.Errorf("%s: exit %d, Claude Code hears only: %s", verdict, code, said)
+		}
+		if inbox, _ := w.run("inbox"); !strings.Contains(inbox, `"one"`) || !strings.Contains(inbox, `"two"`) || strings.Contains(inbox, "mind the notes") {
+			t.Errorf("%s: the inbox gives %s", verdict, inbox)
+		}
+	}
+}
