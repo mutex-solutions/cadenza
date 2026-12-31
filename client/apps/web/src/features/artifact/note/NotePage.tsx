@@ -20,6 +20,7 @@ import { NoteVersions } from "./NoteVersions.tsx";
 import { useFeature } from "../../../app/useFeature.ts";
 import { pastedText } from "./pastedText.ts";
 import { keepNewNoteHere } from "./newNoteHere.ts";
+import { PictureWarning } from "./PictureWarning.tsx";
 import { NoteInsert } from "./NoteInsert.tsx";
 import { useNoteDrawing } from "./useNoteDrawing.tsx";
 import { isWriting } from "./noteSending.ts";
@@ -145,7 +146,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   };
 
   return (
-    <div className="cz-editor">
+    <div className="cz-editor cz-note-page">
       <header className="cz-art-nav">
         <button type="button" className="cz-link" onClick={leave}>
           ‹ {back ? "Back" : "Library"}
@@ -174,6 +175,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
               </span>
             </span>
           ))}
+        {!!pictures.error && !versions && <PictureWarning error={pictures.error} />}
       </header>
       <div className="cz-col">
         {/* The title is the text's first line, which the editor doesn't make a heading. Somebody else's isn't yours to change. */}
@@ -260,7 +262,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             save={() => void session?.saveRefused().catch(() => undefined)}
           />
         )}
-        <ErrorText error={pictures.error ?? remove.error} />
+        <ErrorText error={remove.error} />
         <div
           ref={note.host}
           className="cz-note-text"

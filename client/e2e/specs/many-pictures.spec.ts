@@ -1,7 +1,7 @@
 // More pictures at once than a note or an upload can have: the first go in, the others are named in one sentence, and the note is
 // saved, however they come.
 import { uploadFiles, type Client } from "@cadenza/app-transport";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { canvasText, expectSaved, makeCanvas, notSaved, replaceCanvas, writeCanvas } from "../src/canvas.ts";
 import { emptyTest as test, expect } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
@@ -183,9 +183,115 @@ test("two devices add pictures named alike while changing the same line", async 
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.getByText(/Also changed on another device.*p6\..*p10\..*weren't added/)).toBeInViewport();
-    await expect(show).toBeInViewport({ ratio: 1 });
+    await uncovered(show);
     await page.screenshot({ path: info.outputPath(`${colorScheme}.png`) });
   }
+  // A further pick has no room. Its warning must not take away the other version.
+  await page.getByLabel("Choose pictures").setInputFiles(pictures(1, 46));
+  await expect(page.getByRole("alert")).toContainText("p46.png");
+  await uncovered(page.getByRole("button", { name: "Show", exact: true }));
+  await uncovered(show);
   await show.click();
   await expect(page.getByRole("button", { name: "Restore this version" })).toBeVisible();
+});
+
+/** Viewport intersection alone doesn't see a sticky toolbar in front of the words. */
+async function uncovered(item: Locator) {
+  await expect(item).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      item.evaluate((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return [0.1, 0.5, 0.9].every((y) => el.contains(document.elementFromPoint(left + width / 2, top + height * y)));
+      }),
+    )
+    .toBe(true);
+}
+
+test.describe("picture warning", () => {
+  // The test must intercept the save itself, also once a service worker would control the page.
+  test.use({ serviceWorkers: "block" });
+
+  test("leaves the tools under the bar on a phone with large text", async ({ cadenza, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem("cadenza.text-size", "l"));
+    const draft = await start(page, cadenza.owner.client);
+    await expect(page.locator("html")).toHaveCSS("font-size", "18px");
+    await page.getByLabel("Choose pictures").setInputFiles(pictures(21));
+    await expectPictures(page, draft, 20);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(844);
+    await uncovered(page.getByRole("button", { name: "Undo", exact: true }));
+    await uncovered(page.getByRole("button", { name: "Find", exact: true }));
+    await uncovered(page.getByText("Pictures · Not added"));
+    await uncovered(page.getByRole("button", { name: "Show", exact: true }));
+  });
+
+  test("stays in view while writing, with its names a key away", async ({ cadenza, page }) => {
+    // A phone 390 wide at 200 %: the browser's own size, which the page's width conditions count in, and not only the page's.
+    const phone = { width: 195, height: 422 };
+    await page.setViewportSize(phone);
+    const draft = await start(page, cadenza.owner.client);
+    await page.getByLabel("Choose pictures").setInputFiles(pictures(45));
+    await expectPictures(page, draft, 20);
+    const warning = page.locator(".cz-picture-warning, .cz-col > [role=alert]");
+    await uncovered(warning);
+    expect(await warning.evaluate((el) => el.clientHeight)).toBeLessThan(3 * 16);
+    const show = page.getByRole("button", { name: "Show", exact: true });
+    await uncovered(show);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await uncovered(warning);
+    await page.keyboard.press("ControlOrMeta+End");
+    // Let the editor finish moving to the end before typing on the last line.
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await uncovered(show);
+    await page.keyboard.insertText("last words");
+    await expect.poll(async () => (await draft()).body).toContain("last words");
+    await expectSaved(page);
+    await uncovered(show);
+    // Check the text itself, not the line box whose leading can extend below the screen.
+    const last = canvasText(page).getByText("last words", { exact: true });
+    await expect
+      .poll(() =>
+        last.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const { top, bottom, right } = words.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight && el.contains(document.elementFromPoint(right - 1, (top + bottom) / 2));
+        }),
+      )
+      .toBe(true);
+    await page.keyboard.press("Shift+ArrowLeft");
+    for (let i = 0; i < 16 && !(await show.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Shift+Tab");
+    await expect(show).toBeFocused();
+    await page.keyboard.press("Enter");
+    const names = page.getByRole("alert");
+    await expect(names).toContainText("p21.png, p22.png, p23.png, p24.png, p25.png and 20 more");
+    await uncovered(names);
+    // On a short screen even the last name is reachable without a pointer.
+    await page.setViewportSize({ ...phone, height: 250 });
+    const details = page.locator(".cz-picture-details");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => details.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press("Home");
+    await expect.poll(() => details.evaluate((el) => el.scrollTop)).toBe(0);
+    await page.keyboard.press("Enter");
+    await page.setViewportSize(phone);
+    const text = canvasText(page);
+    for (let i = 0; i < 16 && !(await text.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(text).toBeFocused();
+    await page.keyboard.insertText("s!");
+    await expect.poll(async () => (await draft()).body).toContain("last words!");
+    await expectPictures(page, draft, 20);
+    await uncovered(show);
+    await page.route("**/api/v1/drafts", (r) => (r.request().method() === "POST" ? r.abort() : r.fallback()));
+    await page.keyboard.insertText(" more");
+    await uncovered(notSaved(page));
+    await uncovered(show);
+    await page.unroute("**/api/v1/drafts");
+    await notSaved(page).click();
+    await expectSaved(page);
+    expect((await draft()).body).toContain("last words! more");
+  });
 });
