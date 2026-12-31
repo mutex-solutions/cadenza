@@ -67,6 +67,7 @@ export const look: Extension = EditorView.theme({
     backgroundColor: "var(--bg)",
     clipPath: "polygon(16% 50%, 28% 38%, 43% 54%, 73% 20%, 85% 32%, 43% 78%)",
   },
+  ".md-picture-block": { display: "flow-root" },
   ".md-picture": { display: "block", maxWidth: "100%", margin: "0.375rem 0", borderRadius: "0.375rem" },
   ".md-said": { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
   // Find: a row to find and a row to replace, in the app's own sizes. Only what a note needs is shown, and Close has

@@ -59,6 +59,8 @@ pnpm --filter @cadenza/note-editor e2e     # browser tests, desktop and phone si
   note is opened: that is what keeps a late version of one note out of the next.
 - Layout can't be read inside a scroll handler: `coordsAtPos` throws there. Ask
   for it with `requestMeasure`, as `tables.ts` does.
+- No margin above or below a line or a block of its own: the editor doesn't measure it, and a press further down puts
+  the caret too low. Room goes inside, as padding or around an inner element (`Picture` in `widgets.ts`).
 - No block wrappers around lines: CodeMirror 6.44.3 loses the line ends after
   one when somebody types beside it. The table tests in `text.spec.ts` show it.
 - Chrome on Android types into its own copy of the text (EditContext), which
