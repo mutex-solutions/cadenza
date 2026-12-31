@@ -130,7 +130,8 @@ test("undo and redo step through typing, and a tick or a picture is one step", a
   await page.keyboard.type(" two");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => text(page)).toBe("- [ ] one");
-  await page.keyboard.press("ControlOrMeta+Shift+z");
+  // What a keyboard sends with Shift down.
+  await page.keyboard.press("ControlOrMeta+Shift+Z");
   await expect.poll(() => text(page)).toBe("- [ ] one two");
   await page.keyboard.press("Enter");
   await page.getByRole("checkbox").click();
@@ -144,6 +145,33 @@ test("undo and redo step through typing, and a tick or a picture is one step", a
   await expect(page.locator("img.md-picture")).toHaveCount(0);
   await page.evaluate(() => window.noteTest!.redo());
   await expect(page.locator("img.md-picture")).toHaveCount(1);
+});
+
+test("the redo keys redo on every system, also with Caps Lock on", async ({ browser, baseURL }) => {
+  const systems = {
+    Win32: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    "Linux x86_64": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    MacIntel: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  };
+  for (const [platform, userAgent] of Object.entries(systems)) {
+    const context = await browser.newContext({ baseURL, userAgent });
+    await context.addInitScript((p) => Object.defineProperty(navigator, "platform", { get: () => p }), platform);
+    const page = await context.newPage();
+    const mod = platform === "MacIntel" ? "Meta" : "Control";
+    await open(page);
+    await load(page, "one");
+    await focus(page);
+    await select(page, 3);
+    await page.keyboard.type(" two");
+    // Caps Lock turns the letters round: "Z" to undo, "z" with Shift to redo.
+    for (const [undo, redo] of ["zZ", "Zz"]) {
+      await page.keyboard.press(`${mod}+${undo}`);
+      await expect.poll(() => text(page), `${platform}, undo with ${undo}`).toBe("one");
+      await page.keyboard.press(`${mod}+Shift+${redo}`);
+      await expect.poll(() => text(page), `${platform}, redo with ${redo}`).toBe("one two");
+    }
+    await context.close();
+  }
 });
 
 test("Telex typing through a composing keyboard keeps every mark and the caret, and undo never splits a word", async ({ page }) => {
@@ -203,6 +231,36 @@ test("bold and italic work from the keyboard", async ({ page }) => {
   await expect.poll(() => text(page)).toBe("a word b");
   await page.keyboard.press("ControlOrMeta+i");
   await expect.poll(() => text(page)).toBe("a *word* b");
+  await load(page, "- one\n- two\nend");
+  await focus(page);
+  await select(page, 0, 12);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect.poll(() => text(page)).toBe("- **one**\n- **two**\nend");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect.poll(() => text(page)).toBe("- one\n- two\nend");
+});
+
+test("no button removes selected words, and typing over a selection still replaces it", async ({ page }) => {
+  await open(page, "title=1");
+  const doc = "Shopping\nsữa 🛒\n  - bread\nend";
+  const words = [doc.indexOf("sữa"), doc.indexOf("\nend")] as const;
+  const table = "|  |  |\n| --- | --- |\n|  |  |";
+  for (const [press, want] of [
+    ["insertChecklist", "Shopping\n- [ ] sữa 🛒\n  - [ ] bread\nend"],
+    ["insertTable", `Shopping\nsữa 🛒\n  - bread\n\n${table}\n\nend`],
+    ["bold", "Shopping\n**sữa 🛒**\n  - **bread**\nend"],
+  ] as const) {
+    await load(page, doc);
+    await focus(page);
+    await select(page, ...words);
+    await page.evaluate((name) => window.noteTest![name](), press);
+    await expect.poll(() => text(page)).toBe(want);
+    await page.evaluate(() => window.noteTest!.undo());
+    await expect.poll(() => text(page)).toBe(doc);
+  }
+  await select(page, ...words);
+  await page.keyboard.type("x");
+  await expect.poll(() => text(page)).toBe("Shopping\nx\nend");
 });
 
 test("a line gets its look as soon as a composing keyboard has finished it", async ({ page }) => {

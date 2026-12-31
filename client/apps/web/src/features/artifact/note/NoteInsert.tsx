@@ -21,7 +21,7 @@ export function NoteInsert({
   const picker = useRef<HTMLInputElement>(null);
   const { editor } = note;
   /** The next word belongs in the text: a button keeps the focus, and with it the keys, in most browsers. */
-  const step = (command: "undo" | "redo" | "insertChecklist" | "insertTable") => {
+  const step = (command: "undo" | "redo" | "insertChecklist" | "toggleTick" | "insertTable") => {
     editor?.[command]();
     editor?.focus();
   };
@@ -45,7 +45,7 @@ export function NoteInsert({
           {S.libraryLater.newDrawing}
         </button>
       )}
-      <button type="button" className="cz-ed-tick" onClick={() => (note.task ? editor?.toggleTick() : step("insertChecklist"))}>
+      <button type="button" className="cz-ed-tick" onClick={() => step(note.task ? "toggleTick" : "insertChecklist")}>
         {note.task === "open" ? "Tick" : note.task === "done" ? "Untick" : "Checklist"}
       </button>
       <button type="button" onClick={() => step("insertTable")}>
