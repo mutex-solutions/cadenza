@@ -235,7 +235,8 @@ describe("service worker", () => {
       };
       expect(await visit("/")).toBe(response);
       store.set("/", shell);
-      for (const path of ["/p/copy", "/s/copy", "/invites/id", "/invite/id", "/healthz"]) expect(await visit(path)).toBe(response);
+      for (const path of ["/p/copy", "/s/copy", "/invites/id", "/invite/id", "/notice/id", "/healthz"])
+        expect(await visit(path)).toBe(response);
       for (const path of ["/", "/a/id"]) expect(await visit(path)).toBe(status === 404 ? response : shell);
     }
   });

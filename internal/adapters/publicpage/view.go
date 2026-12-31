@@ -44,8 +44,13 @@ type view struct {
 	// Meta is a smaller line under the title of a message: whose name it is.
 	Meta    string
 	Message string
-	Form    *form
-	Link    *link
+	// Quote is somebody else's words under Message, a paragraph each.
+	Quote []string
+	// NoReferrer is a page without a form whose address is a secret: not even
+	// this server hears it as where a request comes from.
+	NoReferrer bool
+	Form       *form
+	Link       *link
 	// Newcomer is a quieter line under Link, for somebody without an account.
 	Newcomer string
 	// Or is another way on, drawn as the lesser button under Link.

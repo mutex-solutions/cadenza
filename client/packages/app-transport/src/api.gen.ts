@@ -594,6 +594,7 @@ export interface Counter {
   signature: string;
   at: number;
   restore_after: number;
+  passed_on?: boolean;
 }
 
 export interface CounterInput {
@@ -604,6 +605,7 @@ export interface CounterInput {
   good_faith_mistake: boolean;
   consent_jurisdiction: boolean;
   signature: string;
+  sender_shown?: boolean;
   turnstile?: string;
 }
 

@@ -8,7 +8,13 @@ const LESS = "cadenza-shows-less";
 
 /** Public copies and invite pages are rendered by the server, not the app shell. */
 function isServerPage(pathname) {
-  return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/l/") || pathname.startsWith("/invites/");
+  return (
+    pathname.startsWith("/p/") ||
+    pathname.startsWith("/s/") ||
+    pathname.startsWith("/l/") ||
+    pathname.startsWith("/invites/") ||
+    pathname.startsWith("/notice/")
+  );
 }
 
 /** The pages for keys, which have a policy and hashes of their own: only the server answers for them. */

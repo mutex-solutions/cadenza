@@ -21,6 +21,9 @@ type fakeNotifier struct {
 	// down and countered are the takedowns and counter-notices told.
 	down      []kernel.OwnerID
 	countered []Report
+	// links are the secrets of the links sent to reporters; off is a server without email.
+	links []string
+	off   bool
 	// accounts are the reports about what a person was sent.
 	accounts []string
 	// more are the gathered emails, by how many reports each told about.
@@ -41,6 +44,17 @@ func (f *fakeNotifier) AccountReported(ctx context.Context, id string) error {
 func (f *fakeNotifier) TakenDown(_ context.Context, _ Report, account kernel.OwnerID) error {
 	f.down = append(f.down, account)
 	return f.fail
+}
+
+func (f *fakeNotifier) CounterLink(ctx context.Context, r Report, secret string) (bool, error) {
+	if stored, err := f.repo.GetReport(ctx, r.ID); err != nil || stored.Status != ReportCountered {
+		return false, errors.New("told before the counter-notice was stored")
+	}
+	if f.off || f.fail != nil {
+		return false, f.fail
+	}
+	f.links = append(f.links, secret)
+	return true, nil
 }
 
 func (f *fakeNotifier) CounterReceived(_ context.Context, r Report) error {

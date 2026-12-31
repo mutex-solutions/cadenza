@@ -13,7 +13,7 @@ func CounterToSpec(v legal.OperatorCounter) spec.Counter {
 // CounterInputFromSpec converts the contract's CounterInput to the use case's.
 func CounterInputFromSpec(v spec.CounterInput) legal.CounterInput {
 	return legal.CounterInput{Name: v.Name, Email: v.Email, Address: v.Address, Details: v.Details,
-		GoodFaithMistake: v.GoodFaithMistake, ConsentJurisdiction: v.ConsentJurisdiction, Signature: v.Signature}
+		GoodFaithMistake: v.GoodFaithMistake, ConsentJurisdiction: v.ConsentJurisdiction, Signature: v.Signature, SenderShown: v.SenderShown}
 }
 
 // CounterOutputToSpec converts the use case's CounterOutput to the contract's.

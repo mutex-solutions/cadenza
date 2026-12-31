@@ -130,17 +130,22 @@ func (n *Notifier) takenDownMail(to string, r legal.Report) account.Mail {
 	return account.Mail{To: to, Subject: "Your link on Cadenza was taken down", Text: text, HTML: rich}
 }
 
-// CounterReceived passes the counter-notice on to the reporter, as its form
-// promises, and tells every admin it arrived. One failed address doesn't
-// stop the others.
+// CounterLink emails the reporter the link to the counter-notice.
+func (n *Notifier) CounterLink(ctx context.Context, r legal.Report, secret string) (bool, error) {
+	if n.mail == nil || !n.mail.Enabled() || r.Counter == nil {
+		return false, nil
+	}
+	err := n.mail.Send(ctx, n.counterForReporter(r, n.public+"/notice/"+secret))
+	return err == nil, err
+}
+
+// CounterReceived tells every admin that a counter-notice arrived. One failed
+// address doesn't stop the others.
 func (n *Notifier) CounterReceived(ctx context.Context, r legal.Report) error {
 	if n.mail == nil || !n.mail.Enabled() || r.Counter == nil {
 		return nil
 	}
 	var errs []error
-	if err := n.mail.Send(ctx, n.counterForReporter(r)); err != nil {
-		errs = append(errs, fmt.Errorf("counter-notice for report %s to the reporter: %w", r.ID, err))
-	}
 	to, err := n.admins.AdminEmails(ctx)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("who to tell about the counter-notice for report %s: %w", r.ID, err))
@@ -153,26 +158,31 @@ func (n *Notifier) CounterReceived(ctx context.Context, r legal.Report) error {
 	return errors.Join(errs...)
 }
 
-// counterForReporter carries the counter-notice itself: its sender was told
-// the reporter sees it. Their words stay out of the subject.
-func (n *Notifier) counterForReporter(r legal.Report) account.Mail {
-	c := r.Counter
+// counterForReporter has the link to the counter-notice and nothing of its
+// sender or their words, in plain text and in HTML.
+func (n *Notifier) counterForReporter(r legal.Report, link string) account.Mail {
+	const intro = "You reported content on Cadenza and it was taken down. The person who posted it sent a counter-notice."
+	page, back := n.page(r), legal.CourtText(r.Counter.RestoreAfter)
 	return account.Mail{To: r.Email, Subject: "A counter-notice answers your report on Cadenza",
-		Text: "You reported content on Cadenza and it was taken down. The person who posted it sent a counter-notice.\n\n" +
-			"Reported: " + n.page(r) + "\n" +
+		Text: intro + "\n\n" +
+			"Reported: " + page + "\n" +
 			"Report: " + r.ID + "\n\n" +
-			"Unless you tell us you went to court over it, the content can come back on or after " + legal.DateText(c.RestoreAfter) + ".\n\n" +
-			"The counter-notice:\n\n" +
-			"Name: " + c.Name + "\n" +
-			"Email: " + c.Email + "\n" +
-			"Postal address: " + c.Address + "\n" +
-			"Signature: " + c.Signature + "\n\n" +
-			c.Details + "\n"}
+			"Read the counter-notice: " + link + "\n\n" +
+			back + "\n",
+		HTML: "<p>" + intro + "</p>" +
+			"<p style=\"overflow-wrap:anywhere\">Reported: " + html.EscapeString(page) + "<br>" +
+			"Report: " + html.EscapeString(r.ID) + "</p>" +
+			"<p><a href=\"" + html.EscapeString(link) + "\">Read the counter-notice</a></p>" + // the address is wider than a phone
+			"<p>" + back + "</p>"}
 }
 
 func (n *Notifier) counterForAdmin(to string, r legal.Report) account.Mail {
+	intro := "A counter-notice arrived for content you took down."
+	if r.Counter.PassedOn {
+		intro += " It was passed on to the person who reported it."
+	}
 	return account.Mail{To: to, Subject: "Counter-notice received on Cadenza",
-		Text: "A counter-notice arrived for content you took down. It was passed on to the person who reported it.\n\n" +
+		Text: intro + "\n\n" +
 			"Taken down: " + n.page(r) + "\n" +
 			"Report: " + r.ID + "\n\n" +
 			"The content can be restored on or after " + legal.DateText(r.Counter.RestoreAfter) +

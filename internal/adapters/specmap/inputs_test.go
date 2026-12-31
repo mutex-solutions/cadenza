@@ -36,3 +36,12 @@ func TestUploadAndSharingInputsRoundTrip(t *testing.T) {
 		t.Fatalf("publish output %+v, want %+v", out, wantOut)
 	}
 }
+
+// What the counter-notice's form told its sender reaches the use case.
+func TestCounterInputKeepsWhetherTheSenderIsShown(t *testing.T) {
+	for _, told := range []bool{false, true} {
+		if got := CounterInputFromSpec(spec.CounterInput{Name: "Bo", SenderShown: told}); got.SenderShown != told || got.Name != "Bo" {
+			t.Errorf("told %v: %+v", told, got)
+		}
+	}
+}

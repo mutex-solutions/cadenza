@@ -14,6 +14,7 @@ const EMPTY: Input<"report-counter"> = {
   good_faith_mistake: false,
   consent_jurisdiction: false,
   signature: "",
+  sender_shown: true, // as the first paragraph of the form says
 };
 
 /** The counter-notice form, for the person whose content a report took down (no sign-in). */
@@ -46,7 +47,10 @@ export default function CounterPage() {
   }
   return (
     <AuthPage title="Send a counter-notice">
-      <p className="auth-lede">If content you posted was taken down by mistake, tell us here. The reporter will see what you write.</p>
+      <p className="auth-lede">
+        If content you posted was taken down by mistake, tell us here. The reporter will see what you write, with your name, email, postal
+        address and signature.
+      </p>
       <form className="form" noValidate onSubmit={submit}>
         <Field id="cn-id" label="Report number (from the takedown page)" value={id} onChange={setID} />
         <Field

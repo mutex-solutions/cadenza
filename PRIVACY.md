@@ -49,9 +49,9 @@ update check off. The official phone apps check the update service each time the
 - **Reports.** A report about content keeps your name or handle, your reason, and the title, text and version of what
   was reported for the server's admins. They stay with the report when the page is gone. While a report about a copy
   sent to you is open, the admin handling it also sees the copy's title and text as they are now. The public report form
-  also asks for an email address; about a copy sent to one person it keeps the version, not the title or text. A
-  counter-notice, with the name, email address and postal address in it, is emailed to the person who reported the
-  content. The server deletes no reports by itself, and a restored backup can bring back an older state of them.
+  also asks for an email address; about a copy sent to one person it keeps the version, not the title or text. The
+  person who reported the content gets a link by email to the counter-notice, with the name, email address and postal
+  address in it. The server deletes no reports by itself, and a restored backup can bring back an older state of them.
 - **Notifications.** If your server has phone notifications turned on, the app registers a push token (or, for
   configured official apps, a sealed handle from the Cadenza push relay) with your server. How notifications travel
   depends on the route your server offers:

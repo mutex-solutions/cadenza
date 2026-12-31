@@ -204,13 +204,14 @@ func TestTheLogSaysWhyAnEmailFailedAndNotForWhom(t *testing.T) {
 			s.sharing.FinishMail()
 			all := logs.await(t, "sending a sign-in email failed", 3)
 			for line, n := range map[string]int{
-				"sending an invite email failed":                                   1,
-				"sending the email about a removed @name failed":                   1,
-				"sending an email about something shared failed":                   6,
-				"emailing the admins about a report failed":                        2,
-				"emailing the admins about new reports failed":                     1,
-				"emailing the account about a takedown failed":                     1,
-				"emailing the reporter and the admins about a counter-notice fail": 1,
+				"sending an invite email failed":                      1,
+				"sending the email about a removed @name failed":      1,
+				"sending an email about something shared failed":      6,
+				"emailing the admins about a report failed":           2,
+				"emailing the admins about new reports failed":        1,
+				"emailing the account about a takedown failed":        1,
+				"emailing the reporter about a counter-notice failed": 1,
+				"emailing the admins about a counter-notice failed":   1,
 			} {
 				if got := strings.Count(all, line); got != n {
 					t.Errorf("%q is there %d times, want %d", line, got, n)
