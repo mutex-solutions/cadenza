@@ -30,6 +30,9 @@ type ArtifactEntry struct {
 // ArtifactList is what an agent may see exists.
 type ArtifactList struct {
 	Artifacts []ArtifactEntry `json:"artifacts"`
+	// Next is set when there are more than the list holds: that this is only
+	// the first part, and how to reach the rest.
+	Next string `json:"next,omitempty"`
 }
 
 // ArtifactContent is a readable artifact's published content: every post
@@ -42,6 +45,9 @@ type ArtifactContent struct {
 	// CanEdit: this session may add versions: it made the artifact, or the
 	// owner allowed it.
 	CanEdit bool `json:"can_edit,omitempty"`
+	// Archived: nothing can be added to it until the owner brings it back, so
+	// CanEdit is false whatever the session was allowed.
+	Archived bool `json:"archived,omitempty"`
 	// CanSaveNote is set on a note somebody else shared: whether this session
 	// may save its text (SharedNoteSave). It never adds versions to one with
 	// a post, so CanEdit stays false.

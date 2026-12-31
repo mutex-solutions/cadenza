@@ -35,12 +35,14 @@ func (o AgentOriginal) entry(d permissiondomain.Decision) ArtifactEntry {
 }
 
 // withOriginals is the agent's list with the work of others among it. One
-// policy decides all, bound to the live session as on open.
-func (s *Service) withOriginals(ctx context.Context, a Actor, rows []ThreadRow) (ArtifactList, error) {
-	originals, err := s.store.AgentOriginals(ctx, a.Owner, "", maxListed)
+// policy decides all, bound to the live session as on open. more says that
+// rows are not all of the person's own.
+func (s *Service) withOriginals(ctx context.Context, a Actor, rows []ThreadRow, more bool) (ArtifactList, error) {
+	originals, err := s.store.AgentOriginals(ctx, a.Owner, "", maxListed+1)
 	if err != nil {
 		return ArtifactList{}, err
 	}
+	originals, moreShared := firstPart(originals, maxListed)
 	ids := rowIDs(rows)
 	for _, o := range originals {
 		ids = append(ids, o.ID)
@@ -58,7 +60,10 @@ func (s *Service) withOriginals(ctx context.Context, a Actor, rows []ThreadRow) 
 	slices.SortStableFunc(out.Artifacts, func(a, b ArtifactEntry) int {
 		return cmp.Or(cmp.Compare(b.UpdatedAt, a.UpdatedAt), cmp.Compare(b.ID, a.ID))
 	})
-	out.Artifacts = out.Artifacts[:min(maxListed, len(out.Artifacts))]
+	shown, cut := firstPart(out.Artifacts, maxListed)
+	if out.Artifacts = shown; more || moreShared || cut {
+		out.Next = firstPartNext(maxListed)
+	}
 	return out, nil
 }
 
@@ -87,7 +92,7 @@ func (s *Service) agentOriginalTo(ctx context.Context, c Caller, id, least strin
 		return AgentOriginal{}, permissiondomain.Unseen, err
 	}
 	if rows[0].Role == librarydomain.RoleOwner {
-		return AgentOriginal{}, permissiondomain.Unseen, ownWork(id)
+		return AgentOriginal{}, permissiondomain.Unseen, ownWork(&rows[0].Thread)
 	}
 	return s.decideOriginal(ctx, s.store, c, rows[0])
 }

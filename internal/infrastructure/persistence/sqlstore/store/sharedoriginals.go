@@ -249,7 +249,7 @@ func (r *repo) agentOriginals(ctx context.Context, query string, args []any) ([]
 	for rows.Next() {
 		var o library.AgentOriginal
 		var updated int64
-		if err := rows.Scan(&o.ID, &o.Owner, &o.Role, &o.Handle, &o.Title, &o.Kind, &o.Author, &updated, &o.LatestVersion); err != nil {
+		if err := rows.Scan(&o.ID, &o.Owner, &o.Role, &o.Handle, &o.Title, &o.Kind, &o.Author, &updated, &o.LatestVersion, &o.Status); err != nil {
 			return nil, wrap(err, "read a shared artifact for an agent")
 		}
 		o.UpdatedAt = tm(updated)

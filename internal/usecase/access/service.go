@@ -248,7 +248,7 @@ func (s *Service) authSession(ctx context.Context, token string) (*accessdomain.
 // person revoked.
 func errSessionRevoked() error {
 	return kernel.Unauthorized("this agent session was revoked").
-		WithFix("stop and tell the person: they revoked it in Clients, and it stays revoked. To carry on, they start a new agent session")
+		WithFix("stop and tell the person: they revoked it in Settings → Devices, and it stays revoked. To carry on, they start a new agent session")
 }
 
 // errMachineRemoved is a key of a machine the person removed, or of one of

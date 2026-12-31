@@ -52,11 +52,16 @@ func NewThread(a Actor, title string, now time.Time) *Thread {
 // Open reports whether agents may still post to the thread.
 func (t *Thread) Open() bool { return t.Status != librarydomain.ThreadArchived }
 
+// archivedThread refuses an agent's change to an archived artifact.
+func archivedThread(id string) error {
+	return kernel.Conflict("artifact %s is archived", id).WithFix("post without --artifact, which starts a new artifact")
+}
+
 // AddPost reserves the next post number. A new post answers a change request
 // and reopens a ready or approved thread.
 func (t *Thread) AddPost(now time.Time) (int, error) {
 	if !t.Open() {
-		return 0, kernel.Conflict("artifact %s is archived", t.ID).WithFix("post without --artifact, which starts a new artifact")
+		return 0, archivedThread(t.ID)
 	}
 	seq := t.NextSeq
 	t.NextSeq++

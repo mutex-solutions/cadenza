@@ -19,7 +19,7 @@ import (
 // them. What tells of the owner's account and not of the artifact is never
 // theirs. Below a field they never get nothing is decided.
 var memberGets = map[string]string{
-	"artifacts":                                      "artifacts",
+	"artifacts":                                      "artifacts next",
 	"artifacts artifacts":                            "notice shared_by id title author updated_at access kind version",
 	"artifact":                                       "artifact version posts can_edit can_save_note",
 	"artifact artifact":                              "notice shared_by id title author updated_at access kind version",
@@ -81,7 +81,7 @@ var memberGets = map[string]string{
 
 var memberNever = map[string]string{
 	"artifacts artifacts":    "agent machine",
-	"artifact":               "decisions decisions_before",
+	"artifact":               "decisions decisions_before archived", // whether they archived it is the owner's
 	"artifact artifact":      "agent machine",
 	"artifact posts":         "author save_id",
 	"artifact posts.made_by": "session_id agent machine ended",

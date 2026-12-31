@@ -135,7 +135,7 @@ var Commands = []Command{
 		Flags: flags(valued("timeout"), switches("brief")),
 		Exits: []ExitCode{
 			{ExitAnswered, "answered (the answer is printed)"},
-			{ExitStillOpen, "still open at your timeout (wait again or carry on)"},
+			{ExitStillOpen, "stopped, no answer collected: check inbox, wait again"},
 			{ExitDismissed, "dismissed, withdrawn, denied or not found"},
 			{ExitReplaced, "replaced by a newer question or round"},
 		}},

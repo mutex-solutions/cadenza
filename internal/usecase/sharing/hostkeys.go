@@ -104,7 +104,7 @@ func (s *Service) RemoveHostKey(ctx context.Context, owner kernel.OwnerID, id st
 func (s *Service) AuthenticateHostKey(ctx context.Context, secret string) (*sharingdomain.HostKey, error) {
 	k, err := s.d.Store.HostKeyByHash(ctx, kernel.HashSecret(secret))
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Unauthorized("this host key is not valid here").WithFix("make a new host key on this server and add it again")
+		return nil, kernel.Unauthorized("this host key is not valid here").WithFix("on the server that sends here, open Settings → Sharing and connect this one again by code")
 	}
 	if err != nil {
 		return nil, err

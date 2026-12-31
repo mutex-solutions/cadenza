@@ -66,7 +66,11 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 		case !kernel.Is(err, kernel.KindNotFound):
 			return AskOutput{}, err
 		default:
-			if err := checkShow(show); err != nil {
+			// Its retry id is the caller's behind our own prefix: only
+			// what the caller sent has to fit.
+			sent := show
+			sent.RetryID = in.RetryID
+			if err := checkShow(sent); err != nil {
 				return AskOutput{}, err
 			}
 			if decision, err = s.planPost(ctx, a, show); err != nil {

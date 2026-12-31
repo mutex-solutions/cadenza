@@ -107,7 +107,7 @@ func (h *Host) setKey(key string) error {
 	key = strings.TrimSpace(key)
 	if !strings.HasPrefix(key, PrefixHostKey) || len(key) > kernel.MaxIDBytes {
 		return kernel.Invalid("that is not a host key").
-			WithFix("on the host, open Settings → Sources → Host keys, make one, and paste it here (it starts with %s)", PrefixHostKey)
+			WithFix("sources connect by code now: open Settings → Sharing here and connect it there")
 	}
 	h.Key = key
 	return nil

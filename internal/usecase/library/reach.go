@@ -121,8 +121,13 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 
 // ownWork refuses a comment or a save, which are for notes and other people's
 // work, on what the session made itself. No other session is told: to it the
-// artifact reads like one that is missing.
-func ownWork(id string) error {
+// artifact reads like one that is missing. An archived one takes no version
+// either.
+func ownWork(t *Thread) error {
+	id := t.ID
+	if !t.Open() {
+		return archivedThread(id)
+	}
 	return kernel.Forbidden("artifact %s is your own; comment and note-save are for your human's notes and work other people shared", id).
 		WithFix("add a version with `cadenza post --artifact %s`; answer a comment on it with `cadenza reply <id> <text>`", id)
 }

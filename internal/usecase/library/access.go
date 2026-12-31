@@ -340,17 +340,18 @@ func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permi
 	if err != nil {
 		return ArtifactContent{}, err
 	}
-	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts), CanEdit: t.owns(a) || p.MayEdit(t.Artifact())}
+	edits := t.owns(a) || p.MayEdit(t.Artifact())
+	out := ArtifactContent{Artifact: entry(*row, permissiondomain.Read), Version: latestVersion(posts), CanEdit: edits && t.Open(), Archived: t.Archived()}
 	out.Artifact.Version = out.Version
 	if out.Posts, err = s.publishedViews(ctx, a.Owner, t, posts); err != nil {
 		return ArtifactContent{}, err
 	}
-	if !out.CanEdit {
+	if !edits {
 		if err := viewerPosts(out.Posts); err != nil {
 			return ArtifactContent{}, err
 		}
 	}
-	if out.CanEdit {
+	if edits {
 		if out.Decisions, out.DecisionsBefore, err = s.decisions(ctx, a, t, posts, before); err != nil {
 			return ArtifactContent{}, err
 		}

@@ -322,6 +322,9 @@ type ThreadList struct {
 	Threads []ThreadSummary `json:"threads"`
 	// IDs replaces the summaries when the owner's app asks for ids only.
 	IDs []string `json:"ids,omitempty"`
+	// Next is set when an agent has more than the list holds: that this is only
+	// the first part, and how to reach the rest.
+	Next string `json:"next,omitempty"`
 }
 
 // Thread statuses.

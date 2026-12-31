@@ -19,7 +19,7 @@ func wantOriginalOrOwn(t *testing.T, s Store, thread string, on bool) {
 	}
 	own, err := s.Library().AgentOriginalOrOwn(ctx, owner, made.SessionID, thread)
 	must(t, err)
-	if len(own) != 1 || own[0].ID != thread || own[0].Role != librarydomain.RoleOwner {
+	if len(own) != 1 || own[0].ID != thread || own[0].Role != librarydomain.RoleOwner || own[0].Status != made.Status {
 		t.Fatalf("its own: %+v", own)
 	}
 	if other, err := s.Library().AgentOriginalOrOwn(ctx, owner, "s_other", thread); err != nil || len(other) != 0 {

@@ -239,6 +239,7 @@ export interface ArtifactContent {
   version: number;
   posts: PostView[];
   can_edit: boolean;
+  archived?: boolean;
   can_save_note?: boolean;
   decisions?: Decision[];
   decisions_before?: string;
@@ -260,6 +261,7 @@ export interface ArtifactEntry {
 
 export interface ArtifactList {
   artifacts: ArtifactEntry[];
+  next?: string;
 }
 
 export interface ArtifactPeople {
@@ -2655,6 +2657,7 @@ export interface TemplateSummary {
 export interface ThreadList {
   threads: ThreadSummary[];
   ids?: string[];
+  next?: string;
 }
 
 export interface ThreadListQuery {

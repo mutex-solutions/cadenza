@@ -181,7 +181,7 @@
         },
         {
           "code": 2,
-          "meaning": "still open at your timeout (wait again or carry on)"
+          "meaning": "stopped, no answer collected: check inbox, wait again"
         },
         {
           "code": 3,

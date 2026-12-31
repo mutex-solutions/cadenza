@@ -140,7 +140,7 @@ Exit codes of its own:
 | Code | Meaning |
 |---|---|
 | 0 | answered (the answer is printed) |
-| 2 | still open at your timeout (wait again or carry on) |
+| 2 | stopped, no answer collected: check inbox, wait again |
 | 3 | dismissed, withdrawn, denied or not found |
 | 4 | replaced by a newer question or round |
 
