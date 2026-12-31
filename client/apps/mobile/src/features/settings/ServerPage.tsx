@@ -7,6 +7,7 @@ import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { openExport } from "../../lib/exportPage";
 import { CellGroup } from "../../ui/CellGroup";
+import { Note } from "../../ui/Note";
 import { PickSheet } from "../../ui/PickSheet";
 import { Gap } from "../../ui/SettingPage";
 import { breaksAtDots, SettingRow } from "../../ui/SettingRow";
@@ -130,6 +131,7 @@ export function ServerPage() {
         {usage ? <SettingRow title={W.storage} value={usage.storage} bad={usage.near.bytes} testID="storage" /> : null}
         {usage?.near.artifacts ? <SettingRow title={W.artifacts} value={usage.rows[0]?.value} bad testID="artifacts" /> : null}
       </CellGroup>
+      {usage?.room ? <Note>{usage.room}</Note> : null}
       <Gap />
       {pictures.value || keep.value || homePassword ? (
         <>
