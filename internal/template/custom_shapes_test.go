@@ -3,10 +3,10 @@
 package template
 
 import (
-	"slices"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 func TestFillAtHTMLLimit(t *testing.T) {
@@ -26,36 +26,21 @@ func TestFillAtHTMLLimit(t *testing.T) {
 				n := size - len(shape.start) - len(shape.end)
 				return exampleBlock(shape.start + strings.Repeat(shape.unit, n/len(shape.unit)) + strings.Repeat(" ", n%len(shape.unit)) + shape.end)
 			}
-			measure := func(b CustomBlock, count int) time.Duration {
-				start := time.Now()
-				for range count {
-					_, err := Fill(b, b.Sample)
-					if (err != nil) != shape.invalid {
-						t.Fatalf("%d bytes: unexpected fill result: %v", len(b.HTML), err)
-					}
+			fill := func(b CustomBlock) {
+				_, err := Fill(b, b.Sample)
+				if (err != nil) != shape.invalid {
+					t.Fatalf("%d bytes: unexpected fill result: %v", len(b.HTML), err)
 				}
-				return time.Since(start)
 			}
-
-			// Compare equal byte counts. Alternate the order and take the median
-			// so a scheduling pause in either measurement carries little weight.
-			small, large := block(8<<10), block(64<<10)
-			var ratios [9]float64
-			for i := range ratios {
-				var parts, whole time.Duration
-				if i%2 == 0 {
-					parts = measure(small, 8)
-					whole = measure(large, 1)
-				} else {
-					whole = measure(large, 1)
-					parts = measure(small, 8)
-				}
-				ratios[i] = float64(whole) / float64(parts)
+			parts, limit := 8, 2.5 // Equal bytes cost 1x for linear growth and 8x for quadratic growth.
+			if shape.name == "entities" {
+				// At 8 KiB blockAttr uses a different regexp algorithm. Compare 16 to 64 KiB instead.
+				parts, limit = 4, 1.8 // Two doublings instead of three: just below 2.5^(2/3).
 			}
-			slices.Sort(ratios[:])
-			ratio := ratios[len(ratios)/2]
-			t.Logf("64 KiB vs eight 8 KiB fills: median %.2fx", ratio)
-			if ratio > 2.5 { // Linear growth gives 1x, quadratic growth gives 8x.
+			small, large := block(64<<10/parts), block(64<<10)
+			ratio := pace.SerialGrowth(9, parts, func() { fill(small) }, func() { fill(large) })
+			t.Logf("64 KiB vs %d fills of %d KiB: %.2fx", parts, 64/parts, ratio)
+			if ratio > limit {
 				t.Errorf("fill time grew disproportionately: %.2fx for the same bytes", ratio)
 			}
 		})

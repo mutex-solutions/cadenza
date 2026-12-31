@@ -1,6 +1,22 @@
 package pace
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
+
+func TestSerialGrowthUsesOneProcessorOnlyWhileMeasuring(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(2))
+	check := func() {
+		if n := runtime.GOMAXPROCS(0); n != 1 {
+			t.Fatalf("measuring with %d processors, want 1", n)
+		}
+	}
+	SerialGrowth(3, 2, check, check)
+	if n := runtime.GOMAXPROCS(0); n != 2 {
+		t.Errorf("left %d processors, want 2", n)
+	}
+}
 
 // sum is what work writes, so that it is not left out as unused.
 var sum int
