@@ -395,6 +395,33 @@ describe("SettingsSyncSection: the source to sync through", () => {
     made.services.sources.stop();
   });
 
+  it("opening the page after someone else signed in at the source sends nothing until they turn sync on", async () => {
+    const made = withWork();
+    localStorage.setItem("cadenza.account", "me");
+    enterSource("work.example", "ana");
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    const first = renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    turnOn();
+    await screen.findByText(/Synced through .* just now/);
+    first.unmount();
+    // Nothing is kept there for the next person, so there is no question to ask them.
+    enterSource("work.example", "ben");
+    const stop = startSettingsSync(made.services.client, made.services.sources);
+    made.f.calls.length = 0;
+    try {
+      renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+      await act(() => new Promise((done) => setTimeout(done)));
+      expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
+      expect(screen.getByLabelText<HTMLSelectElement>("Sync through").value).toBe(WORK);
+      expect(made.f.calls.filter((c) => c.url.includes("settings-sync"))).toEqual([]);
+      turnOn();
+      await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
+    } finally {
+      stop();
+      made.services.sources.stop();
+    }
+  });
+
   it("offers Cadenza Hosted in one press: adds it, signs in there, and syncs through it after", () => {
     const made = withWork();
     const signIn = vi.spyOn(made.services.sources.full, "signIn").mockResolvedValue();
