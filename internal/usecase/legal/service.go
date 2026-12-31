@@ -48,6 +48,9 @@ type Deps struct {
 	// TellReaders, when set, tells the apps of the people the content at the
 	// path was sent to that it went down or came back.
 	TellReaders func(ctx context.Context, path string) error
+	// Public, when set, says whether people outside reach this server: only
+	// then is a counter-notice's link emailed to the reporter.
+	Public func() bool
 }
 
 // takedowns is what is down by path, and the length of the longest path.
@@ -164,8 +167,9 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 		s.d.Log.ErrorContext(ctx, "reloading what is taken down failed", "report", r.ID, "err", err)
 	}
 	if s.d.Notify != nil {
+		r.Counter.PassedOn = s.passOn(context.WithoutCancel(ctx), *r)
 		if err := s.d.Notify.CounterReceived(context.WithoutCancel(ctx), *r); err != nil {
-			s.d.Log.ErrorContext(ctx, "emailing the reporter and the admins about a counter-notice failed", "report", r.ID, "err", err)
+			s.d.Log.ErrorContext(ctx, "emailing the admins about a counter-notice failed", "report", r.ID, "err", err)
 		}
 	}
 	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
@@ -252,6 +256,9 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		return OperatorReport{}, err
 	}
 	s.d.Log.InfoContext(ctx, "report decided", "report", r.ID, "action", in.Action, "status", r.Status)
+	if in.Action == ActionReopen {
+		s.endCounterLink(context.WithoutCancel(ctx), r.ID)
+	}
 	// The decision is stored: the caller hanging up must not leave the page as it was.
 	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
 		return OperatorReport{}, err
@@ -415,7 +422,7 @@ func toSpec(r Report) OperatorReport {
 	}
 	if c := r.Counter; c != nil {
 		out.Counter = &OperatorCounter{Name: c.Name, Email: c.Email, Address: c.Address, Details: c.Details,
-			Signature: c.Signature, At: kernel.Millis(c.At), RestoreAfter: kernel.Millis(c.RestoreAfter)}
+			Signature: c.Signature, At: kernel.Millis(c.At), RestoreAfter: kernel.Millis(c.RestoreAfter), PassedOn: c.PassedOn}
 	}
 	return out
 }

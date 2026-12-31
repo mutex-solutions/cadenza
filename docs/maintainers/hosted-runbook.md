@@ -183,8 +183,9 @@ the mail server took counts as sent, however the connection ended after it.
    - Sign-in codes: `sending a sign-in email failed`.
    - Copies sent, invites to them, and people told about a page: `sending an email about something shared failed`. The
      sender doesn't see it.
-   - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
-     start with `emailing the reporter` and `emailing the account`.
+   - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines:
+     `emailing the reporter about a counter-notice failed`, `emailing the admins about a counter-notice failed` and
+     `emailing the account about a takedown failed`.
    - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.
    - A removed @name: `sending the email about a removed @name failed`.
    - Not logged: a failed address check. The person who asked sees it in the app. With no line in the log it is
@@ -269,7 +270,9 @@ went to court; no counter-notice is accepted after that).
    not, `reject` and ask for what's missing.
 2. Copyright, malware, phishing or clearly illegal content: `disable` the same day.
 3. Tell the uploader what was disabled and how to send a counter-notice.
-4. Counter-notice received: forward it to the sender; RestoreDue fires when the waiting period ends.
+4. Counter-notice received: the server emails the sender of the notice a link to it, which works until 30 days after your
+   decision. The report then says "It was passed on to the person who reported it." If it doesn't, write to them
+   yourself. RestoreDue fires when the waiting period ends.
 5. Repeat infringers: suspend the account as the terms say.
 
 ## Deploy

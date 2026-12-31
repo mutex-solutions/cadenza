@@ -129,6 +129,14 @@ describe("ContentReports", () => {
     expect(f.of("POST", "/api/v1/reports/rp_1/decide")[1]?.body).toEqual({ action: "reject" });
   });
 
+  it("says that a counter-notice was passed on only when its email went out", async () => {
+    const sent = { ...countered, id: "rp_2", counter: { ...countered.counter!, details: "I drew it", passed_on: true } };
+    const { services } = makeServices({ "GET /api/v1/reports": () => ({ body: { reports: [countered, sent] } }) });
+    renderWith(<ContentReports />, services);
+    expect((await screen.findByText(/“I drew it”/)).textContent).toMatch(/It was passed on to the person who reported it\.$/);
+    expect(screen.getAllByText(/It was passed on/)).toHaveLength(1);
+  });
+
   it("shows a counter-notice and asks before keeping the content down", async () => {
     const { services, f } = makeServices({
       "GET /api/v1/reports": () => ({ body: { reports: [countered] } }),

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
@@ -50,7 +51,7 @@ func (r *repo) GetReport(ctx context.Context, id string) (*legal.Report, error) 
 	if x.Report.TextFrom != "" {
 		x.Report.ShownSummary = x.FirstText
 	}
-	out := toReport(x.Report)
+	out := toReport(x.Report, x.CounterLink)
 	return &out, nil
 }
 
@@ -145,7 +146,7 @@ func (r *repo) ListReports(ctx context.Context, after legal.ReportCursor, limit 
 			Details: x.Details, Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: x.CreatedAt, DecidedAt: x.DecidedAt,
 			CounterName: x.CounterName, CounterEmail: x.CounterEmail, CounterAddress: x.CounterAddress, CounterDetails: x.CounterDetails,
 			CounterSignature: x.CounterSignature, CounterAt: x.CounterAt, RestoreAfter: x.RestoreAfter, ShownTitle: x.ShownTitle,
-			ShownSummary: x.ShownSummary, ShownVersion: x.ShownVersion, ShownAt: x.ShownAt, SeenVersion: x.SeenVersion}))
+			ShownSummary: x.ShownSummary, ShownVersion: x.ShownVersion, ShownAt: x.ShownAt, SeenVersion: x.SeenVersion}, x.CounterLink))
 	}
 	return out, nil
 }
@@ -198,7 +199,51 @@ func tmOrZero(v int64) time.Time {
 	return tm(v)
 }
 
-func toReport(x db.Report) legal.Report {
+// A report's row in the settings has the hash of its link to the
+// counter-notice, after counterSent once the email went out and counterShown
+// when the reporter sees who sent the notice. Every link made has a row that
+// names its report.
+const (
+	counterNotice = "counter_notice:"
+	counterLink   = "counter_link:"
+	counterSent   = "sent:"
+	counterShown  = "shown:"
+)
+
+func (r *repo) SaveCounterLink(ctx context.Context, report string, l legal.CounterLink) error {
+	value := l.Hash
+	if l.SenderShown {
+		value = counterShown + value
+	}
+	if l.Sent {
+		value = counterSent + value
+	}
+	if l.Hash != "" {
+		if err := r.SetSetting(ctx, counterLink+l.Hash, report); err != nil {
+			return err
+		}
+	}
+	return r.SetSetting(ctx, counterNotice+report, value)
+}
+
+// readCounterLink is the inverse of the value SaveCounterLink stores.
+func readCounterLink(value string) (l legal.CounterLink) {
+	value, l.Sent = strings.CutPrefix(value, counterSent)
+	l.Hash, l.SenderShown = strings.CutPrefix(value, counterShown)
+	return l
+}
+
+func (r *repo) CounterLinkReport(ctx context.Context, hash string) (string, bool, error) {
+	report, err := r.GetSetting(ctx, counterLink+hash)
+	if err != nil {
+		return "", false, err
+	}
+	now, err := r.GetSetting(ctx, counterNotice+report)
+	return report, readCounterLink(now).Hash == hash, err
+}
+
+// toReport is a stored report; link is its row in the settings, or "".
+func toReport(x db.Report, link string) legal.Report {
 	out := legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email, Details: x.Details,
 		Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: tm(x.CreatedAt),
 		Shown: legal.Shown{Title: x.ShownTitle, Summary: x.ShownSummary, Version: int(x.ShownVersion), At: tmOrZero(x.ShownAt)}, SeenVersion: int(x.SeenVersion)}
@@ -213,8 +258,10 @@ func toReport(x db.Report) legal.Report {
 		out.DecidedAt = *t
 	}
 	if x.CounterAt.Valid {
+		l := readCounterLink(link)
 		out.Counter = &legal.Counter{Name: x.CounterName, Email: x.CounterEmail, Address: x.CounterAddress,
-			Details: x.CounterDetails, Signature: x.CounterSignature, At: tm(x.CounterAt.Int64), RestoreAfter: tm(x.RestoreAfter.Int64)}
+			Details: x.CounterDetails, Signature: x.CounterSignature, At: tm(x.CounterAt.Int64), RestoreAfter: tm(x.RestoreAfter.Int64),
+			PassedOn: l.Sent, SenderShown: l.SenderShown}
 	}
 	return out
 }

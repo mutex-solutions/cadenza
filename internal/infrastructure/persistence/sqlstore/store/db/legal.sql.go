@@ -203,13 +203,15 @@ func (q *Queries) DropMissingReport(ctx context.Context, id string) (int64, erro
 }
 
 const getReport = `-- name: GetReport :one
-SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link
 FROM reports r WHERE r.id = ?1
 `
 
 type GetReportRow struct {
-	Report    Report
-	FirstText string
+	Report      Report
+	FirstText   string
+	CounterLink string
 }
 
 // first_text is the page's text when an earlier report keeps it (text_from).
@@ -244,6 +246,7 @@ func (q *Queries) GetReport(ctx context.Context, id string) (GetReportRow, error
 		&i.Report.TextFrom,
 		&i.Report.PageOwner,
 		&i.FirstText,
+		&i.CounterLink,
 	)
 	return i, err
 }
@@ -252,6 +255,7 @@ const listReports = `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
   r.page_owner, r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -302,6 +306,7 @@ type ListReportsRow struct {
 	ShownVersion     int64
 	ShownAt          int64
 	SeenVersion      int64
+	CounterLink      string
 	Place            int64
 	Pending          int64
 	Decided          int64
@@ -350,6 +355,7 @@ func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]Lis
 			&i.ShownVersion,
 			&i.ShownAt,
 			&i.SeenVersion,
+			&i.CounterLink,
 			&i.Place,
 			&i.Pending,
 			&i.Decided,

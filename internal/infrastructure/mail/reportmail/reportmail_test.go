@@ -233,45 +233,93 @@ func countered() legal.Report {
 	return r
 }
 
-// The reporter gets the counter-notice itself and the day the content can
-// come back; each admin hears it arrived, without the counter-notice's words.
-func TestCounterReceivedEmailsTheReporterAndAdmins(t *testing.T) {
+// The reporter gets a link to the counter-notice and the day the content can
+// come back. The email says nothing about who sent the notice or what they
+// wrote, in the plain text and the HTML alike.
+func TestCounterLinkEmailsTheReporter(t *testing.T) {
+	m := &fakeMailer{enabled: true}
+	n := New(m, fakeAdmins{}, "https://api.acme.dev", "https://app.acme.dev")
+	r := countered()
+	if sent, err := n.CounterLink(context.Background(), r, "s3cret"); err != nil || !sent {
+		t.Fatal(sent, err)
+	}
+	if len(m.sent) != 1 || m.sent[0].To != "m@evil.test" || m.sent[0].Subject != "A counter-notice answers your report on Cadenza" {
+		t.Fatalf("sent = %+v", m.sent)
+	}
+	got := m.sent[0]
+	want := "You reported content on Cadenza and it was taken down. The person who posted it sent a counter-notice.\n\n" +
+		"Reported: https://api.acme.dev/p/abc%20def\nReport: rp_1\n\n" +
+		"Read the counter-notice: https://api.acme.dev/notice/s3cret\n\n" +
+		"Unless you tell us you went to court over it, the content can come back on or after 5 January 2027 UTC.\n"
+	if got.Text != want {
+		t.Errorf("text = %s", got.Text)
+	}
+	for _, line := range []string{"Reported: https://api.acme.dev/p/abc%20def<br>Report: rp_1",
+		`<a href="https://api.acme.dev/notice/s3cret">Read the counter-notice</a>`, "on or after 5 January 2027 UTC."} {
+		if !strings.Contains(got.HTML, line) {
+			t.Errorf("html lacks %q:\n%s", line, got.HTML)
+		}
+	}
+	c := r.Counter
+	for _, never := range []string{c.Name, c.Email, c.Address, c.Details, c.Signature, r.Email, "Mallory", "click here"} {
+		if strings.Contains(got.Subject+got.Text+got.HTML, never) {
+			t.Errorf("the email carries %q", never)
+		}
+	}
+	if sent, err := New(&fakeMailer{}, fakeAdmins{}, "https://acme.dev", "").CounterLink(context.Background(), r, "s"); sent || err != nil {
+		t.Fatalf("email off: %v, %v", sent, err)
+	}
+	m.fail = map[string]bool{"m@evil.test": true}
+	if sent, err := n.CounterLink(context.Background(), r, "s"); sent || err == nil {
+		t.Fatalf("refused: %v, %v", sent, err)
+	}
+}
+
+// Each admin hears that a counter-notice arrived, without its words.
+func TestCounterReceivedEmailsTheAdmins(t *testing.T) {
 	m := &fakeMailer{enabled: true}
 	n := New(m, fakeAdmins{to: []string{"ana@acme.dev", "owner@acme.dev"}}, "https://api.acme.dev", "https://app.acme.dev")
 	if err := n.CounterReceived(context.Background(), countered()); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.sent) != 3 || m.sent[0].To != "m@evil.test" || m.sent[1].To != "ana@acme.dev" || m.sent[2].To != "owner@acme.dev" {
+	if len(m.sent) != 2 || m.sent[0].To != "ana@acme.dev" || m.sent[1].To != "owner@acme.dev" {
 		t.Fatalf("sent = %+v", m.sent)
 	}
-	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027 UTC", "Name: Bo", "Email: bo@example.com",
-		"Postal address: 1 Road, Town", "Signature: Bo Example", "I wrote it myself"} {
-		if !strings.Contains(m.sent[0].Text, want) {
-			t.Errorf("the reporter's email lacks %q:\n%s", want, m.sent[0].Text)
-		}
-	}
-	admin := m.sent[1]
+	admin := m.sent[0]
 	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027 UTC", "Admin, Content reports: https://app.acme.dev/admin/reports"} {
 		if !strings.Contains(admin.Text, want) {
 			t.Errorf("the admin's email lacks %q:\n%s", want, admin.Text)
 		}
 	}
-	for _, mail := range m.sent {
-		if strings.Contains(mail.Subject, "Bo") || strings.Contains(mail.Subject, "Mallory") {
-			t.Errorf("subject carries someone's words: %q", mail.Subject)
+	for _, never := range []string{"Bo", "Mallory", "I wrote it myself", "1 Road"} {
+		if strings.Contains(admin.Subject+admin.Text, never) {
+			t.Errorf("the admin's email carries %q:\n%s", never, admin.Text)
 		}
-	}
-	if strings.Contains(admin.Text, "I wrote it myself") || strings.Contains(admin.Text, "1 Road") {
-		t.Errorf("the admin's email carries the counter-notice:\n%s", admin.Text)
 	}
 }
 
-// A refused reporter address still tells the admins, and the error names it.
+// The admins' email says that the notice was passed on only when it was.
+func TestTheAdminsReadPassedOnOnlyWhenItWas(t *testing.T) {
+	for _, sent := range []bool{false, true} {
+		m, r := &fakeMailer{enabled: true}, countered()
+		r.Counter.PassedOn = sent
+		if err := New(m, fakeAdmins{to: []string{"ana@acme.dev"}}, "https://acme.dev", "").CounterReceived(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		if got := m.sent[0].Text; strings.Contains(got, "It was passed on to the person who reported it.") != sent ||
+			!strings.HasPrefix(got, "A counter-notice arrived for content you took down.") {
+			t.Errorf("passed on %v, but the email says:\n%s", sent, got)
+		}
+	}
+}
+
+// One refused admin address doesn't stop the others, and the error says which
+// report it was about.
 func TestCounterReceivedKeepsGoingAfterAFailure(t *testing.T) {
-	m := &fakeMailer{enabled: true, fail: map[string]bool{"m@evil.test": true}}
-	n := New(m, fakeAdmins{to: []string{"ana@acme.dev"}}, "https://acme.dev", "")
+	m := &fakeMailer{enabled: true, fail: map[string]bool{"bad@acme.dev": true}}
+	n := New(m, fakeAdmins{to: []string{"bad@acme.dev", "ana@acme.dev"}}, "https://acme.dev", "")
 	err := n.CounterReceived(context.Background(), countered())
-	if err == nil || !strings.Contains(err.Error(), "to the reporter") || len(m.sent) != 1 || m.sent[0].To != "ana@acme.dev" {
+	if err == nil || !strings.Contains(err.Error(), "rp_1") || len(m.sent) != 1 || m.sent[0].To != "ana@acme.dev" {
 		t.Fatalf("err = %v, sent = %+v", err, m.sent)
 	}
 	if err := n.CounterReceived(context.Background(), report); err != nil || len(m.sent) != 1 {

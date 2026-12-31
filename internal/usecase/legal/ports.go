@@ -48,6 +48,13 @@ type Repo interface {
 	// undecided ones, then counter-notices, then what else is down, then the
 	// decided, each newest first. Of a longer page text it reads only the first ListedText+1 characters.
 	ListReports(ctx context.Context, after ReportCursor, limit int) (ReportPage, error)
+	// SaveCounterLink stores the link to a report's counter-notice. It takes the
+	// place of an earlier one, whose hash still finds the report. An empty hash
+	// ends the link.
+	SaveCounterLink(ctx context.Context, report string, l CounterLink) error
+	// CounterLinkReport is the report a link with this hash was made for, and
+	// whether it is still that report's link; a kernel NotFound error without one.
+	CounterLinkReport(ctx context.Context, hash string) (report string, current bool, err error)
 	// DisablingReports returns every report whose content is down (disabled,
 	// countered or upheld).
 	DisablingReports(ctx context.Context) ([]Takedown, error)
@@ -60,6 +67,13 @@ type Repo interface {
 	AcceptTerms(ctx context.Context, subject, version string, at time.Time) error
 	// AcceptedTerms is the latest version subject accepted and when; "" if none.
 	AcceptedTerms(ctx context.Context, subject string) (version string, at time.Time, err error)
+}
+
+// CounterLink is what is stored of the reporter's link to a counter-notice.
+type CounterLink struct {
+	Hash        string // of the secret that opens it
+	Sent        bool   // its email went out
+	SenderShown bool   // Counter.SenderShown
 }
 
 // Notifier tells people what happens to a report (by email). It is nil when
@@ -75,7 +89,9 @@ type Notifier interface {
 	AccountReported(ctx context.Context, id string) error
 	// TakenDown tells the account whose content was taken down.
 	TakenDown(ctx context.Context, r Report, account kernel.OwnerID) error
-	// CounterReceived passes the counter-notice on to the reporter and tells
-	// the owner and admins it arrived.
+	// CounterLink emails the reporter the link with this secret to the
+	// counter-notice; false when the server can't send email now.
+	CounterLink(ctx context.Context, r Report, secret string) (sent bool, err error)
+	// CounterReceived tells the owner and admins that a counter-notice arrived.
 	CounterReceived(ctx context.Context, r Report) error
 }

@@ -86,7 +86,7 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
             {r.status === "disabled"
               ? `A counter-notice from ${r.counter.name} was set aside.`
               : `Counter-notice from ${r.counter.name}; it can be restored from ${dayText(r.counter.restore_after)}.`}{" "}
-            “{r.counter.details}”
+            “{r.counter.details}”{r.counter.passed_on && " It was passed on to the person who reported it."}
           </small>
         )}
       </span>

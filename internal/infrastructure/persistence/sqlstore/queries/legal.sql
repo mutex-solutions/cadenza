@@ -17,7 +17,8 @@ VALUES (sqlc.arg(id), sqlc.arg(reason), sqlc.arg(path), sqlc.arg(name), sqlc.arg
 
 -- name: GetReport :one
 -- first_text is the page's text when an earlier report keeps it (text_from).
-SELECT sqlc.embed(r), CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+SELECT sqlc.embed(r), CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link
 FROM reports r WHERE r.id = sqlc.arg(id);
 
 -- name: UpdateReport :execrows
@@ -94,6 +95,7 @@ DELETE FROM reports WHERE id = sqlc.arg(id)
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
   r.page_owner, r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided

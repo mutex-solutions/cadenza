@@ -274,9 +274,15 @@ describe("report pages", () => {
       "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: restore } }),
     });
     renderWith(<App />, services);
+    // What the form says and what it sends about it go together: the reporter's page follows sender_shown.
+    await screen.findByLabelText("Your postal address");
+    expect(screen.getByText(/The reporter will see/).textContent).toMatch(
+      /The reporter will see what you write, with your name, email, postal address and signature\.$/,
+    );
     await sendCounter();
     expect(await screen.findByText("Counter-notice received")).toBeTruthy();
     expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({
+      sender_shown: true,
       address: "1 Road",
       consent_jurisdiction: true,
       turnstile: "",
