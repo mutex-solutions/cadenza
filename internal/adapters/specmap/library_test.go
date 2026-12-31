@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -46,5 +47,16 @@ func TestCommentKeepsTheAgentLabelOnOneLine(t *testing.T) {
 		if by == nil || !by.Agent || by.Handle != owner || by.Name != want {
 			t.Errorf("owner %q: author %+v, want %q", owner, by, want)
 		}
+	}
+}
+
+// The post a comment is on says its version: one an app sends is not taken.
+func TestAnAppCannotSayTheVersionOfASpot(t *testing.T) {
+	var in spec.ReplyInput
+	if err := json.Unmarshal([]byte(`{"post_id":"p_1","spot":{"attachment":0,"line":5,"version":9}}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(ReplyInputFromSpec(in).Spot); string(got) != `{"attachment":0,"line":5}` {
+		t.Errorf("the spot is taken as %s", got)
 	}
 }

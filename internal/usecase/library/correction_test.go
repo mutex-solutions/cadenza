@@ -368,7 +368,9 @@ func TestRequestChangesPointsAtABlock(t *testing.T) {
 	_, err = f.Library.Answer(ctx, f.owner, out.QuestionID, in)
 	mustOK(t, err)
 	st, _, err := f.Library.QuestionState(ctx, f.a, out.QuestionID)
-	if err != nil || st.Answer.Spot == nil || *st.Answer.Spot != *spot || st.Answer.PostID != out.PostID {
+	told := *spot
+	told.Version = 1
+	if err != nil || st.Answer.Spot == nil || *st.Answer.Spot != told || st.Answer.PostID != out.PostID {
 		t.Fatalf("the agent gets the spot: %+v %v", st.Answer, err)
 	}
 	v, err := f.Library.ThreadView(ctx, f.owner, out.ThreadID)

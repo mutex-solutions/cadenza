@@ -408,8 +408,10 @@ func ShowOutputToSpec(v library.ShowOutput, mentions []sharing.MentionResult) sp
 		})}
 }
 
-// SpotFromSpec converts the contract's Spot to the use case's.
+// SpotFromSpec converts the contract's Spot to the use case's. The post a
+// reply is on says the version, never the app.
 func SpotFromSpec(v spec.Spot) library.Spot {
+	v.Version = 0
 	return library.Spot(v)
 }
 

@@ -244,6 +244,7 @@ type Spot struct {
 	H          float64 `json:"h,omitempty"`       // optional area height, 0..1
 	TimeMS     int64   `json:"time_ms,omitempty"` // video
 	Quote      string  `json:"quote,omitempty"`   // the text at that spot
+	Version    int     `json:"version,omitempty"` // to agents: the artifact's version all of this is of
 }
 
 // ResponsesOutput is everything new since the last acknowledged check.
