@@ -446,7 +446,7 @@ it("copies a frozen version with a one-person link and an end on a capable host"
   );
   await screen.findByText(/^They get a read-only copy/);
   expect(await screen.findByText("Stops working once the first person accepts.")).toBeTruthy();
-  const expiry = within(screen.getByRole("radiogroup", { name: "Expires" }));
+  const expiry = within(await screen.findByRole("radiogroup", { name: "Expires" }));
   expect(expiry.getByRole("radio", { name: "7 days", checked: true })).toBeTruthy();
   fireEvent.click(expiry.getByRole("radio", { name: "30 days" }));
   expect(expiry.getByRole("radio", { name: "30 days", checked: true })).toBeTruthy();
