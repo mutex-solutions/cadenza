@@ -38,7 +38,7 @@ func TestFillAtHTMLLimit(t *testing.T) {
 				parts, limit = 4, 1.8 // Two doublings instead of three: just below 2.5^(2/3).
 			}
 			small, large := block(64<<10/parts), block(64<<10)
-			ratio := pace.SerialGrowth(9, parts, func() { fill(small) }, func() { fill(large) })
+			ratio := pace.SerialGrowth(9, parts, limit, func() { fill(small) }, func() { fill(large) })
 			t.Logf("64 KiB vs %d fills of %d KiB: %.2fx", parts, 64/parts, ratio)
 			if ratio > limit {
 				t.Errorf("fill time grew disproportionately: %.2fx for the same bytes", ratio)

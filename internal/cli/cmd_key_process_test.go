@@ -42,12 +42,13 @@ import (
 // Only the detached copy re-execs with CLI arguments instead of test flags.
 // It has one server in its isolated fixture config.
 func init() {
-	helperVariables = append(helperVariables, "CADENZA_TEST_KEY_CHILD", "CADENZA_TEST_KEY_CA", "CADENZA_TEST_KEY_HARDEN", "CADENZA_TEST_KEY_SWAP", "CADENZA_TEST_KEY_SHUT", "GORACE")
+	helperVariables = append(helperVariables, "CADENZA_TEST_KEY_CHILD", "CADENZA_TEST_KEY_CA", "CADENZA_TEST_KEY_HARDEN", "CADENZA_TEST_KEY_SWAP", "CADENZA_TEST_KEY_SHUT", "CADENZA_TEST_KEY_LATER", "GORACE")
 	if len(os.Args) == 3 && os.Args[2] == launch.EnterArg {
 		os.Exit(NewApp("test").Run([]string{"key", launch.EnterArg}))
 	}
 	shutIn()
 	if os.Getenv("CADENZA_TEST_KEY_CHILD") == "yes" && len(os.Args) == 5 && os.Args[4] == "--keeper" {
+		go endWithTest(os.Getenv("CADENZA_CONFIG_DIR"))
 		os.Exit(keyProcess().Run([]string{"key", "--server", "", "--keeper"}))
 	}
 }
@@ -72,6 +73,9 @@ func keyProcess() *App {
 	a.HTTP.Transport = shutFirst{a.HTTP.Transport}
 	if os.Getenv("CADENZA_TEST_KEY_HARDEN") == "fails" {
 		harden = func() error { return errors.New("not possible here") }
+	}
+	if file := os.Getenv("CADENZA_TEST_KEY_LATER"); file != "" {
+		moveKeyClock(file)
 	}
 	swap := os.Getenv("CADENZA_TEST_KEY_SWAP")
 	swapIsSafe = func() bool { return !strings.HasPrefix(swap, "readable") }
@@ -196,6 +200,7 @@ type keyFixture struct {
 	ended    []string  // which of them it was said of
 	swap     string    // memory can't be locked; whether its swap is safe
 	env      []string
+	later    string                                        // the file that moves the helper's clock, made once a command runs
 	instead  func(op string, out http.ResponseWriter) bool // answers a signed call itself, or doesn't
 	called   func()                                        // when anything is called, before it is answered
 	asked    func()                                        // when a request arrives, before anybody answers
@@ -351,9 +356,6 @@ func (f *keyFixture) operation(path string, p w.Post, token string) w.State {
 		f.sealed = ""
 		reply.Duration = f.duration
 		reply.Remaining = 900
-		if f.mode == "time-over" {
-			reply.Remaining = 2
-		}
 		reply.Until = time.Now().Unix() + 900
 	case w.OpStart:
 		f.starts = append(f.starts, s)
@@ -365,6 +367,7 @@ func (f *keyFixture) operation(path string, p w.Post, token string) w.State {
 	case w.OpReport:
 		f.reports = append(f.reports, s.Result)
 		f.receipts = append(f.receipts, s)
+		f.moveClock(s)
 	case w.OpEnd:
 		f.end(s.Reason)
 	default:
@@ -767,25 +770,6 @@ func TestKeyStopEndsTheRunningProgram(t *testing.T) {
 	// What the agent reads must not promise that its command goes on.
 	if !strings.Contains(keyHelp, "Running commands end too.") {
 		t.Error("the help doesn't say that Stop ends a running command")
-	}
-}
-
-// The end of the time ends a command that still runs, as Stop does.
-func TestKeyTimeOverEndsTheRunningProgram(t *testing.T) {
-	in, writer, err := os.Pipe()
-	must(t, err)
-	defer writer.Close()
-	defer in.Close()
-	f, run, _ := keyRunnerWithInput(t, in)
-	f.Lock()
-	f.duration = w.QuarterHour
-	f.mode = "time-over"
-	f.Unlock()
-	run(137, "ask", "JOB", "--for", "15m", "--why", "read", "--input", "--", "/bin/sh", "-c", "read line")
-	f.Lock()
-	defer f.Unlock()
-	if !slices.Equal(f.reports, []string{w.Running, w.Failed}) || f.receipts[1].Status != 137 || f.receipts[1].Reason != w.Expired {
-		t.Errorf("reports after the time was over: %v", f.receipts)
 	}
 }
 

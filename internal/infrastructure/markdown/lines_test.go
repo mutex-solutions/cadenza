@@ -194,9 +194,9 @@ func TestCostlyNotesRenderInProportion(t *testing.T) {
 // each character as a sixteenth of it.
 func inProportion(t *testing.T, name string, text func(n int) string, render func(string)) {
 	t.Helper()
-	const parts = 16
+	const parts, limit = 16, 2
 	short, long := text(MaxInput/parts), text(MaxInput)
-	if g := pace.SerialGrowth(3, parts, func() { render(short) }, func() { render(long) }); g > 2 {
+	if g := pace.SerialGrowth(3, parts, limit, func() { render(short) }, func() { render(long) }); g > limit {
 		t.Errorf("%s: a character of the longest text costs %.1f times one of a text %d times shorter", name, g, parts)
 	}
 }
