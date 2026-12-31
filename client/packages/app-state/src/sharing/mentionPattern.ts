@@ -22,7 +22,7 @@ const boundary = /(?=\.*(?:$|\s(?![ \t]*\{)|:(?=\s|[*_]|$)|(?![.\-_:/\\@([{=+#$%
 const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
 // A mark or tag that isn't drawn can stand between two parts of one word: @ma**i** is no @ma. A picture counts as a part.
 // mentionProse has # for a link's or picture's words.
-const goesOn = /(?![_.]*(?:![[#]|(?=[*~<])(?:[*~_.]|<[^<>]*>)+(?:[\p{L}\p{N}[\\&`#-]|![[#])))/u.source;
+const goesOn = /(?![_.]*(?:![[#]|(?=[*~<])(?:[*~_.]|<[^<>]*>)+(?:[\p{L}\p{N}[\\&`#@/({=+$%^-]|![[#])))/u.source;
 // Markdown can link the part after an underscore as an email, as in @a_b!@example.org.
 const mailLabel = /[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?/.source;
 const mailRest = /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{0,63}@/.source;
@@ -34,7 +34,11 @@ const rowStart = /(?:^|\n)(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*:?-+:?[ \t]*\n[^\n@`\\]
 // The page looks for a web address before an email. This one ends before a backtick, which then begins code.
 const wwwAddress = /www\.[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-z]/.source;
 const emailInName = /[a-z0-9_.-]{1,30}_[a-z0-9]/.source + mailRest + `${mailLabel}(?:\\.${mailLabel})+(?![\\w-])`;
-const name = /(?:^|\s)[([{*~]*@/.source + `(?!${emailInName})(?!(?:${excluded})${boundary})${handle}${boundary}${goesOn}`;
+// What a link goes to ends somewhere near: many links with no end are not each read to the end of the text.
+const destination = /\([^)]{0,2048}\)/.source;
+// Links and references, also those that lead nowhere: no name in them counts, whatever marks stand before.
+const linkLike = `\\[(?!\\^)[^[\\]\\n]*\\](?:${destination}|\\[[^\\]\\n]*\\])`;
+const name = `(?:^|\\s)(?![([{*~]*${linkLike})[([{*~]*@(?!${emailInName})(?!(?:${excluded})${boundary})${handle}${boundary}${goesOn}`;
 
 // Tags that begin a block of HTML up to the next blank line, as on the server.
 const blockTags =
@@ -44,9 +48,6 @@ p param search section summary table tbody td tfoot th thead title tr track ul`
     .split(/\s+/)
     .join("|");
 const toBlankLine = /[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*/.source;
-
-// What a link goes to ends somewhere near: many links with no end are not each read to the end of the text.
-const destination = /\([^)]{0,2048}\)/.source;
 
 // Replies may contain literal Markdown even when the post has already been rendered.
 // Consume markup without capturing a handle. Keep the pattern portable to the phone's WebView.
@@ -69,7 +70,7 @@ const skip = [
   /``[\s\S]*?``|`[^`]*`/,
   /(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/,
   // Links, pictures, references and their definitions, including a title on the next line.
-  new RegExp(`\\s?\\[(?!\\^)[^[\\]\\n]*\\](?:${destination}|\\[[^\\]\\n]*\\]|:[^\\n]*(?:\\n[ \\t]+[^\\n]*)?|(?=\\n\\n\\[))`),
+  new RegExp(`\\s?${linkLike}|\\s?\\[(?!\\^)[^[\\]\\n]*\\](?::[^\\n]*(?:\\n[ \\t]+[^\\n]*)?|(?=\\n\\n\\[))`),
   // In open brackets, which may become a link, the page looks for no email: the next backtick begins code.
   /\[[^[\]`@<\\\n]*(?=`)/,
   /<!--[\s\S]*?(?:-->|$)/,

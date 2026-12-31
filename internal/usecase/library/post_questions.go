@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 )
 
 // Questions sent with a post. They are made in the post's transaction, in the
@@ -154,7 +155,7 @@ func quoted(list []string) string {
 // among atts, and the HTML the apps show. The returned text HTML also holds
 // the proposal and the recommendation, for apps that don't know them.
 func (s *Service) detailOf(q PostQuestion, atts []Attachment) (QuestionDetail, string) {
-	return s.detailWith(q, s.render.Render(q.Text), atts)
+	return s.detailWith(q, renderAsked(s.render, q.Text), atts)
 }
 
 // detailWith is detailOf for a question whose text is rendered already.
@@ -176,7 +177,7 @@ func withAdvice(r Renderer, d QuestionDetail, ask string) (QuestionDetail, strin
 	d.AskHTML = ask
 	full := ask
 	if d.Proposal != "" {
-		d.ProposalHTML = r.Render(d.Proposal)
+		d.ProposalHTML = renderAsked(r, d.Proposal)
 		full += d.ProposalHTML
 	}
 	if line := adviceLine(d); line != "" {
@@ -185,12 +186,16 @@ func withAdvice(r Renderer, d QuestionDetail, ask string) (QuestionDetail, strin
 	return d, full
 }
 
+// renderAsked renders a question's words. They name nobody, and the apps' lists
+// make a space of every tag, so an @ stays with its word.
+func renderAsked(r Renderer, md string) string { return mention.Together(r.Render(md)) }
+
 // askHTML is the question's text as HTML; its reasons are rendered each on
 // their own, so a code block left open in one doesn't swallow the next.
 func askHTML(r Renderer, text string, reasonsAt [3]int) string {
 	out := ""
 	for _, piece := range splitReasons(text, reasonsAt) {
-		out += r.Render(piece)
+		out += renderAsked(r, piece)
 	}
 	return out
 }
