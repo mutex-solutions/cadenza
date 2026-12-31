@@ -110,6 +110,8 @@ type client struct {
 	// ready, if set, gets an answer whose files are saved before it is marked
 	// as picked up.
 	ready mcptools.Ready
+	// within bounds how long a pick-up is made again; 0 is as long as a wait.
+	within time.Duration
 }
 
 // agentClient loads the pairing and the agent session's key, minting one if

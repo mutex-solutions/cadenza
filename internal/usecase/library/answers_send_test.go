@@ -348,3 +348,63 @@ func TestLargestSendArrivesWhole(t *testing.T) {
 		t.Fatalf("order: first %+v, last %+v", resp.Items[0], last)
 	}
 }
+
+// sentWith posts a version for review with one question, and sends a verdict
+// and an answer with n comments: the first on a part, the others on the whole of it.
+func sentWith(t *testing.T, f *fixture, n int) library.ShowOutput {
+	t.Helper()
+	post, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Plan", RetryID: "r1", Review: true,
+		Attachments: []library.AttachmentInput{f.uiChange(t)}, Questions: manyQuestions(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := library.SendAnswersInput{SendID: "send-with-comments", Answers: []library.QueuedAnswer{{QuestionID: post.QuestionIDs[0], Text: "ok"}},
+		Review: &library.QueuedReview{QuestionID: post.QuestionID, Verdict: librarydomain.VerdictApprove}}
+	for i := range n {
+		c := library.QueuedComment{PostID: post.PostID, Kind: librarydomain.ReplyNote, Text: "Clarify this"}
+		if i == 0 {
+			c.Kind, c.Spot = librarydomain.ReplyComment, &library.Spot{Block: "changes"}
+		}
+		in.Comments = append(in.Comments, c)
+	}
+	f.send(t, post.ThreadID, in)
+	return post
+}
+
+// A wait gives the decision and says how many comments came with it. They stay
+// unread until the inbox gives them.
+func TestAWaitTellsOfTheCommentsSentWithTheAnswer(t *testing.T) {
+	for n, want := range []string{"", "There is 1 comment: run `cadenza inbox`.", "There are 2 comments: run `cadenza inbox`."} {
+		f := setup(t)
+		post := sentWith(t, f, n)
+		// Sent on its own: not a part of the answer.
+		if _, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: post.PostID, Kind: librarydomain.ReplyNote, Text: "Later"}); err != nil {
+			t.Fatal(err)
+		}
+		said := func() (review, all string) {
+			t.Helper()
+			st, _, err := f.Library.QuestionState(ctx, f.a, post.QuestionID)
+			mustOK(t, err)
+			answers, err := f.Library.PostAnswers(ctx, f.a, post.PostID)
+			mustOK(t, err)
+			if st.Answer == nil || st.Answer.Verdict != librarydomain.VerdictApprove {
+				t.Fatalf("the decision: %+v", st)
+			}
+			return st.NextStep, answers.NextStep
+		}
+		if review, all := said(); review != want || all != want {
+			t.Errorf("%d comments: a review says %q, a post %q; want %q", n, review, all, want)
+		}
+		st, _, err := f.Library.QuestionState(ctx, f.a, post.QuestionID)
+		mustOK(t, err)
+		mustOK(t, f.Library.AckReplies(ctx, f.a, 0, []string{st.Answer.ID}))
+		resp, err := f.Library.Responses(ctx, f.a)
+		if err != nil || len(resp.Items) != n+2 { // with the plain answer and the later note
+			t.Fatalf("%d comments: the inbox has %d items, %v", n, len(resp.Items), err)
+		}
+		mustOK(t, f.Library.Ack(ctx, f.a, resp.Cursor))
+		if review, all := said(); review != "" || all != "" {
+			t.Errorf("read already: %q, %q", review, all)
+		}
+	}
+}

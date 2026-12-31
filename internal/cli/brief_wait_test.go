@@ -53,6 +53,24 @@ func TestABriefWaitGivesOnlyWhatIsNew(t *testing.T) {
 	}
 }
 
+// A brief wait still says that comments came with an answer it gives, and
+// doesn't say it again with nothing new.
+func TestABriefWaitTellsOfComments(t *testing.T) {
+	const told = "There is 1 comment: run `cadenza inbox`."
+	for picked, want := range map[string]string{"": told, `"picked_up":true,`: ""} {
+		f := newFakeAPI(t)
+		f.answer("GET /api/v1/version", spec.Version{Features: []string{spec.FeatureQuestions}})
+		f.answer(ackCall, struct{}{})
+		f.answer(postAnswersCall, json.RawMessage(`{"post":"p_1","thread":"t_1","status":"open","open":1,"next_step":"`+told+`","items":[`+
+			`{"question":"q_1","status":"answered",`+picked+`"answer":{"id":"r_1","text":"yes"}},{"question":"q_2","status":"open"}]}`))
+		r := f.run("", "wait", "p_1", "--timeout", "1", "--brief")
+		var out spec.PostAnswers
+		if err := json.Unmarshal(r.out.Bytes(), &out); err != nil || r.code != spec.ExitStillOpen || out.NextStep != want {
+			t.Errorf("%q: exit %d, %q, want %q: %v", picked, r.code, out.NextStep, want, err)
+		}
+	}
+}
+
 // The server says what there is, and its next answers come too late: the wait
 // gives what it was told, not an empty list.
 func TestAWaitKeepsWhatItReadBeforeTheDeadline(t *testing.T) {

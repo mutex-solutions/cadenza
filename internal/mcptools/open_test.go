@@ -270,16 +270,16 @@ func open(o Opener, ref, reason string, wait time.Duration) (Opened, error) {
 	return OpenFor(context.Background(), o, Ask{Ref: ref, Reason: reason, Wait: wait})
 }
 
-// With files the replies are named, as many as an older server takes: a cursor
-// alone would pick up what was taken back while the files were fetched.
-func TestAcknowledgementNamesRepliesWithFiles(t *testing.T) {
-	out := spec.ResponsesOutput{Cursor: 7, Items: []spec.Response{{ID: "r_1"}, {ID: "r_2", Files: make([]spec.ResponseFile, 1)}}}
+// Every reply is named, however many: a cursor alone would pick up what was
+// taken back since the inbox was read.
+func TestAcknowledgementNamesEveryReply(t *testing.T) {
+	out := spec.ResponsesOutput{Cursor: 7, Items: []spec.Response{{ID: "r_1"}, {ID: "r_2"}}}
 	if in := Acknowledgement(out); in.Cursor != 7 || strings.Join(in.ReplyIDs, " ") != "r_1 r_2" {
 		t.Errorf("%+v", in)
 	}
 	out.Items = append(out.Items, make([]spec.Response, MaxAckRepliesOld)...)
-	if in := Acknowledgement(out); in.Cursor != 7 || in.ReplyIDs != nil {
-		t.Errorf("more than an older server takes: %d named", len(in.ReplyIDs))
+	if in := Acknowledgement(out); in.Cursor != 7 || len(in.ReplyIDs) != MaxAckRepliesOld+2 {
+		t.Errorf("%d replies named", len(in.ReplyIDs))
 	}
 }
 
