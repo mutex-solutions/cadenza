@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
+import { onSettingsSaved } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { aNotifyPhone, type NotifyPhone } from "../test/notifyPhone";
 import { cameTooLate, oweNotifySettings, readNotifySettings, sendNotifySettings } from "./notifySettings";
@@ -246,4 +247,24 @@ it.each([
   const late = await sendNotifySettings(store, "home", home.client, { shows: "everything" }, page).catch((e: unknown) => e);
   expect(cameTooLate(late)).toBe(true);
   expect(home.at.settings.shows).toBe("nothing");
+});
+
+it.each([
+  ["a switch", { publish: false }],
+  ["No names", { shows: "nothing" as const }],
+])("after Everything was saved and %s was not, sync waits for its next round", async (_, failed) => {
+  const { store, home } = phone;
+  const heard = jest.fn();
+  onSettingsSaved(home.client, heard);
+  const real = home.call.getMockImplementation()!;
+  let sent = 0;
+  home.call.mockImplementation(async (name, o) => {
+    if (name === "notification-settings-change" && sent++) throw new Error("offline");
+    return real(name, o);
+  });
+  const first = sendNotifySettings(store, "home", home.client, { shows: "everything" });
+  const second = sendNotifySettings(store, "home", home.client, failed);
+  await Promise.allSettled([first, second]);
+  expect(home.at.settings.shows).toBe("everything");
+  expect(heard).not.toHaveBeenCalled();
 });

@@ -13,6 +13,7 @@ import {
   newerStamps,
   noteNotifications,
   notificationValues,
+  notificationsWait,
   onSettingsSaved,
   parseSyncChoice,
   serverHas,
@@ -22,14 +23,28 @@ import {
   syncNotifications,
   toSynced,
   type JoinMode,
-  type SeenChoices,
   type Stamps,
   type SyncChoice,
   type Values,
 } from "@cadenza/app-state";
-import { knownLook } from "@cadenza/tokens";
-import { currentLook, onLookChange, setLook } from "../theme/look.ts";
+import { onLookChange } from "../theme/look.ts";
 import { everythingSeenPref, keepNotesStart, NOTES_STAMPS, notesStartPref } from "./notePrefs.ts";
+import {
+  type Category,
+  HERE,
+  appearanceValues,
+  keepPrefs,
+  keptPrefs,
+  load,
+  loadJSON,
+  noteValues,
+  NOTIFY_SEEN,
+  NOTIFY_STAMPS,
+  save,
+  STAMPS,
+  stamps,
+} from "./settingsHere.ts";
+import { showsSending } from "./notificationShows.ts";
 import { ACCOUNT_KEY, SIGNED_IN } from "./kept.ts";
 import { personAt } from "./unsentStore.ts";
 import { HOME, markOf, signInAt } from "./unsentWords.ts";
@@ -39,31 +54,9 @@ import { textSizePref } from "./prefs.ts";
 /** The name of this kind of client beside each value it syncs. */
 const BY = "browser";
 const CHOICE = "cadenza.settings-sync";
-const STAMPS = "cadenza.settings-sync.appearance";
 const LAST = "cadenza.settings-sync.last";
-const NOTIFY_STAMPS = "cadenza.settings-sync.notifications";
-// Notification choices live on the server and change in Settings → Notifications; what the last sync saw tells
-// which of them changed since.
-const NOTIFY_SEEN = "cadenza.settings-sync.notifications.seen";
-
-function load(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function save(key: string, v: string) {
-  try {
-    localStorage.setItem(key, v);
-  } catch {
-    // storage blocked: sync holds until the page reloads
-  }
-}
 
 let choice: SyncChoice = parseSyncChoice(load(CHOICE));
-/** What a browser syncs; the phone also syncs its list of sources. */
-export type Category = "appearance" | "notifications" | "notes";
 
 // A first answer belongs to one choice and source, including automatic retries until its category succeeds.
 interface Session {
@@ -72,6 +65,8 @@ interface Session {
   owner?: string;
   prepare?: { mode: JoinMode; added?: Category; was: Record<Category, Stamps>; now: number };
   answers?: Partial<Record<Category, JoinMode>>;
+  /** Categories turned on while an answer waits: whose settings to use for them is asked once it is settled. */
+  later?: Category[];
   attempt?: symbol;
   completed?: symbol;
   joining?: boolean;
@@ -81,9 +76,13 @@ function owner(): string {
   const source = choice.through && sourceId(choice.through);
   return JSON.stringify([load(ACCOUNT_KEY), signInAt(markOf(source || HOME)), ...(source ? [personAt(source)] : [])]);
 }
+/** Whether an answer hasn't been carried out everywhere yet. */
+const waits = ({ prepare, answers }: Session) => !!prepare || Object.keys(answers ?? {}).length > 0;
+/** Whether an answer waits for its person at the other source, and this browser doesn't know who is signed in there. */
+const unnamed = () => waits(session) && session.owner !== owner() && (JSON.parse(owner()) as unknown[])[2] === null;
 const current = (start: Session) => session === start && start.signed === load(SIGNED_IN) && (!start.owner || start.owner === owner());
 function resume(): Session {
-  const stored = loadJSON<{ pending?: Pick<Session, "answers" | "prepare" | "owner"> }>(CHOICE)?.pending;
+  const stored = loadJSON<{ pending?: Pick<Session, "answers" | "prepare" | "owner" | "later"> }>(CHOICE)?.pending;
   const signed = load(SIGNED_IN);
   let moved = false;
   if (stored?.owner && stored.owner !== owner()) {
@@ -91,7 +90,7 @@ function resume(): Session {
     const [accountNow, , personNow] = JSON.parse(owner()) as unknown[];
     if (account !== accountNow) return { signed, owner: stored.owner };
     // Nobody is signed in at the source yet: the answer waits, and nothing syncs.
-    if (personNow === null) return { ...stored, signed };
+    if (personNow === null) return waits(stored) ? { ...stored, signed } : { later: stored.later, signed };
     if (person !== personNow) {
       // Someone else's settings are there: whose to use is asked again.
       choice = { ...choice, joined: false };
@@ -109,8 +108,8 @@ function resume(): Session {
   return { ...stored, signed };
 }
 function remember(start = session) {
-  const { answers, prepare, owner } = start;
-  const pending = prepare || Object.keys(answers ?? {}).length ? { answers, prepare, owner } : undefined;
+  const { answers, prepare, owner, later } = start;
+  const pending = waits(start) || later?.length ? { answers, prepare, owner, later } : undefined;
   save(CHOICE, JSON.stringify({ ...choice, pending }));
 }
 let session: Session = resume();
@@ -129,30 +128,6 @@ followSetting(LAST, () => {
   last = Number(load(LAST) ?? 0);
   changed();
 });
-
-function appearanceValues(): Values {
-  const l = currentLook();
-  return { appearance: l.appearance, scheme: l.scheme, font: l.font, style: l.style, textSize: textSizePref.get() };
-}
-
-function applyAppearance(v: Values) {
-  const { textSize } = v;
-  const look = knownLook(v);
-  if (Object.keys(look).length) setLook(look);
-  if (textSize === "s" || textSize === "m" || textSize === "l") textSizePref.set(textSize);
-}
-
-function loadJSON<T>(key: string): T | null {
-  try {
-    return JSON.parse(load(key) ?? "null") as T | null;
-  } catch {
-    return null;
-  }
-}
-const stamps = (key = STAMPS): Stamps => loadJSON<Stamps>(key) ?? {};
-
-/** The choices about notes as synced values; the phone uses the same names. */
-const noteValues = (): Values => ({ notes_start: notesStartPref.get(), everything_seen: everythingSeenPref.get() });
 
 let before = appearanceValues();
 let notesBefore = noteValues();
@@ -198,11 +173,15 @@ export function syncClient(home: Client, sources: SyncSources, through = choice.
 
 const CATEGORIES: Category[] = ["appearance", "notifications", "notes"];
 
+const waitingForChoice = (home: Client) => notificationsWait(home) || !!showsSending(home).kept();
+
 /** syncNow sends this browser's chosen settings, or only one category, and applies what's newer on the source synced through. */
 async function syncNow(home: Client, via: Client | null, only?: Category) {
   if (!choice.on || !choice.joined || session.joining || !via) return false;
   const start = session;
   if (!current(start)) return false;
+  // A retry starts its own notification round on success, even if appearance is still syncing.
+  const retrying = !only && showsSending(home).kept();
   if (start.prepare) {
     start.joining = true;
     try {
@@ -213,11 +192,17 @@ async function syncNow(home: Client, via: Client | null, only?: Category) {
       delete start.joining;
     }
   }
+  let waiting = false;
   for (const category of CATEGORIES) {
     if (!wants(category) || (only && category !== only) || !(await hasCategory(category, via, start))) continue;
+    // Until a choice to show less gets through, the server can still say Everything. Its save starts its own round.
+    if (category === "notifications" && (retrying || waitingForChoice(home))) {
+      waiting = true;
+      continue;
+    }
     if (!current(start) || !(await syncOne(category, home, via, start))) return false;
   }
-  if (!current(start)) return false;
+  if (waiting || !current(start)) return false;
   if (start.attempt && !only) start.completed = start.attempt;
   last = Date.now();
   save(LAST, String(last));
@@ -237,12 +222,6 @@ async function syncOne(category: Category, home: Client, via: Client, start: Ses
   return done;
 }
 
-/** The categories kept in this browser. */
-const HERE = {
-  appearance: { key: STAMPS, values: appearanceValues, apply: applyAppearance },
-  notes: { key: NOTES_STAMPS, values: noteValues, apply: applyNotes },
-};
-
 async function syncHere(category: keyof typeof HERE, via: Client, join: JoinMode | undefined, wanted: () => boolean) {
   const { key, values, apply } = HERE[category];
   // Edits made while waiting are kept, but the source's other settings are still taken.
@@ -258,20 +237,6 @@ async function syncHere(category: keyof typeof HERE, via: Client, join: JoinMode
   [before, notesBefore] = [appearanceValues(), noteValues()];
   save(key, JSON.stringify(out.stamps));
   return true;
-}
-
-function applyNotes(v: Values, next: Stamps) {
-  if (v.notes_start === "owner" || v.notes_start === "level") notesStartPref.set(v.notes_start);
-  if (typeof v.everything_seen === "boolean") everythingSeenPref.set(v.everything_seen);
-  keepNotesStart(next);
-}
-
-// Notification choices stay on this browser's own server; only their synced copy is on the other source.
-const keptPrefs = (): SeenChoices => ({ stamps: stamps(NOTIFY_STAMPS), seen: loadJSON<Values>(NOTIFY_SEEN) ?? undefined });
-
-function keepPrefs(k: SeenChoices) {
-  if (k.seen) save(NOTIFY_SEEN, JSON.stringify(k.seen));
-  save(NOTIFY_STAMPS, JSON.stringify(k.stamps));
 }
 
 async function syncPrefs(home: Client, via: Client, join: JoinMode | undefined, wanted: () => boolean) {
@@ -311,11 +276,16 @@ export async function turnOn(home: Client, via: Client, through = choice.through
 
 /**
  * addCategory syncs one more category, beside those that already sync. When the source holds other settings of it, it
- * answers true and leaves everything as it was, until join gets the answer for it.
+ * answers true and leaves everything as it was, until join gets the answer for it. While an earlier answer waits, the
+ * category waits too, and useSyncChoice says when it is its turn.
  */
-export async function addCategory(home: Client, via: Client, added: Category): Promise<boolean> {
+export async function addCategory(home: Client, via: Client | null, added: Category): Promise<boolean> {
   // An earlier answer that still waits comes first: joining prepares only the added category.
-  if (session.prepare && !(await syncNow(home, via))) return false;
+  if (waits(session) || !via || (session.later?.length && session.later[0] !== added)) {
+    if (!session.later?.includes(added)) askLater([...(session.later ?? []), added]);
+    if (!via || !(await syncNow(home, via)) || session.later?.[0] !== added) return false;
+  }
+  dropLater(added);
   const start = session;
   for (const [category, local] of await localValues(home, via, [added])) {
     if (asksWhose(false, local, await fetchSynced(via, category))) return session === start;
@@ -324,20 +294,32 @@ export async function addCategory(home: Client, via: Client, added: Category): P
   return false;
 }
 
+function askLater(later: Category[]) {
+  session.later = later.length ? later : undefined;
+  remember();
+  changed();
+}
+
+/** The category isn't waiting for its question any more: it is asked now, or was turned off again. */
+export function dropLater(c: Category) {
+  if (session.later?.includes(c)) askLater(session.later.filter((x) => x !== c));
+}
+
 /** join answers the question whose settings to use, the other devices' or this browser's; added: only for this category. */
 export async function join(home: Client, via: Client, mode?: JoinMode, attempt?: symbol, added?: Category, through = choice.through) {
-  const { answers } = session;
+  const { later } = session;
   const others = choice.categories.filter((c) => c !== added);
   const categories = added ? [...others, added] : others;
   const was = { appearance: stamps(STAMPS), notifications: stamps(NOTIFY_STAMPS), notes: stamps(NOTES_STAMPS) };
   choice = { ...choice, through, on: true, joined: true, categories };
   // Keep the answer before the first read: the source may be away already.
   session = {
+    later,
     attempt,
     signed: load(SIGNED_IN),
     owner: owner(),
     prepare: { mode: mode ?? "theirs", added, was, now: Date.now() },
-    answers: added ? { ...answers, [added]: mode } : mode ? Object.fromEntries(CATEGORIES.filter(wants).map((c) => [c, mode])) : undefined,
+    answers: mode ? Object.fromEntries((added ? [added] : CATEGORIES.filter(wants)).map((c) => [c, mode])) : undefined,
   };
   remember();
   changed();
@@ -436,7 +418,7 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
     );
   });
   const onLeave = () => {
-    if (sent < made) sendPrefs(syncClient(client, sources));
+    if (sent < made && !waitingForChoice(client)) sendPrefs(syncClient(client, sources));
   };
   window.addEventListener("pagehide", onLeave);
   const onFocus = () => void now();
@@ -460,9 +442,9 @@ export function setSyncChoice(next: SyncChoice) {
     stays && session.answers
       ? Object.fromEntries(Object.entries(session.answers).filter(([k]) => next.categories.includes(k as Category)))
       : undefined;
-  const prepare = session.prepare;
+  const { prepare, later } = session;
   session = stays
-    ? { answers, owner: session.owner, prepare: prepare?.added && !next.categories.includes(prepare.added) ? undefined : prepare }
+    ? { later, answers, owner: session.owner, prepare: prepare?.added && !next.categories.includes(prepare.added) ? undefined : prepare }
     : {};
   session.signed = load(SIGNED_IN);
   choice = next;
@@ -489,12 +471,24 @@ const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => listeners.delete(f);
 };
-let snap = { choice, last, completed: session.completed };
-/** The sync choice, last sync time and the answer that finished in this session. */
+const NONE: Category[] = [];
+const view = () => ({
+  choice,
+  last,
+  completed: session.completed,
+  later: session.later ?? NONE,
+  settled: !waits(session),
+  unnamed: unnamed(),
+});
+let snap = view();
+/**
+ * The sync choice, last sync time and the answer that finished in this session. later: categories whose question comes
+ * once settled, when no answer waits. unnamed: sync waits until the person signs in at the source again.
+ */
 export function useSyncChoice(): typeof snap {
   return useSyncExternalStore(subscribe, () => {
-    const { completed } = session;
-    if (snap.choice !== choice || snap.last !== last || snap.completed !== completed) snap = { choice, last, completed };
+    const now = view();
+    if ((Object.keys(now) as (keyof typeof now)[]).some((k) => snap[k] !== now[k])) snap = now;
     return snap;
   });
 }

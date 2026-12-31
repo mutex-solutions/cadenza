@@ -14,6 +14,7 @@ export const JOINED = {
       "app/notePrefs.ts",
       "app/notificationShows.ts",
       "app/rowKeys.ts",
+      "app/settingsHere.ts",
       "app/settingsSync.ts",
       "app/shell/CornerNote.tsx",
       "app/unsentStore.ts",

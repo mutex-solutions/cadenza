@@ -14,6 +14,7 @@ import {
   newerStamps,
   noteNotifications,
   notificationValues,
+  notificationsWait,
   onSettingsSaved,
   parseSyncChoice,
   serverHas,
@@ -63,6 +64,7 @@ export interface SettingsSync {
 }
 
 interface Deps {
+  owed?(id: string): Promise<boolean>;
   appearance: Appearance;
   setAppearance(a: Appearance): void;
   look: LookPrefs;
@@ -374,9 +376,14 @@ interface Round {
  */
 async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, bySync: BySync, { kept, current }: Round): Promise<boolean> {
   const has = await syncsNotes(c, categories);
+  let waiting = false;
   for (const category of ["appearance", "notifications", "notes", "sources"] as const) {
     if (!categories.includes(category) || (category === "notes" && !has)) continue;
     if (!current()) return false;
+    if (category === "notifications" && ((await d.owed?.(c.source.id)) || notificationsWait(c.client))) {
+      waiting = true;
+      continue;
+    }
     const k = kept.current;
     const join = k.joins?.[category];
     // A round that ran beside this one may have brought the first answer already.
@@ -388,7 +395,7 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, byS
     kept.current = { ...kept.current, ...done, joins: Object.keys(joins).length ? joins : undefined };
     void save(kept.current);
   }
-  return true;
+  return !waiting;
 }
 
 /** Syncs one category, and returns what to keep of it; undefined when nobody wants the round any more. */
