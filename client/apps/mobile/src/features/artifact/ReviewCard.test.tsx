@@ -25,7 +25,7 @@ function setup(q: QuestionView, fail = false, latestPostId?: string) {
   });
   const shell = fakeShell();
   const onDone = jest.fn();
-  return { client, shell, onDone, ui: <ReviewCard q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
+  return { client, shell, onDone, ui: <ReviewCard threadId="t1" q={q} agent="codex" onDone={onDone} latestPostId={latestPostId} /> };
 }
 
 describe("ReviewCard", () => {
@@ -78,7 +78,7 @@ describe("ReviewCard", () => {
     const s = setup(q);
     const data = { slots: [{ name: "sum", label: "Summary" }] };
     const posts = [{ id: "p1", seq: 1, title: "x", created_at: 0, attachments: [{ index: 0, template: "x", data }] }];
-    await renderInApp(<ReviewCard q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
+    await renderInApp(<ReviewCard threadId="t1" q={q} agent="codex" onDone={s.onDone} posts={posts} />, s);
     expect(screen.queryByRole("button", { name: "Summary" })).toBeNull();
     await fireEvent.press(screen.getByTestId("ask-changes"));
     await fireEvent.press(screen.getByRole("button", { name: "Summary" }));
@@ -104,7 +104,13 @@ describe("ReviewCard", () => {
     const s = setup(aQuestion({ review: true, choices: undefined }));
     await withClock(async (later) => {
       await renderInApp(
-        <ReviewCard q={aQuestion({ review: true, choices: undefined })} agent="codex" onDone={s.onDone} questions={questions} />,
+        <ReviewCard
+          threadId="t1"
+          q={aQuestion({ review: true, choices: undefined })}
+          agent="codex"
+          onDone={s.onDone}
+          questions={questions}
+        />,
         s,
       );
       later(5000);
