@@ -52,3 +52,23 @@ vulnerabilities:
       - pkg:npm/node-forge@1.4.5
     statement: The versions of node-forge that have the fix are not 14 days old yet. Only Expo's build tool brings it, and nothing there makes a connection with it.
     expired_at: 2027-01-12
+  - id: CVE-2026-162250
+    paths:
+      - client/pnpm-lock.yaml
+      - .github/tools/firebase-tools/package-lock.json
+      - .github/tools/wrangler/package-lock.json
+    purls:
+      - pkg:npm/ws@7.5.15
+      - pkg:npm/ws@8.23.2
+    statement: ws 7.5.16 and 8.23.4 have the fix but are not 14 days old yet. Only build, test and deploy tools use ws; no app and no image contains it.
+    expired_at: 2027-01-05
+  - id: CVE-2026-162251
+    paths:
+      - client/pnpm-lock.yaml
+      - .github/tools/firebase-tools/package-lock.json
+      - .github/tools/wrangler/package-lock.json
+    purls:
+      - pkg:npm/ws@7.5.15
+      - pkg:npm/ws@8.23.2
+    statement: ws 7.5.16 and 8.23.4 have the fix but are not 14 days old yet. Only build, test and deploy tools use ws; no app and no image contains it.
+    expired_at: 2027-01-05
