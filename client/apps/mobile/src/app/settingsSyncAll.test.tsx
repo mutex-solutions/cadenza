@@ -1,7 +1,8 @@
 // What holds for every category of the phone's settings sync: the first answer, and changes while the source answers.
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { AppState } from "react-native";
 import { act, render } from "@testing-library/react-native";
-import { changeNotificationSettings, SYNC_OFF, type Source } from "@cadenza/app-state";
+import { changeNotificationSettings, choosing, SYNC_OFF, type Source } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import type { SourceConn } from "./connections";
@@ -46,6 +47,7 @@ async function phone(category: Category, doc: Doc, features = ["notes", "one-set
       quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
     } as NotificationSettings,
     write: undefined as (() => Promise<void>) | undefined,
+    owed: false,
     merged: [] as string[],
     /** Waited for once before a merge is answered. */
     hold: undefined as (() => Promise<void>) | undefined,
@@ -86,6 +88,7 @@ async function phone(category: Category, doc: Doc, features = ["notes", "one-set
       look,
       setLook: jest.fn(),
       sources,
+      owed: async () => at.owed,
       ready: true,
     });
     return null;
@@ -262,6 +265,30 @@ it("sends a choice about notifications at once, with the time it was made at", a
   expect(JSON.parse(mockKept.get(STORE_KEYS.settingsSyncStamps)!)).toMatchObject({ seen: { question: false } });
 });
 
+it.each([true, false])("focus syncs Notes while a notification reply waits (older first: %s)", async (olderFirst) => {
+  const p = await phone("notifications", {});
+  await act(async () => void (await p.sync.current!.turnOn(home.url, ["notifications", "notes"])));
+  await syncNow(p);
+  p.at.merged.length = 0;
+  const before = p.at.prefs;
+  let old!: () => void;
+  let latest!: () => void;
+  void choosing(p.client, new Promise<NotificationSettings>((r) => (old = () => r(before))));
+  void choosing(p.client, new Promise<NotificationSettings>((r) => (latest = () => r(p.at.prefs))));
+  if (olderFirst) old();
+  const active = jest
+    .mocked(AppState.addEventListener)
+    .mock.calls.filter(([kind]) => kind === "change")
+    .at(-1)!;
+  await act(async () => (active[1] as (s: string) => void)("active"));
+  expect(p.at.merged).toEqual(["notes"]);
+  p.at.prefs = { ...before, shows: "nothing" };
+  await act(async () => latest());
+  expect(p.at.kept.notifications!.shows?.v).toBe("nothing");
+  await act(async () => old());
+  expect(p.at.merged).toEqual(["notes", "notifications", "notes"]);
+});
+
 it("goes on with an answer the version before kept for the appearance alone", async () => {
   mockKept.set(STORE_KEYS.settingsSync, JSON.stringify({ on: true, joined: true, through: home.url, categories: ["appearance"] }));
   mockKept.set(STORE_KEYS.settingsSyncStamps, JSON.stringify({ account: "ana", appearance: { appearance: 0 }, appearanceJoin: "theirs" }));
@@ -373,4 +400,24 @@ it("keeps the last switch press while the phone saves a synced choice", async ()
   expect(p.at.prefs.question).toBe(true);
   await syncNow(p);
   expect(p.at.kept.notifications!.question?.v).toBe(true);
+});
+
+it("after restart an owed choice waits through an unrelated switch and a slow resend", async () => {
+  const p = await phone("notifications", {});
+  await act(async () => void (await p.sync.current!.turnOn(home.url, ["notifications"])));
+  p.at.merged.length = 0;
+  await p.view.unmount();
+  const next = await phone("notifications", {});
+  next.at.owed = true;
+  await act(async () => void (await changeNotificationSettings(next.client, (s) => ({ ...s, review: false }))));
+  expect(next.at.merged).toEqual([]);
+  let release!: () => void;
+  next.at.write = () => new Promise<void>((r) => (release = r));
+  const resend = changeNotificationSettings(next.client, (s) => ({ ...s, shows: "nothing" }));
+  await syncNow(next);
+  expect(next.at.merged).toEqual([]);
+  next.at.owed = false;
+  release();
+  await act(async () => void (await resend));
+  expect(next.at.kept.notifications!.shows?.v).toBe("nothing");
 });

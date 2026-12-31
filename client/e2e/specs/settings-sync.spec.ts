@@ -29,7 +29,17 @@ async function openBrowser(browser: Browser, path: string): Promise<Page> {
 const syncSwitch = (page: Page) => page.getByRole("switch", { name: "Sync this browser's settings" });
 const synced = async (category: string) => (await owner.client.call("synced-settings", { params: { category } })).settings;
 const prefs = () => owner.client.call("notification-settings");
+/** The next round of sync has come to its last category, so what the ones before it found is on the page. */
+const syncedAgain = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/settings-sync/notes"), slow);
 const lookAgain = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("focus")));
+
+/** Settings → Notifications, once the round of sync that a loaded page begins with is done. */
+async function openNotifications(page: Page) {
+  const done = syncedAgain(page);
+  await page.goto("/settings/notifications");
+  await done;
+}
 
 /** Turns sync on in a browser that is asked whose settings to use, and takes the synced ones. */
 async function useSynced(page: Page) {
@@ -116,9 +126,8 @@ test("Use synced settings, answered while the source is away, is carried out aft
 test("a choice made while the source answers stays, on the page and on the server", async ({ browser }) => {
   test.setTimeout(60_000);
   const page = await firstBrowser(browser);
-  await page.goto("/settings/notifications");
+  await openNotifications(page);
   await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
-  await page.waitForLoadState("networkidle");
   // Another device chose No names and sent it. This browser's server hasn't heard of that.
   const t = Date.now();
   const body = { settings: { shows: { v: "nothing", t }, private_titles: { v: true, t }, publish: { v: false, t } } };
@@ -146,8 +155,9 @@ test("a choice made while the source answers stays, on the page and on the serve
   await expect.poll(async () => (await prefs()).publish, slow).toBe(false);
   await expect(page.getByRole("switch", { name: "When an agent publishes a page" })).not.toBeChecked();
   await expect.poll(async () => (await synced("notifications")).shows?.v, slow).toBe("everything");
+  const again = syncedAgain(page);
   await lookAgain(page);
-  await page.waitForLoadState("networkidle");
+  await again;
   expect((await prefs()).shows).toBe("everything");
   await expect(page.getByRole("radio", { name: /^Everything/ })).toBeChecked();
 });
@@ -160,10 +170,9 @@ for (const [name, leave] of [
   test(`a choice about notifications reaches the other browser when the tab ${name}`, async ({ browser }) => {
     test.setTimeout(60_000);
     const page = await firstBrowser(browser);
-    await page.goto("/settings/notifications");
+    await openNotifications(page);
     const question = page.getByRole("switch", { name: "When an agent asks a question" });
     await expect(question).toBeChecked();
-    await page.waitForLoadState("networkidle");
     const saved = page.waitForResponse((r) => r.url().endsWith("/notifications/settings/change"));
     await question.click();
     await saved;
@@ -183,9 +192,8 @@ for (const [name, leave] of [
 
 test("a delayed Everything never reaches another browser after No names", async ({ browser }) => {
   const page = await firstBrowser(browser);
-  await page.goto("/settings/notifications");
+  await openNotifications(page);
   await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
-  await page.waitForLoadState("networkidle");
   let accepted!: () => void;
   const held = new Promise<void>((resolve) => (accepted = resolve));
   let release!: () => void;
@@ -212,10 +220,10 @@ test("a delayed Everything never reaches another browser after No names", async 
       sent.push((r.postDataJSON() as { settings: { shows?: { v: unknown } } }).settings.shows?.v);
   });
   release();
-  await late;
-  await page.waitForLoadState("networkidle");
+  // An older answer no longer triggers a fresh read. Wait for its body instead.
+  await (await late).finished();
+  await expect(page.getByRole("radio", { name: /^No names/ })).toBeChecked();
   await page.evaluate(() => void window.dispatchEvent(new Event("pagehide")));
-  await page.waitForLoadState("networkidle");
   expect((await prefs()).shows).toBe("nothing");
   expect((await synced("notifications")).shows?.v).toBe("nothing");
   const second = await openBrowser(browser, "/settings/sync");

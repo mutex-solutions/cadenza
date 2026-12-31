@@ -201,7 +201,7 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
-export { choosing, notificationTurn, onSettingsSaved } from "./notifications/choices.ts";
+export { choosing, notificationsWait, notificationTurn, onSettingsSaved } from "./notifications/choices.ts";
 export {
   SHOWS_TITLE,
   SHOWS_TOAST,
