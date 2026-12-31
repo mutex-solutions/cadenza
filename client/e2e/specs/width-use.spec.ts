@@ -1,5 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, sourcesTest, test } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 import type { App } from "../src/app.ts";
 import { makeCanvas } from "../src/canvas.ts";
 import { sessions, type SessionKey } from "../src/scenario.ts";
@@ -213,7 +214,9 @@ test("what you type, focus and Back survive; W in a field or behind a dialog is 
   await expect(field).toHaveValue("Wide Windows");
   await expect(chooser(page)).toHaveText("Normal");
   const steps = await page.evaluate(() => window.history.length);
-  for (let i = 0; i < 20; i++) await chooser(page).click();
+  // A pointer click need not focus a button. Start on it and keep pressing without refocusing.
+  await chooser(page).focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press("Enter");
   await expect(chooser(page)).toHaveText("Full"); // 20 steps of 3
   await expect(field).toHaveValue("Wide Windows");
   await expect(chooser(page)).toBeFocused();
@@ -221,8 +224,8 @@ test("what you type, focus and Back survive; W in a field or behind a dialog is 
   await page.getByRole("heading", { level: 1 }).click();
   await page.keyboard.press("c");
   await expect(app.dialog("Comment")).toBeVisible();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
+  await page.keyboard.press(tabKey(page));
   await page.keyboard.press("Shift+W");
   await expect(page.locator(".cz-width")).toHaveText("Full");
 });

@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { Machine } from "../src/agent.ts";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, peopleTest as test } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 import { exampleData } from "../src/seed.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
@@ -295,9 +296,9 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   );
   const toggle = page.getByRole("switch", { name: "Your agents can open this" });
   await expect(toggle).toBeChecked({ timeout: 15_000 });
-  await app.dialog("Who can see it").getByRole("button", { name: "Close" }).press("Tab");
+  await app.dialog("Who can see it").getByRole("button", { name: "Close" }).press(tabKey(page));
   // Firefox stops at a part that scrolls before what is in it.
-  if (browserName === "firefox") await page.keyboard.press("Tab");
+  if (browserName === "firefox") await page.keyboard.press(tabKey(page));
   await expect(toggle).toBeFocused();
   expect
     .soft(await toggle.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)))

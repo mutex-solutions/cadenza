@@ -1,4 +1,5 @@
 import { expect, guideCase } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 import { standsStill } from "../src/scrolling.ts";
 
 // Test guide group "Keyboard and screen readers".
@@ -6,15 +7,17 @@ import { standsStill } from "../src/scrolling.ts";
 guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) => {
   await app.gotoLibrary();
   await expect(app.row(/Checkout redesign/)).toBeVisible();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: /Skip/ })).toBeFocused();
+  await page.keyboard.press(tabKey(page));
+  const skip = page.getByRole("link", { name: /Skip/ });
+  await expect(skip).toBeFocused();
   // Following the skip link passes the header: search is the next stop.
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
+  await expect(skip).not.toBeFocused();
+  await page.keyboard.press(tabKey(page));
   await expect(app.search).toBeFocused();
   const stops: string[] = [];
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     const stop = await page.evaluate(() => document.activeElement?.getAttribute("role") ?? document.activeElement?.tagName ?? "");
     // Past the last one, focus leaves the page.
     if (stop === "BODY") break;

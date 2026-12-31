@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@cadenza/app-transport";
 import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
 import { bareTest, expect, guideCase, peopleTest } from "../src/fixtures.ts";
-import { greyPng } from "../src/png.ts";
+import { canEncodeWebP, greyPng } from "../src/png.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
 // Test guide group "Settings".
@@ -249,10 +249,12 @@ guideCase("set-pictures", "Keep PNG pictures sharp", ["settings", "canvas"], asy
     await expect(app.toast(said)).toBeVisible();
   };
   const shot = greyPng(3000, 40, "taken at home");
-  expect((await attached(shot)).type).toBe("image/webp");
-  await choose("Sharper", "New PNG pictures stay sharp");
-  // The same picture in its own size, without the note.
+  // Without a WebP encoder even Smaller keeps the same pixels, without the note.
   const sha256 = createHash("sha256").update(greyPng(3000, 40)).digest("hex");
-  expect(await attached(shot)).toMatchObject({ name: "shot.png", type: "image/png", sha256 });
+  const sharp = { name: "shot.png", type: "image/png", sha256 };
+  const smaller = await attached(shot);
+  expect(smaller).toMatchObject((await page.evaluate(canEncodeWebP)) ? { name: "shot.webp", type: "image/webp" } : sharp);
+  await choose("Sharper", "New PNG pictures stay sharp");
+  expect(await attached(shot)).toMatchObject(sharp);
   await choose("Smaller", "New pictures are made smaller");
 });

@@ -1,6 +1,7 @@
 // A reply can land between pressing a button in Share and lifting the finger.
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
 
@@ -242,7 +243,7 @@ test("Change keeps keyboard focus across an older answer and a round trip", asyn
   expect(await app.dialog("Change").evaluate((d) => d.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Escape");
   await expect(change).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(app.share.getByRole("button", { name: "Copy link", exact: true })).toBeFocused();
 });
 

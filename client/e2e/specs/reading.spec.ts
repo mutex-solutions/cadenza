@@ -1,7 +1,8 @@
 import { expect, guideCase, test } from "../src/fixtures.ts";
 
 test("menu item strings are literal prefixes, but patterns can match a hint", async ({ app, page }) => {
-  await page.setContent(`<div role="menu">
+  // Make the clicked item observable even where a pointer click does not give a button focus.
+  await page.setContent(`<div role="menu" onclick="event.target.focus()">
     <button role="menuitem">Export .zip file</button>
     <button role="menuitem">Export gzip file</button>
     <button role="menuitem">Help: export .zip file</button>
