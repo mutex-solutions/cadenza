@@ -369,3 +369,71 @@ for (const height of [173, 105]) {
       .toMatchObject(fits ? { fits, whole: true, scrollY: 0 } : { fits, atTop: true, scrollY: 0 });
   });
 }
+
+/** Longer than the page takes to settle after its size changed. */
+const settled = (page: Page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+
+/** Thirty lines with the caret at the end of the last one, where a small tablet held upright shows it above its keyboard. */
+async function written(page: Page, caretStays?: boolean) {
+  const { send, copy } = await app(page);
+  await page.setViewportSize({ width: 756, height: 634 });
+  const text = ["Cedar voyage", ...Array.from({ length: 30 }, (_, i) => `${i + 1} boat`)].join("\n");
+  await send({ type: "open", text, titleLine: true, caretStays });
+  await page.locator(".cm-content").focus();
+  await send({ type: "select", from: text.length, to: text.length });
+  /** Whether the whole row of the caret is inside the page. */
+  const inSight = () =>
+    page.evaluate(() => {
+      const row = [...document.querySelectorAll(".cm-line")].at(-1)?.getBoundingClientRect();
+      const room = document.querySelector(".cm-scroller")!.getBoundingClientRect();
+      return !!row && row.top >= room.top && row.bottom <= room.bottom;
+    });
+  await expect.poll(inSight).toBe(true);
+  await settled(page);
+  return { copy, text, inSight };
+}
+
+test("the row of the caret stays in sight when the page is turned or a keyboard makes it lower, also in a half-written word", async ({
+  page,
+}) => {
+  const { copy, text, inSight } = await written(page, true);
+  const turns = [
+    [1158, 144],
+    [756, 634],
+    [1158, 144],
+    [1158, 80],
+  ] as const;
+  for (const [width, height] of turns) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(inSight).toBe(true);
+  }
+  await page.setViewportSize({ width: 756, height: 634 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: " pi", selectionStart: 3, selectionEnd: 3 });
+  await page.setViewportSize({ width: 1158, height: 144 });
+  await expect.poll(inSight).toBe(true);
+  await cdp.send("Input.insertText", { text: " pier" });
+  await expect.poll(() => copy.text).toBe(`${text} pier`);
+});
+
+test("a page that isn't asked to keep the caret in sight scrolls nothing after a turn", async ({ page }) => {
+  const { inSight } = await written(page);
+  await page.setViewportSize({ width: 1158, height: 144 });
+  await settled(page);
+  expect(await inSight()).toBe(false);
+});
+
+test("somebody who scrolled away from the caret to read stays there when the page changes its size", async ({ page }) => {
+  await written(page, true);
+  const scroller = page.locator(".cm-scroller");
+  const top = () => scroller.evaluate((el) => el.scrollTop);
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await settled(page);
+  await page.setViewportSize({ width: 1158, height: 144 });
+  await settled(page);
+  expect(await top()).toBe(0);
+  // The keyboard goes away: the page only grows.
+  await page.setViewportSize({ width: 1158, height: 634 });
+  await settled(page);
+  expect(await top()).toBe(0);
+});

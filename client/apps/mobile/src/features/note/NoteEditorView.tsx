@@ -9,6 +9,7 @@ import { editorPage } from "../../native/editorPage";
 import { fontFiles } from "../../native/fontFiles";
 import { LookContext, useTheme } from "../../theme";
 import { TypeContext } from "../../ui/Text";
+import { textFirst } from "./useNoteRoom";
 
 // The package's class defaults its extra props to `undefined`, which makes
 // all props `never` under strict React 19 types; pin them to "none".
@@ -27,6 +28,7 @@ export interface NoteEditorHandle {
 
 interface Props extends EditorEvents {
   ref?: Ref<NoteEditorHandle>;
+  measure?: (height: number) => void;
   /** The note's text when the editor opens: the title is its first line. */
   text: string;
   /** Somebody else's note: the title is theirs, and no line of the text. */
@@ -90,7 +92,7 @@ export function NoteEditorView(props: Props) {
 
   // Once: later texts come through apply, so nothing typed is replaced.
   useEffect(() => {
-    link.open({ text: props.text, titleLine: !props.bodyOnly, readOnly: props.readOnly, vim: props.vim });
+    link.open({ text: props.text, titleLine: !props.bodyOnly, readOnly: props.readOnly, vim: props.vim, caretStays: textFirst() });
     return () => link.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the text at opening only
   }, [link]);
@@ -136,7 +138,11 @@ export function NoteEditorView(props: Props) {
   );
 
   return (
-    <View testID="note-editor" style={[styles.fill, { backgroundColor: colors.bg }]}>
+    <View
+      testID="note-editor"
+      onLayout={props.measure ? (e) => props.measure?.(e.nativeEvent.layout.height) : undefined}
+      style={[styles.fill, { backgroundColor: colors.bg }]}
+    >
       {!shown ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {page === undefined ? null : (
         <Web
