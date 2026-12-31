@@ -39,7 +39,8 @@ pnpm --filter @cadenza/note-editor e2e     # browser tests, desktop and phone si
 
 - The text is never normalised: `\r`, tabs, trailing spaces and a missing last
   newline all come back as they went in. A new feature that rewrites text
-  breaks the byte tests.
+  breaks the byte tests. Only text that is pasted, dropped or put in gets "\n"
+  as its line end.
 - While a keyboard composes a word, change nothing around it: no new look, no
   version. Chrome on Android reports the end of a word on the element's
   `editContext`, not as a DOM event; `live.ts` listens to both.
