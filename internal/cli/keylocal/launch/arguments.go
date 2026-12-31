@@ -126,7 +126,7 @@ func (l *looking) arguments(args []string) error {
 		}
 	}
 	if reads || l.files.readSettings() {
-		l.settings()
+		return l.settings()
 	}
 	return nil
 }
@@ -172,7 +172,7 @@ func (l *looking) compared(path string) bool {
 		return true
 	}
 	if !l.tooLarge && !l.knows(path) {
-		l.files = append(l.files, File{Path: path, Gone: true})
+		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path)})
 	}
 	return false
 }

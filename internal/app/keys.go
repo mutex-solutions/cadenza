@@ -12,8 +12,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/keyuse"
 )
 
-// agentKeysVar switches on the unfinished work of letting an agent's program
-// use a key without giving the agent the key.
+// agentKeysVar lets people have an agent's program use a key without giving
+// the agent the key. Whoever runs the server decides it.
 const agentKeysVar = "CADENZA_AGENT_KEYS"
 
 // agentKeys is whether this server has it on: only when it is set to on and

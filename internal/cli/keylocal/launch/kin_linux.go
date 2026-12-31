@@ -114,11 +114,11 @@ func endStrays(known map[int]bool) {
 	}
 }
 
-// EndMarked ends what still runs with a mark that begins like this one. It is
+// EndMarked ends what still runs with a mark that begins like one of these. It is
 // for what outlived both its watcher and its helper.
-func EndMarked(mark string) {
+func EndMarked(marks ...string) {
 	for _, pid := range processes() {
-		if !marked(pid, mark) {
+		if !marked(pid, marks...) {
 			continue
 		}
 		// The handle is of whoever has the number now, so it is looked at again.
@@ -126,14 +126,14 @@ func EndMarked(mark string) {
 		if err != nil {
 			continue
 		}
-		if marked(pid, mark) {
+		if marked(pid, marks...) {
 			_ = unix.PidfdSendSignal(h, unix.SIGKILL, nil, 0)
 		}
 		_ = unix.Close(h)
 	}
 }
 
-func marked(pid int, mark string) bool {
+func marked(pid int, marks ...string) bool {
 	env, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
-	return err == nil && pid != os.Getpid() && hasMark(env, mark)
+	return err == nil && pid != os.Getpid() && hasMark(env, marks...)
 }

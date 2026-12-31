@@ -79,8 +79,8 @@ func TestGuideCoversTheSpec(t *testing.T) {
 	if !strings.Contains(Guide(), "same `ask` keeps its id until you pick up the answer") {
 		t.Error("missing the ask retry rule")
 	}
-	if !strings.Contains(Guide(), "Older servers reuse only open questions: check `inbox --no-ack` before retrying") {
-		t.Error("missing retry advice for older servers")
+	if !strings.Contains(Guide(), "Never ask for a password or key: `cadenza key --help`, if your server offers it") {
+		t.Error("missing how an agent gets to use a password or key")
 	}
 	if !strings.Contains(Guide(), "`templates block`") {
 		t.Error("missing the command for designing a block")

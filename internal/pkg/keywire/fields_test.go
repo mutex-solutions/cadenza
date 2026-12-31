@@ -339,6 +339,11 @@ func TestEveryTextOfAnAgentHasTheSameRule(t *testing.T) {
 	if len(text.Blank) == 0 || len(text.Hidden) == 0 || len(text.Shown) == 0 || len(text.Command) == 0 {
 		t.Fatal("no examples")
 	}
+	for _, blank := range text.Blank {
+		if shows(blank) || !shows(blank+"a") {
+			t.Errorf("%q: %t, with a letter %t", blank, shows(blank), shows(blank+"a"))
+		}
+	}
 	check(append(text.Blank, text.Hidden...), func(string) bool { return false })
 	check(text.Shown, func(string) bool { return true })
 	check(text.Command, func(place string) bool { return place == "argument" })

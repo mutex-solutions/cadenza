@@ -103,10 +103,12 @@ func (a Action) startWith(cmd *exec.Cmd, theirs *os.File) How {
 		return NotStarted
 	}
 	cmd.Args, cmd.Env, cmd.ExtraFiles = []string{"cadenza", "key", EnterArg}, []string{}, []*os.File{in, failed, theirs}
-	if folder := a.Files.folder(); folder != nil { // this very one, whatever its path leads to by now
+	if len(a.Files) == 0 { // nothing is compared
+		cmd.Dir = a.Plan.Folder
+	} else if folder := a.Files.folder(); folder != nil { // this very one, whatever its path leads to by now
 		cmd.ExtraFiles = append(cmd.ExtraFiles, folder)
 	} else {
-		cmd.Dir = a.Plan.Folder
+		return Changed
 	}
 	if startWatcher(cmd) != nil {
 		return NotStarted

@@ -27,7 +27,7 @@ it("reads the same owner receipt, including a launch with a lost result", () => 
 });
 
 it("checks the signed start, including the empty argument", () => {
-  const signed = new TextEncoder().encode(`cadenza key statement v2\n${v.statement}`);
+  const signed = new TextEncoder().encode(`cadenza key statement v3\n${v.statement}`);
   expect(verify(fromBase64(v.statement_sig)!, signed, fromBase64(v.helper_public)!)).toBe(true);
   const start = JSON.parse(v.statement) as { argv: string[]; kind: string; attempt: number };
   expect(start.argv).toEqual(v.request_fields.argv);

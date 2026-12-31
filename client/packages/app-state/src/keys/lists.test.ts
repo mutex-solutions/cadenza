@@ -30,7 +30,7 @@ describe("the list of requests", () => {
     const t = list([keyRow(signedRequest())]);
     t.kept.set("m_1", pinOf("h_1", "Stu\u{1bca0}dio"));
     await t.list.load();
-    expect(t.list.getState().rows?.[0]?.computer).toBe("Studio");
+    expect(t.list.getState().rows?.[0]?.computer).toBe("“Studio”");
   });
 
   it("shows details only for compared words, and forgets the pin of a removed computer", async () => {
@@ -39,7 +39,7 @@ describe("the list of requests", () => {
     expect(compared.list.getState().rows?.map((k) => k.request?.name)).toEqual(["GITHUB_TOKEN", "GITHUB_TOKEN"]);
     const not = list([keyRow(signedRequest())], false);
     await not.list.load();
-    expect(not.list.getState().rows?.[0]).toMatchObject({ veil: "compare", computer: "Studio" });
+    expect(not.list.getState().rows?.[0]).toMatchObject({ veil: "compare", computer: "“Studio”" });
     expect(not.list.getState().rows?.[0]?.request).toBeUndefined();
     const gone = list([keyRow(signedRequest(), { removed: true })]);
     await gone.list.load();
@@ -60,7 +60,7 @@ describe("the list of requests", () => {
   it("shows nothing of a computer whose words have another user in them than the ones compared here", async () => {
     const t = list([keyRow(signedRequest(), { user: "root" })]);
     await t.list.load();
-    expect(t.list.getState().rows?.[0]).toMatchObject({ veil: "changed", computer: "Studio" });
+    expect(t.list.getState().rows?.[0]).toMatchObject({ veil: "changed", computer: "“Studio”" });
     expect(t.list.getState().rows?.[0]?.request).toBeUndefined();
     const same = list([keyRow(signedRequest(), { user: "mai" })]);
     await same.list.load();
@@ -80,7 +80,7 @@ describe("the list of requests", () => {
     const t = list([keyRow(signedRequest({ helper: "h_2" }))]);
     for (let i = 0; i < 2; i++) {
       await t.list.load();
-      expect(t.list.getState().rows?.[0]).toMatchObject({ veil: "changed", computer: "Studio" });
+      expect(t.list.getState().rows?.[0]).toMatchObject({ veil: "changed", computer: "“Studio”" });
       expect(t.list.getState().rows?.[0]?.request).toBeUndefined();
     }
     expect(t.kept.get("m_1")).toEqual(pinOf("h_1"));
@@ -129,11 +129,30 @@ describe("the computers", () => {
     return { ...device, ...source, rows, computers, first: () => computers.getState().computers![0]! };
   }
 
+  it("keeps a computer's name as it was called, not as the screen quotes it", async () => {
+    const t = list(helperRow({ state: "new", name: 'Lan "2"' }), false);
+    await t.computers.load();
+    expect(t.first().name).toBe("“Lan '2'”");
+    await t.computers.match(t.first());
+    expect([...t.kept.values()].map((pin) => pin.name)).toEqual(['Lan "2"']);
+    expect(t.first().name).toBe("“Lan '2'”");
+  });
+
+  it("keeps a computer by its id where nothing of its name shows", async () => {
+    for (const name of ["\u3164", " \u2800\u115f\u1160\uffa0", "\u0301\u0302", "\u3164\u0301"]) {
+      const t = list(helperRow({ state: "new", name }), false);
+      await t.computers.load();
+      expect([t.first().name, t.first().called]).toEqual(["m_1", "m_1"]);
+      await t.computers.match(t.first());
+      expect([...t.kept.values()].map((pin) => pin.name)).toEqual(["m_1"]);
+    }
+  });
+
   it("checks a remembered name before showing the computer", async () => {
     const t = list(helperRow({ state: "allowed" }), true);
     t.kept.set("m_1", pinOf("h_1", "Stu\u034f\u2800\ufe00dio"));
     await t.computers.load();
-    expect(t.first().name).toBe("Studio");
+    expect(t.first().name).toBe("“Studio”");
   });
 
   it("keeps what was compared before it allows a new one", async () => {
@@ -216,15 +235,23 @@ describe("the computers", () => {
 });
 
 it("shows no letters in a computer's name that hide or turn the rest", () => {
-  expect(computerName("Stu\u202edio\u200b  \n1", "m_1")).toBe("Studio 1");
+  expect(computerName("Stu\u202edio\u200b  \n1", "m_1")).toBe("“Studio 1”");
   expect(computerName("\u200b", "m_1")).toBe("m_1");
   expect(computerName("\u115f\u1160\u2800\u3164\uffa0\u034f\u17b4\u180b\ufe0f", "m_1")).toBe("m_1");
-  expect(computerName("a\u{1bca0}\u{1d159}\u{1d173}b", "m_1")).toBe("ab");
-  expect(computerName("x".repeat(80), "m_1")).toHaveLength(60);
+  expect(computerName("a\u{1bca0}\u{1d159}\u{1d173}b", "m_1")).toBe("“ab”");
+  expect(computerName("x".repeat(80), "m_1")).toBe(`“${"x".repeat(60)}”`);
 });
 
 it("keeps visible emoji and only card letters in computer names", () => {
-  expect(computerName("Desk ❤️ 👩‍💻", "m")).toBe("Desk ❤️ 👩‍💻");
-  expect(computerName("A\u0378B", "m")).toBe("AB");
+  expect(computerName("Desk ❤️ 👩‍💻", "m")).toBe("“Desk ❤️ 👩‍💻”");
+  expect(computerName("A\u0378B", "m")).toBe("“AB”");
   expect(computerName("", "m\u0378_1")).toBe("m_1");
+});
+
+it("shows a computer's name by the rules of an agent's: a letter that shows, or its id, and in quotes", () => {
+  expect(computerName("\u0301\u0302", "m_1")).toBe("m_1");
+  expect(computerName(" \u0301 \u0302", "m_1")).toBe("m_1");
+  expect(computerName("Studio” (checked by Cadenza) “", "m_1")).toBe("“Studio' (checked by Cadenza) '”");
+  expect(computerName("\u0301Studio", "m_1")).toBe("“Studio”");
+  expect(computerName("m_1", "m_1")).toBe("m_1");
 });

@@ -291,6 +291,19 @@ func TestKeyEndReachesAServerThatDoesNotKnowTheReason(t *testing.T) {
 	}
 }
 
+// A server that couldn't read a request was there. The agent hears that, not that
+// it is offline, and there is no request that would have to end.
+func TestKeyThatTheServerCannotReadIsNotOffline(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.mode = "unread"
+	got := run(3, "use", "TOKEN", "--why", "read", "--", emptyProgram)
+	f.Lock()
+	defer f.Unlock()
+	if strings.Contains(got, "offline") || !strings.Contains(got, "no key: unread.") || !strings.Contains(got, "cadenza upgrade") || len(f.ends) != 0 {
+		t.Errorf("%q, ends %q", got, f.ends)
+	}
+}
+
 // Nothing waits for the server with a key in memory that was for once.
 func TestKeyForOnceIsWipedBeforeItsReport(t *testing.T) {
 	for _, method := range []string{w.Fill, w.Env} {

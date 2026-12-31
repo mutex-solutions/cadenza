@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/caller"
@@ -15,11 +17,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// keySwitch is the unfinished `cadenza key`, which lets a program use a key
-// the agent never gets. It is a command only while this computer and the
-// server both have it on.
+// keySwitch is `cadenza key`, which lets a program use a key the agent is
+// never given. It is a command only where the server has it on, and this
+// computer doesn't have it off.
 type keySwitch struct {
-	// on is set once both said yes; calls about keys are found only then.
+	// on is set once the server said yes; calls about keys are found only then.
 	on bool
 	// above is what stood above `key ask` when it began.
 	above caller.Above
@@ -60,13 +62,13 @@ func (a *App) keyCommand(ctx context.Context, args []string) (code int, done boo
 	return a.exitCode(run(ctx, args)), true
 }
 
-// agentKeysOn reports whether this computer and the server the arguments mean
-// both have keys for agents on. It asks the server afresh, and only when it is
-// on here and the server is reached over HTTPS. A server that gives no answer,
+// agentKeysOn reports whether the server the arguments mean has keys for agents
+// on. It asks the server afresh, and only when they aren't off here and the
+// server is reached over HTTPS. A server that gives no answer,
 // or whose certificate isn't trusted, is an error: nobody can say then.
 func (a *App) agentKeysOn(ctx context.Context, args []string) (bool, error) {
 	a.keys.on = false // an earlier yes was for another command, and maybe another server
-	if a.Getenv("CADENZA_AGENT_KEYS") != "on" {
+	if a.Getenv("CADENZA_AGENT_KEYS") == "off" {
 		return false, nil
 	}
 	// Before anything secret is read, also in the helper, which starts here
@@ -91,8 +93,31 @@ func (a *App) agentKeysOn(ctx context.Context, args []string) (bool, error) {
 		}
 		return false, nil
 	}
-	a.keys.on = slices.Contains(v.Features, spec.FeatureAgentKeys)
-	return a.keys.on, nil
+	if a.keys.on = slices.Contains(v.Features, spec.FeatureAgentKeys); a.keys.on {
+		return true, nil
+	}
+	return false, otherKeys(cfg.Server, v.Features)
+}
+
+// keysFeature is the name of keys for agents among a server's features, in any version.
+var keysFeature = regexp.MustCompile(`^agent-keys(?:-v([0-9]+))?$`)
+
+// otherKeys says which side is older where a server has keys for agents of
+// another version, and nothing where it has none.
+func otherKeys(server string, features []string) error {
+	for _, name := range features {
+		version := keysFeature.FindStringSubmatch(name)
+		if version == nil {
+			continue // another feature
+		}
+		// The first version had no number: that is 0. One too long for a number is the largest.
+		number, _ := strconv.Atoi(version[1])
+		if number > keywire.Version {
+			return kernel.Unavailable("keys for agents at %s need a newer cadenza than this one", server).WithFix("run `cadenza upgrade`")
+		}
+		return kernel.Unavailable("%s is older than this cadenza and can't take its requests for keys", server).WithFix("update the server; your human can do that")
+	}
+	return nil
 }
 
 // serverFlag is the value of --server in args, before any "--".

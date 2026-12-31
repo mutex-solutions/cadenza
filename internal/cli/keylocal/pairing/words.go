@@ -26,6 +26,9 @@ func readPairing(dir string) (keywire.Pair, error) {
 	if err != nil {
 		return keywire.Pair{}, err
 	}
+	if _, is := older(b); is {
+		return keywire.Pair{}, errOlder
+	}
 	p, err := parsePairing(b)
 	if err != nil {
 		return keywire.Pair{}, damaged(filepath.Join(dir, keylocal.PairingFile))

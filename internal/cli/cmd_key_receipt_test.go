@@ -374,7 +374,7 @@ func TestKeyTimeCountsFromAsking(t *testing.T) {
 			key := newOpening()
 			pub, e := key.public()
 			must(t, e)
-			h.plan = w.Request{V: 2, Kind: w.KindKey, Suite: w.Suite, ID: "kr_1", Server: "https://example.test", Account: "a", Machine: "m", Session: "s", Agent: "x",
+			h.plan = w.Request{V: w.Version, Kind: w.KindKey, Suite: w.Suite, ID: "kr_1", Server: "https://example.test", Account: "a", Machine: "m", Session: "s", Agent: "x",
 				Helper: h.identity.ID(), Asked: asked, Deadline: asked + 600, Name: "N", Method: w.Env, Fields: []w.Field{{Name: "N", Kind: c.kind, Label: "N"}},
 				Duration: c.duration, Why: "work", Argv: []string{"true"}, Program: "/bin/true", Folder: "/", Key: pub}
 			if c.kind == w.OTP {

@@ -89,7 +89,7 @@ const quoted = (value: string) => JSON.stringify(value);
 const writeRequest = (r: KeyRequest) => JSON.stringify({ ...r, key: toBase64(r.key) });
 
 const writePair = (p: KeyPair) =>
-  `{"v":2,"op":"pair","server":${quoted(p.server)},"account":${quoted(p.account)},"machine":${quoted(p.machine)}` +
+  `{"v":3,"op":"pair","server":${quoted(p.server)},"account":${quoted(p.account)},"machine":${quoted(p.machine)}` +
   `,"user":${quoted(p.user)},"helper":${quoted(p.helper)},"public":${quoted(toBase64(p.public))},"os":${quoted(p.os)},"at":${p.at}}`;
 
 const isHelper = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{16}$/.test(value);
@@ -107,7 +107,7 @@ function parseRequest(raw: Raw, body: string): KeyRequest | undefined {
     const vars = list(raw.vars).map(argument);
     must([...argv, ...vars].reduce((n, arg) => n + 1 + utf8(arg).length, 0) <= 8192);
     const request: KeyRequest = {
-      v: 2,
+      v: 3,
       kind: "key",
       id: plain(raw.id),
       server: plain(raw.server),
@@ -175,13 +175,13 @@ function isSigned(pub: Uint8Array, kind: "request" | "pair", body: string, sig: 
   const signature = fromBase64(sig);
   if (!signature) return false;
   try {
-    return verify(signature, utf8(`cadenza key ${kind} v2\n${body}`), pub);
+    return verify(signature, utf8(`cadenza key ${kind} v3\n${body}`), pub);
   } catch {
     return false; // a signature or a key of another size
   }
 }
 
-const lookAtRequest = (body: string) => look(body, { v: 2, kind: "key", suite });
+const lookAtRequest = (body: string) => look(body, { v: 3, kind: "key", suite });
 
 /** A request as it is written. Whoever shows it uses checkRequest, which also asks who signed it. */
 export function readRequest(body: string): KeyRequest | Refusal {
@@ -210,7 +210,7 @@ export function checkRequest(body: string, sig: string, pin: Pin | undefined, ex
 
 /** @internal Exported for its tests. */
 export function checkPair(body: string, sig: string, expected: Row): CheckedPair {
-  const raw = look(body, { v: 2, op: "pair" });
+  const raw = look(body, { v: 3, op: "pair" });
   if (typeof raw === "string") return { ok: false, why: raw };
   const pair = parsePair(raw, body);
   if (!pair) return { ok: false, why: "malformed" };

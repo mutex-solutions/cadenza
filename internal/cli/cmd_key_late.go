@@ -4,9 +4,11 @@ package cli
 
 import (
 	"context"
+	"os"
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
@@ -129,4 +131,37 @@ func (k *keyAgent) sayAll(ctx context.Context, most time.Duration) {
 			return
 		}
 	}
+}
+
+// endOthers ends the session's keys of other names that nobody keeps any more:
+// their helper is gone, so its lock is free. The keys were listed before the
+// locks are looked at, and a helper has its lock before it asks for a key: one
+// that lives is never taken for gone. The command goes on meanwhile, and waits
+// at its own end for as long as brieflyLate, however many there are.
+func (k *keyAgent) endOthers(ctx context.Context, open []w.Grant) {
+	var ids, marks []string
+	var locks []*os.File
+	for _, g := range open {
+		one := keyAgent{path: k.pathOf(g.Name)}
+		if lock := lookAtLock(one.path); lock != nil {
+			ids, marks, locks = append(ids, g.ID), append(marks, one.mark()), append(locks, lock)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	launch.EndMarked(marks...)
+	for _, lock := range locks {
+		_ = lock.Close()
+	}
+	// What it couldn't say is its own: the key of this command waits for none of it.
+	other := &keyAgent{a: k.a, server: k.server, identity: k.identity, clock: k.clock}
+	k.others.Go(func() {
+		ctx, cancel := context.WithTimeout(ctx, brieflyLate)
+		defer cancel()
+		for _, id := range ids {
+			other.tell(ctx, w.Statement{Op: w.OpEnd, ID: id, Reason: w.EndLost})
+		}
+		other.sayAll(ctx, brieflyLate)
+	})
 }

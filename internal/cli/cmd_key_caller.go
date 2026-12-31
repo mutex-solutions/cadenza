@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ func (a *App) handleKey(ctx context.Context, args keyArgs) error {
 	if k == nil {
 		return e
 	}
+	defer k.others.Wait()
 	c, e := k.contact(ctx, args)
 	if e != nil {
 		return e
@@ -65,21 +67,22 @@ func (a *App) keyBrowser(ctx context.Context) error {
 	return a.print(dir)
 }
 
-func (k *keyAgent) grant(ctx context.Context, name string) (w.Grant, error) {
+// grant is the session's last key of this name, and which others of it are open.
+func (k *keyAgent) grant(ctx context.Context, name string) (own w.Grant, others []w.Grant, err error) {
 	var list w.Grants
 	if err := k.c.call(ctx, "key-grants", nil, nil, nil, &list); err != nil {
-		return w.Grant{}, err
+		return own, nil, err
 	}
-	var last w.Grant
 	for _, g := range list.Grants {
-		if g.Name == name && validKeyID(g.ID) {
-			if g.State != w.Closed {
-				return g, nil
-			}
-			last = g
+		switch open := g.State != w.Closed; {
+		case !validKeyID(g.ID):
+		case g.Name != name && open:
+			others = append(others, g)
+		case g.Name == name && (own.ID == "" || own.State == w.Closed):
+			own = g
 		}
 	}
-	return last, nil
+	return own, others, nil
 }
 
 func (k *keyAgent) contact(ctx context.Context, args keyArgs) (*net.UnixConn, error) {
@@ -116,9 +119,12 @@ func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo
 	if unwritable != nil && args.Op != "run" {
 		return nil, a.keyFolder(k.dir)
 	}
-	g, err := k.grant(ctx, args.Plan.Name)
+	g, others, err := k.grant(ctx, args.Plan.Name)
 	if err != nil {
 		return nil, a.keyReadError(err)
+	}
+	if unwritable == nil {
+		k.endOthers(ctx, others)
 	}
 	if lock == nil || connected {
 		return nil, k.taken(args.Op, g, unwritable != nil)
@@ -133,16 +139,21 @@ func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo
 		return nil, k.lastEnd(args.Op, w.Lost)
 	}
 	if args.Op == "run" {
-		if g.Result == "" || g.Result == w.Ended && g.Until == 0 { // nothing was ever given that could have been stopped
-			return nil, k.refuse(w.Refused)
-		}
-		return nil, k.lastEnd(args.Op, g.Result)
+		return nil, k.nothingToRun(g)
 	}
 	c := k.spawn(lock, args)
 	if c == nil {
 		return nil, k.refuse(w.Lost)
 	}
 	return c, nil
+}
+
+// nothingToRun is why a run finds no key where no helper holds the name.
+func (k *keyAgent) nothingToRun(g w.Grant) error {
+	if g.Result == "" || g.Result == w.Ended && g.Until == 0 { // nothing was ever given that could have been stopped
+		return k.refuse(w.Refused)
+	}
+	return k.lastEnd("run", g.Result)
 }
 
 // taken is why this command can't have the name: its key ended, or a helper
@@ -165,13 +176,19 @@ func (k *keyAgent) lastEnd(op, result string) error {
 	return k.refuse(result)
 }
 
-const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name a program that is in the PATH the command gets. Your human was not asked. Give the interpreter and the script as the command instead."
+const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name one interpreter that is there and that cadenza knows, such as sh, python3 or node, with no options but a few such as sh -eu, python3 -u or perl -w. Your human was not asked. Name the interpreter yourself: %s SCRIPT."
 
 const shutScript = "no key: unclear. %s can't be read, so cadenza can't tell what it runs. Your human was not asked. Make it readable first."
+
+const noFolder = "no key: no_folder. The folder %s isn't there, or can't be opened. Your human was not asked. Go to a folder that is there first."
 
 const endedUnheard = "Ended: for two minutes cadenza couldn't hear from the server whether your human stopped this key. Check the connection and this computer's clock, then ask again."
 
 const unsureStart = "no key: unclear. With %s cadenza can't tell which program starts, or in which folder. Your human was not asked. Go to the folder first and name the program by its whole path. This works: env NAME=VALUE PROGRAM [ARG...]."
+
+const unknownOption = "no key: unclear. With %s after %s cadenza can't tell which file runs: that has to be a script that is there, with no options before it but a few such as sh -eu or python3 -u. Your human was not asked. Leave it out, or put the command into a script of its own and start that."
+
+const unread = "no key: unread. The server answered, but couldn't read what this command said. Your human was not asked. One of the two may be older: run cadenza upgrade here, or have your human update the server."
 
 const throughAnother = "no key: unclear. Start the program itself: a key can't be used through %s. Your human was not asked."
 
@@ -199,6 +216,8 @@ func (k *keyAgent) refuse(reason string) error {
 		return k.a.keyError("no key: lost. The program that asked, or the helper that kept the key, has ended, or cadenza couldn't check the key for two minutes. Ask again, with ask as a command of its own.")
 	case keyUnfit:
 		return k.a.keyError(checkCommand)
+	case keyUnread:
+		return k.a.keyError(unread)
 	case keySandbox:
 		return k.a.keyError("no key: sandbox. The helper can't confirm the same rules here. Run from the process tree that asked, once the first command has ended, or ask for the key inside the sandbox under another NAME.")
 	case kernel.ReasonNotPaired:
@@ -250,6 +269,30 @@ func (k *keyAgent) receive(ctx context.Context, c *net.UnixConn, args keyArgs) e
 	return k.deliver(ctx, c, args, reply)
 }
 
+// whyNotAsked is what the agent hears where it isn't clear what the command would
+// start, or where, or which part of the request doesn't fit, "" for any other
+// reason.
+func whyNotAsked(reply keyReply) string {
+	switch reply.Error {
+	case keyUnclear:
+		return fmt.Sprintf(unclearScript, reply.Script, cmp.Or(reply.By, "INTERPRETER"))
+	case keyShut:
+		return fmt.Sprintf(shutScript, reply.Script)
+	case keyNoFolder:
+		return fmt.Sprintf(noFolder, reply.Script)
+	case keyUnsure:
+		if reply.By != "" {
+			return fmt.Sprintf(unknownOption, reply.Script, reply.By)
+		}
+		return fmt.Sprintf(unsureStart, reply.Script)
+	case keyThrough:
+		return fmt.Sprintf(throughAnother, reply.Script)
+	case keyUnfit:
+		return reply.Script
+	}
+	return ""
+}
+
 func (k *keyAgent) deliver(ctx context.Context, c *net.UnixConn, args keyArgs, reply keyReply) error {
 	a := k.a
 	if reply.Error != "" {
@@ -259,17 +302,8 @@ func (k *keyAgent) deliver(ctx context.Context, c *net.UnixConn, args keyArgs, r
 		if reply.Error == w.Busy && validKeyID(reply.ID) {
 			return a.keyError("busy " + reply.ID)
 		}
-		if reply.Error == keyUnclear {
-			return a.keyError(fmt.Sprintf(unclearScript, reply.Script))
-		}
-		if reply.Error == keyShut {
-			return a.keyError(fmt.Sprintf(shutScript, reply.Script))
-		}
-		if reply.Error == keyUnsure {
-			return a.keyError(fmt.Sprintf(unsureStart, reply.Script))
-		}
-		if reply.Error == keyThrough {
-			return a.keyError(fmt.Sprintf(throughAnother, reply.Script))
+		if said := whyNotAsked(reply); said != "" {
+			return a.keyError(said)
 		}
 		if reply.Error == kernel.ReasonTooMany {
 			return a.keyWait(reply.Wait)
@@ -352,6 +386,9 @@ func (a *App) keyReadError(err error) error {
 	var limit *kernel.Error
 	if errors.As(err, &limit) && limit.Kind == kernel.KindRateLimited {
 		return a.keyWait(limit.RetryAfter)
+	}
+	if kernel.Is(err, kernel.KindInvalid) {
+		return a.keyError(unread)
 	}
 	return a.keyError("no key: offline")
 }

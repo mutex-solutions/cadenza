@@ -46,7 +46,7 @@ func allowed(t *testing.T) *keydomain.Helper {
 
 // ask is what the computer signs for d, with 600 s to answer, or 120 for a code.
 func ask(d keywire.Duration, kind string) keywire.Request {
-	r := keywire.Request{V: 2, Kind: keywire.KindKey, ID: "kr_1", Server: "https://cadenza.test", Account: "o_1", Machine: "m_1", Helper: keywire.HelperID(public),
+	r := keywire.Request{V: keywire.Version, Kind: keywire.KindKey, ID: "kr_1", Server: "https://cadenza.test", Account: "o_1", Machine: "m_1", Helper: keywire.HelperID(public),
 		Agent: "test", Session: "s_1", Asked: now.Unix(), Deadline: now.Unix() + 600, Name: "TOKEN", Method: keywire.Env,
 		Fields: []keywire.Field{{Name: "TOKEN", Kind: kind, Label: "TOKEN"}}, Duration: d, Why: "a test", Argv: []string{"tool", ""}, Program: "/bin/tool",
 		Folder: "/work", Suite: keywire.Suite, Key: make([]byte, 1216)}

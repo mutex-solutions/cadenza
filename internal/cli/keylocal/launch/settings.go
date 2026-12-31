@@ -5,6 +5,7 @@ package launch
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -31,8 +32,9 @@ func (all Files) readSettings() bool {
 }
 
 // settings have room of their own, whatever the guesses before them left. They
-// are small: where they aren't, nothing is asked.
-func (l *looking) settings() {
+// are small: where they aren't, nothing is asked. Nor is it where the hooks can't
+// be listed, for git starts them all the same.
+func (l *looking) settings() error {
 	l.settling = true
 	for _, name := range folderSettings {
 		l.setting(name, l.folder)
@@ -40,7 +42,12 @@ func (l *looking) settings() {
 	for _, name := range homeSettings {
 		l.setting(name, homeFolder())
 	}
-	l.files = append(l.files, File{Name: gitHooks, Above: l.folder, Sum: sumOfHooks(l.folder, l.fits)})
+	hooks := sumOfHooks(l.folder, l.fits)
+	if hooks == notListed {
+		return &UnclearError{Script: gitFolder(l.folder, true) + "/hooks", Shut: true}
+	}
+	l.files = append(l.files, File{Name: gitHooks, Above: l.folder, Sum: hooks})
+	return nil
 }
 
 func (l *looking) setting(name, above string) {
@@ -105,8 +112,9 @@ func gitFolder(folder string, common bool) string {
 	return path
 }
 
-// tooMany stands for the sum of hooks that don't fit.
-const tooMany = "too many"
+// tooMany stands for the sum of hooks that don't fit, notListed for that of
+// hooks that can't be listed.
+const tooMany, notListed = "too many", "not listed"
 
 // sumOfHooks is of the names and contents of what git starts by itself, "" if
 // there is nothing.
@@ -116,7 +124,10 @@ func sumOfHooks(folder string, fits func(os.FileInfo) bool) string {
 		return ""
 	}
 	entries, err := os.ReadDir(git + "/hooks")
-	if err != nil || len(entries) == 0 {
+	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+		return notListed
+	}
+	if len(entries) == 0 {
 		return ""
 	}
 	h := sha256.New()

@@ -43,6 +43,7 @@ type keeper struct {
 	why                 endedBy                     // what ended the runs that still went on
 	over                string                      // why a key for a time is put away before its time, if it is
 	wait                time.Duration               // until the server takes another request
+	unfit               string                      // which part of the request nobody can be asked about, if that is known
 	notes               []string                    // for the agent, before anybody is asked
 	silent              time.Duration               // since when the server hasn't said whether the key may still be used, 0 if it has
 	filled              atomic.Pointer[w.Statement] // what was last reported of a page that something was written on
@@ -99,7 +100,7 @@ func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tid
 		keyWrite(c, keyReply{Notes: h.notes}) // whether the caller is gone shows while it waits
 	}
 	if failure := h.pickup(ctx, c); failure != "" {
-		reply := keyReply{ID: h.plan.ID, Error: failure, Wait: h.wait}
+		reply := keyReply{ID: h.plan.ID, Error: failure, Script: h.unfit, Wait: h.wait}
 		if h.plan.IsPasskey() && failure == w.Done {
 			reply = keyReply{ID: h.plan.ID, SignedIn: true}
 		}
@@ -144,14 +145,18 @@ func unknownProgram(err error) keyReply {
 		if unclear.Shut {
 			return keyReply{Error: keyShut, Script: unclear.Script}
 		}
-		return keyReply{Error: keyUnclear, Script: unclear.Script}
+		return keyReply{Error: keyUnclear, Script: unclear.Script, By: unclear.By}
 	}
 	var unsure *launch.UnsureStartError
 	if errors.As(err, &unsure) {
 		if unsure.Through {
 			return keyReply{Error: keyThrough, Script: unsure.Word}
 		}
-		return keyReply{Error: keyUnsure, Script: unsure.Word}
+		return keyReply{Error: keyUnsure, Script: unsure.Word, By: unsure.By}
+	}
+	var none *launch.NoFolderError
+	if errors.As(err, &none) {
+		return keyReply{Error: keyNoFolder, Script: none.Folder}
 	}
 	if errors.Is(err, launch.ErrTooLarge) {
 		return keyReply{Error: keyTooLarge}
@@ -212,7 +217,7 @@ func (h *keeper) pickup(ctx context.Context, c *net.UnixConn) string {
 	r.Helper = h.identity.ID()
 	r.Agent = h.c.sess.Agent
 	r.Session = h.c.sess.ID
-	r.V = 2
+	r.V = w.Version
 	r.Kind = w.KindKey
 	r.Suite = w.Suite
 	start := h.clock.Awake()
@@ -233,6 +238,7 @@ func (h *keeper) pickup(ctx context.Context, c *net.UnixConn) string {
 	}
 	body, e := w.EncodeRequest(*r)
 	if e != nil {
+		h.unfit = whyUnfit(*r, e)
 		return keyUnfit
 	}
 	var reply spec.KeyState
@@ -268,9 +274,12 @@ func (h *keeper) notAsked(e error) string {
 	case kernel.ReasonNotPaired, kernel.ReasonBlocked, kernel.ReasonStale, kernel.ReasonNeedsUpdate:
 		return refused.Reason
 	}
-	if refused.Kind == kernel.KindRateLimited {
+	switch refused.Kind {
+	case kernel.KindRateLimited:
 		h.wait = refused.RetryAfter
 		return kernel.ReasonTooMany
+	case kernel.KindInvalid:
+		return keyUnread
 	}
 	return ""
 }

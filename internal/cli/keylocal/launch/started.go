@@ -48,25 +48,20 @@ const mostPassers = 8
 // Through a program that nothing is given through.
 type UnsureStartError struct {
 	Word    string
+	By      string // the interpreter that has this option
 	Through bool
 }
 
 func (e *UnsureStartError) Error() string { return "unclear what starts with " + e.Word }
 
-// interpreters run the file that they are given, whatever its first line says.
+// interpreters run the file that they are given, whatever its first line says:
+// only perl may start another one that is named there.
 var interpreters = regexp.MustCompile(`^(?:sh|bash|dash|ash|zsh|ksh|mksh|csh|tcsh|fish|nu|pwsh|python|pypy|perl|ruby|node|nodejs|deno|bun|php|lua|luajit|Rscript|tclsh|osascript)[-0-9.]*$`)
 
 // kind is the name of a passer or an interpreter that a program goes by, "" if
-// it is neither: first the one of the file that a link leads to, for that is
-// what runs, then its own, for some files are many programs; of those that are
-// known to be, only its own. On a Mac GNU's timeout is called gtimeout, and its
-// others alike.
+// it is neither. On a Mac GNU's timeout is called gtimeout, and its others alike.
 func kind(program string) string {
-	names := []string{filepath.Base(program)}
-	if whole, err := filepath.EvalSymlinks(program); err == nil && !isManyInOne.MatchString(filepath.Base(whole)) {
-		names = []string{filepath.Base(whole), names[0]}
-	}
-	for _, name := range names {
+	for _, name := range namesOf(program) {
 		if short := strings.TrimPrefix(name, "g"); passers[short] != nil || throughNone.MatchString(short) {
 			return short
 		}
@@ -75,6 +70,17 @@ func kind(program string) string {
 		}
 	}
 	return ""
+}
+
+// namesOf are the names a program may go by: first the one of the file that a link
+// leads to, for that is what runs, then its own, for some files are many
+// programs; of those that are known to be, only its own.
+func namesOf(program string) []string {
+	own := filepath.Base(program)
+	if whole, err := filepath.EvalSymlinks(program); err == nil && !isManyInOne.MatchString(filepath.Base(whole)) {
+		return []string{filepath.Base(whole), own}
+	}
+	return []string{own}
 }
 
 // started remembers what the command really starts: the program, what a program
@@ -104,7 +110,7 @@ func (l *looking) started(plan keywire.Request) error {
 	if name == "" {
 		return nil
 	}
-	return l.script(words, noScript(name))
+	return l.script(words, name)
 }
 
 func (l *looking) asFound(word string) File {
@@ -142,46 +148,50 @@ func (l *looking) passedOn(name string, words []string) (program string, rest []
 	return path, words[1:], nil
 }
 
-// variable is one that env sets. env takes every word with a = for one, so where
-// this doesn't match one, nothing is asked.
-var variable = regexp.MustCompile(`^[^-/=][^/=]*=`)
+// variable is one that env sets, by a plain name: a shell takes one such as
+// BASH_FUNC_gh%% for a function. env takes every word with a = for a variable, so
+// where this doesn't match one, nothing is asked.
+var variable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-// setsVariable: another PATH isn't one, for then something else may start.
+// setsVariable: one that names what a program loads or starts isn't one, PATH
+// above all, for then something else may run.
 func setsVariable(word string) bool {
-	return variable.MatchString(word) && !strings.HasPrefix(word, "PATH=")
+	name, _, _ := strings.Cut(word, "=")
+	return variable.MatchString(word) && !keywire.NamesProgram(name)
 }
 
-// noScript is the option after which what runs stands in the words themselves.
-func noScript(interpreter string) *regexp.Regexp {
-	switch strings.TrimRight(interpreter, "-0123456789.") {
-	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "csh", "tcsh", "fish", "nu", "pwsh":
-		return regexp.MustCompile(`^-[A-Za-z]*c`)
-	case "python", "pypy":
-		return regexp.MustCompile(`^-[A-Za-z]*[cm]`)
-	case "node", "nodejs", "deno", "bun":
-		return regexp.MustCompile(`^(?:-[A-Za-z]*[ep]|--(?:eval|print)\b)`)
-	case "php":
-		return regexp.MustCompile(`^(?:-[A-Za-z]*r|--run\b)`)
+// script is the file that an interpreter is given to run. It has to be there and
+// readable, and every word before it has to be known. Its first line counts only
+// for perl, which starts what that names.
+func (l *looking) script(words []string, interpreter string) error {
+	at, sure := scriptAt(interpreter, words)
+	if !sure {
+		return &UnsureStartError{Word: words[at], By: interpreter}
 	}
-	return regexp.MustCompile(`^-[A-Za-z]*[eE]`)
+	if at < 0 {
+		return nil
+	}
+	if !l.isFile(words[at]) { // a shell would look for it in the PATH, others have commands of their own there
+		return &UnsureStartError{Word: words[at], By: interpreter}
+	}
+	if strings.HasPrefix(interpreter, "perl") {
+		if err := l.perls(words[at]); err != nil {
+			return err
+		}
+	}
+	path := l.ways(words[at])[0]
+	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
+		return unclear(path)
+	}
+	return nil
 }
 
-// script is the first of the words that is a file. It has to be readable, but
-// its first line counts for nothing here.
-func (l *looking) script(words []string, noScript *regexp.Regexp) error {
-	for _, word := range words {
-		if word == "" || word[0] == '-' {
-			if noScript.MatchString(word) {
-				return nil
-			}
-			continue
-		}
-		if path := l.ways(word)[0]; regular(path) {
-			if _, _, ok := firstLine(path); !ok || !l.compared(path) {
-				return unclear(path)
-			}
-			return nil
-		}
+func (l *looking) isFile(word string) bool { return word != "" && regular(l.ways(word)[0]) }
+
+func (l *looking) perls(word string) error {
+	path := l.ways(word)[0]
+	if line, another, ok := perlsLine(path); !ok || another && !l.followLine(line) {
+		return unclear(path)
 	}
 	return nil
 }

@@ -23,7 +23,7 @@ const (
 // AnswerInfo binds the ciphertext to the exact bytes that were signed.
 func AnswerInfo(request []byte) []byte {
 	sum := sha256.Sum256(request)
-	return append([]byte("cadenza key answer v2\n"), sum[:]...)
+	return append([]byte("cadenza key answer v3\n"), sum[:]...)
 }
 
 // goodValue counts a short value in letters, as the card does.

@@ -10,7 +10,7 @@ import { sessionCookie } from "./owner.ts";
 /** Everything that left the page or was logged in it, for a search. */
 export type Trail = string[];
 
-export async function serveKeys(page: Page, cadenza: Cadenza, stub: KeyStub, features = ["agent-keys-v2"]): Promise<Trail> {
+export async function serveKeys(page: Page, cadenza: Cadenza, stub: KeyStub, features = ["agent-keys-v3"]): Promise<Trail> {
   const trail: Trail = [];
   const { url, token } = { url: cadenza.server.url, token: cadenza.owner.token };
   page.on("console", (m) => trail.push(m.text()));

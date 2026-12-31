@@ -39,7 +39,7 @@ it("checks places, labels, site, action and order under the same pin", () => {
     [fill.report, fill.report_sig],
     [fill.submitted, fill.submitted_sig],
   ] as const) {
-    expect(verify(fromBase64(sig)!, utf8(`cadenza key statement v2\n${body}`), pin.pub)).toBe(true);
+    expect(verify(fromBase64(sig)!, utf8(`cadenza key statement v3\n${body}`), pin.pub)).toBe(true);
   }
 });
 

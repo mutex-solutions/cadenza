@@ -4682,6 +4682,13 @@
         "mode": "Both",
         "group": "Proxies, logs and metrics",
         "description": "`debug`, `info`, `warn` or `error`."
+      },
+      {
+        "name": "CADENZA_AGENT_KEYS",
+        "default": "off",
+        "mode": "Both",
+        "group": "Server and mode",
+        "description": "`on` lets people give an agent's program a password or key, for one use or for a time, without the agent being given it. Needs an `https://` address in `CADENZA_PUBLIC_URL`; without one it stays off."
       }
     ],
     "cli": [
@@ -4715,6 +4722,10 @@
         ],
         "name": "CADENZA_NO_GUIDE_REFRESH",
         "description": "`1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary."
+      },
+      {
+        "name": "CADENZA_AGENT_KEYS",
+        "description": "`off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on."
       }
     ],
     "installer": [

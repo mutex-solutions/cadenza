@@ -137,7 +137,7 @@ func (w *keyWorld) aRequest(change func(*keywire.Request)) (id, request, sig str
 	key := sha256.Sum256([]byte(strconv.Itoa(w.created)))
 	at := w.clock.Now().Unix()
 	c := w.svc.Context(w.agent.Computer)
-	r := keywire.Request{V: 2, Kind: keywire.KindKey, ID: kernel.NewID("kr"), Server: c.Server, Account: c.Account, Machine: c.Machine,
+	r := keywire.Request{V: keywire.Version, Kind: keywire.KindKey, ID: kernel.NewID("kr"), Server: c.Server, Account: c.Account, Machine: c.Machine,
 		Helper: helperName(w.helper), Name: "TOKEN", Fields: []keywire.Field{{Name: "TOKEN", Kind: keywire.Token, Label: "TOKEN"}}, Method: "env",
 		Agent: w.agent.Name, Session: w.agent.SessionID, Argv: []string{"tool", ""}, Program: "/bin/tool", Folder: "/work", Asked: at, Deadline: at + 600,
 		Duration: keywire.QuarterHour, Suite: keywire.Suite, Key: slices.Repeat(key[:], 38), Why: "a test"}

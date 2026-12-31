@@ -272,7 +272,7 @@ describe("one use", () => {
       "Stopped",
       "Ended with its time",
       "Ended with the agent or Cadenza on the computer",
-      "Ended: Cadenza couldn’t reach the server",
+      "Ended: Cadenza couldn’t check with the server",
       "Failed, code 137",
       "Failed, code 137",
     ]);

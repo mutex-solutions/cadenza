@@ -116,7 +116,7 @@ func toolProblems(guide string, tools []string) []string {
 func unknownMentions(guide string, commands, flags map[string]bool) []string {
 	var problems []string
 	for _, m := range mentionedCommand.FindAllStringSubmatch(guide, -1) {
-		if !commands[m[1]] {
+		if !commands[m[1]] && m[1] != "key" { // a command only where the server has it on
 			problems = append(problems, fmt.Sprintf("the guide names `cadenza %s`, which the spec does not define", m[1]))
 		}
 	}
