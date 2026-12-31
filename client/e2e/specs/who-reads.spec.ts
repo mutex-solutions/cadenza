@@ -1,5 +1,4 @@
 // What an artifact says agents see of it, on its page and in the library, beside what the server gives the agents.
-import { accessLabel, accessLine } from "@cadenza/app-state";
 import { uploadFiles, type Client } from "@cadenza/app-transport";
 import { Machine, type Session } from "../src/agent.ts";
 import { makeCanvas } from "../src/canvas.ts";
@@ -14,6 +13,12 @@ const other = session("claude-code");
 
 const TITLE = "Agents see the title";
 const ONLY = "Only you";
+
+/** The words for whether agents see the title, "" where that isn't the question. */
+function signOf(titleSeen: boolean | undefined): string {
+  if (titleSeen === undefined) return "";
+  return titleSeen ? TITLE : ONLY;
+}
 
 /** What an agent sees of each artifact: "read" or "ask"; what it doesn't know of is missing. */
 async function seenBy(machine: Machine, agent: Session): Promise<Map<string, string>> {
@@ -105,11 +110,13 @@ test("the words under an artifact and in the library are what the server lets ag
     if (!(agents && follows)) await expect.soft(line, name).toContainText(want);
     const words = (await line.count()) ? await line.innerText() : "–";
     const row = rows.get(id)!;
-    const label = accessLabel(row);
-    if (want) expect.soft(label, `the row: ${name}`).toBe(want);
-    if (!want) expect.soft([TITLE, ONLY], `the row: ${name}`).not.toContain(label);
-    const note = row.kind === "canvas" ? accessLine(await client.call("artifact-access", { params: { id } })) : "";
-    if (note) expect.soft(note, `the note: ${name}`).toBe(want);
+    // The row takes its words from this: missing once an agent may read it.
+    const label = signOf(row.access?.title_only);
+    expect.soft(label, `the row: ${name}`).toBe(want);
+    if (want && row.kind === "canvas") {
+      const { hidden } = await client.call("artifact-access", { params: { id } });
+      expect.soft(signOf(!hidden), `the note: ${name}`).toBe(want);
+    }
     // Somebody else's agents know only of what was opened to that person.
     if (!name.includes("shared with")) expect.soft(maisAgent.get(id), name).toBeUndefined();
     table.push([name, ...seen, makers.get(id), maisAgent.get(id), words.replaceAll("\n", " "), label].map((x) => x || "–").join(" | "));
@@ -118,7 +125,7 @@ test("the words under an artifact and in the library are what the server lets ag
   const mine = new Set(made.map((m) => m.id));
   await sendCanvas(mai.client, "Sent by Mai");
   const copies = (await client.call("library")).items.filter((it) => !mine.has(it.id) && it.title === "Sent by Mai");
-  expect(copies.map(accessLabel)).toEqual([""]);
+  expect(copies.map((it) => it.access)).toEqual([undefined]);
   for (const agent of [other, maker]) expect((await seenBy(first, agent)).has(copies[0]!.id)).toBe(false);
   await test.info().attach("table", { body: table.join("\n") });
 });
