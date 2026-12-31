@@ -4,6 +4,7 @@ import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { isGone, latestOf, sameBodyAndFiles, type DraftText } from "./draftTexts.ts";
 import { NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
+import { fileSaid } from "./keptFiles.ts";
 import { lostLines } from "./noteEdits.ts";
 import { mergeStrip } from "./noteWords.ts";
 import { triedBody, wasTried } from "./noteSave.ts";
@@ -62,8 +63,9 @@ export async function readNote(
 export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
 
 /**
- * The text of a save that got no answer, when a version the owner made after this one has its body: so it arrived. The
- * same line in any other text may be somebody else's. A title or files that version doesn't have stay as in the base.
+ * The text of a save that got no answer, when a version the owner made after this one has its body and its files, by name
+ * and hash: so it arrived. The same line in any other text may be somebody else's, and so may the same words with another
+ * picture under the same name. A title that version doesn't have stays as in the base.
  * An invited person's save is known by its receipt alone: the owner's text is never theirs.
  */
 export function arrivedText({ view }: NoteNow, state: NoteHoldState): (DraftText & { version: number }) | undefined {
@@ -72,18 +74,30 @@ export function arrivedText({ view }: NoteNow, state: NoteHoldState): (DraftText
   for (const p of view.posts) {
     if (p.seq <= baseVersion || p.made_by?.kind !== "owner" || p.author) continue;
     const text = { ...latestOf({ ...view, posts: [p] }).text, title: p.title ?? "" };
-    // Of those tried in between only marks are kept, and the version has the words.
-    const between = () => (triedBody(state, text.body) ? (wasTried(state, text) ? text : { ...base, body: text.body }) : undefined);
-    const mine = [unanswered, unansweredFirst].find((t) => t?.body === text.body) ?? between();
+    const mine = [unanswered, unansweredFirst].find((t) => t && sameBodyAndFiles(t, text)) ?? triedBetween(state, text);
     if (!mine) continue;
     return {
       version: p.seq,
       title: p.title?.normalize() === mine.title.normalize() ? mine.title : base.title,
       body: mine.body,
-      files: sameBodyAndFiles(text, mine) ? mine.files : base.files,
+      files: mine.files,
     };
   }
   return undefined;
+}
+
+/**
+ * This text as one of the saves in between, of which only marks are kept. A mark has the title and the files together, so
+ * under a title that is not known its files are not either: then it counts only when it has no file the base doesn't have.
+ */
+function triedBetween(state: NoteHoldState, text: DraftText): DraftText | undefined {
+  const { base, unanswered, unansweredFirst } = state;
+  if (!triedBody(state, text.body)) return undefined;
+  if (wasTried(state, text)) return text;
+  const titles = [base, unanswered, unansweredFirst].flatMap((t) => (t ? [t.title] : []));
+  if (titles.some((title) => wasTried(state, { ...text, title }))) return { ...text, title: base.title };
+  const known = new Set(base.files.map(fileSaid));
+  return text.files.every((f) => known.has(fileSaid(f))) ? { ...base, body: text.body } : undefined;
 }
 
 /**

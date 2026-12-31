@@ -117,6 +117,44 @@ it("another device's line stays when the editor couldn't take it and more is typ
   expect(n.editor.text.body).toBe("base one more\nother");
 });
 
+it("a picture both devices added under one name stays with the other's, when this phone's save got no answer", async () => {
+  const server = noteServer();
+  server.note("t_1", "base");
+  let offline = false;
+  const client = createClient({ fetch: (...args) => (offline ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const picture = (sha256: string): DraftText => ({
+    ...T("base\n\n![Picture](photo.webp)\n"),
+    files: [{ name: "photo.webp", sha256, size: 1, type: "image/webp" }],
+  });
+  const disk = memoryDisk();
+  const n = phone(client, disk, new NoteHold(client, { artifactId: "t_1" }));
+  await n.session.start();
+  offline = true;
+  n.editor.text = picture("here");
+  n.session.typed(n.editor.text);
+  await n.session.flush();
+  await settle();
+  offline = false;
+  const other = new NoteHold(client, { artifactId: "t_1" });
+  await other.open();
+  await other.save(picture("there"));
+  await other.keep();
+
+  // The app was closed meanwhile and goes on from its file.
+  const record = JSON.parse(disk.files.get("n1.json") ?? "null") as NoteRecord;
+  expect(record).toMatchObject({ unsent: true, text: picture("here") });
+  const again = phone(client, disk, NoteHold.from(client, record.state as NoteHoldState), record);
+  await again.session.start();
+  await again.session.flush();
+  await settle();
+  const [draft] = server.drafts.values();
+  expect(draft?.files.map((f) => `${f.name} ${f.sha256}`).sort()).toEqual(["photo-2.webp here", "photo.webp there"]);
+  for (const text of [draft?.body, again.editor.text.body]) {
+    expect(text).toContain("![Picture](photo.webp)");
+    expect(text).toContain("![Picture](photo-2.webp)");
+  }
+});
+
 for (const what of ["discarded", "used", "published"] as const)
   for (const press of ["useOld", "discardOld"] as const)
     it(`an earlier draft was ${what} elsewhere, then ${press} here: the line typed before it is saved`, async () => {
