@@ -131,6 +131,15 @@ func withCorrections(step string, items []Response) string {
 	return step
 }
 
+// withMore adds that one read of the inbox didn't give everything. A read that
+// gives nothing can't be acknowledged, and the next one would give the same.
+func withMore(step string, items []Response, more bool) string {
+	if !more || len(items) == 0 {
+		return step
+	}
+	return step + " That is only the first part: run `cadenza inbox` again for the rest."
+}
+
 // sendersOfFiles is who sent each file that came with items.
 func sendersOfFiles(items []Response) []string {
 	var from []string

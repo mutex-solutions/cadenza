@@ -96,12 +96,6 @@ type Deps struct {
 	AgentWritesPerMinute int
 }
 
-// Checks are the health checks admin-status shows; each returns nil while its part works.
-type Checks interface {
-	Storage(ctx context.Context) error
-	Mail() error
-}
-
 // SetAddresses updates the address list after loading the startup mode, before serving.
 func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.Discovery)) {
 	a.d.Addresses = addresses
@@ -111,9 +105,6 @@ func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.D
 func (a *API) webSources(mode string) bool {
 	return a.d.WebSources != nil && a.d.WebSources(mode == spec.ModePublic)
 }
-
-// SetChecks gives admin-status the server's health checks. Call it before serving.
-func (a *API) SetChecks(c Checks) { a.checks = c }
 
 // API is the HTTP handler for /v1.
 type API struct {

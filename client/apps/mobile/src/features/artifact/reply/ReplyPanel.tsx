@@ -123,6 +123,7 @@ export function ReplyPanel(props: Props) {
             {reviews.map((q) => (
               <ReviewCard
                 key={q.id}
+                threadId={view.thread.id}
                 q={q}
                 agent={q.asked_by?.agent ?? view.thread.agent}
                 latestPostId={lastPost?.id}

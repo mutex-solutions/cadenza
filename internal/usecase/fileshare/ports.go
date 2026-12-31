@@ -53,8 +53,9 @@ type Files interface {
 	Recorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (map[string]bool, error)
 	// LockFiles keeps files from being dropped as unused until its unlock.
 	LockFiles(sha256s []string) func()
-	// DropUnused deletes the bytes of the files nobody has on record.
-	DropUnused(ctx context.Context, sha256s []string) error
+	// DropWritten deletes the bytes the server wrote of the files nobody has on
+	// record or is uploading.
+	DropWritten(ctx context.Context, sha256s []string) error
 	// Adopt records files whose bytes the server wrote for the owner, within
 	// their storage limit.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error

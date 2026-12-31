@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem, uploadTo } from "@cadenza/app-state";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { attachFiles, notAdded, noteStatusWords, roomFor, sharpChoice, showDeleted, uploadProblem, uploadTo } from "@cadenza/app-state";
 import type { Client, SyncEngine, UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
 import { S } from "@cadenza/strings";
@@ -20,7 +20,6 @@ import { IconButton } from "../../ui/IconButton";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
 import { notRead, useSpokenOnIOS } from "../../ui/spoken";
-import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { AccessSheet } from "../artifact/AccessSheet";
 import { NotePlace } from "./NotePlace";
 import { NoteEditorView, type NoteEditorHandle } from "./NoteEditorView";
@@ -38,6 +37,7 @@ import { SharedNoteHeading } from "./SharedNoteHeading";
 import { notes } from "./notes";
 import { useMoveNote } from "./useMoveNote";
 import { useNote, type NoteAt } from "./useNote";
+import { textFirst, useNoteRoom } from "./useNoteRoom";
 import { usePictures } from "./usePictures";
 
 /** The source a note lives on, as its page needs it. */
@@ -97,15 +97,21 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
           ? "Only pictures can be added to someone else's note."
           : uploadProblem({ name: i.name, type: i.type, size: i.data.size });
       const bad = items.map(problemOf).find(Boolean);
-      const ok = items.filter((i) => !problemOf(i));
-      if (bad) setProblem(bad);
+      const good = items.filter((i) => !problemOf(i));
+      const { fit: ok, over } = roomFor(current.state.text.files.length, good);
+      setProblem([bad, over].filter(Boolean).join(" "));
       if (!ok.length) return;
       setAttaching((c) => c + ok.length);
       try {
-        const refs = await uploadTo(place.client, ok);
+        const up = await uploadTo(place.client, ok);
         if (current !== n.session.current || current.state.closed) return;
-        n.setFiles(attachFiles(current.state.text.files, refs));
-        for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
+        // Others may have come in while these went up.
+        const existing = current.state.text.files;
+        const { fit: refs, over: late } = roomFor(existing.length, up);
+        if (late) setProblem([late, over].filter(Boolean).join(" "));
+        const files = attachFiles(existing, refs);
+        n.setFiles(files);
+        for (const r of files.slice(existing.length)) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
       } catch (e) {
         throw notAdded(e, ok);
       } finally {
@@ -192,13 +198,13 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const n = useNote(props.at, place, editor, () => toast("Your last changes could not be written to this phone."));
   const { state } = n;
   const mentions = useNoteMentions(place, state?.closed ? undefined : state?.artifactId);
-  const keyboardUp = useKeyboardCover() > 0;
   const [here, setHere] = useHere();
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
   const [agentAccess, setAgentAccess] = useState<string>();
   const { busy, choose } = useVersionChoice();
   const [moving, setMoving] = useState(false);
   const { problem, attaching, attach, pictures } = useAttachments(place, n, editor);
+  const { keyboardUp, low, spare, oneLine, measure } = useNoteRoom(n.files.length, !!attaching);
   const [vim, setVim] = useNoteFlag("notesVim");
   const [hardware, setHardware] = useNoteFlag("hardwareKeyboard");
   const { versions, openVersions } = useLocalVersions(n.key, () => setSheet("versions"));
@@ -265,11 +271,13 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const readOnly = busy || moving || !!state?.old || !!state?.closed;
   return (
     <AboveKeyboard>
-      <View style={[styles.nav, { borderBottomColor: colors.line }]}>
-        <IconButton icon="back" label="Back" onPress={back} testID="note-back" />
-        <NoteStatus status={status} failed={failed} notSaved={notSaved} onRetry={() => n.session.current?.retry()} />
-        <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
-      </View>
+      {low ? null : (
+        <View style={[styles.nav, { borderBottomColor: colors.line }]}>
+          <IconButton icon="back" label="Back" onPress={back} testID="note-back" />
+          <NoteStatus status={status} failed={failed} notSaved={notSaved} onRetry={() => n.session.current?.retry()} />
+          <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
+        </View>
+      )}
       {owner ? (
         keyboardUp ? null : (
           <SharedNoteHeading
@@ -281,7 +289,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           />
         )
       ) : (
-        <View style={styles.meta}>
+        <View testID="note-meta" style={[styles.meta, low && styles.away]}>
           <NotePlace
             place={props.at.place}
             name={place?.name}
@@ -307,40 +315,43 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           </View>
         </View>
       )}
-      {state ? (
-        <NoteStrips
-          state={state}
-          busy={busy}
-          onShowVersion={(version) =>
-            // On top of the note, so Back returns to the writing.
-            state.artifactId &&
-            place &&
-            nav({ type: "push", screen: { name: "artifact", source: place.id, id: state.artifactId, version } })
-          }
-          onDismissStrip={() => n.session.current?.dismissStrip()}
-          onUseOld={() => void choose(() => n.session.current?.useOld() ?? Promise.resolve())}
-          onDiscardOld={() => void choose(() => n.session.current?.discardOld() ?? Promise.resolve())}
-          notice={
-            notice && !owner
-              ? {
-                  onOk: noticeSeen,
-                  onOnlyYou: () => {
-                    void notePrefs.setStart("owner");
-                    noticeSeen();
-                    toast("New notes start as Only you. This note stays as it is.");
-                  },
-                }
-              : undefined
-          }
-        />
-      ) : null}
-      <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
+      <Messages low={low} spare={spare}>
+        {state ? (
+          <NoteStrips
+            state={state}
+            busy={busy}
+            onShowVersion={(version) =>
+              // On top of the note, so Back returns to the writing.
+              state.artifactId &&
+              place &&
+              nav({ type: "push", screen: { name: "artifact", source: place.id, id: state.artifactId, version } })
+            }
+            onDismissStrip={() => n.session.current?.dismissStrip()}
+            onUseOld={() => void choose(() => n.session.current?.useOld() ?? Promise.resolve())}
+            onDiscardOld={() => void choose(() => n.session.current?.discardOld() ?? Promise.resolve())}
+            notice={
+              notice && !owner
+                ? {
+                    onOk: noticeSeen,
+                    onOnlyYou: () => {
+                      void notePrefs.setStart("owner");
+                      noticeSeen();
+                      toast("New notes start as Only you. This note stays as it is.");
+                    },
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+        <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
+        <MentionQuestions compact mentions={mentions} />
+      </Messages>
       <NoteLeaving session={n.session} local={n.local} />
-      <MentionQuestions compact mentions={mentions} />
       {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
       {n.opening !== undefined ? (
         <NoteEditorView
           ref={editor}
+          measure={measure}
           text={n.opening}
           bodyOnly={!!owner}
           readOnly={readOnly}
@@ -354,16 +365,20 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onVimCommand={(c) => (c === "leave" ? back() : void n.session.current?.keep())}
         />
       ) : (
-        <View style={styles.wait}>
-          {state?.error ? (
-            <LinkButton label="Try again" onPress={() => n.session.current?.retry()} testID="note-retry" />
-          ) : (
-            <Text style={[styles.metaText, { color: colors.muted }]}>Loading…</Text>
-          )}
-        </View>
+        <NoteWait failed={!!state?.error} onRetry={() => n.session.current?.retry()} />
       )}
-      {n.files.length || attaching ? <NoteFiles files={n.files} attaching={attaching} readOnly={readOnly} setFiles={n.setFiles} /> : null}
-      {state?.closed ? null : (
+      {low ? null : (
+        <NoteFiles
+          files={n.files}
+          attaching={attaching}
+          readOnly={readOnly}
+          setFiles={n.setFiles}
+          oneLine={oneLine}
+          failed={!!problem}
+          onShow={() => editor.current?.rest()}
+        />
+      )}
+      {low || state?.closed ? null : (
         <NoteToolbar
           {...here}
           disabled={readOnly || n.opening === undefined}
@@ -420,12 +435,45 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   );
 }
 
+/** What stands in the place of the text until the note is there. */
+function NoteWait({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.wait}>
+      {failed ? (
+        <LinkButton label="Try again" onPress={onRetry} testID="note-retry" />
+      ) : (
+        <Text style={[styles.metaText, { color: colors.muted }]}>Loading…</Text>
+      )}
+    </View>
+  );
+}
+
+/** What is said above the text. Where a low page is for the text first, it can be scrolled in the room that is left. */
+function Messages({ low, spare, children }: { low: boolean; spare?: number; children: ReactNode }) {
+  if (!textFirst()) return children;
+  return (
+    <ScrollView
+      testID="note-messages"
+      style={[styles.messages, low && { maxHeight: spare }]}
+      scrollEnabled={low}
+      keyboardShouldPersistTaps="always"
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   status: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center" },
   statusText: { fontFamily: MONO, fontSize: 13 },
   readers: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
+  // Out of sight and not taken down: what it knows about the readers stays.
+  away: { display: "none" },
+  // As tall as what it says; only a low page limits it.
+  messages: { flexGrow: 0, flexShrink: 0 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

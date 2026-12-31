@@ -121,6 +121,7 @@ const (
 	ReasonBlocked      = "blocked"       // the owner blocked requests from this computer
 	ReasonBadSignature = "bad_signature" // not signed by the helper it names
 	ReasonClosed       = "closed"        // the request is over
+	ReasonStartLimit   = "start_limit"   // the key started as many commands as one may
 )
 
 // Reasons a company sign-in failed. The browser comes back with one of them in

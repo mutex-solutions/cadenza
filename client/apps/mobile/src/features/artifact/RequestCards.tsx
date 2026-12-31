@@ -46,6 +46,7 @@ export function RequestCards(props: {
       {cards.reviews.map((q) => (
         <ReviewCard
           key={q.id}
+          threadId={thread.id}
           q={q}
           agent={q.asked_by?.agent ?? thread.agent}
           latestPostId={posts[posts.length - 1]?.id}

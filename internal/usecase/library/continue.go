@@ -12,7 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// maxAgentThreads is how many `cadenza artifacts` lists.
+// maxAgentThreads is how many of the session's own artifacts it lists.
 const maxAgentThreads = 100
 
 // AgentReply lets the agent answer one of the owner's comments.
@@ -176,7 +176,7 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 // are in `artifacts`. Neither other sessions' work nor what is hidden is read,
 // and the policy decides only what isn't the session's own.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
-	rows, err := s.store.Continuable(ctx, a.viewer(), maxAgentThreads)
+	rows, err := s.store.Continuable(ctx, a.viewer(), maxAgentThreads+1)
 	if err != nil {
 		return ThreadList{}, err
 	}
@@ -186,12 +186,26 @@ func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error)
 			others = append(others, rows[i].ID)
 		}
 	}
-	if len(others) == 0 {
-		return toList(rows), nil
+	if len(others) > 0 {
+		p, err := s.policy(ctx, a, others...)
+		if err != nil {
+			return ThreadList{}, err
+		}
+		rows = slices.DeleteFunc(rows, func(r ThreadRow) bool { return !r.owns(a) && !p.MayEdit(r.Artifact()) })
 	}
-	p, err := s.policy(ctx, a, others...)
-	if err != nil {
-		return ThreadList{}, err
+	// Storage limits only the session's own work. Remove its lookahead
+	// without dropping edit grants interleaved anywhere in the list.
+	own := 0
+	next := ""
+	for i := range rows {
+		if rows[i].owns(a) {
+			own++
+		}
+		if own > maxAgentThreads {
+			rows = slices.Delete(rows, i, i+1)
+			next = fmt.Sprintf("this is only the first part of this session's work, the %d that changed last; open an older one by its id", maxAgentThreads)
+			break
+		}
 	}
-	return toList(slices.DeleteFunc(rows, func(r ThreadRow) bool { return !r.owns(a) && !p.MayEdit(r.Artifact()) })), nil
+	return ThreadList{Threads: toList(rows).Threads, Next: next}, nil
 }

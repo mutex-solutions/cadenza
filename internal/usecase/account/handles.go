@@ -9,7 +9,7 @@ import (
 )
 
 // RemoveHandle takes a handle away from another account: nobody can have it
-// here again, and the person gets another. They are told by email when the
+// here again, and the person is offered another. They are told by email when the
 // server sends any, and in Settings.
 func (s *Service) RemoveHandle(ctx context.Context, actor, id kernel.OwnerID, handle string) error {
 	handle = strings.TrimPrefix(strings.TrimSpace(handle), "@")
@@ -35,7 +35,7 @@ func (s *Service) RemoveHandle(ctx context.Context, actor, id kernel.OwnerID, ha
 func handleMail(to, handle, url string) Mail {
 	return Mail{To: to, Subject: "Your @name on Cadenza was removed", Text: fmt.Sprintf(
 		"An admin removed your @name @%s on %s. No one can have it there again.\n\n"+
-			"You have another @name now. See it, or choose one yourself, in Settings, People.\n", handle, url)}
+			"In Settings, People, you are offered another one. Nobody sees it until you share or accept something. Keep it, or choose one yourself.\n", handle, url)}
 }
 
 // OnHandleImported sets what offers somebody the handle an export says they

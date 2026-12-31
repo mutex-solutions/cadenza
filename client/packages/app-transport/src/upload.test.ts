@@ -166,10 +166,12 @@ describe("uploadFiles", () => {
         body: { uploads: [{ sha256: ref.sha256, url: "u", method: "PUT", headers: {}, expires: 1 }], existing: [] },
       }),
     });
-    const bad = (async () => new Response("", { status: 403 })) as unknown as typeof fetch;
+    const refused = new Response("no", { status: 403 });
+    const bad = async () => refused;
     await expect(
       uploadFiles(createClient({ fetch: api.fetch }), [{ data, name: "a", type: "application/octet-stream" }], { fetch: bad }),
     ).rejects.toThrow(/storage error 403/);
+    expect(refused.bodyUsed).toBe(true);
   });
 
   it("fails clearly when the store can't be reached", async () => {

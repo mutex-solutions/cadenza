@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { AppState, type AppStateStatus } from "react-native";
 import { DEVICE_POLL_MS } from "@cadenza/app-state";
 import { ApiError, PlainError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { colorsFor } from "../../lib/palette";
 import { screenReaderProblems } from "../../test/a11y";
 import { LOCAL, PUBLIC, showPage } from "../../test/settingsPage";
@@ -63,6 +64,32 @@ describe("Devices", () => {
     expect(await screen.findByText(firefox.name)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Firefox/ })).toBeNull();
     expect(screen.queryByTestId("sign-out-others")).toBeNull();
+    expect(screen.getByText(version === LOCAL ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn)).toBeTruthy();
+  });
+
+  it.each([LOCAL, PUBLIC])("shows a computer and its session without offering a refused end in %j", async (version) => {
+    await show({
+      version,
+      "trusted-devices": { devices: [] },
+      "trusted-device-requests": { requests: [] },
+      machines: {
+        machines: [
+          { ...studio, end_refused: true },
+          { ...studio, id: "m2", name: "Laptop" },
+        ],
+      },
+      sessions: { sessions: [{ ...session, end_refused: true }] },
+    });
+    expect(await screen.findByText("Studio")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Studio/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Laptop/ })).toBeTruthy();
+    expect(screen.getAllByText(version === LOCAL ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn)).toHaveLength(1);
+  });
+
+  it("says nothing of that where every device can be signed out", async () => {
+    await show();
+    expect(await screen.findByText(firefox.name)).toBeTruthy();
+    expect(screen.queryByTestId("only-own")).toBeNull();
   });
 
   it("lists this phone, the others, the CLIs and the sessions, each with when", async () => {

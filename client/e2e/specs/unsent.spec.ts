@@ -144,6 +144,8 @@ test("a comment that arrived while the browser closed is not offered again", asy
   const b = await browser();
   let page = await b.tab(`/a/${q.thread}`);
   await card(page).waitFor();
+  // This page doesn't read the artifact again, so only the reopened one can learn that the comment arrived.
+  await page.route("**/api/v1/threads/**", (r) => r.abort());
   await page.route("**/api/v1/replies", async (r) => {
     await r.fetch();
     await r.abort();

@@ -53,7 +53,9 @@ func NewHost(owner kernel.OwnerID, name, rawURL, key string, now time.Time, allo
 	return h, nil
 }
 
-// Apply changes the settings that are set.
+// Apply changes the settings that are set. Another key may belong to another
+// account there, so it makes this another connection, with an id of its own:
+// what was chosen for the old one doesn't go out over it.
 func (h *Host) Apply(c HostChange) error {
 	if c.Name != nil {
 		if err := h.rename(*c.Name); err != nil {
@@ -61,8 +63,12 @@ func (h *Host) Apply(c HostChange) error {
 		}
 	}
 	if c.Key != nil {
+		was := h.Key
 		if err := h.setKey(*c.Key); err != nil {
 			return err
+		}
+		if h.Key != was {
+			h.ID = kernel.NewID("h")
 		}
 	}
 	if c.AgentsMayPublish != nil {
@@ -107,7 +113,7 @@ func (h *Host) setKey(key string) error {
 	key = strings.TrimSpace(key)
 	if !strings.HasPrefix(key, PrefixHostKey) || len(key) > kernel.MaxIDBytes {
 		return kernel.Invalid("that is not a host key").
-			WithFix("on the host, open Settings → Sources → Host keys, make one, and paste it here (it starts with %s)", PrefixHostKey)
+			WithFix("sources connect by code now: open Settings → Sharing here and connect it there")
 	}
 	h.Key = key
 	return nil

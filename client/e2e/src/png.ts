@@ -1,5 +1,10 @@
 import { crc32, deflateSync } from "node:zlib";
 
+/** A browser without a WebP encoder returns a PNG when asked for WebP. */
+export function canEncodeWebP(): Promise<boolean> {
+  return new Promise((resolve) => document.createElement("canvas").toBlob((blob) => resolve(blob?.type === "image/webp"), "image/webp"));
+}
+
 function chunk(name: string, data: Buffer): Buffer {
   const body = Buffer.concat([Buffer.from(name, "latin1"), data]);
   const size = Buffer.alloc(4);

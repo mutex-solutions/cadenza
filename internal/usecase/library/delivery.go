@@ -33,7 +33,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	if err != nil {
 		return ResponsesOutput{}, err
 	}
-	reps, ids := releasedReplies(reps, upTo)
+	reps, ids, more := releasedReplies(reps, upTo)
 	// A session that can't edit an artifact any more gets nothing from it.
 	if reps, _, err = newReader(s.store, a, s.clock.Now()).kept(ctx, reps); err != nil {
 		return ResponsesOutput{}, err
@@ -71,7 +71,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	} else {
 		step = NextStep(out.Items)
 	}
-	step = media.WithFilesStep(withCorrections(step, out.Items), sendersOfFiles(out.Items))
+	step = media.WithFilesStep(withCorrections(withMore(step, out.Items, more), out.Items), sendersOfFiles(out.Items))
 	if len(out.Items) == 0 {
 		left, err := s.leftUnread(ctx, a)
 		if err != nil {
@@ -84,8 +84,9 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 }
 
 // releasedReplies is the part of reps one inbox read gives, and the questions
-// it answers: only replies the bus has released, and no send in part.
-func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
+// it answers: only replies the bus has released, and no send in part. more says
+// that released ones are left for the next read.
+func releasedReplies(reps []Reply, upTo int64) (page []Reply, ids []string, more bool) {
 	released := len(reps)
 	for i := range reps {
 		if reps[i].Seq > upTo {
@@ -94,13 +95,13 @@ func releasedReplies(reps []Reply, upTo int64) ([]Reply, []string) {
 		}
 	}
 	reps = reps[:wholeSends(reps, released)]
-	var ids []string
+	more = released > inboxPage && released > len(reps)
 	for i := range reps {
 		if id := reps[i].QuestionID; id != "" {
 			ids = append(ids, id)
 		}
 	}
-	return reps, ids
+	return reps, ids, more
 }
 
 // Ack marks responses up to cursor delivered. Acknowledging an older cursor
@@ -117,6 +118,9 @@ const maxAckReplies = 2000
 // replies (e.g. the answer `wait` returned, which `responses` would otherwise
 // repeat and the apps would show as not yet delivered).
 func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
+	if cursor <= 0 && len(replyIDs) == 0 {
+		return nil
+	}
 	if len(replyIDs) > maxAckReplies {
 		return kernel.Invalid("acknowledge at most %d replies at once", maxAckReplies)
 	}
@@ -132,6 +136,11 @@ func (s *Service) PickUp(ctx context.Context, a Actor, replyIDs []string) error 
 func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		// Its place in the inbox is found through the session only: with the
+		// account's lock none is stored once the account and its sessions are gone.
+		if err := holdSession(ctx, r, a, true); err != nil {
+			return err
+		}
 		threads, err := markDelivered(ctx, r, a, replyIDs, now)
 		if err != nil {
 			return err

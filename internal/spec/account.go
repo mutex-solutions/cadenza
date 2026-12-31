@@ -116,6 +116,10 @@ type Check struct {
 	Configured bool   `json:"configured"`
 	OK         bool   `json:"ok"`
 	Detail     string `json:"detail,omitempty"`
+	// At is when what OK tells happened: for email, the last sending. Without
+	// it nothing was sent since the server started, and OK says only that
+	// email is set up.
+	At int64 `json:"at,omitempty"`
 }
 
 // AccountList is every account on the server.

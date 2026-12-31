@@ -1,6 +1,7 @@
 package access_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
@@ -112,11 +113,8 @@ func TestPasswordIsNotOfferedWithoutItsPasskeyStep(t *testing.T) {
 	e.addPasskey(t)
 	offered := func(passkeys bool) bool {
 		t.Helper()
-		st, err := e.sg.Settings(ctx)
-		must(t, err)
-		st.Password, st.Passkey = true, passkeys
-		_, err = e.sg.SetSettings(ctx, e.owner, st)
-		must(t, err)
+		// Stored, not switched: this owner has no other way in, so an admin can't switch passkeys off any more.
+		must(t, e.Store.Access().SaveSigninSettings(ctx, fmt.Appendf(nil, `{"password":true,"passkey":%t}`, passkeys), e.Clock.Now()))
 		m, err := e.sg.Methods(ctx, browser())
 		must(t, err)
 		return m.Password

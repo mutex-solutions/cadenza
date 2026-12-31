@@ -603,7 +603,7 @@ func TestRevokedSessionFailsAndSaysSo(t *testing.T) {
 			t.Fatalf("%s after a revoke: exit %d\n%s", cmd, code, said)
 		}
 	}
-	if list, _ := w.Access.Sessions(context.Background(), w.owner); len(list.Sessions) != 0 {
+	if list, _ := w.Access.Sessions(context.Background(), &accessdomain.Principal{Owner: w.owner}); len(list.Sessions) != 0 {
 		t.Fatalf("the revoked session came back: %+v", list.Sessions)
 	}
 	w.env["CLAUDE_CODE_SESSION_ID"] = "sess-2"

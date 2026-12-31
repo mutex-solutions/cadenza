@@ -70,15 +70,14 @@ func (s *Service) DecidePublish(ctx context.Context, owner kernel.OwnerID, id st
 // allowPublish claims and carries out an allowed request, resuming a claim
 // left by a crash without repeating a copy that already went out.
 func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, in PublishAnswer, now time.Time) (AgentShareOutput, error) {
-	switch req.Status {
-	case sharingdomain.RequestOpen, sharingdomain.RequestPublishing:
-	default:
-		return AgentShareOutput{}, kernel.Conflict("this request was already answered")
-	}
 	if !s.claim(req.ID) {
 		return AgentShareOutput{}, kernel.Conflict("this request is already being answered")
 	}
 	defer s.unclaim(req.ID)
+	req, err := s.refreshClaim(ctx, req)
+	if err != nil {
+		return AgentShareOutput{}, err
+	}
 	copied, sentID, err := requestCopy(ctx, s.d.Store, req)
 	if err != nil {
 		return AgentShareOutput{}, err
@@ -95,7 +94,9 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 	if !sent {
 		if snap, err = s.shownVersion(ctx, req, in.Version); err != nil {
 			if req.Status == sharingdomain.RequestPublishing {
-				err = errors.Join(err, s.releasePublish(ctx, req, false))
+				cleanup, cancel := outlast(ctx, settleTime)
+				defer cancel()
+				err = errors.Join(err, s.releasePublish(cleanup, req, false))
 			}
 			return AgentShareOutput{}, err
 		}
@@ -104,14 +105,34 @@ func (s *Service) allowPublish(ctx context.Context, owner kernel.OwnerID, req *s
 		return AgentShareOutput{}, err
 	}
 	if !sent {
-		if out, err = s.carryOut(ctx, req, snap, sentID, in.As); err != nil {
-			return AgentShareOutput{}, errors.Join(err, s.afterFailedSend(ctx, owner, req, err))
-		}
+		out, err = s.carryOut(ctx, req, snap, sentID, in.As)
+	}
+	ctx, cancel := outlast(ctx, settleTime)
+	defer cancel()
+	if err != nil {
+		return AgentShareOutput{}, errors.Join(err, s.afterFailedSend(ctx, owner, req, err))
 	}
 	if err := s.finishAllowed(ctx, owner, req); err != nil {
 		return AgentShareOutput{}, err
 	}
 	return out, nil
+}
+
+// refreshClaim checks whether a read settled an interrupted allow between
+// looking up the request and taking its claim. Open requests are checked by
+// ClaimPublishRequest when the decision is stored.
+func (s *Service) refreshClaim(ctx context.Context, req *sharingdomain.PublishRequest) (*sharingdomain.PublishRequest, error) {
+	if req.Status == sharingdomain.RequestPublishing {
+		current, err := s.d.Store.GetPublishRequest(ctx, req.Owner, req.ID)
+		if err != nil {
+			return nil, err
+		}
+		req = current
+	}
+	if !req.Waiting() {
+		return nil, kernel.Conflict("this request was already answered")
+	}
+	return req, nil
 }
 
 // markAllowed stores that an open request is being carried out; one a
@@ -168,6 +189,12 @@ func (s *Service) claim(id string) bool {
 	return true
 }
 
+func (s *Service) claimed(id string) bool {
+	s.claimsMu.Lock()
+	defer s.claimsMu.Unlock()
+	return s.claims[id]
+}
+
 func (s *Service) unclaim(id string) {
 	s.claimsMu.Lock()
 	delete(s.claims, id)
@@ -199,6 +226,12 @@ func holdIfThere(ctx context.Context, r Repo, req *sharingdomain.PublishRequest)
 
 func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		// A replacement carries refusals forward or closes the unanswered request.
+		if req.HostID != "" {
+			if err := r.LockOwner(ctx, owner); err != nil {
+				return err
+			}
+		}
 		if err := holdIfThere(ctx, r, req); err != nil {
 			return err
 		}
@@ -211,11 +244,18 @@ func (s *Service) recordDecision(ctx context.Context, owner kernel.OwnerID, req 
 
 // afterFailedSend puts a claimed request whose copy didn't go out back for
 // another try. When nobody has the handle, here or on the source, no later try
-// can send it: the request closes, and the agent that waits hears why.
+// can send it: the request closes, and the agent that waits hears why. It also
+// closes when the source it was for was replaced or removed. If the copy did go
+// out and only what came after it failed, the yes is recorded.
 func (s *Service) afterFailedSend(ctx context.Context, owner kernel.OwnerID, req *sharingdomain.PublishRequest, cause error) error {
 	if kernel.HasReason(cause, kernel.ReasonNobody) {
 		req.Status = sharingdomain.RequestUnsendable
 		return s.finishRequest(ctx, owner, req)
+	}
+	if confirmed, err := confirmedRequest(ctx, s.d.Store, req); err != nil {
+		return err
+	} else if confirmed {
+		return s.finishAllowed(ctx, owner, req)
 	}
 	return s.releasePublish(ctx, req, errors.Is(cause, errHasCopy))
 }

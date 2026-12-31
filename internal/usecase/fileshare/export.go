@@ -19,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/titleslug"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -41,10 +42,6 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err != nil {
 		return ExportFileOutput{}, err
 	}
-	ref.Name = titleslug.Of(ex.Title) + cadenzafile.Ext
-	if err := s.adoptOne(ctx, owner, ref); err != nil {
-		return ExportFileOutput{}, err
-	}
 	link, err := s.d.Files.AdoptedURL(ctx, ref)
 	if err != nil {
 		return ExportFileOutput{}, err
@@ -52,12 +49,31 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	return ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Version: ex.Version, Note: ExportFileNote}, nil
 }
 
-// adoptOne records a file just written; refused, its bytes go again.
-func (s *Service) adoptOne(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
-	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
-		return errors.Join(err, s.dropFiles(ctx, []string{ref.SHA256}))
+// storeOne records a packed or local file. A refusal takes away only
+// bytes this call wrote. Release the pin before asking for cleanup.
+func (s *Service) storeOne(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, r io.Reader) error {
+	hashes := []string{ref.SHA256}
+	created := false
+	err := func() error {
+		defer s.d.Files.LockFiles(hashes)()
+		stored, err := s.stored(ctx, ref.SHA256, ref.Size)
+		if err != nil {
+			return err
+		}
+		if !stored {
+			src := &files.MissingBlob{Reader: r}
+			err = s.d.Blobs.WriteBlob(ctx, ref.SHA256, ref.Size, src)
+			created = !src.Reused && !kernel.Is(err, kernel.KindInvalid)
+			if err != nil {
+				return err
+			}
+		}
+		return s.d.Files.Adopt(ctx, owner, []media.FileRef{ref})
+	}()
+	if err != nil && created {
+		return errors.Join(err, s.dropFiles(ctx, hashes))
 	}
-	return nil
+	return err
 }
 
 // pack writes the file to a temporary file while hashing it, charges its
@@ -112,15 +128,15 @@ func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.Pr
 	if err != nil {
 		return media.FileRef{}, err
 	}
-	return s.storeExport(ctx, owner, tmp, hex.EncodeToString(h.Sum(nil)))
+	return s.storeExport(ctx, owner, tmp, hex.EncodeToString(h.Sum(nil)), titleslug.Of(ex.Title)+cadenzafile.Ext)
 }
 
-func (s *Service) storeExport(ctx context.Context, owner kernel.OwnerID, tmp *os.File, hash string) (media.FileRef, error) {
+func (s *Service) storeExport(ctx context.Context, owner kernel.OwnerID, tmp *os.File, hash, name string) (media.FileRef, error) {
 	size, err := tmp.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return media.FileRef{}, err
 	}
-	ref := media.FileRef{SHA256: hash, Size: size, Type: media.TypeOctetStream}
+	ref := media.FileRef{Name: name, SHA256: hash, Size: size, Type: media.TypeOctetStream}
 	if s.d.Quota != nil {
 		if err := s.d.Quota.AllowBytes(ctx, owner, size); err != nil {
 			return media.FileRef{}, err
@@ -129,7 +145,7 @@ func (s *Service) storeExport(ctx context.Context, owner kernel.OwnerID, tmp *os
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return media.FileRef{}, err
 	}
-	return ref, s.d.Blobs.WriteBlob(ctx, ref.SHA256, size, tmp)
+	return ref, s.storeOne(ctx, owner, ref, tmp)
 }
 
 func tooLarge(format string, args ...any) error {

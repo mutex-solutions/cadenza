@@ -88,6 +88,9 @@ func OpenFor(ctx context.Context, o Opener, in Ask) (Opened, error) {
 		if err != nil {
 			return Opened{}, err
 		}
+		if c.Archived {
+			return readable(req.RequestID, c), nil
+		}
 		next := fmt.Sprintf("you can edit it: build on version %d and post yours with artifact %s", c.Version, hintID(id))
 		if c.Version == 0 {
 			next = fmt.Sprintf("you can edit it: it has only a question so far; post the first version with artifact %s", hintID(id))
@@ -128,9 +131,13 @@ func openToRead(ctx context.Context, o Opener, ref, reason string, wait time.Dur
 }
 
 // readable is the result for content the session may read. A shared note says
-// how its text is saved: can_edit is only about posting versions.
+// how its text is saved: can_edit is only about posting versions. An archived
+// one says that nothing can be added.
 func readable(requestID string, c spec.ArtifactContent) Opened {
 	out := Opened{Status: spec.OpenReadable, RequestID: requestID, Content: &c}
+	if c.Archived {
+		out.Next = "it is archived, so nothing can be added to it; put new work in a new artifact"
+	}
 	if c.CanSaveNote != nil && *c.CanSaveNote {
 		out.Next = fmt.Sprintf("to change this shared note, save its whole text with note-save and version %d; post can't", c.Version)
 	}

@@ -21,6 +21,10 @@ describe("strings", () => {
     }
   });
 
+  it("directs people to a device they signed in to without assuming a particular sign-in method", () => {
+    expect(S.settings.signsOutOnlyOwn).toMatch(/To sign out another one, use a device you signed in to yourself\.$/);
+  });
+
   it("fill in their parts", () => {
     expect([1, 2].map(S.phoneSettings.copies)).toEqual(["1 copy", "2 copies"]);
     expect(S.member.notSavedRow("Trip")).toBe("Trip, not saved");
@@ -29,6 +33,15 @@ describe("strings", () => {
     expect(S.settings.removeDeviceQuestion("Pixel 9")).toBe("Remove Pixel 9?");
     expect(S.settings.callsItself("Your iPhone")).toBe("It calls itself “Your iPhone”.");
     expect(S.onboarding.signedInAs("ana@example.com")).toBe("You're signed in as ana@example.com.");
+  });
+
+  it("puts a note's files in one line, first what needs a look", () => {
+    const t = S.noteFiles;
+    expect([1, 4].map((n) => t.line(n, 0, false))).toEqual(["1 file", "4 files"]);
+    expect(t.line(4, 2, false)).toBe("Uploading 2… · 4 files");
+    expect(t.line(1, 0, true)).toBe("Not added · 1 file");
+    expect(t.line(4, 1, true)).toBe("Not added · Uploading 1… · 4 files");
+    expect([1, 4].map(t.showLabel)).toEqual(["Show 1 file. This hides the keyboard.", "Show 4 files. This hides the keyboard."]);
   });
 
   it("says the same about a new email address on web and phone", () => {

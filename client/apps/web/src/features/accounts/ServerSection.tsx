@@ -1,10 +1,18 @@
-import { fileSize } from "@cadenza/app-state";
-import type { Check, ServerStatus } from "@cadenza/app-transport/api";
+import { agoText, fileSize } from "@cadenza/app-state";
+import type { Check, ServerStatus, Version } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { ServerMode } from "./ServerMode.tsx";
 import { UpdateCheckSection } from "./UpdateCheckSection.tsx";
 import { useAdminStatus } from "./useAdminStatus.ts";
 import { useAdminVersion } from "./useAdminVersion.ts";
+
+/** Version lists the methods offered to members, not the SSO-only switch. */
+function signupSummary(v: Version): string {
+  if (v.mode === "local") return "Only you";
+  if (v.signup === "open") return "Open";
+  if (!v.signin_methods?.includes("sso")) return "Invite only";
+  return v.signin_methods.includes("email") ? "Invite or company SSO" : "Company SSO";
+}
 
 function ValueRow({ label, value, mono, bad }: { label: string; value: string; mono?: boolean; bad?: boolean }) {
   return (
@@ -25,6 +33,17 @@ export function checkText(c: Check): { text: string; bad: boolean } {
   if (!c.configured) return { text: "Not set up", bad: false };
   const detail = c.detail ? ` · ${c.detail}` : "";
   return c.ok ? { text: `Working${detail}`, bad: false } : { text: `Failing${detail}`, bad: true };
+}
+
+/**
+ * How the last email went. An older server says only that email is set up, which is no proof that it works.
+ * @internal Exported for its tests.
+ */
+export function emailText(c: Check, now = Date.now()): { text: string; bad: boolean } {
+  if (!c.configured || (!c.ok && !c.at)) return checkText(c);
+  const detail = c.detail ? ` · ${c.detail}` : "";
+  if (!c.at) return { text: `Configured${detail}`, bad: false };
+  return { text: `Last one ${c.ok ? "sent" : "failed"} ${agoText(c.at, now)}${detail}`, bad: !c.ok };
 }
 
 /**
@@ -68,7 +87,7 @@ function Health({ reloadKey }: { reloadKey: unknown }) {
               ["Human check (Turnstile)", status.turnstile],
             ] as const
           ).map(([label, c]) => {
-            const { text, bad } = checkText(c);
+            const { text, bad } = c === status.email ? emailText(c) : checkText(c);
             return <ValueRow key={label} label={label} value={text} bad={bad} />;
           })}
           {status.fair_use !== undefined && <ValueRow label="Fair use limits" value={status.fair_use ? "On" : "Off"} />}
@@ -100,12 +119,7 @@ export function ServerSection({ onModeChange }: { onModeChange: () => void }) {
         {version && (
           <ul className="set-cells">
             <ValueRow label="Version" value={version.server} mono />
-            {version.signup && (
-              <ValueRow
-                label="Sign-up"
-                value={version.mode === "local" ? "Only you" : version.signup === "open" ? "Open" : "Invite only"}
-              />
-            )}
+            {version.signup && <ValueRow label="Sign-up" value={signupSummary(version)} />}
             <ValueRow label="Other servers in this web app" value={version.web_sources ? "On" : "Off"} />
           </ul>
         )}

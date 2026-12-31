@@ -67,12 +67,12 @@ func (r *repo) DeleteWebSession(ctx context.Context, tokenHash string, at time.T
 
 func toMachine(m db.Machine) *accessdomain.Machine {
 	return &accessdomain.Machine{ID: m.ID, Owner: kernel.OwnerID(m.OwnerID), Name: m.Name, KeyHash: m.KeyHash,
-		CreatedAt: tm(m.CreatedAt), LastSeenAt: tm(m.LastSeenAt), RemovedAt: nullTime(m.RemovedAt)}
+		CreatedAt: tm(m.CreatedAt), LastSeenAt: tm(m.LastSeenAt), RemovedAt: nullTime(m.RemovedAt), ApprovedBy: m.ApprovedBy}
 }
 
 func (r *repo) CreateMachine(ctx context.Context, m *accessdomain.Machine) error {
 	return wrap(r.q.CreateMachine(ctx, db.CreateMachineParams{ID: m.ID, OwnerID: string(m.Owner), Name: m.Name, KeyHash: m.KeyHash,
-		CreatedAt: ms(m.CreatedAt), LastSeenAt: ms(m.LastSeenAt), RemovedAt: nullMS(m.RemovedAt)}), "create machine")
+		CreatedAt: ms(m.CreatedAt), LastSeenAt: ms(m.LastSeenAt), RemovedAt: nullMS(m.RemovedAt), ApprovedBy: m.ApprovedBy}), "create machine")
 }
 
 func (r *repo) GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error) {
@@ -135,7 +135,7 @@ func (r *repo) ListMachines(ctx context.Context, owner kernel.OwnerID) ([]access
 	out := make([]access.MachineRow, 0, len(rows))
 	for _, m := range rows {
 		mm := toMachine(db.Machine{ID: m.ID, OwnerID: m.OwnerID, Name: m.Name, KeyHash: m.KeyHash, CreatedAt: m.CreatedAt,
-			LastSeenAt: m.LastSeenAt, RemovedAt: m.RemovedAt})
+			LastSeenAt: m.LastSeenAt, RemovedAt: m.RemovedAt, ApprovedBy: m.ApprovedBy})
 		out = append(out, access.MachineRow{Machine: *mm, Sessions: int(m.SessionCount)})
 	}
 	return out, nil
@@ -305,7 +305,7 @@ func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID, limi
 	for _, x := range rows {
 		s := toSession(db.AgentSession{ID: x.ID, OwnerID: x.OwnerID, MachineID: x.MachineID, Agent: x.Agent, ExternalID: x.ExternalID,
 			Cwd: x.Cwd, Repo: x.Repo, KeyHash: x.KeyHash, CreatedAt: x.CreatedAt, LastUsedAt: x.LastUsedAt, RevokedAt: x.RevokedAt})
-		out = append(out, access.SessionRow{AgentSession: *s, MachineName: x.MachineName})
+		out = append(out, access.SessionRow{AgentSession: *s, MachineName: x.MachineName, MachineApprovedBy: x.MachineApprovedBy})
 	}
 	return out, nil
 }

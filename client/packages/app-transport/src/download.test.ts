@@ -100,3 +100,11 @@ it("follows nothing in a browser, which doesn't say where a link is sent on to",
   const opaque = async () => ({ ok: false, status: 0, type: "opaqueredirect", headers: new Headers() }) as Response;
   await expect(fetchFile(`${FROM}/a`, () => true, {}, opaque)).rejects.toThrow();
 });
+
+it("ends the bodies of redirects and refused downloads", async () => {
+  const redirect = new Response("moved", { status: 302, headers: { location: "/b" } });
+  const refused = new Response("gone", { status: 404 });
+  const fetch: typeof globalThis.fetch = async (url) => (String(url).endsWith("/a") ? redirect : refused);
+  await expect(fetchFile(`${FROM}/a`, () => true, {}, fetch)).rejects.toThrow("status 404");
+  expect([redirect.bodyUsed, refused.bodyUsed]).toEqual([true, true]);
+});

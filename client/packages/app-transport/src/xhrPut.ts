@@ -1,6 +1,7 @@
 import { PlainError } from "./apiError.ts";
 /** Stores a file and tells how much of it is up: fetch can't say. React Native's network code has the same class. */
 export interface PutAnswer {
+  body?: Response["body"];
   ok: boolean;
   status: number;
   /** What the store said. */

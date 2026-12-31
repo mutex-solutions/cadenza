@@ -24,6 +24,13 @@ func (s *Service) UndoPublishDecision(ctx context.Context, owner kernel.OwnerID,
 		if err := req.CheckReopen(); err != nil {
 			return err
 		}
+		there, err := holdHost(ctx, r, owner, req.HostID)
+		if err != nil {
+			return err
+		}
+		if !there {
+			return kernel.Conflict("this request can't be reopened: the connection it was for was replaced or removed").WithFix("share it yourself in Share")
+		}
 		live, err := r.SubjectLive(ctx, owner, permissiondomain.ScopeMachine, req.MachineID)
 		if err != nil {
 			return err
@@ -62,10 +69,14 @@ func notReopened(ctx context.Context, r Repo, req *sharingdomain.PublishRequest)
 
 // releasePublish puts a claimed allow whose copy failed back to open. It
 // closes instead when nothing can be allowed from it any more: its CLI, its
-// session or its artifact is gone, the agent asked about a newer version meanwhile, or
+// session, its artifact or the source it was for is gone, the agent asked about a newer version meanwhile, or
 // hopeless says so.
 func (s *Service) releasePublish(ctx context.Context, req *sharingdomain.PublishRequest, hopeless bool) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		there, err := holdHost(ctx, r, req.Owner, req.HostID)
+		if err != nil {
+			return err
+		}
 		if _, err := r.SubjectLive(ctx, req.Owner, permissiondomain.ScopeMachine, req.MachineID); err != nil {
 			return err
 		}
@@ -88,7 +99,7 @@ func (s *Service) releasePublish(ctx context.Context, req *sharingdomain.Publish
 		switch {
 		case !left.Waiting():
 			kind = sharingdomain.EventPublishDecided // wakes the agents that wait for it
-		case hopeless || slices.ContainsFunc(others, func(o sharingdomain.PublishRequest) bool { return o.Waiting() && o.SameMode(req) }):
+		case hopeless || !there || slices.ContainsFunc(others, func(o sharingdomain.PublishRequest) bool { return o.Waiting() && o.SameMode(req) }):
 			return closeUnanswered(ctx, r, rec, req, now)
 		}
 		return rec.add(ctx, req.Owner, kind, req.ArtifactID, req.ID, now)

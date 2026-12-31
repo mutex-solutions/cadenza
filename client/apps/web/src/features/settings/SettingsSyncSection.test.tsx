@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";
 import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
-import { setSyncChoice, startSettingsSync, syncThrough } from "../../app/settingsSync.ts";
+import { join, setSyncChoice, startSettingsSync, syncThrough } from "../../app/settingsSync.ts";
+import { enterSource } from "../../app/unsentStore.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
 import { currentLook, setLook } from "../../theme/look.ts";
 import controls from "@cadenza/ui-web/ui.css?inline";
@@ -345,6 +346,20 @@ describe("SettingsSyncSection: the source to sync through", () => {
     made.services.sources.stop();
   });
 
+  it("stores the settings also when the page asks before settings sync has started", async () => {
+    syncThrough("", true);
+    const { services, f } = server();
+    const view = renderWith(<SettingsSyncSection say={() => {}} />, services);
+    const stop = startSettingsSync(services.client, services.sources);
+    try {
+      await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+      expect(await screen.findByText(/Synced through .* just now/)).toBeTruthy();
+    } finally {
+      stop();
+      view.unmount();
+    }
+  });
+
   it("pauses, and says how to go on, while this browser is signed out of the source", () => {
     setSyncChoice({ ...SYNC_OFF, on: true, joined: true, through: WORK });
     const made = withWork(false);
@@ -357,6 +372,26 @@ describe("SettingsSyncSection: the source to sync through", () => {
     );
     expect(screen.queryByRole("button", { name: "Stop here and delete synced settings" })).toBeNull();
     expect(made.f.calls.filter((c) => c.url.includes("settings-sync"))).toHaveLength(0);
+    made.services.sources.stop();
+  });
+
+  it("says that sync waits when the source did not say who signed in there", async () => {
+    const made = withWork();
+    localStorage.setItem("cadenza.account", "me");
+    enterSource("work.example", "person");
+    setSyncChoice({ ...SYNC_OFF, on: true, joined: true, through: WORK });
+    const call = vi.spyOn(made.services.client, "call").mockRejectedValue(new Error("away"));
+    await expect(join(made.services.client, made.services.client, "theirs")).rejects.toThrow();
+    const { unmount } = renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    expect(screen.queryByRole("status")).toBeNull();
+    unmount();
+    enterSource("work.example", undefined);
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Sync waits until you sign out of Work (work.example) and in again under Settings → Sources.",
+    );
+    expect(document.body.textContent).not.toContain("Synced through");
+    call.mockRestore();
     made.services.sources.stop();
   });
 

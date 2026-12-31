@@ -183,6 +183,9 @@ func TestKeyHelperIsReadyBeforeAnybodyIsAsked(t *testing.T) {
 			for keyRead(caller, &reply) && len(reply.Notes) > 0 {
 				reply = keyReply{}
 			}
+			if status, _ := os.ReadFile("/proc/self/status"); reply.Error == keyNoTree && strings.Contains(string(status), "NoNewPrivs:\t1") {
+				t.Skip("restricted, and no agent above this test: that is refused before anything else")
+			}
 			if reply.Error != c.want || f.reached {
 				t.Errorf("%+v, want %s", reply, c.want)
 			}

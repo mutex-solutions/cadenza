@@ -48,10 +48,7 @@ func (s *Service) OpenPath(ctx context.Context, owner kernel.OwnerID, path strin
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return OpenFileOutput{}, err
 	}
-	if err := s.d.Blobs.WriteBlob(ctx, ref.SHA256, size, f); err != nil {
-		return OpenFileOutput{}, err
-	}
-	if err := s.adoptOne(ctx, owner, ref); err != nil {
+	if err := s.storeOne(ctx, owner, ref, f); err != nil {
 		return OpenFileOutput{}, err
 	}
 	in.File = ref

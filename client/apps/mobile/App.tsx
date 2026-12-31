@@ -122,7 +122,12 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
   const wordsBack = useKeptWords(secureStore, sources.list);
   const [later, chooseLater] = useWelcomeChoice();
   const [updateHidden, setUpdateHidden] = useState(false);
-  const settingsSync = useSettingsSync({ ...props, sources, ready: wordsBack });
+  const settingsSync = useSettingsSync({
+    ...props,
+    sources,
+    ready: wordsBack,
+    owed: async (id) => !!(await sourceStore.notifySettings(id)).owed,
+  });
   useForgetPeople(sourceStore, sources.conns, recent);
   useSaveUnsaved(wordsBack, sources.conns, showToast);
   useOwedSignOuts(

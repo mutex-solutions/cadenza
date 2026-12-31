@@ -1,5 +1,5 @@
 /** The one message at the bottom of the app, and how long it stays. */
-import { useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import { sheetsOpen } from "../ui/sheetsOpen";
 import type { Shell } from "./shell";
@@ -28,12 +28,15 @@ interface ToastState {
 }
 
 /** One message at a time, each for a while. Pressing its button takes it away. */
-function messages(show: (t: ToastState | null) => void) {
+function messages(show: Dispatch<SetStateAction<ToastState | null>>) {
   let now: Message | null = null;
   const waiting: Message[] = [];
   let undoing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopWatching: (() => void) | undefined;
   const put = (m: Message | null) => {
+    stopWatching?.();
+    stopWatching = undefined;
     clearTimeout(timer);
     undoing = false;
     now = m;
@@ -51,7 +54,7 @@ function messages(show: (t: ToastState | null) => void) {
   const stayForReader = (m: Message, state: ToastState) =>
     AccessibilityInfo.isScreenReaderEnabled().then(
       (on) => {
-        if (!on || now !== m) return;
+        if (!on || now !== m || !m.undo) return;
         clearTimeout(timer);
         show({ ...state, close: () => now === m && next() });
       },
@@ -60,20 +63,26 @@ function messages(show: (t: ToastState | null) => void) {
   // Under a sheet nobody would see it, and it is said only once.
   const next = () => put(sheetsOpen.any() ? null : (waiting.shift() ?? null));
   const undo = (m: Message) => {
-    if (now !== m) return;
+    if (now !== m || !m.undo) return;
     put(null);
     undoing = true;
     timer = setTimeout(next, UNDO_ANSWER_MS);
-    m.undo?.();
+    m.undo();
   };
   const open = (m: Message) => {
     if (now !== m) return;
     next();
     m.open?.();
   };
-  const toast: Shell["toast"] = (text, undo, ms) => {
+  const toast: Shell["toast"] = (text, undo, ms, watchUndo) => {
     if (now?.news) waiting.unshift(now);
-    put({ text, undo, ms });
+    const m: Message = { text, undo, ms };
+    put(m);
+    stopWatching = watchUndo?.(() => {
+      if (now !== m || !m.undo) return;
+      delete m.undo;
+      show((state) => state && { ...state, undo: undefined });
+    });
   };
   const news: Shell["news"] = (text, open, undo) => {
     const m = { text, open, undo, news: true };
@@ -83,7 +92,11 @@ function messages(show: (t: ToastState | null) => void) {
   const uncovered = () => {
     if (!now && !undoing && waiting.length) next();
   };
-  return { toast, news, uncovered, stop: () => clearTimeout(timer) };
+  const stop = () => {
+    clearTimeout(timer);
+    stopWatching?.();
+  };
+  return { toast, news, uncovered, stop };
 }
 
 /**

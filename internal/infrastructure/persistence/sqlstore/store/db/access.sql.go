@@ -118,8 +118,9 @@ func (q *Queries) CreateAgentSession(ctx context.Context, arg CreateAgentSession
 }
 
 const createMachine = `-- name: CreateMachine :exec
-INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+  ?8)
 `
 
 type CreateMachineParams struct {
@@ -130,6 +131,7 @@ type CreateMachineParams struct {
 	CreatedAt  int64
 	LastSeenAt int64
 	RemovedAt  sql.NullInt64
+	ApprovedBy string
 }
 
 func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) error {
@@ -141,6 +143,7 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) er
 		arg.CreatedAt,
 		arg.LastSeenAt,
 		arg.RemovedAt,
+		arg.ApprovedBy,
 	)
 	return err
 }
@@ -387,7 +390,7 @@ func (q *Queries) GetAgentSessionByExternal(ctx context.Context, arg GetAgentSes
 }
 
 const getAgentSessionByKeyHash = `-- name: GetAgentSessionByKeyHash :one
-SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.key_hash = ?1
 `
 
@@ -419,6 +422,7 @@ func (q *Queries) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) 
 		&i.Machine.CreatedAt,
 		&i.Machine.LastSeenAt,
 		&i.Machine.RemovedAt,
+		&i.Machine.ApprovedBy,
 	)
 	return i, err
 }
@@ -461,7 +465,7 @@ func (q *Queries) GetAgentSessionNamed(ctx context.Context, arg GetAgentSessionN
 }
 
 const getMachine = `-- name: GetMachine :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetMachineParams struct {
@@ -480,12 +484,13 @@ func (q *Queries) GetMachine(ctx context.Context, arg GetMachineParams) (Machine
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.RemovedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
 
 const getMachineByKeyHash = `-- name: GetMachineByKeyHash :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE key_hash = ?1
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE key_hash = ?1
 `
 
 func (q *Queries) GetMachineByKeyHash(ctx context.Context, keyHash string) (Machine, error) {
@@ -499,6 +504,7 @@ func (q *Queries) GetMachineByKeyHash(ctx context.Context, keyHash string) (Mach
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.RemovedAt,
+		&i.ApprovedBy,
 	)
 	return i, err
 }
@@ -586,7 +592,7 @@ func (q *Queries) GetWebSession(ctx context.Context, tokenHash string) (WebSessi
 
 const listAgentSessions = `-- name: ListAgentSessions :many
 SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at,
-  m.name AS machine_name
+  m.name AS machine_name, m.approved_by AS machine_approved_by
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = ?1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
 ORDER BY s.last_used_at DESC, s.id LIMIT CAST(?2 AS BIGINT)
@@ -598,18 +604,19 @@ type ListAgentSessionsParams struct {
 }
 
 type ListAgentSessionsRow struct {
-	ID          string
-	OwnerID     string
-	MachineID   string
-	Agent       string
-	ExternalID  string
-	Cwd         string
-	Repo        string
-	KeyHash     string
-	CreatedAt   int64
-	LastUsedAt  int64
-	RevokedAt   sql.NullInt64
-	MachineName string
+	ID                string
+	OwnerID           string
+	MachineID         string
+	Agent             string
+	ExternalID        string
+	Cwd               string
+	Repo              string
+	KeyHash           string
+	CreatedAt         int64
+	LastUsedAt        int64
+	RevokedAt         sql.NullInt64
+	MachineName       string
+	MachineApprovedBy string
 }
 
 func (q *Queries) ListAgentSessions(ctx context.Context, arg ListAgentSessionsParams) ([]ListAgentSessionsRow, error) {
@@ -634,6 +641,7 @@ func (q *Queries) ListAgentSessions(ctx context.Context, arg ListAgentSessionsPa
 			&i.LastUsedAt,
 			&i.RevokedAt,
 			&i.MachineName,
+			&i.MachineApprovedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -649,7 +657,7 @@ func (q *Queries) ListAgentSessions(ctx context.Context, arg ListAgentSessionsPa
 }
 
 const listMachines = `-- name: ListMachines :many
-SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
+SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by,
   (SELECT COUNT(*) FROM agent_sessions s WHERE s.machine_id = m.id AND s.revoked_at IS NULL) AS session_count
 FROM machines m
 WHERE m.owner_id = ?1 AND m.removed_at IS NULL
@@ -664,6 +672,7 @@ type ListMachinesRow struct {
 	CreatedAt    int64
 	LastSeenAt   int64
 	RemovedAt    sql.NullInt64
+	ApprovedBy   string
 	SessionCount int64
 }
 
@@ -684,6 +693,7 @@ func (q *Queries) ListMachines(ctx context.Context, ownerID string) ([]ListMachi
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.RemovedAt,
+			&i.ApprovedBy,
 			&i.SessionCount,
 		); err != nil {
 			return nil, err

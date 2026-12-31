@@ -64,6 +64,7 @@ func (s *Service) firstUseGrants(ctx context.Context, owner kernel.OwnerID, sess
 // grantUpload signs an upload of ref and notes it for owner, so confirming
 // the file later records it as the owner's.
 func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef, ttl time.Duration) (Upload, error) {
+	defer s.dropper.grants.lock(ref.SHA256)()
 	uploadID := kernel.NewID(UploadIDPrefix)
 	up, err := s.presignPut(ctx, uploadID, ref, ttl)
 	if err != nil {

@@ -2,7 +2,7 @@ import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { notificationTurn, settingsSaved, settledSettings, unchanged } from "../notifications/choices.ts";
 import { saveNotificationChanges } from "../notifications/preferences.ts";
-import { syncedShows, withShows } from "../notifications/shows.ts";
+import { showsMore, showsNow, syncedShows, withShows } from "../notifications/shows.ts";
 
 /**
  * Settings sync through one chosen source: the newest value of each key wins.
@@ -89,6 +89,33 @@ export interface SeenChoices {
 const notedSince = (was: Stamps, noted: SeenChoices) => Object.keys(noted.stamps).filter((k) => (noted.stamps[k] ?? 0) > (was[k] ?? 0));
 
 /**
+ * What to keep when the server has other choices than `seen` and nobody knows since when. since: when it was last seen
+ * to have them; without it each gets a time just after the value it replaces, so any choice made since then wins.
+ * Showing more never takes the place of a choice to show less: that one stays in what is seen, and is what goes to the source.
+ * Showing less counts from `now`, when it was found: a choice to show more that was made before and arrives late doesn't undo it.
+ */
+function foundChoices(seen: Values, here: NotificationSettings, stamps: Stamps, now: number, since = 0): SeenChoices {
+  const before = { ...notificationValues(here), ...seen };
+  const less = syncedShows(here, before.shows, before.private_titles);
+  const chosen = since > 0 || SHOWS.some((k) => stamps[k]);
+  const values = notificationValues(chosen && showsMore(showsNow(here), less) ? withShows(here, less) : here);
+  // A choice this app or its server didn't have at the last sync is nobody's change.
+  const out = stampChoices(before, values, stamps, since);
+  if (showsMore(less, showsNow(here))) for (const k of SHOWS) if (k in values) out[k] = Math.max(now, out[k] ?? 0);
+  return { stamps: out, seen: values };
+}
+
+/** What was sent and its stamps, with what was noted here since. was: the stamps kept when the round began. */
+function withNoted(was: Stamps, sent: { local: Values; stamps: Stamps }, noted: SeenChoices): [Values, Stamps] {
+  const [before, stamps] = [{ ...sent.local }, { ...sent.stamps }];
+  for (const k of notedSince(was, noted)) {
+    stamps[k] = Math.max(stamps[k] ?? 0, noted.stamps[k] ?? 0);
+    if (noted.seen && k in noted.seen) before[k] = noted.seen[k];
+  }
+  return [before, stamps];
+}
+
+/**
  * The stamps when the source has answered a round that sent `sent`: what was noted here meanwhile keeps its stamp, and
  * whatever else is different by now was changed now. was: the stamps kept when the round began.
  */
@@ -99,11 +126,7 @@ export function stampMeanwhile(
   here: Values,
   now: number,
 ): Stamps {
-  const [before, stamps] = [{ ...sent.local }, { ...sent.stamps }];
-  for (const k of notedSince(was, noted)) {
-    stamps[k] = Math.max(stamps[k] ?? 0, noted.stamps[k] ?? 0);
-    if (noted.seen && k in noted.seen) before[k] = noted.seen[k];
-  }
+  const [before, stamps] = withNoted(was, sent, noted);
   return stampChoices(before, here, stamps, now);
 }
 
@@ -119,6 +142,8 @@ export interface SyncResult {
  */
 interface CategoryRound {
   local: Values;
+  /** What goes to the source, when that isn't what is here. */
+  sent?: Values;
   /** Keys never stamped here go with stamp 0, so a client that just joined takes what the others chose. */
   stamps: Stamps;
   by: string;
@@ -150,10 +175,10 @@ export function toSynced(
  * since the round began. Undefined when nobody wants the round any more.
  */
 export async function syncCategory(client: Client, category: SyncCategory, round: CategoryRound): Promise<SyncResult | undefined> {
-  const { local, stamps, by, join } = round;
+  const { local, sent = local, stamps, by, join } = round;
   const merged = await client.call("synced-settings-merge", {
     params: { category },
-    body: { settings: toSynced(local, stamps, by, join) },
+    body: { settings: toSynced(sent, stamps, by, join) },
   });
   const out = mergeAnswer(merged.settings, local, stamps, join);
   const latest = await round.latest(out.apply);
@@ -267,8 +292,8 @@ export function withNotifications(s: NotificationSettings, apply: Values): Notif
 }
 
 /**
- * Notes choices the server just saved, so they have the time they were made at. Before the first sync there is nothing
- * to compare them with, and they are nobody's change yet.
+ * Notes choices the server just saved, so they have the time they were made at. Without the fields that were pressed
+ * nobody knows that time. Before the first sync there is nothing to compare with, and they are nobody's change yet.
  */
 export function noteNotifications(kept: SeenChoices, saved: NotificationSettings, now: number, fields?: string[]): SeenChoices {
   const values = notificationValues(saved);
@@ -285,16 +310,14 @@ export function noteNotifications(kept: SeenChoices, saved: NotificationSettings
       }
     return { seen, stamps };
   }
-  if (!kept.seen) return kept;
-  // A choice this app or its server didn't have at the last sync is nobody's change.
-  return { stamps: stampChoices({ ...values, ...kept.seen }, values, kept.stamps, now), seen: values };
+  return kept.seen ? foundChoices(kept.seen, saved, kept.stamps, now) : kept;
 }
 
 /**
  * Syncs the notification choices kept on the server the client talks to, through the sync source (the same server
  * unless another is given). They change in Settings → Notifications, not here, so whatever differs from what the
- * last sync saw is stamped as changed now. kept: what is kept now, or undefined when nobody wants this round any more;
- * then nothing is saved and undefined comes back.
+ * last sync saw was changed at a time nobody knows (foundChoices). kept: what is kept now, or undefined when nobody
+ * wants this round any more; then nothing is saved and undefined comes back.
  */
 export async function syncNotifications(
   client: Client,
@@ -304,10 +327,12 @@ export async function syncNotifications(
   const was = kept();
   if (!was) return undefined;
   let fresh = unchanged(client);
+  const began = Date.now();
   let current = await client.call("notification-settings");
   if (!fresh() || !kept()) return undefined;
   const local = notificationValues(current);
-  const { stamps } = noteNotifications(was, current, Date.now());
+  const { stamps, seen: sent = local } = noteNotifications(was, current, began);
+  let found: SeenChoices = { stamps, seen: sent };
   const latest = async (apply: Values) => {
     // Only what is about to be saved can undo a choice, so only then the server is asked again.
     if (kept() && Object.keys(apply).length) {
@@ -315,10 +340,18 @@ export async function syncNotifications(
       fresh = unchanged(client);
     }
     const noted = kept();
-    return noted && stampMeanwhile(was.stamps, { local, stamps }, noted, notificationValues(current), Date.now());
+    if (!noted) return undefined;
+    // What is different by now was changed after the round began.
+    const [before, at] = withNoted(was.stamps, { local: sent, stamps }, noted);
+    found = foundChoices(before, current, at, began, began);
+    return found.stamps;
   };
-  const out = await syncCategory(through, "notifications", { local, stamps, by, join, latest });
+  const out = await syncCategory(through, "notifications", { local, sent, stamps, by, join, latest });
   if (!out) return undefined;
+  // Less was found here than the last sync saw. It may be the later choice, so nothing that shows more takes its place.
+  const foundLess = SHOWS.some((k) => (stamps[k] ?? 0) > (was.stamps[k] ?? 0));
+  if (foundLess && showsMore(showsNow(withNotifications(current, out.apply)), showsNow(current)))
+    for (const k of SHOWS) delete out.apply[k];
   const synced = withNotifications(current, out.apply);
   if (Object.keys(out.apply).length) {
     const saved = await notificationTurn(client, () =>
@@ -331,6 +364,9 @@ export async function syncNotifications(
   if (!noted) return undefined;
   // Not what the save answered: a change made meanwhile isn't on the source yet, so the next sync must find it new.
   const seen = notificationValues(synced);
+  // What was kept in what is seen stays there until the source has a newer choice.
+  const newer = SHOWS.some((k) => k in out.apply || (out.stamps[k] ?? 0) > (found.stamps[k] ?? 0));
+  if (!newer) for (const k of SHOWS) if (found.seen && k in found.seen) seen[k] = found.seen[k];
   for (const k of notedSince(was.stamps, noted)) if (noted.seen && k in noted.seen) seen[k] = noted.seen[k];
   return { stamps: newerStamps(was.stamps, noted.stamps, out.stamps), seen };
 }

@@ -32,6 +32,15 @@ describe("the files of a note", () => {
     expect(drawingPlaced(plan!.name, [], "![Plan](plan.excalidraw)")).toBe(true);
   });
 
+  it("does not treat another device's attachment as a deleted picture after mine gets a new name", () => {
+    const files = new NoteFiles();
+    const local = file("a.png");
+    const remote = { ...local, sha256: "other" };
+    files.of([local], "![mine](a.png)");
+    const merged = [{ ...local, name: "a-2.png" }, remote];
+    expect(files.of(merged, "![mine](a-2.png)")).toEqual(merged);
+  });
+
   it("keeps a file the text never named", () => {
     expect(names(new NoteFiles().of([file("report.pdf")], "see the report"))).toEqual(["report.pdf"]);
   });

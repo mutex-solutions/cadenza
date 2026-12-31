@@ -14,6 +14,7 @@ import {
   newerStamps,
   noteNotifications,
   notificationValues,
+  notificationsWait,
   onSettingsSaved,
   parseSyncChoice,
   serverHas,
@@ -63,6 +64,7 @@ export interface SettingsSync {
 }
 
 interface Deps {
+  owed?(id: string): Promise<boolean>;
   appearance: Appearance;
   setAppearance(a: Appearance): void;
   look: LookPrefs;
@@ -85,6 +87,8 @@ interface Kept {
   notesSeen?: Values;
   /** The account these were synced with. */
   account?: string;
+  /** The id of the server that account is on: every home server calls its owner the same. */
+  server?: string;
 }
 
 const save = (k: Kept) => secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps, JSON.stringify(k)).catch(() => undefined);
@@ -106,16 +110,20 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const syncNow = useCallback(async () => {
     const c = conn(choice.through);
     if (!deps.current.ready || !choice.on || !choice.joined || !c) return;
-    const account = (await c.client.call("me")).owner_id;
+    const { owner_id: account, server_id } = await c.client.call("me");
     const current = () => active.current === choice && conn(choice.through) === c;
     if (!current()) return;
-    if (kept.current.account && kept.current.account !== account) {
-      // Someone else signed in to the source: what the last person chose must not reach their account.
+    const was = kept.current;
+    // A choice of an older version names no server, and an older server doesn't say its id.
+    const server = server_id || was.server;
+    if ((was.account && was.account !== account) || (was.server && was.server !== server)) {
+      // Someone else signed in to the source, or another server is there: what the last person chose must not reach their account.
       kept.current = {};
       await save(kept.current);
       return setChoice(SYNC_OFF);
     }
-    kept.current = { ...kept.current, account };
+    kept.current = { ...was, account, server };
+    if (was.server !== server) await save(kept.current);
     if (!(await syncRound(c, choice.categories, deps.current, bySync, { kept, current })) || !current()) return;
     await save(kept.current);
     setLast(Date.now());
@@ -293,7 +301,8 @@ function useFirstTime(p: {
       const now = Date.now();
       const was = kept.current;
       const joins: Kept["joins"] = {};
-      const next: Kept = { ...was, account: (await c.client.call("me")).owner_id, joins };
+      const { owner_id: account, server_id: server } = await c.client.call("me");
+      const next: Kept = { ...was, account, server, joins };
       for (const [category, local] of await localValues(c, ch.categories, deps.current, next)) {
         const remote = await fetchSynced(c.client, category);
         if (!current()) return;
@@ -374,9 +383,14 @@ interface Round {
  */
 async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, bySync: BySync, { kept, current }: Round): Promise<boolean> {
   const has = await syncsNotes(c, categories);
+  let waiting = false;
   for (const category of ["appearance", "notifications", "notes", "sources"] as const) {
     if (!categories.includes(category) || (category === "notes" && !has)) continue;
     if (!current()) return false;
+    if (category === "notifications" && ((await d.owed?.(c.source.id)) || notificationsWait(c.client))) {
+      waiting = true;
+      continue;
+    }
     const k = kept.current;
     const join = k.joins?.[category];
     // A round that ran beside this one may have brought the first answer already.
@@ -388,7 +402,7 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, byS
     kept.current = { ...kept.current, ...done, joins: Object.keys(joins).length ? joins : undefined };
     void save(kept.current);
   }
-  return true;
+  return !waiting;
 }
 
 /** Syncs one category, and returns what to keep of it; undefined when nobody wants the round any more. */

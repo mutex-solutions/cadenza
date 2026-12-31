@@ -239,6 +239,7 @@ export interface ArtifactContent {
   version: number;
   posts: PostView[];
   can_edit: boolean;
+  archived?: boolean;
   can_save_note?: boolean;
   decisions?: Decision[];
   decisions_before?: string;
@@ -260,6 +261,7 @@ export interface ArtifactEntry {
 
 export interface ArtifactList {
   artifacts: ArtifactEntry[];
+  next?: string;
 }
 
 export interface ArtifactPeople {
@@ -463,6 +465,7 @@ export interface Check {
   configured: boolean;
   ok: boolean;
   detail?: string;
+  at?: number;
 }
 
 export interface ClosedPage {
@@ -1341,6 +1344,7 @@ export interface Machine {
   created_at: number;
   last_seen_at: number;
   sessions: number;
+  end_refused?: boolean;
 }
 
 export interface MachineList {
@@ -2270,6 +2274,7 @@ export interface Session {
   repo?: string;
   created_at: number;
   last_used_at: number;
+  end_refused?: boolean;
 }
 
 export interface SessionKeyInput {
@@ -2655,6 +2660,7 @@ export interface TemplateSummary {
 export interface ThreadList {
   threads: ThreadSummary[];
   ids?: string[];
+  next?: string;
 }
 
 export interface ThreadListQuery {

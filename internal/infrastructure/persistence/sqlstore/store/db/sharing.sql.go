@@ -1940,6 +1940,55 @@ func (q *Queries) ListRecipients(ctx context.Context, copyID string) ([]CopyReci
 	return items, nil
 }
 
+const listRefusedOnHost = `-- name: ListRefusedOnHost :many
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = ?1 AND host_id = ?2 AND status = 'denied'
+ORDER BY decided_at DESC, id DESC
+`
+
+type ListRefusedOnHostParams struct {
+	OwnerID string
+	HostID  string
+}
+
+func (q *Queries) ListRefusedOnHost(ctx context.Context, arg ListRefusedOnHostParams) ([]PublishRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listRefusedOnHost, arg.OwnerID, arg.HostID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PublishRequest{}
+	for rows.Next() {
+		var i PublishRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.SessionID,
+			&i.MachineID,
+			&i.Agent,
+			&i.ArtifactID,
+			&i.Dest,
+			&i.HostID,
+			&i.ToPerson,
+			&i.Sync,
+			&i.Status,
+			&i.CreatedAt,
+			&i.DecidedAt,
+			&i.Reason,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSent = `-- name: ListSent :many
 SELECT id, owner_id, artifact_id, title, audience, host_id, remote_id, copy_id, link, to_person, recipient_id, version, sync, sent_by, created_at, updated_at, removed_at, machine_id, sync_set, taken_down, name, ends_at, off_at, sync_paused, accepted_at FROM sent_copies WHERE owner_id = ?1 AND artifact_id = ?2
 ORDER BY created_at DESC, id DESC
@@ -2179,6 +2228,41 @@ func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const movePublishRequests = `-- name: MovePublishRequests :exec
+UPDATE publish_requests SET host_id = ?1
+WHERE owner_id = ?2 AND host_id = ?3 AND status NOT IN ('open', 'publishing')
+  AND (status <> 'denied' OR session_id = '')
+`
+
+type MovePublishRequestsParams struct {
+	NewID   string
+	OwnerID string
+	OldID   string
+}
+
+// What an agent still asks for names the connection it was shown with, and so
+// does what the owner refused and could reopen. A no without a session stands
+// for the connection it moves to and can't be reopened.
+func (q *Queries) MovePublishRequests(ctx context.Context, arg MovePublishRequestsParams) error {
+	_, err := q.db.ExecContext(ctx, movePublishRequests, arg.NewID, arg.OwnerID, arg.OldID)
+	return err
+}
+
+const moveSentCopies = `-- name: MoveSentCopies :exec
+UPDATE sent_copies SET host_id = ?1 WHERE owner_id = ?2 AND host_id = ?3
+`
+
+type MoveSentCopiesParams struct {
+	NewID   string
+	OwnerID string
+	OldID   string
+}
+
+func (q *Queries) MoveSentCopies(ctx context.Context, arg MoveSentCopiesParams) error {
+	_, err := q.db.ExecContext(ctx, moveSentCopies, arg.NewID, arg.OwnerID, arg.OldID)
+	return err
 }
 
 const oldHandlesByHash = `-- name: OldHandlesByHash :many
@@ -2486,6 +2570,35 @@ func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishReq
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const replaceShareHost = `-- name: ReplaceShareHost :exec
+UPDATE share_hosts SET id = ?1, name = ?2, host_key = ?3,
+  agents_may_publish = ?4, publishes = ?5
+WHERE owner_id = ?6 AND id = ?7
+`
+
+type ReplaceShareHostParams struct {
+	NewID            string
+	Name             string
+	HostKey          string
+	AgentsMayPublish int64
+	Publishes        int64
+	OwnerID          string
+	OldID            string
+}
+
+func (q *Queries) ReplaceShareHost(ctx context.Context, arg ReplaceShareHostParams) error {
+	_, err := q.db.ExecContext(ctx, replaceShareHost,
+		arg.NewID,
+		arg.Name,
+		arg.HostKey,
+		arg.AgentsMayPublish,
+		arg.Publishes,
+		arg.OwnerID,
+		arg.OldID,
+	)
+	return err
 }
 
 const savePageReader = `-- name: SavePageReader :exec

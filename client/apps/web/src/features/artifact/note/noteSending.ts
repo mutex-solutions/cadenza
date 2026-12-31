@@ -126,6 +126,7 @@ async function sendOne(client: Client, scope: string, editor: string): Promise<v
   if (!now || now.entry.kept.closed) return;
   const { text, state } = now.entry.kept;
   const hold = NoteHold.from(own, state);
+  hold.unseen = true;
   try {
     await hold.save(text);
   } catch (e) {

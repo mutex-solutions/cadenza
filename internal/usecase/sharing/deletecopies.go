@@ -63,7 +63,10 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 	}
 	why, gone := "the artifact was deleted", false
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		var err error
+		err := s.followHost(ctx, r, sent)
+		if err != nil {
+			return err
+		}
 		if err = r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
 		}
@@ -86,7 +89,13 @@ func (s *Service) keepSent(ctx context.Context, sent *sharingdomain.Sent, source
 		return err
 	}
 	// Recorded first, so a copy that can't be removed now stays listed.
-	if err := s.tx(ctx, record); err != nil {
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := s.followHost(ctx, r, sent); err != nil {
+			return err
+		}
+		return record(r, rec)
+	})
+	if err != nil {
 		return err
 	}
 	if err := s.remove(ctx, sent, madeOf(sent).by); err != nil {

@@ -133,6 +133,9 @@ for (const width of [390, 800, 1440]) {
   });
 }
 
+// A request that is still under way when a test ends is nobody's failure.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 for (const width of [390, 1440]) {
   test.describe(`a version with pages at ${width} px`, () => {
     test.use({ viewport: { width, height: 844 } });

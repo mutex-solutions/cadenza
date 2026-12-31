@@ -72,7 +72,8 @@ type Signin struct {
 	refreshMu sync.Mutex
 	// settingsMu makes changes of the sign-in settings take turns: in
 	// PostgreSQL two transactions could both read the settings and the later
-	// one undo the other. One server writes to a database, so this is enough.
+	// one undo the other. Removing a passkey takes a turn too: whether it may
+	// go depends on them. One server writes to a database, so this is enough.
 	settingsMu sync.Mutex
 	// passwordTurn holds one password check at a time (checkPassword).
 	passwordTurn chan struct{}

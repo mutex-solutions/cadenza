@@ -116,7 +116,14 @@ export default function SettingsPage({ params }: RouteProps) {
             <p className="set-note set-before">What has access to {name}: phones, browsers and CLIs.</p>
             {show?.trustedDevices && <DevicesSection say={notice.say} />}
             {show?.signin && <DevicesPanel say={notice.say} />}
-            <MachinesSection store={store} state={state} say={notice.say} pairing={pairing} setPairing={setPairing} />
+            <MachinesSection
+              store={store}
+              state={state}
+              local={!!show?.trustedDevices}
+              say={notice.say}
+              pairing={pairing}
+              setPairing={setPairing}
+            />
           </section>
         );
       case "access":

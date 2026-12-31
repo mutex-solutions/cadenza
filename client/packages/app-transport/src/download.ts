@@ -1,4 +1,5 @@
 import { PlainError, unreachable } from "./apiError.ts";
+import { discard } from "./discard.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 /** This computer or phone itself, as an address names it once it is parsed: 127.* and 0.*, also written as an IPv6 one. */
@@ -42,6 +43,7 @@ async function follow(
     const res = await doFetch(at, { ...init, redirect: "manual" });
     const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
     if (!next) return { at, res };
+    discard(res);
     at = new URL(next, at).href;
   }
   return undefined;
@@ -59,7 +61,10 @@ export async function fetchFile(
 ): Promise<Response> {
   const got = await follow(url, ok, init, doFetch);
   if (!got) throw new Error("not a link of the source's");
-  if (!got.res.ok) throw new Error(`status ${got.res.status}`);
+  if (!got.res.ok) {
+    discard(got.res);
+    throw new Error(`status ${got.res.status}`);
+  }
   return got.res;
 }
 

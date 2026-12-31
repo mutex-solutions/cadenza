@@ -62,6 +62,10 @@ export class Picture extends WidgetType {
     img.src = this.src;
     img.alt = this.alt;
     img.draggable = false;
-    return img;
+    // The editor measures the block itself, not a margin around it: the picture's margin stays inside this one.
+    const block = document.createElement("div");
+    block.className = "md-picture-block";
+    block.append(img);
+    return block;
   }
 }

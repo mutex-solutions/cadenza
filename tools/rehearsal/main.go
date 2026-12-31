@@ -183,7 +183,7 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	b.lookedFrom = time.Now()
 	seen := r.look(ctx)
 	b.lookedTo = time.Now()
-	r.report.differences(compareAnswers(b.seen, seen), from(r.options.release, b.upgradeAnswers()))
+	r.report.differences(compareAnswers(b.seen, seen), b.answerRulesFor(r.options.release, seen))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
 	for _, w := range waiting {

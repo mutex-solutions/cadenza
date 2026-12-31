@@ -1,5 +1,5 @@
 // Settings sync between two browsers of one person: what "Use synced settings" takes, that the newest choice stays when
-// the source answers late, and that a choice about notifications goes on without the tab being looked at again.
+// the source answers late, and that a choice about notifications goes on even when the tab closes.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { keepFromCrashing } from "../src/firefox.ts";
 import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
@@ -29,7 +29,17 @@ async function openBrowser(browser: Browser, path: string): Promise<Page> {
 const syncSwitch = (page: Page) => page.getByRole("switch", { name: "Sync this browser's settings" });
 const synced = async (category: string) => (await owner.client.call("synced-settings", { params: { category } })).settings;
 const prefs = () => owner.client.call("notification-settings");
+/** The next round of sync has come to its last category, so what the ones before it found is on the page. */
+const syncedAgain = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/settings-sync/notes"), slow);
 const lookAgain = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("focus")));
+
+/** Settings → Notifications, once the round of sync that a loaded page begins with is done. */
+async function openNotifications(page: Page) {
+  const done = syncedAgain(page);
+  await page.goto("/settings/notifications");
+  await done;
+}
 
 /** Turns sync on in a browser that is asked whose settings to use, and takes the synced ones. */
 async function useSynced(page: Page) {
@@ -116,9 +126,8 @@ test("Use synced settings, answered while the source is away, is carried out aft
 test("a choice made while the source answers stays, on the page and on the server", async ({ browser }) => {
   test.setTimeout(60_000);
   const page = await firstBrowser(browser);
-  await page.goto("/settings/notifications");
+  await openNotifications(page);
   await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
-  await page.waitForLoadState("networkidle");
   // Another device chose No names and sent it. This browser's server hasn't heard of that.
   const t = Date.now();
   const body = { settings: { shows: { v: "nothing", t }, private_titles: { v: true, t }, publish: { v: false, t } } };
@@ -146,10 +155,39 @@ test("a choice made while the source answers stays, on the page and on the serve
   await expect.poll(async () => (await prefs()).publish, slow).toBe(false);
   await expect(page.getByRole("switch", { name: "When an agent publishes a page" })).not.toBeChecked();
   await expect.poll(async () => (await synced("notifications")).shows?.v, slow).toBe("everything");
+  const again = syncedAgain(page);
   await lookAgain(page);
-  await page.waitForLoadState("networkidle");
+  await again;
   expect((await prefs()).shows).toBe("everything");
   await expect(page.getByRole("radio", { name: /^Everything/ })).toBeChecked();
+});
+
+test("No names from another device stays when this browser finds Everything on its server", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await firstBrowser(browser);
+  await openNotifications(page);
+  await page.goto("about:blank");
+  // While this browser is away: No names on the device that syncs, and Everything on one that doesn't.
+  const t = Date.now();
+  const settings = { shows: { v: "nothing", t }, private_titles: { v: true, t } };
+  await owner.client.call("synced-settings-merge", { params: { category: "notifications" }, body: { settings } });
+  const { shows_rev } = await prefs();
+  await owner.client.call("notification-settings-change", { body: { shows: "everything", shows_rev } });
+  await openNotifications(page);
+  await expect(page.getByRole("radio", { name: /^No names/ })).toBeChecked();
+  expect((await prefs()).shows).toBe("nothing");
+  expect(await synced("notifications")).toMatchObject({ shows: { v: "nothing" }, private_titles: { v: true } });
+});
+
+test("sync asked for on the way back to the page stores this browser's settings, also after a reload", async ({ browser }) => {
+  const page = await openBrowser(browser, "/");
+  // What ticking "Settings sync" while adding a server leaves for the page that opens next.
+  await page.evaluate(() => localStorage.setItem("cadenza.settings-sync", JSON.stringify({ on: true, through: "", joined: false })));
+  await page.goto("/settings/sync");
+  await expect(page.getByText(/Synced through .* just now/)).toBeVisible(slow);
+  expect(await synced("appearance")).toHaveProperty("appearance");
+  await page.reload();
+  await expect(syncSwitch(page)).toBeChecked();
 });
 
 for (const [name, leave] of [
@@ -160,14 +198,18 @@ for (const [name, leave] of [
   test(`a choice about notifications reaches the other browser when the tab ${name}`, async ({ browser }) => {
     test.setTimeout(60_000);
     const page = await firstBrowser(browser);
-    await page.goto("/settings/notifications");
+    await openNotifications(page);
     const question = page.getByRole("switch", { name: "When an agent asks a question" });
     await expect(question).toBeChecked();
-    await page.waitForLoadState("networkidle");
     const saved = page.waitForResponse((r) => r.url().endsWith("/notifications/settings/change"));
     await question.click();
     await saved;
     await leave(page);
+    if (page.isClosed()) {
+      // A choice saved just before closing can finish syncing the next time this browser opens the app.
+      const reopened = await page.context().newPage();
+      await reopened.goto("/");
+    }
     await expect.poll(async () => (await synced("notifications")).question?.v, slow).toBe(false);
     const second = await openBrowser(browser, "/settings/sync");
     await useSynced(second);
@@ -178,9 +220,8 @@ for (const [name, leave] of [
 
 test("a delayed Everything never reaches another browser after No names", async ({ browser }) => {
   const page = await firstBrowser(browser);
-  await page.goto("/settings/notifications");
+  await openNotifications(page);
   await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
-  await page.waitForLoadState("networkidle");
   let accepted!: () => void;
   const held = new Promise<void>((resolve) => (accepted = resolve));
   let release!: () => void;
@@ -207,10 +248,10 @@ test("a delayed Everything never reaches another browser after No names", async 
       sent.push((r.postDataJSON() as { settings: { shows?: { v: unknown } } }).settings.shows?.v);
   });
   release();
-  await late;
-  await page.waitForLoadState("networkidle");
+  // An older answer no longer triggers a fresh read. Wait for its body instead.
+  await (await late).finished();
+  await expect(page.getByRole("radio", { name: /^No names/ })).toBeChecked();
   await page.evaluate(() => void window.dispatchEvent(new Event("pagehide")));
-  await page.waitForLoadState("networkidle");
   expect((await prefs()).shows).toBe("nothing");
   expect((await synced("notifications")).shows?.v).toBe("nothing");
   const second = await openBrowser(browser, "/settings/sync");
@@ -218,3 +259,31 @@ test("a delayed Everything never reaches another browser after No names", async 
   expect(sent).not.toContain("everything");
   expect((await prefs()).shows).toBe("nothing");
 });
+
+for (const picks of [
+  ["No names", "Everything", "No names"],
+  ["Everything", "No names", "Everything"],
+])
+  test(`${picks.join(", ")} picked before the first answer ends on the last, here and at the source`, async ({ browser }) => {
+    const shows = picks[2] === "No names" ? "nothing" : "everything";
+    const page = await firstBrowser(browser);
+    await openNotifications(page);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/notifications/settings/change", async (route) => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    });
+    for (const name of picks) {
+      const radio = page.getByRole("radio", { name: new RegExp(`^${name}`) });
+      await radio.click();
+      await expect(radio).toBeChecked();
+    }
+    release();
+    await expect.poll(async () => (await synced("notifications")).shows?.v, slow).toBe(shows);
+    await expect(page.getByRole("group", { name: "Preview" })).toHaveAttribute("aria-busy", "false");
+    expect((await prefs()).shows).toBe(shows);
+    await expect(page.getByRole("radio", { name: new RegExp(`^${picks[2]}`) })).toBeChecked();
+    await expect(page.getByText(/^Not saved/)).toHaveCount(0);
+  });

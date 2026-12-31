@@ -50,6 +50,7 @@ export type { AgentRef, Goes, Recipient } from "./artifact/editing.ts";
 export { loadFollowing } from "./sharing/following.ts";
 export { cadenzaFileName } from "./artifact/cadenzaFileName.ts";
 export { attachFiles } from "./artifact/attached.ts";
+export { roomFor } from "./artifact/fileRoom.ts";
 export { notAdded } from "./artifact/notAdded.ts";
 export { Attaching, type AttachPlace, type PickedFile } from "./artifact/attaching.ts";
 export { attachNote, attachWords, fileState, spokenFiles, whyFailed } from "./artifact/attachWords.ts";
@@ -200,7 +201,7 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
-export { choosing, notificationTurn, onSettingsSaved } from "./notifications/choices.ts";
+export { choosing, notificationsWait, notificationTurn, onSettingsSaved } from "./notifications/choices.ts";
 export {
   SHOWS_TITLE,
   SHOWS_TOAST,

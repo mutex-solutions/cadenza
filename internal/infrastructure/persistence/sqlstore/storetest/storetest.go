@@ -49,10 +49,10 @@ type Store interface {
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
 		storeTests, reportTests, deviceApprovalTests, deviceKeyTests, appKeyTests, appTreeTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
-		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
+		fileLossTests, lateS3Tests, uploadKeptTests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, importIDTests, importRoomTests, importAgainTests, sharingTests, clientTests,
-		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests, leftBehindTests,
+		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, ssoInviteTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests, leftBehindTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {
@@ -173,6 +173,8 @@ func accountTests() map[string]func(*testing.T, Store) {
 func sharingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ShareHosts":           testShareHosts,
+		"ReplacedShareHost":    testReplacedShareHost,
+		"RefusalOrder":         testRefusalOrder,
 		"SharingLimits":        testSharingLimits,
 		"ChangedShares":        testChangedShares,
 		"AgentLinks":           testAgentLinks,

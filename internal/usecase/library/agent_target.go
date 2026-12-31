@@ -42,7 +42,7 @@ func (s *Service) resolveThread(ctx context.Context, r Repo, a Actor, tg target)
 			return nil, false, 0, err
 		}
 		if !t.Open() {
-			return nil, false, 0, kernel.Conflict("artifact %s is archived", tg.id).WithFix("post without --artifact, which starts a new artifact")
+			return nil, false, 0, archivedThread(tg.id)
 		}
 		return t, false, h, nil
 	case tg.forceNew:

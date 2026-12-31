@@ -15,16 +15,21 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
-// Machines lists the owner's machines that are not removed.
-func (s *Service) Machines(ctx context.Context, owner kernel.OwnerID) (MachineList, error) {
-	rows, err := s.store.ListMachines(ctx, owner)
+// Machines lists the person's machines that are not removed, and which of them
+// this sign-in can't change.
+func (s *Service) Machines(ctx context.Context, p *accessdomain.Principal) (MachineList, error) {
+	may, err := rightsFor(ctx, s.store, p)
+	if err != nil {
+		return MachineList{}, err
+	}
+	rows, err := s.store.ListMachines(ctx, p.Owner)
 	if err != nil {
 		return MachineList{}, err
 	}
 	out := MachineList{Machines: []Machine{}}
 	for _, m := range rows {
 		out.Machines = append(out.Machines, Machine{ID: m.ID, Name: m.Name, CreatedAt: kernel.Millis(m.CreatedAt),
-			LastSeenAt: kernel.Millis(m.LastSeenAt), Sessions: m.Sessions})
+			LastSeenAt: kernel.Millis(m.LastSeenAt), Sessions: m.Sessions, EndRefused: !may.allows(m.ApprovedBy)})
 	}
 	return out, nil
 }
@@ -54,15 +59,13 @@ func pairedName(ctx context.Context, r Repo, owner kernel.OwnerID, base string) 
 
 // RenameMachine changes a machine's display name. Two computers with one
 // name cannot be told apart in the list, so a name another one has is refused.
-func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, name string) error {
+func (s *Service) RenameMachine(ctx context.Context, p *accessdomain.Principal, id, name string) error {
+	owner := p.Owner
 	name = clipName(name)
 	if name == "" {
 		return kernel.Invalid("the name is empty")
 	}
-	return s.changeMachine(ctx, owner, id, func(r Repo, _ time.Time) ([]EndedAccess, error) {
-		if err := r.LockOwner(ctx, owner); err != nil {
-			return nil, err
-		}
+	return s.changeMachine(ctx, owner, p, id, func(r Repo, _ time.Time) ([]EndedAccess, error) {
 		others, err := r.ListMachines(ctx, owner)
 		if err != nil {
 			return nil, err
@@ -79,9 +82,20 @@ func (s *Service) RenameMachine(ctx context.Context, owner kernel.OwnerID, id, n
 // RemoveMachine stops the machine's keys at once, revokes its sessions and
 // ends what it and they were given: their grants go, their open questions, access requests
 // and publish requests close unanswered and artifact rules naming it clear.
-// What it showed stays.
+// What it showed stays. This is the server's own removal: a person's is
+// RemoveMachineAs.
 func (s *Service) RemoveMachine(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.changeMachine(ctx, owner, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
+	return s.removeMachine(ctx, owner, nil, id)
+}
+
+// RemoveMachineAs is RemoveMachine by the person signed in as p, if that
+// sign-in may (mayChange).
+func (s *Service) RemoveMachineAs(ctx context.Context, p *accessdomain.Principal, id string) error {
+	return s.removeMachine(ctx, p.Owner, p, id)
+}
+
+func (s *Service) removeMachine(ctx context.Context, owner kernel.OwnerID, p *accessdomain.Principal, id string) error {
+	return s.changeMachine(ctx, owner, p, id, func(r Repo, now time.Time) ([]EndedAccess, error) {
 		return removeMachine(ctx, r, owner, id, now)
 	})
 }
@@ -103,9 +117,23 @@ func removeMachine(ctx context.Context, r Repo, owner kernel.OwnerID, id string,
 	return r.EndMachineAccess(ctx, owner, id, now)
 }
 
-// changeMachine runs change on a machine that isn't removed, in one
-// transaction, with a machine event and an event for each access it ended.
-func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id string, change func(Repo, time.Time) ([]EndedAccess, error)) error {
+// mayChange refuses a sign-in that may not change a computer, or end a session
+// on it, by who approved its pairing (mayEnd). It takes the account's lock. A
+// nil p is the server itself or an agent's own program.
+func (s *Service) mayChange(ctx context.Context, r Repo, p *accessdomain.Principal, approver string, now time.Time) error {
+	if p == nil {
+		return nil
+	}
+	if err := r.LockOwner(ctx, p.Owner); err != nil {
+		return err
+	}
+	return mayEnd(ctx, r, p, approver, errOnlyItsComputers(s.isLocal()), now)
+}
+
+// changeMachine runs change on a machine that isn't removed and that p may
+// change, in one transaction, with a machine event and an event for each
+// access it ended.
+func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, p *accessdomain.Principal, id string, change func(Repo, time.Time) ([]EndedAccess, error)) error {
 	batch := s.pub.Batch()
 	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		m, err := r.GetMachine(ctx, owner, id)
@@ -116,6 +144,9 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 			return kernel.NotFound("machine %s was removed", id)
 		}
 		now := s.clock.Now()
+		if err := s.mayChange(ctx, r, p, m.ApprovedBy, now); err != nil {
+			return err
+		}
 		ended, err := change(r, now)
 		if err != nil {
 			return err
@@ -128,21 +159,40 @@ func (s *Service) changeMachine(ctx context.Context, owner kernel.OwnerID, id st
 	})
 }
 
-// RevokeSession stops one agent session's key: the owner revokes it, or its
-// program ends and says so.
+// RevokeSession stops one agent session's key: its program ends and says so,
+// or the server ends it. A person's revoke is RevokeSessionAs.
 func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id string) error {
+	return s.revokeSession(ctx, owner, nil, id)
+}
+
+// RevokeSessionAs is RevokeSession by the person signed in as p, if that
+// sign-in may change the session's computer (mayChange).
+func (s *Service) RevokeSessionAs(ctx context.Context, p *accessdomain.Principal, id string) error {
+	return s.revokeSession(ctx, p.Owner, p, id)
+}
+
+func (s *Service) revokeSession(ctx context.Context, owner kernel.OwnerID, p *accessdomain.Principal, id string) error {
 	batch := s.pub.Batch()
 	return eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
 		as, err := r.GetAgentSession(ctx, owner, id)
 		if err != nil {
 			return err
 		}
+		now := s.clock.Now()
+		if p != nil {
+			m, err := r.GetMachine(ctx, owner, as.MachineID)
+			if err != nil {
+				return err
+			}
+			if err := s.mayChange(ctx, r, p, m.ApprovedBy, now); err != nil {
+				return err
+			}
+		}
 		// Before the session's row, in the order minting and removing the
 		// machine take them, so they can't deadlock.
 		if err := r.LockRequests(ctx, owner, as.MachineID); err != nil {
 			return err
 		}
-		now := s.clock.Now()
 		revoked, err := r.RevokeAgentSession(ctx, owner, id, now)
 		if err != nil || !revoked {
 			return err // revoked already, and its access ended then
@@ -199,16 +249,22 @@ func endedLine(e eventlogdomain.Event, questionNo int) (librarydomain.TraceLine,
 // it with their machine.
 const maxListedSessions = 1000
 
-// Sessions lists live agent sessions, most recently used first.
-func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionList, error) {
-	rows, err := s.store.ListAgentSessions(ctx, owner, maxListedSessions)
+// Sessions lists live agent sessions, most recently used first, and which of
+// them this sign-in can't end.
+func (s *Service) Sessions(ctx context.Context, p *accessdomain.Principal) (SessionList, error) {
+	may, err := rightsFor(ctx, s.store, p)
+	if err != nil {
+		return SessionList{}, err
+	}
+	rows, err := s.store.ListAgentSessions(ctx, p.Owner, maxListedSessions)
 	if err != nil {
 		return SessionList{}, err
 	}
 	out := SessionList{Sessions: []Session{}}
 	for _, r := range rows {
 		out.Sessions = append(out.Sessions, Session{ID: r.ID, MachineID: r.MachineID, Machine: r.MachineName, Agent: r.Agent,
-			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
+			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt),
+			EndRefused: !may.allows(r.MachineApprovedBy)})
 	}
 	return out, nil
 }

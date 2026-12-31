@@ -24,8 +24,8 @@ func TestConfigLockUnwritableFolder(t *testing.T) {
 		unlock()
 		t.Fatal("created a lock in a read-only folder")
 	}
-	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "can't write to "+dir) ||
-		!strings.Contains(err.Error(), "sandbox may") || strings.Contains(err.Error(), "busy") {
+	want := "can't write to " + dir + ". Make this config folder writable or set CADENZA_CONFIG_DIR to a writable folder. A sandbox may"
+	if !errors.Is(err, os.ErrPermission) || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), "busy") {
 		t.Fatalf("unwritable folder: %v", err)
 	}
 }

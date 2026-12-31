@@ -1,6 +1,7 @@
 // The editor's page inside the phone's WebView. It holds the editor and nothing else: no network, no login
 // token, no content but the note's text and the pictures the app names. See bridge.ts for the messages.
 import { THEME_ATTRS } from "@cadenza/tokens/look";
+import { EditorView } from "@codemirror/view";
 import { createNoteEditor } from "../editor.ts";
 import type { NoteEditor } from "../types.ts";
 import { changesBetween } from "../version.ts";
@@ -15,6 +16,7 @@ import {
   readToPage,
   rootSize,
 } from "./bridge.ts";
+import { caretStays } from "./caretStays.ts";
 
 declare global {
   interface Window {
@@ -45,6 +47,7 @@ function setFonts(fonts: PageFont[]): void {
 
 class Page {
   private editor: NoteEditor | null = null;
+  private stopCaret?: () => void;
   private sent = "";
   private count = 0;
   private mentions?: { names: Record<string, string>; pattern: RegExp };
@@ -53,6 +56,7 @@ class Page {
   private open(message: Extract<ToPage, { type: "open" }>): void {
     // The count goes on, so a late "apply" made for the note before can never fit this one.
     if (this.editor) {
+      this.stopCaret?.();
       this.editor.destroy();
       this.pictures = {};
       this.count++;
@@ -73,6 +77,8 @@ class Page {
       onVimMode: (mode) => send({ type: "vimMode", mode }),
       onVimCommand: (command) => send({ type: "vimCommand", command }),
     });
+    const view = message.caretStays ? EditorView.findFromDOM(document.body) : null;
+    this.stopCaret = view ? caretStays(view) : undefined;
     send({ type: "text", count: this.count, text: message.text });
   }
 

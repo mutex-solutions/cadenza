@@ -258,5 +258,5 @@ func (s *Service) AllowDefinition(id kernel.OwnerID, used, add int64) error {
 
 func noRoom(used, most int64) error {
 	return kernel.Forbidden("this would exceed the storage limit: %s", storageUsage(used, most)).
-		WithFix("delete artifacts you no longer need, then try again")
+		WithFix("delete artifacts you no longer need. Deleted artifacts count for 7 more days")
 }

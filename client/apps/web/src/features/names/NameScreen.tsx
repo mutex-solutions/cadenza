@@ -2,7 +2,7 @@
  * The one screen after signing up: the @name the server keeps for you. You are signed in already, so every way out
  * leads on: Continue, Not now, Back, closing the tab, and whatever the server answers.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { madeFrom, NameChoice } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -18,15 +18,17 @@ export function NameScreen({ people, owner, onDone }: { people: PeopleSettings; 
   const title = useRef<HTMLHeadingElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
-  useEffect(() => {
-    title.current?.focus();
-    // Shown once for an account: a reload, or another browser, opens the library.
-    client.call("people-set", { body: { handle_seen: true } }).catch(() => undefined);
-    // Back leaves this screen, not the app.
+  useLayoutEffect(() => {
+    // Back must work from the first paint, before passive effects run.
     history.pushState({}, "");
     const back = () => done.current();
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
+  }, []);
+  useEffect(() => {
+    title.current?.focus();
+    // Shown once for an account: a reload, or another browser, opens the library.
+    client.call("people-set", { body: { handle_seen: true } }).catch(() => undefined);
   }, [client]);
   useEffect(() => {
     if (s.done) done.current();

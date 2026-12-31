@@ -196,7 +196,7 @@ func inProportion(t *testing.T, name string, text func(n int) string, render fun
 	t.Helper()
 	const parts = 16
 	short, long := text(MaxInput/parts), text(MaxInput)
-	if g := pace.Growth(parts, func() { render(short) }, func() { render(long) }); g > 2 {
+	if g := pace.SerialGrowth(3, parts, func() { render(short) }, func() { render(long) }); g > 2 {
 		t.Errorf("%s: a character of the longest text costs %.1f times one of a text %d times shorter", name, g, parts)
 	}
 }

@@ -32,6 +32,7 @@ type across struct {
 	mu      sync.Mutex
 	made    map[string]bool // the ids of the copies the receiver answered with
 	sentIDs []string        // the sender's id in each Create, "" for none
+	keys    []string        // the key of each Create
 	pushes  int             // calls to Update
 	uploads int             // calls to Upload
 	// beforeAnswer runs in each Upload, if set.
@@ -56,7 +57,7 @@ func (a *across) Upload(_ context.Context, _ sharing.Conn, files []sharing.FileS
 
 func (a *across) Create(ctx context.Context, c sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	a.mu.Lock()
-	a.sentIDs = append(a.sentIDs, in.ID)
+	a.sentIDs, a.keys = append(a.sentIDs, in.ID), append(a.keys, c.Key)
 	a.mu.Unlock()
 	if a.arrived != nil {
 		if a.held.CompareAndSwap(false, true) {

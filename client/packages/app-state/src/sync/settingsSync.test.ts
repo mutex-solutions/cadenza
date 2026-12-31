@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
+import type { NotificationSettings } from "@cadenza/app-transport/api";
 import {
   asksWhose,
   isRemoved,
@@ -18,9 +19,10 @@ import {
   withNotifications,
   type SeenChoices,
   type Stamps,
+  type SyncedDoc,
   type Values,
 } from "./settingsSync.ts";
-import { choosing } from "../notifications/choices.ts";
+import { choosing, onSettingsSaved } from "../notifications/choices.ts";
 import { markRemovedElsewhere, renameSource } from "../sources/sources.ts";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "../notifications/preferences.ts";
 
@@ -234,7 +236,7 @@ describe("notification sync", () => {
     quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
   };
 
-  it("stamps a choice changed since the last sync and saves what's newer on the sync source", async () => {
+  it("sends a choice changed since the last sync as just newer than the one before, and saves what's newer on the sync source", async () => {
     const call = vi.fn(async (name: string, opts?: { body?: unknown }) => {
       if (name === "version") return { server: "0.3.3" };
       if (name === "notification-settings") return { ...prefs, publish: false };
@@ -248,7 +250,7 @@ describe("notification sync", () => {
       40,
     );
     const sent = (call.mock.calls[1]?.[1] as { body: { settings: Record<string, { t: number }> } }).body.settings;
-    expect(sent.publish?.t).toBe(40);
+    expect(sent.publish?.t).toBe(1);
     expect(sent.question?.t).toBe(0);
     expect(call).toHaveBeenCalledWith("notification-settings-set", { body: { ...prefs, publish: false, review: false } });
     expect(out.seen).toMatchObject({ publish: false, review: false });
@@ -291,7 +293,7 @@ describe("notification sync", () => {
     const first = await syncPrefs(client, { stamps: { publish: 10 }, seen: notificationValues(prefs) }, "phone", 60);
     expect(home).toMatchObject({ publish: false, review: false });
     await syncPrefs(client, first, "phone", 70);
-    expect(doc.publish).toMatchObject({ v: false, t: 70 });
+    expect(doc.publish).toMatchObject({ v: false, t: 11 });
   });
 
   it("saves nothing when the sync source has nothing newer", async () => {
@@ -334,7 +336,7 @@ describe("notification sync", () => {
     at.prefs.review = false;
     const out = (await syncNotifications(client, () => kept, { by: "phone", join: undefined }))!;
     expect(at.prefs).toMatchObject({ question: false, request: false, review: false });
-    expect(out.stamps).toMatchObject({ question: 50, request: 100, review: 100 });
+    expect(out.stamps).toMatchObject({ question: 50, request: 100, review: 50 });
     await syncNotifications(client, () => out, { by: "phone", join: undefined });
     expect(at.sent[1]).toMatchObject({ request: { v: false, t: 100 } });
   });
@@ -356,9 +358,12 @@ describe("notification sync", () => {
     const pressed = new Promise<void>((r) => (press = r));
     const { at, client } = server({ question: { v: false, t: 50 }, shows: { v: "nothing", t: 50 } }, () => {
       const saving = pressed.then(() => (at.prefs = { ...at.prefs, shows: "everything", private_titles: false }));
-      void choosing(client, saving);
+      void choosing(client, saving, undefined, () => ["shows"]);
     });
-    const syncing = syncNotifications(client, () => ({ stamps: {}, seen }), { by: "phone", join: undefined });
+    let kept: SeenChoices = { stamps: {}, seen };
+    // As both apps do: a choice made here is noted with its time.
+    onSettingsSaved(client, (saved, bySync, fields) => void (bySync || (kept = noteNotifications(kept, saved, 100, fields))));
+    const syncing = syncNotifications(client, () => kept, { by: "phone", join: undefined });
     await vi.waitFor(() => expect(at.sent).toHaveLength(1));
     press();
     await syncing;
@@ -374,10 +379,165 @@ describe("notification sync", () => {
 
   it("notes the time of a choice when it is saved, but not before the first sync", () => {
     const saved = { ...DEFAULT_NOTIFICATION_SETTINGS, publish: false };
-    expect(noteNotifications({ stamps: { question: 0 }, seen }, saved, 9)).toEqual({
+    expect(noteNotifications({ stamps: { question: 0 }, seen }, saved, 9, ["publish"])).toEqual({
       stamps: { question: 0, publish: 9 },
       seen: notificationValues(saved),
     });
+    // Without the fields that were pressed nobody knows when.
+    expect(noteNotifications({ stamps: { question: 0 }, seen }, saved, 9).stamps).toEqual({ question: 0, publish: 1 });
     expect(noteNotifications({ stamps: {} }, saved, 9)).toEqual({ stamps: {} });
+  });
+});
+
+describe("a difference nobody saw being made, between three devices", () => {
+  const who = DEFAULT_NOTIFICATION_SETTINGS;
+  const shows = (s: NotificationSettings, v: "nothing" | "who" | "everything") => ({ ...s, shows: v, private_titles: v !== "everything" });
+  const [laptopSynced, later, muchLater] = [1_000_000, 2_000_000, 3_000_000];
+
+  /** A server with its own choices and a synced copy, where the newer value of a key stays and a tie changes nothing. */
+  function source() {
+    const at = { prefs: { ...who }, doc: {} as SyncedDoc, answered: () => {} };
+    const call = async (name: string, opts?: { body: object }) => {
+      if (name === "version") return { features: ["one-setting"] };
+      if (name === "notification-settings") return at.prefs;
+      if (name === "notification-settings-change") return (at.prefs = { ...at.prefs, ...opts!.body });
+      for (const [k, v] of Object.entries((opts!.body as { settings: SyncedDoc }).settings)) if (v.t > (at.doc[k]?.t ?? -1)) at.doc[k] = v;
+      const settings = { ...at.doc };
+      at.answered();
+      return { settings };
+    };
+    return { at, client: { call } as unknown as Client };
+  }
+  /** A device of `home` that syncs through `through`. */
+  function device(home: ReturnType<typeof source>, through: ReturnType<typeof source>) {
+    let kept: SeenChoices = { stamps: {} };
+    const sync = async (now: number) => void (kept = await syncPrefs(home.client, kept, "device", now, through.client));
+    const choose = (change: Partial<NotificationSettings>, now: number) => {
+      home.at.prefs = { ...home.at.prefs, ...change };
+      kept = noteNotifications(kept, home.at.prefs, now, Object.keys(change));
+    };
+    return { sync, choose, kept: () => kept };
+  }
+  const set = (v: "nothing" | "who" | "everything") => {
+    const { shows: s, private_titles } = shows(who, v);
+    return { shows: s, private_titles } as Partial<NotificationSettings>;
+  };
+  /** The laptop is on Home, the work computer has a server of its own; both sync through Company. The tablet only uses Home. */
+  async function three() {
+    const [home, work, company] = [source(), source(), source()];
+    const [laptop, office] = [device(home, company), device(work, company)];
+    await laptop.sync(laptopSynced);
+    await office.sync(laptopSynced);
+    const shown = () => [home.at.prefs.shows, company.at.doc.shows?.v ?? "who", work.at.prefs.shows];
+    const together = () => expect(company.at.doc.private_titles?.v).toBe(company.at.doc.shows?.v !== "everything");
+    return { home, work, company, laptop, office, shown, together };
+  }
+
+  it.each(["before", "after"])("No names stays when Everything was chosen %s it on a server the laptop finds later", async (order) => {
+    const { home, laptop, office, shown, together } = await three();
+    const tablet = () => void (home.at.prefs = { ...home.at.prefs, ...set("everything") });
+    if (order === "before") tablet();
+    office.choose(set("nothing"), later);
+    await office.sync(later);
+    if (order === "after") tablet();
+    await laptop.sync(muchLater);
+    await office.sync(muchLater);
+    expect(shown()).toEqual(["nothing", "nothing", "nothing"]);
+    together();
+  });
+
+  it("No names stays also from a clock that is minutes behind", async () => {
+    const { home, laptop, office, shown, together } = await three();
+    home.at.prefs = { ...home.at.prefs, ...set("everything") };
+    office.choose(set("nothing"), laptopSynced - 300_000);
+    await office.sync(laptopSynced - 300_000);
+    await laptop.sync(muchLater);
+    await office.sync(laptopSynced);
+    expect(shown()).toEqual(["nothing", "nothing", "nothing"]);
+    together();
+  });
+
+  it("No names that the laptop saw before stays on the source, however often the laptop looks", async () => {
+    const { home, work, company, laptop, office, together } = await three();
+    office.choose(set("nothing"), later);
+    await office.sync(later);
+    await laptop.sync(later);
+    expect(home.at.prefs.shows).toBe("nothing");
+    home.at.prefs = { ...home.at.prefs, ...set("everything") };
+    for (const t of [1, 2, 3]) await laptop.sync(muchLater + t);
+    await office.sync(muchLater + 9);
+    expect([company.at.doc.shows?.v, work.at.prefs.shows]).toEqual(["nothing", "nothing"]);
+    together();
+  });
+
+  it("a newer Everything that a person chose wins over No names", async () => {
+    const { laptop, office, shown, together } = await three();
+    office.choose(set("nothing"), later);
+    await office.sync(later);
+    await laptop.sync(later);
+    laptop.choose(set("everything"), muchLater);
+    await laptop.sync(muchLater);
+    await office.sync(muchLater);
+    expect(shown()).toEqual(["everything", "everything", "everything"]);
+    together();
+  });
+
+  it("No names found on a server stays there, and goes everywhere instead of an Everything chosen before it was found", async () => {
+    const { home, laptop, office, shown, together } = await three();
+    office.choose(set("everything"), later);
+    await office.sync(later);
+    home.at.prefs = { ...home.at.prefs, ...set("nothing"), question: false };
+    for (const t of [1, 2]) await laptop.sync(muchLater + t);
+    await office.sync(muchLater + 3);
+    expect(shown()).toEqual(["nothing", "nothing", "nothing"]);
+    together();
+    // The next choice a person makes is everybody's again.
+    office.choose(set("who"), muchLater + 4);
+    await office.sync(muchLater + 4);
+    await laptop.sync(muchLater + 5);
+    expect(shown()).toEqual(["who", "who", "who"]);
+  });
+
+  it("a real No names that has not reached the source yet goes there, not the Everything found over it", async () => {
+    const { home, work, company, laptop, office, together } = await three();
+    laptop.choose(set("nothing"), later);
+    home.at.prefs = { ...home.at.prefs, ...set("everything") };
+    await laptop.sync(muchLater);
+    await office.sync(muchLater);
+    expect([company.at.doc.shows?.v, work.at.prefs.shows]).toEqual(["nothing", "nothing"]);
+    together();
+  });
+
+  it("a laptop that never synced brings no time of its own", async () => {
+    const [home, company] = [source(), source()];
+    company.at.doc = { shows: { v: "nothing", t: 1 }, private_titles: { v: true, t: 1 } };
+    home.at.prefs = { ...home.at.prefs, ...set("everything") };
+    await device(home, company).sync(muchLater);
+    expect([home.at.prefs.shows, company.at.doc.shows?.v]).toEqual(["nothing", "nothing"]);
+  });
+
+  it("Everything found while the source answers does not win over No names either", async () => {
+    const { home, work, company, laptop, office, together } = await three();
+    office.choose(set("nothing"), later);
+    await office.sync(later);
+    company.at.answered = () => void (home.at.prefs = { ...home.at.prefs, ...set("everything") });
+    await laptop.sync(muchLater);
+    company.at.answered = () => {};
+    await laptop.sync(muchLater + 1);
+    await office.sync(muchLater + 2);
+    expect([company.at.doc.shows?.v, work.at.prefs.shows]).toEqual(["nothing", "nothing"]);
+    together();
+  });
+
+  it("another setting found different gives way to a choice made since the last sync, and goes on when there is none", async () => {
+    const { home, work, laptop, office } = await three();
+    office.choose({ question: false }, later);
+    office.choose({ question: true }, later);
+    await office.sync(later);
+    home.at.prefs = { ...home.at.prefs, question: false, publish: false };
+    await laptop.sync(muchLater);
+    await office.sync(muchLater);
+    expect([home.at.prefs.question, work.at.prefs.question]).toEqual([true, true]);
+    expect([home.at.prefs.publish, work.at.prefs.publish]).toEqual([false, false]);
   });
 });

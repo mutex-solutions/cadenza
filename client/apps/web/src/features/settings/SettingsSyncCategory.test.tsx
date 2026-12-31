@@ -1,9 +1,9 @@
 /** One category turned back on, while the others sync. */
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SYNC_OFF } from "@cadenza/app-state";
 import { notesStartPref } from "../../app/notePrefs.ts";
-import { forgetSync, setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
+import { useSyncChoice, forgetSync, join, setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { setLook } from "../../theme/look.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
@@ -26,9 +26,10 @@ async function show(level = "level") {
   const notes = { notes_start: { v: level, t: 5 } };
   const merge = vi.fn(() => ({ body: { settings: notes } }) as { status?: number; body: unknown });
   const read = vi.fn(() => ({ body: { settings: notes } }) as { status?: number; body: unknown });
+  const look = vi.fn(() => ({ body: { settings: {} } }) as { status?: number; body: unknown });
   const { services, f } = makeServices({
     "GET /api/v1/version": () => ({ body: { server: "0.3.27", features: ["notes"] } }),
-    [`GET ${LOOK}`]: () => ({ body: { settings: {} } }),
+    [`GET ${LOOK}`]: look,
     [`POST ${LOOK}`]: () => ({ body: { settings: {} } }),
     [`GET ${NOTES}`]: read,
     [`POST ${NOTES}`]: merge,
@@ -38,7 +39,7 @@ async function show(level = "level") {
   const say = vi.fn();
   renderWith(<SettingsSyncSection say={say} />, services);
   await act(() => vi.advanceTimersByTimeAsync(0));
-  return { f, merge, read, say };
+  return { f, merge, read, say, look, client: services.client };
 }
 const on = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 const press = (node: HTMLElement) =>
@@ -119,4 +120,53 @@ it("stays chosen while this browser is signed out of the source", async () => {
   await pressNotes();
   expect([on("Sync this browser's settings"), on("Notes")]).toEqual(["true", "true"]);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+const away = () => ({ status: 500, body: { error: { kind: "internal", message: "away" } } });
+
+/** An answer for Appearance waits because its source was away as it was given, and the page has been loaded again. */
+async function answerWaits() {
+  const s = await show();
+  s.look.mockImplementation(away);
+  await act(() => join(s.client, s.client, "theirs").catch(() => undefined));
+  return s;
+}
+
+it("asks for a category once the waiting answer is settled", async () => {
+  const { f, look } = await answerWaits();
+  await pressNotes();
+  expect(on("Notes")).toBe("true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  look.mockImplementation(() => ({ body: { settings: {} } }));
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(screen.getByRole("dialog", { name: "Which settings?" })).toBeTruthy();
+  expect(f.of("POST", NOTES)).toHaveLength(0);
+  await press(button("Use synced settings"));
+  expect(notesStartPref.get()).toBe("level");
+  expect([on("Notes"), screen.queryByRole("dialog")]).toEqual(["true", null]);
+});
+
+it("asks nothing for a category turned off again while the answer waited", async () => {
+  const { look } = await answerWaits();
+  await pressNotes();
+  await pressNotes();
+  expect(on("Notes")).toBe("false");
+  look.mockImplementation(() => ({ body: { settings: {} } }));
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("queues Notes when signed out while the Appearance answer waits", async () => {
+  const { client, look } = await show();
+  look.mockImplementation(away);
+  const state = renderHook(useSyncChoice);
+  await act(() => join(client, client, "theirs", undefined, undefined, "https://work.example").catch(() => undefined));
+  await pressNotes();
+  expect(state.result.current.later).toEqual(["notes"]);
 });

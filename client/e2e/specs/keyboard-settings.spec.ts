@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { App } from "../src/app.ts";
 import { expect, test } from "../src/fixtures.ts";
-import { expectNothingOpened, expectRing, focused, path, press, scrolled } from "../src/keyboard.ts";
+import { expectNothingOpened, expectRing, focused, path, press, scrolled, tabKey } from "../src/keyboard.ts";
 
 // Settings, Clients and Admin by keyboard only, and the whole app with single-key shortcuts turned off (by keyboard too).
 
@@ -10,7 +10,7 @@ const pathname = (page: Page) => new URL(page.url()).pathname;
 
 /** Tab until `to` has focus: a few stops at most. */
 async function tabTo(page: Page, to: Locator): Promise<void> {
-  for (let i = 0; i < 6 && !(await to.evaluate((el) => el === document.activeElement)); i++) await press(page, "Tab");
+  for (let i = 0; i < 6 && !(await to.evaluate((el) => el === document.activeElement)); i++) await press(page, tabKey(page));
   await expect(to).toBeFocused();
 }
 
@@ -56,7 +56,7 @@ test("g c goes to Devices, , to Settings, and esc leaves for the library", async
   await expect.poll(() => path(page)).toBe("/settings/clients");
   await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeFocused();
   // Tab goes on into the section from its title.
-  await press(page, "Tab");
+  await press(page, tabKey(page));
   await expect(page.locator("#main :focus")).toHaveCount(1);
   await expect(page.locator("#main nav[data-keylist] :focus")).toHaveCount(0);
   await press(page, "Escape");

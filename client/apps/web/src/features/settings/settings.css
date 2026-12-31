@@ -700,8 +700,13 @@ select.set-inline {
   flex-basis: auto;
   width: auto;
 }
-.set-cells > .cell + .cell {
+.set-cells > .cell + .cell,
+.set-cells > .error + .cell {
   box-shadow: 0 -1px 0 var(--line);
+}
+/* Why a switch stays as it was, in its own cell. */
+.set-cells > .error {
+  padding: 0 1rem 0.625rem;
 }
 .set-section > h3.set-lbl,
 .set-group h2.set-lbl,

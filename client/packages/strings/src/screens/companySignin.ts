@@ -31,6 +31,7 @@ export const companySignin = {
   /** For sso_not_company: the company domain Google names for the account, or that it names none. */
   otherCompany: (domain: string) => `Your Google account belongs to ${domain}. An admin can add that domain.`,
   privateGoogle: "This is a private Google account. Use your company's.",
+  staysOn: "Once saved, company SSO can't be switched off in the app. Leave this switch off to allow other ways to sign in too.",
   googleDomainsLabel: "Who can join",
   domainsLabel: "Who can join (email domains)",
   googleDomains: "Your Google Workspace domains, such as example.com. If empty, anybody with a Google account can join.",

@@ -15,6 +15,7 @@ import (
 type SigninRepo interface {
 	Accounts
 	account.JoinRepo
+	account.InviteRepo
 	AcceptTerms(ctx context.Context, subject, version string, at time.Time) error
 	// SetPendingAccountEmail stores the address waiting for verification;
 	// the verified email stays active until it is verified. An empty address

@@ -1,5 +1,5 @@
 import { useId, useEffect, useMemo, useState } from "react";
-import { isDrawingFile, fileSize, onlyYouAudience, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { isDrawingFile, fileSize, onlyYouAudience, roomFor, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../../app/useFeature.ts";
 import { ApiError, withStored } from "@cadenza/app-transport";
@@ -36,7 +36,10 @@ export function uploadDialogTitle(picked: number, ok: number, sending: boolean, 
  */
 export default function UploadDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const { client, library, upload } = useServices();
-  const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
+  const { fit: checked, over } = useMemo(() => {
+    const rows = files.map((file) => ({ file, name: file.name, problem: uploadProblem(file) }));
+    return roomFor(0, rows, (row) => (row.problem ? 0 : 1));
+  }, [files]);
   const ok = checked.filter((c) => !c.problem).map((c) => c.file);
   const canDraw = useFeature("drawings", ok.length === 1 && ok.every(isDrawingFile));
   const box = useId();
@@ -112,6 +115,11 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
 
   return (
     <Dialog title={uploadDialogTitle(files.length, ok.length, done.busy, !!done.error && !refs)} onClose={onClose}>
+      {over && (
+        <p className="error" role="alert">
+          {over}
+        </p>
+      )}
       <ul className="cz-uplist">
         {checked.map(({ file, problem }) => (
           <li key={file.name + file.size} className={problem ? "bad" : refs ? "ok" : ""}>

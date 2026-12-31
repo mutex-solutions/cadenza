@@ -142,6 +142,10 @@ func unknownProgram(err error) keyReply {
 	if errors.As(err, &unclear) {
 		return keyReply{Error: keyUnclear, Script: unclear.Script}
 	}
+	var unsure *launch.UnsureStartError
+	if errors.As(err, &unsure) {
+		return keyReply{Error: keyUnsure, Script: unsure.Word}
+	}
 	if errors.Is(err, launch.ErrTooLarge) {
 		return keyReply{Error: keyTooLarge}
 	}
@@ -206,7 +210,7 @@ func (h *keeper) pickup(ctx context.Context, c *net.UnixConn) string {
 	r.Suite = w.Suite
 	start := h.clock.Awake()
 	r.Asked = h.clock.Now().Unix()
-	r.Deadline = r.Asked + 600
+	r.Deadline = r.Asked + w.AnswerSeconds
 	if len(r.Fields) == 0 {
 		return keyUnfit
 	}

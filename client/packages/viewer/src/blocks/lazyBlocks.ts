@@ -2,12 +2,13 @@
 import { h, whenVisible } from "../dom.ts";
 import { loadChart, loadDiagram } from "../lazy.ts";
 import { watchTableScroll } from "../table-scroll.ts";
-import type { Ctx } from "../types.ts";
+import type { Ctx, DiagramModule, DiagramReader } from "../types.ts";
 import { themedConfig } from "./chartLook.ts";
 import { chartWords } from "./chartWords.ts";
 import { namedColor, withReadableWords } from "./diagramColors.ts";
 import { fitDiagram, rulesFor } from "./diagramRules.ts";
 import { withoutAddresses, withPlainWords } from "./diagramSource.ts";
+import { diagramWords } from "./diagramWords.ts";
 import { drawInLook } from "./redraw.ts";
 import { stripExternal } from "./svgsafe.ts";
 
@@ -92,14 +93,18 @@ export function chart(ctx: Ctx, spec: unknown, label: string): HTMLElement {
   return block;
 }
 
-export function diagram(ctx: Ctx, source: string): HTMLElement {
-  const block = lazyBlock(ctx, source, "diagram", loadDiagram, async (canvas, m, closed) => {
+export function diagram(ctx: Ctx, source: string, label: string): HTMLElement {
+  const { words: said, tell } = diagramWords(ctx, label);
+  const show = async (canvas: HTMLElement, m: DiagramModule, closed: AbortSignal) => {
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
     // The phone draws again with these, so what a drawing needs each time is in them.
-    const finish = (drawn: ParentNode) => {
+    const finish = async (drawn: ParentNode, reader?: DiagramReader) => {
       stripExternal(drawn);
       fitDiagram(drawn, canvas, source);
+      // An older diagram file doesn't wait for this: without a reader everything is done at once.
+      const read = reader && (await reader.getDiagramFromText(words).catch(() => undefined));
+      tell(drawn, read?.db);
     };
     const draw = async () => {
       await m.renderDiagram(canvas, words, `cz-mermaid-${++diagramIds}`, rules, finish);
@@ -107,7 +112,9 @@ export function diagram(ctx: Ctx, source: string): HTMLElement {
     };
     await drawInLook(ctx, canvas, draw, closed);
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
-  });
+  };
+  const block = lazyBlock(ctx, source, "diagram", loadDiagram, show, true);
+  block.prepend(said);
   if (ctx.opts.editDiagram) block.append(ctx.opts.editDiagram(withoutAddresses(source)));
   return block;
 }

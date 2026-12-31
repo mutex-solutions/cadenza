@@ -36,7 +36,7 @@ var SharingEndpoints = []Endpoint{
 	{Name: "share-host-add", Method: "POST", Path: "/api/v1/share-hosts", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Add a share host with a host key made on it.", Input: ShareHostInput{}, Output: ShareHost{}},
 	{Name: "share-host-set", Method: "POST", Path: "/api/v1/share-hosts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing.",
+		Summary: "Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id.",
 		Input:   ShareHostSettings{}, Output: ShareHost{}},
 	{Name: "share-host-can", Method: "GET", Path: "/api/v1/share-hosts/{id}/can", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people.", Output: ShareHostCan{}},

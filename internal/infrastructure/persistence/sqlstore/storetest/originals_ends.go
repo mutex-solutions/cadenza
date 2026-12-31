@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -147,7 +148,14 @@ func testOriginalExport(t *testing.T, s Store) {
 	id := newAgentWork(t, s, "Plan", false).thread
 	must(t, s.Sharing().SaveSharePerson(ctx, opened(owner, id, guest)))
 	must(t, s.Library().CreateAnswerReceipt(ctx, &library.AnswerReceipt{Owner: owner, SendID: "send-0001", ThreadID: id, Fingerprint: "f", Result: "[]", CreatedAt: t0}))
+	must(t, s.Access().CreateMachine(ctx, &accessdomain.Machine{ID: "m_approved", Owner: owner, Name: "desk", KeyHash: "k_approved", CreatedAt: t0, LastSeenAt: t0, ApprovedBy: "d_phone"}))
 	rows := export(t, s, owner)
+	for _, r := range rows["machines"] {
+		// An older server refuses a column it doesn't know.
+		if _, ok := r["approved_by"]; ok {
+			t.Errorf("a computer is exported with the device that approved it: %v", r)
+		}
+	}
 	for table, all := range rows {
 		for _, r := range all {
 			for col, v := range r {

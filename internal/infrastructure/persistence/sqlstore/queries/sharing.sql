@@ -11,6 +11,26 @@ UPDATE share_hosts SET name = sqlc.arg(name), host_key = sqlc.arg(host_key), age
   publishes = sqlc.arg(publishes)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
+-- name: ReplaceShareHost :exec
+UPDATE share_hosts SET id = sqlc.arg(new_id), name = sqlc.arg(name), host_key = sqlc.arg(host_key),
+  agents_may_publish = sqlc.arg(agents_may_publish), publishes = sqlc.arg(publishes)
+WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(old_id);
+
+-- name: MoveSentCopies :exec
+UPDATE sent_copies SET host_id = sqlc.arg(new_id) WHERE owner_id = sqlc.arg(owner_id) AND host_id = sqlc.arg(old_id);
+
+-- name: MovePublishRequests :exec
+-- What an agent still asks for names the connection it was shown with, and so
+-- does what the owner refused and could reopen. A no without a session stands
+-- for the connection it moves to and can't be reopened.
+UPDATE publish_requests SET host_id = sqlc.arg(new_id)
+WHERE owner_id = sqlc.arg(owner_id) AND host_id = sqlc.arg(old_id) AND status NOT IN ('open', 'publishing')
+  AND (status <> 'denied' OR session_id = '');
+
+-- name: ListRefusedOnHost :many
+SELECT * FROM publish_requests WHERE owner_id = sqlc.arg(owner_id) AND host_id = sqlc.arg(host_id) AND status = 'denied'
+ORDER BY decided_at DESC, id DESC;
+
 -- name: DeleteShareHost :exec
 DELETE FROM share_hosts WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 

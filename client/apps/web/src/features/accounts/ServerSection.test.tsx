@@ -2,14 +2,14 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { whenHeard } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
-import { atLeast, checkText, ServerSection } from "./ServerSection.tsx";
+import { atLeast, checkText, emailText, ServerSection } from "./ServerSection.tsx";
 
 const status = {
   version: "0.2.7",
   mode: "public",
   signup: "invite",
   web_sources: false,
-  email: { configured: true, ok: false, detail: "smtp: failing, the server log says why" },
+  email: { configured: true, ok: true, detail: "nothing sent since the server started" },
   storage: { configured: true, ok: true, detail: "S3" },
   push: { configured: false, ok: false },
   turnstile: { configured: true, ok: true },
@@ -25,7 +25,7 @@ describe("ServerSection", () => {
       "GET /api/v1/admin/status": () => ({ body: status }),
     });
     renderWith(<ServerSection onModeChange={() => undefined} />, services);
-    expect(await screen.findByText("Failing · smtp: failing, the server log says why")).toBeTruthy();
+    expect(await screen.findByText("Configured · nothing sent since the server started")).toBeTruthy();
     expect(screen.getByText("Working · S3")).toBeTruthy();
     expect(screen.getByText("Not set up")).toBeTruthy();
     expect(screen.getByText("Working")).toBeTruthy();
@@ -33,6 +33,19 @@ describe("ServerSection", () => {
     expect(screen.getByText("Invite only")).toBeTruthy();
     expect(screen.getByText("Fair use limits").closest("li")?.textContent).toContain("Off");
     expect(screen.getByText("5,000 artifacts, no file limit")).toBeTruthy();
+  });
+
+  it.each([
+    [["sso"], "Company SSO"],
+    [["sso", "email"], "Invite or company SSO"],
+  ] as const)("shows who can join with %j", async (methods, label) => {
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { server: "0.2.7", mode: "public", signup: "invite", signin_methods: methods } }),
+      "GET /api/v1/admin/status": () => ({ body: status }),
+    });
+    renderWith(<ServerSection onModeChange={() => undefined} />, services);
+    await screen.findByText("0.2.7");
+    expect(screen.getByText(label)).toBeTruthy();
   });
 
   it("tells the other sections what the server says it can do", async () => {
@@ -57,5 +70,18 @@ describe("ServerSection", () => {
     expect(checkText({ configured: false, ok: false })).toEqual({ text: "Not set up", bad: false });
     expect(checkText({ configured: true, ok: true, detail: "disk" })).toEqual({ text: "Working · disk", bad: false });
     expect(checkText({ configured: true, ok: false })).toEqual({ text: "Failing", bad: true });
+  });
+
+  it("tells how the last email went and when, and claims nothing before one was sent", () => {
+    const now = Date.now();
+    const at = now - 5 * 60_000;
+    expect(emailText({ configured: false, ok: false }, now)).toEqual({ text: "Not set up", bad: false });
+    expect(emailText({ configured: true, ok: true }, now)).toEqual({ text: "Configured", bad: false });
+    expect(emailText({ configured: true, ok: true, at }, now)).toEqual({ text: "Last one sent 5 min ago", bad: false });
+    expect(emailText({ configured: true, ok: false, at, detail: "connecting to the mail server failed" }, now)).toEqual({
+      text: "Last one failed 5 min ago · connecting to the mail server failed",
+      bad: true,
+    });
+    expect(emailText({ configured: true, ok: false, detail: "failing: the server log says why" }, now).bad).toBe(true);
   });
 });

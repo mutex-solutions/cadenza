@@ -1,14 +1,15 @@
 /** What holds for every category of settings sync: the first answer, and changes while the source answers. */
+import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeNotificationSettings, SYNC_OFF, type SyncChoice } from "@cadenza/app-state";
+import { changeNotificationSettings, choosing, SYNC_OFF, type SyncChoice } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { currentLook, setLook } from "../theme/look.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
-import { addCategory, forgetSync, join, setSyncChoice, startSettingsSync, syncThrough } from "./settingsSync.ts";
+import { addCategory, forgetSync, join, setSyncChoice, startSettingsSync, syncThrough, useSyncChoice } from "./settingsSync.ts";
 import { enterSource } from "./unsentStore.ts";
 import { forgetWords } from "./unsentWords.ts";
-import { ShowsSending } from "./notificationShows.ts";
+import { sendKeptShows, ShowsSending, showsSending } from "./notificationShows.ts";
 import { makeServices } from "./test/helpers.tsx";
 
 type Category = "appearance" | "notifications" | "notes";
@@ -314,7 +315,7 @@ function otherSource(client: Client) {
     subscribe: (f: () => void) => (heard.add(f), () => void heard.delete(f)),
     getState: () => ({ sources: [{ source: { id: "other.example", url: OTHER } }] }),
     scope: () => (on ? { client } : undefined),
-    signIn(person: string, at?: string) {
+    signIn(person: string | undefined, at?: string) {
       enterSource("other.example", person, at);
       turn(true);
     },
@@ -532,7 +533,7 @@ it.each([true, false])("an answer made offline is for the same account only (sam
   if (!same) expect(s.at.sent).toEqual([]);
 });
 
-it("after a second save fails, focus syncs only the saved switch and never republishes older values", async () => {
+it("after a second save fails, focus picks up the saved switch", async () => {
   const {
     at,
     services: { client, sources },
@@ -550,6 +551,7 @@ it("after a second save fails, focus syncs only the saved switch and never repub
   const results = await Promise.allSettled([first, second]);
   expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
   await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toEqual([]);
   window.dispatchEvent(new Event("pagehide"));
   await vi.advanceTimersByTimeAsync(0);
   expect(at.prefs.question).toBe(false);
@@ -562,4 +564,320 @@ it("after a second save fails, focus syncs only the saved switch and never repub
     expect(settings.review?.v).toBe(true);
     expect(settings.shows?.v).toBe("who");
   }
+});
+
+it("a failed preview on a server without numbered choices does not block the next round", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  delete at.prefs.shows_rev;
+  at.prefs.shows = "everything";
+  at.prefs.private_titles = false;
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  at.write = () => Promise.reject(new Error("offline"));
+  await expect(choosePreview(client, "nothing")).rejects.toThrow();
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent.map((s) => s.settings.shows?.v)).toEqual(["everything"]);
+});
+
+it("leaving with a choice pending does not send the previous saved choice", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  await choosing(client, Promise.resolve(at.prefs));
+  const latest = Promise.withResolvers<NotificationSettings>();
+  void choosing(client, latest.promise);
+  window.dispatchEvent(new Event("pagehide"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toEqual([]);
+  latest.resolve(at.prefs);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toHaveLength(1);
+});
+
+it.each([true, false])("Notes continues while the newest notification choice waits (older reply first: %s)", async (olderFirst) => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), categories: ["notifications", "notes"], joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  const old = Promise.withResolvers<NotificationSettings>();
+  const latest = Promise.withResolvers<NotificationSettings>();
+  void choosing(client, old.promise);
+  void choosing(client, latest.promise);
+  const before = at.prefs;
+  if (olderFirst) old.resolve(before);
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent.map((s) => s.category)).toEqual(["notes"]);
+  at.prefs = { ...before, shows: "nothing" };
+  latest.resolve(at.prefs);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.kept.notifications.shows?.v).toBe("nothing");
+  old.resolve(before);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent.map((s) => s.category)).toEqual(["notes", "notifications"]);
+});
+
+it.each(["focus", "restart", "slow appearance sync"])("retries No names on %s without sending Everything first", async (when) => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  const slow = when === "slow appearance sync";
+  setSyncChoice({ ...only("notifications"), categories: slow ? ["appearance", "notifications"] : ["notifications"], joined: true });
+  stop = startSettingsSync(client, sources);
+  const listen = when !== "restart" ? sendKeptShows(client) : undefined;
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  const reply = Promise.withResolvers<void>();
+  at.write = () => {
+    at.write = () => Promise.reject(new Error("offline"));
+    return reply.promise;
+  };
+  const sending = showsSending(client);
+  const more = sending.choose(at.prefs, "everything");
+  const less = sending.choose(at.prefs, "nothing");
+  await vi.advanceTimersByTimeAsync(0);
+  reply.resolve();
+  await Promise.all([more, less]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.prefs.shows).toBe("everything");
+  expect(sending.kept()?.shows).toBe("nothing");
+  expect(at.sent).toEqual([]);
+
+  await changeNotificationSettings(client, (s) => ({ ...s, review: false }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toEqual([]);
+  const appearance = Promise.withResolvers<void>();
+  if (slow) at.hold.appearance = () => appearance.promise;
+  const previews = () => at.sent.filter((s) => s.category === "notifications").map((s) => s.settings.shows?.v);
+  const retry = Promise.withResolvers<void>();
+  const write = vi.fn(() => retry.promise);
+  at.write = write;
+  if (when === "restart") {
+    stop();
+    stop = startSettingsSync(client, sources);
+  }
+  const off = listen ?? sendKeptShows(client);
+  try {
+    if (when !== "restart") window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledOnce();
+    expect.soft(previews()).toEqual([]);
+    retry.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    appearance.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sending.kept()).toBeUndefined();
+    expect(at.prefs.shows).toBe("nothing");
+    expect(previews()).toEqual(["nothing"]);
+    expect(at.kept.notifications.shows?.v).toBe("nothing");
+  } finally {
+    off();
+  }
+});
+
+it("a switch saved while No names waits reaches the source without another look at the page", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  const off = sendKeptShows(client);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  at.write = () => Promise.reject(new Error("offline"));
+  await showsSending(client).choose(at.prefs, "nothing");
+  await changeNotificationSettings(client, (s) => ({ ...s, review: false }));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(at.sent).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1000);
+  off();
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing" }, review: { v: false } });
+});
+
+it("no notification round starts while Everything waits behind an older request", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  const first = Promise.withResolvers<void>();
+  const taken = at.prefs;
+  at.write = () => first.promise;
+  const sending = showsSending(client);
+  const picks = (["everything", "nothing", "everything"] as const).map((shows) => sending.choose(taken, shows));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.prefs.shows).toBe("nothing");
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("pagehide"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toEqual([]);
+  first.resolve();
+  await Promise.all(picks);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.prefs.shows).toBe("everything");
+  expect(new Set(at.sent.map((s) => s.settings.shows?.v))).toEqual(new Set(["everything"]));
+});
+
+describe("a category turned on while an answer waits", () => {
+  const notes = { notes_start: { v: "level", t: 5 } };
+  const asks = () => renderHook(() => useSyncChoice()).result.current;
+
+  it("passes a category needing no question before asking for the next one", async () => {
+    const s = await answeredOffline(CASES[0]!, 5);
+    s.at.kept.notes = notes;
+    for (const c of ["notifications", "notes"] as const) await expect(addCategory(s.client, s.client, c)).rejects.toThrow();
+    s.at.offline = false;
+    window.dispatchEvent(new Event("focus"));
+    await later();
+    expect(asks().later).toEqual(["notifications", "notes"]);
+    expect(await addCategory(s.client, s.client, "notifications")).toBe(false);
+    expect(asks()).toMatchObject({ later: ["notes"], settled: true });
+    expect(await addCategory(s.client, s.client, "notes")).toBe(true);
+  });
+
+  it("queues a question even after preparation when the merge still fails", async () => {
+    const s = await answeredOffline(CASES[0]!, 5);
+    s.at.offline = false;
+    s.at.kept.notes = notes;
+    s.at.hold.appearance = () => Promise.reject(new Error("away"));
+    window.dispatchEvent(new Event("focus"));
+    await later();
+    await expect(addCategory(s.client, s.client, "notes")).rejects.toThrow();
+    expect(asks().later).toEqual(["notes"]);
+  });
+
+  it("keeps its question until the source is back, also when the page is loaded again", async () => {
+    const s = await answeredOffline(CASES[0]!, 5);
+    s.at.kept.notes = notes;
+    await expect(addCategory(s.client, s.client, "notes")).rejects.toThrow();
+    stop();
+    stop = startSettingsSync(s.client, s.sources);
+    await later();
+    expect(asks()).toMatchObject({ later: ["notes"], settled: false });
+    s.at.offline = false;
+    window.dispatchEvent(new Event("focus"));
+    await later();
+    expect(asks()).toMatchObject({ later: ["notes"], settled: true, choice: { categories: ["appearance"] } });
+    expect(await addCategory(s.client, s.client, "notes")).toBe(true);
+    expect(asks().later).toEqual([]);
+    expect(s.at.sent.filter((x) => x.category === "notes")).toEqual([]);
+  });
+
+  it("waits with the answer until the same person signs in at the other source, and says so", async () => {
+    const s = await answeredOffline(CASES[0]!, 5, OTHER);
+    s.at.kept.notes = notes;
+    s.leave();
+    s.at.offline = false;
+    await s.enter();
+    // Signed in, but the source didn't say who it is.
+    enterSource("other.example", undefined);
+    s.sources.signIn(undefined);
+    await later();
+    expect(asks().unnamed).toBe(true);
+    expect(await addCategory(s.client, s.client, "notes")).toBe(false);
+    expect(s.at.sent).toEqual([]);
+    s.sources.signOut();
+    s.sources.signIn("person");
+    await later();
+    expect(asks()).toMatchObject({ later: ["notes"], settled: true, unnamed: false });
+    expect(currentLook().appearance).toBe("auto");
+  });
+
+  it("does not give the waiting answer to who is there unnamed, also when its preparation is done", async () => {
+    localStorage.setItem("cadenza.account", "first");
+    const s = server({ appearance: { appearance: { v: "auto", t: 5 } }, notes });
+    const { client } = s.services;
+    const sources = otherSource(client);
+    setSyncChoice({ ...only("appearance"), through: OTHER });
+    sources.signIn("person");
+    stop = startSettingsSync(client, sources);
+    s.at.hold.appearance = () => Promise.reject(new Error("offline"));
+    await expect(join(client, client, "theirs")).rejects.toThrow();
+    delete s.at.hold.appearance;
+    s.at.sent.length = 0;
+    sources.signOut();
+    sources.signIn(undefined);
+    expect(await addCategory(client, client, "notes")).toBe(false);
+    await later();
+    expect(s.at.sent).toEqual([]);
+    expect(asks()).toMatchObject({ later: ["notes"], unnamed: true });
+  });
+
+  it.each(["another account", "someone else at the source", "switching off"])("is forgotten after %s", async (who) => {
+    const s = await answeredOffline(CASES[0]!, 5, OTHER);
+    await expect(addCategory(s.client, s.client, "notes")).rejects.toThrow();
+    s.leave();
+    if (who === "another account") forgetSync();
+    await s.enter();
+    if (who === "switching off") setSyncChoice({ ...only("appearance"), on: false });
+    s.sources.signIn(who === "someone else at the source" ? "stranger" : "person");
+    await later();
+    expect(asks().later).toEqual([]);
+    expect(pending()).toBeUndefined();
+  });
+});
+
+it("takes No names from the source over Everything it only finds on this server, and never sends that", async () => {
+  vi.useFakeTimers({ now: 10_000 });
+  const { at, services } = server({ notifications: {} });
+  const { client, sources } = services;
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  // A second look, as the page gets the focus again.
+  const look = async (now: number) => {
+    vi.setSystemTime(now);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  await look(11_000);
+  at.kept.notifications = { shows: { v: "nothing", t: 20_000 }, private_titles: { v: true, t: 20_000 } };
+  at.prefs = { ...at.prefs, shows: "everything", private_titles: false };
+  await look(30_000);
+  expect(at.prefs).toMatchObject({ shows: "nothing", private_titles: true });
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing", t: 20_000 }, private_titles: { v: true, t: 20_000 } });
+});
+
+it("keeps No names it only finds on this server when an older Everything reaches the source afterwards", async () => {
+  vi.useFakeTimers({ now: 10_000 });
+  const { at, services } = server({ notifications: {} });
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(services.client, services.sources);
+  await vi.advanceTimersByTimeAsync(0);
+  const look = async (now: number) => {
+    vi.setSystemTime(now);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  await look(11_000);
+  // Another app of this server, which doesn't sync, shows less.
+  at.prefs = { ...at.prefs, shows: "nothing", private_titles: true };
+  await look(30_000);
+  // Chosen on another device before that, and only now it gets through. The source keeps the newer one.
+  const kept = at.kept.notifications;
+  for (const [k, v] of Object.entries({ shows: "everything", private_titles: false }))
+    if ((kept[k]?.t ?? -1) < 20_000) kept[k] = { v, t: 20_000 };
+  await look(40_000);
+  expect(at.prefs).toMatchObject({ shows: "nothing", private_titles: true });
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing" }, private_titles: { v: true } });
 });

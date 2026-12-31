@@ -17,6 +17,7 @@ import {
   type Edit,
   type ReadersWatch,
   notAdded,
+  roomFor,
   readersLine,
   uploadTo,
 } from "@cadenza/app-state";
@@ -87,7 +88,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState<keyof typeof UNSAVED>();
-  const { attach, attaching } = useCanvasAttachments(client, d);
+  const { attach, attaching, left } = useCanvasAttachments(client, d);
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
   const readOf = d.canvas;
@@ -212,7 +213,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <View style={styles.files}>
             <Text style={[styles.lbl, { color: colors.muted }]}>Attached</Text>
             {d.content.files.map((f) => (
-              <View key={f.sha256} style={[styles.file, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+              <View key={`${f.sha256} ${f.name}`} style={[styles.file, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
                 <Text numberOfLines={1} style={[styles.fileName, { color: colors.text }]}>
                   {f.name}
                 </Text>
@@ -220,12 +221,17 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
                   label="Remove"
                   accessibilityLabel={`Remove ${f.name}`}
                   disabled={busy}
-                  onPress={() => d.change({ files: d.content.files.filter((x) => x.sha256 !== f.sha256) })}
+                  onPress={() => d.change({ files: d.content.files.filter((x) => x !== f) })}
                 />
               </View>
             ))}
             {attaching ? <Text style={[styles.draft, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
           </View>
+        ) : null}
+        {left ? (
+          <Note tone="error" testID="canvas-left-out">
+            {left}
+          </Note>
         ) : null}
         {d.error ? (
           <Note tone="error" testID="canvas-error">
@@ -348,13 +354,17 @@ function CanvasBar({
 
 function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraft>) {
   const [attaching, setAttaching] = useState(0);
+  /** Why some were left out. Apart from d.error, which ends with the save of the others. */
+  const [left, setLeft] = useState("");
   async function attach(get: () => Promise<UploadItem[]>) {
     d.setError("");
+    setLeft("");
     try {
       const items = await get();
       const bad = items.map((i) => uploadProblem({ name: i.name, type: i.type, size: i.data.size })).find(Boolean);
-      const ok = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
-      if (bad) d.setError(bad);
+      const good = items.filter((i) => !uploadProblem({ name: i.name, type: i.type, size: i.data.size }));
+      const { fit: ok, over } = roomFor(d.content.files.length, good);
+      setLeft([bad, over].filter(Boolean).join(" "));
       if (!ok.length) return;
       setAttaching((n) => n + ok.length);
       try {
@@ -369,7 +379,7 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
       d.setError(errorText(e));
     }
   }
-  return { attach, attaching };
+  return { attach, attaching, left };
 }
 
 /** What the person has to choose before the canvas can be published. */
@@ -424,8 +434,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 1,
     borderRadius: 12,
-    paddingLeft: 12,
-    paddingRight: 4,
+    paddingHorizontal: 12,
     minHeight: 48,
   },
   fileName: { flex: 1, fontFamily: MONO, fontSize: 14, fontWeight: "600" },

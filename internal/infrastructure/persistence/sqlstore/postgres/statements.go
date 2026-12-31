@@ -794,8 +794,9 @@ VALUES ($1, $2, $3, $4, $5, $6)
 `
 	case "CreateMachine":
 		return `-- name: CreateMachine :exec
-INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8)
 `
 	case "CreateMailedLink":
 		return `-- name: CreateMailedLink :exec
@@ -1396,7 +1397,7 @@ WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NULL
 `
 	case "GetAgentSessionByKeyHash":
 		return `-- name: GetAgentSessionByKeyHash :one
-SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.key_hash = $1
 `
 	case "GetAgentSessionNamed":
@@ -1501,11 +1502,11 @@ SELECT level FROM access_levels WHERE owner_id = $1
 `
 	case "GetMachine":
 		return `-- name: GetMachine :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE owner_id = $1 AND id = $2
 `
 	case "GetMachineByKeyHash":
 		return `-- name: GetMachineByKeyHash :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE key_hash = $1
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE key_hash = $1
 `
 	case "GetMailedLink":
 		return `-- name: GetMailedLink :one
@@ -1854,7 +1855,7 @@ ORDER BY created_at DESC, id DESC
 	case "ListAgentSessions":
 		return `-- name: ListAgentSessions :many
 SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at,
-  m.name AS machine_name
+  m.name AS machine_name, m.approved_by AS machine_approved_by
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = $1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
 ORDER BY s.last_used_at DESC, s.id LIMIT CAST($2 AS BIGINT)
@@ -2014,7 +2015,7 @@ ORDER BY s.last_used_at DESC, s.id
 `
 	case "ListMachines":
 		return `-- name: ListMachines :many
-SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
+SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by,
   (SELECT COUNT(*) FROM agent_sessions s WHERE s.machine_id = m.id AND s.revoked_at IS NULL) AS session_count
 FROM machines m
 WHERE m.owner_id = $1 AND m.removed_at IS NULL
@@ -2151,6 +2152,11 @@ ORDER BY r.created_at, c.id
 	case "ListRecipients":
 		return `-- name: ListRecipients :many
 SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = $1 ORDER BY person_id
+`
+	case "ListRefusedOnHost":
+		return `-- name: ListRefusedOnHost :many
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND host_id = $2 AND status = 'denied'
+ORDER BY decided_at DESC, id DESC
 `
 	case "ListReplies":
 		return `-- name: ListReplies :many
@@ -2536,11 +2542,21 @@ WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path
   AND (created_at > CAST($1 AS BIGINT) OR id > CAST($2 AS TEXT))
 ORDER BY created_at, id LIMIT CAST($3 AS BIGINT)
 `
+	case "MovePublishRequests":
+		return `-- name: MovePublishRequests :exec
+UPDATE publish_requests SET host_id = $1
+WHERE owner_id = $2 AND host_id = $3 AND status NOT IN ('open', 'publishing')
+  AND (status <> 'denied' OR session_id = '')
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
 WHERE path = CAST($2 AS TEXT)
   OR substr(path, 1, length(CAST($2 AS TEXT)) + 1) = CAST($2 AS TEXT) || '/'
+`
+	case "MoveSentCopies":
+		return `-- name: MoveSentCopies :exec
+UPDATE sent_copies SET host_id = $1 WHERE owner_id = $2 AND host_id = $3
 `
 	case "OldHandlesByHash":
 		return `-- name: OldHandlesByHash :many
@@ -2589,6 +2605,10 @@ SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, w
 	case "OpenShareInviteTo":
 		return `-- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = $1 AND claimed_at IS NULL AND expires_at > $2
+`
+	case "OpenUploads":
+		return `-- name: OpenUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = $1 AND created_at >= $2
 `
 	case "OwnerPrompts":
 		return `-- name: OwnerPrompts :many
@@ -2960,6 +2980,12 @@ UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
+`
+	case "ReplaceShareHost":
+		return `-- name: ReplaceShareHost :exec
+UPDATE share_hosts SET id = $1, name = $2, host_key = $3,
+  agents_may_publish = $4, publishes = $5
+WHERE owner_id = $6 AND id = $7
 `
 	case "ReplyGrantsFor":
 		return `-- name: ReplyGrantsFor :many

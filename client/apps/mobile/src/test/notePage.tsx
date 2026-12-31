@@ -11,6 +11,8 @@ interface PageState {
   count: number;
   /** While true the page takes no other version: a word is being composed. */
   composing: boolean;
+  /** How often the app took the caret out of the page, which puts the keyboard away. */
+  blurs: number;
   send: (m: ToHost) => void;
 }
 
@@ -25,9 +27,10 @@ export const notePage: PageState & {
   text: "",
   count: 0,
   composing: false,
+  blurs: 0,
   send: () => undefined,
   reset() {
-    Object.assign(notePage, { got: [], text: "", count: 0, composing: false, send: () => undefined });
+    Object.assign(notePage, { got: [], text: "", count: 0, composing: false, blurs: 0, send: () => undefined });
   },
   type(text) {
     const changes = [{ from: 0, to: notePage.text.length, insert: text }];
@@ -39,6 +42,7 @@ export const notePage: PageState & {
 };
 
 function receive(js: string): void {
+  if (js.includes(".blur()")) notePage.blurs++;
   const json = /receive\((.*)\);true;$/s.exec(js)?.[1];
   if (!json) return;
   const m = JSON.parse(json) as ToPage;

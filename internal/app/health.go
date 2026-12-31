@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/mail/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -36,12 +39,14 @@ type health struct {
 	storage checker
 	// mail, when email is set up, is the setting that stops every send
 	// (nil while none was found).
-	mail    func() error
-	mu      sync.Mutex
-	db      databaseHealth
-	at      time.Time
-	last    map[string]string
-	healthy bool
+	mail func() error
+	// lastMail, when email is set up, is how the last sending went (smtpmail.Mailer.Last).
+	lastMail func() (time.Time, error)
+	mu       sync.Mutex
+	db       databaseHealth
+	at       time.Time
+	last     map[string]string
+	healthy  bool
 }
 
 func (h *health) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -119,11 +124,15 @@ func (h *health) Storage(ctx context.Context) error {
 	return h.storage.Check(ctx)
 }
 
-// Mail is the setting that stops every email, for admin-status; nil when
-// email works or isn't set up.
-func (h *health) Mail() error {
-	if h.mail == nil {
-		return nil
+// Mail is how the last email went, for admin-status: the error names the step
+// that failed, never an address or the mail server's own words.
+func (h *health) Mail() (at time.Time, err error) {
+	if h.lastMail == nil {
+		return time.Time{}, nil
 	}
-	return h.mail()
+	if at, err = h.lastMail(); err != nil {
+		reason, _ := smtpmail.Summary(err)
+		err = errors.New(strings.TrimPrefix(reason, "smtp: "))
+	}
+	return at, err
 }

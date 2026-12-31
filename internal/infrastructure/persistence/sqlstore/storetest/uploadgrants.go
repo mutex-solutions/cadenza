@@ -31,6 +31,14 @@ func testUploadGrants(t *testing.T, s Store) {
 	if got, err := f.UploadGrants(ctx, "o_other", sha, t0); err != nil || len(got) != 0 {
 		t.Fatalf("another owner's grants: %+v %v", got, err)
 	}
+	open := func(why string, since time.Time, want bool) {
+		t.Helper()
+		if got, err := f.UploadOpen(ctx, sha, since); err != nil || got != want {
+			t.Fatalf("%s: an open upload of anybody: %v %v, want %v", why, got, err, want)
+		}
+	}
+	open("two uploads", t0, true)
+	open("both are too old", t0.Add(2*time.Minute), false)
 	unfinished := func(why string, since time.Time, bytes int64) {
 		t.Helper()
 		if got, err := f.UnfinishedBytes(ctx, owner, since); err != nil || got != bytes {
@@ -56,6 +64,7 @@ func testUploadGrants(t *testing.T, s Store) {
 	other := "1111111111111111111111111111111111111111111111111111111111111111"
 	must(t, f.GrantUpload(ctx, owner, other, files.Grant{Size: 1, UploadID: "u_3"}, t0.Add(time.Hour), t0.Add(30*time.Minute)))
 	want("dropped as expired", time.Time{})
+	open("dropped as expired", time.Time{}, false)
 }
 
 // The time of the owner's grant with so many newer ones, and the clean-up of

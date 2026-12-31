@@ -185,6 +185,7 @@ func (w *blockWorld) question(t *testing.T, by kernel.OwnerID, blocked bool) {
 		t.Errorf("blocked %v: want one question: %s", blocked, got)
 	}
 	w.looks(t)
+	w.Sharing.FinishMail() // Those from before are not counted below.
 	mails := w.Mail.Count()
 	w.asks(t, "POST", path+"/"+string(w.bao)+"/decide", `{"allow":true}`)
 	w.looks(t)

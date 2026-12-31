@@ -66,6 +66,20 @@ it("says that the agent can send the command more to do, only where the computer
   }
 });
 
+it("says that the agent can change what a command uses, and where a time is offered what is best", async () => {
+  const files = "Your agent can change files this command uses.";
+  const best = "For something important, choose Once.";
+  for (const [asked, says] of [
+    [{}, [true, false]],
+    [{ duration: 900 }, [true, true]],
+    [gitHub, [false, false]],
+  ] as const) {
+    const { unmount } = await openKeys(stub, stub.ask(asked).id);
+    expect([card().includes(files), card().includes(best)]).toEqual(says);
+    unmount();
+  }
+});
+
 describe("a key for one command", () => {
   it("says who asks for what, shows the whole command and offers no time", async () => {
     await openKeys(stub, stub.ask({ argv: ["npm", "publish", "a b"], why: "Publish it." }).id);
@@ -353,8 +367,8 @@ it("several details for a program each say where they go", async () => {
   await openKeys(stub, stub.ask({ name: "UPLOAD", argv: ["./upload.sh"], fields }).id);
   expect(headline().textContent).toBe("upload.sh");
   expect(card()).toContain("needs 2 details for");
-  expect(card()).toContain("Cadenza puts your key ID and secret key into the command, under the names beside them.");
-  expect(card()).toContain("Secret key$UPLOAD_SECRET");
+  expect(card()).toContain("Cadenza puts your “Key ID” and “Secret key” into the command, under the names beside them.");
+  expect(card()).toContain("“Secret key”$UPLOAD_SECRET");
   expect(screen.getByRole("form", { name: "Details" })).toBeTruthy();
 });
 

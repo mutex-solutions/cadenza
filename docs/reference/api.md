@@ -113,10 +113,10 @@ A signed-in person: the web and phone apps.
 | `events` | `GET /api/v1/events` | owner-only | Numbered changes after ?after=N, or just the latest released cursor with ?latest=true. | `EventQuery` (query) | `EventList` |
 | `events-stream` | `GET /api/v1/events/stream` | owner-only | Server-sent events: each new change as it happens. |  |  |
 | `machines` | `GET /api/v1/machines` | owner-only | Paired machines. |  | `MachineList` |
-| `machine-rename` | `POST /api/v1/machines/{id}/rename` | owner-only | Rename a machine. | `RenameMachineInput` |  |
-| `machine-remove` | `DELETE /api/v1/machines/{id}` | owner-only | Remove a machine; its keys stop working at once. What it showed stays. |  |  |
+| `machine-rename` | `POST /api/v1/machines/{id}/rename` | owner-only | Rename a machine. A device approved by code only one it paired. | `RenameMachineInput` |  |
+| `machine-remove` | `DELETE /api/v1/machines/{id}` | owner-only | Remove a machine; its keys stop working at once. What it showed stays. A device approved by code only one it paired. |  |  |
 | `sessions` | `GET /api/v1/sessions` | owner-only | Live agent sessions on all machines. |  | `SessionList` |
-| `session-revoke` | `DELETE /api/v1/sessions/{id}` | owner-only | Revoke one agent session's key. |  |  |
+| `session-revoke` | `DELETE /api/v1/sessions/{id}` | owner-only | Revoke one agent session's key. A device approved by code only on a machine it paired. |  |  |
 | `push-config` | `GET /api/v1/push/config` | owner-only | Which push providers are enabled, and the Web Push public key. |  | `PushConfig` |
 | `devices` | `GET /api/v1/devices` | owner-only | Phones and browsers that receive notifications. |  | `DeviceList` |
 | `device-register` | `POST /api/v1/devices` | owner-only | Register this phone or browser for notifications. | `DeviceInput` | `DeviceOutput` |
@@ -220,7 +220,7 @@ A signed-in person: the web and phone apps.
 | `share-host-here` | `POST /api/v1/share-hosts/here` | owner-only | Publish pages on this server itself (Public mode): adds it as a share host once and returns it. |  | `ShareHost` |
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
-| `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
+| `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id. | `ShareHostSettings` | `ShareHost` |
 | `share-host-can` | `GET /api/v1/share-hosts/{id}/can` | owner-only | What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. |  | `ShareHostCan` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
 | `share-host-handle` | `GET /api/v1/share-hosts/{id}/handle` | owner-only | How the people on a share host see you: your handle there, or the one kept for you. |  | `SourceHandle` |

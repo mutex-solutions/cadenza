@@ -59,6 +59,10 @@ type Machine struct {
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 	RemovedAt  *time.Time
+	// ApprovedBy is the phone or browser that approved its pairing
+	// (Principal.Client); "" when the server's own computer did, or for one
+	// paired before this was kept.
+	ApprovedBy string
 }
 
 // Removed reports whether the machine was removed by the owner.
@@ -179,6 +183,9 @@ type Principal struct {
 	// ClientName is the name of the owner's device: the signed-in one, or
 	// the one approved in Local mode.
 	ClientName string
+	// OwnSignIn is set when a person signed in on this device itself: it was
+	// neither approved by code nor handed from another sign-in.
+	OwnSignIn bool `json:"-"`
 	// CookieUntil is set when this request renewed a browser's session: the
 	// session cookie is set again to last until then. Zero otherwise.
 	CookieUntil time.Time

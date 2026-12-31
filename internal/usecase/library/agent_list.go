@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -14,18 +15,34 @@ const maxListed = 200
 // artifacts, marked read or ask, never content. Hidden ones are not read at
 // all; the policy then decides each of the others.
 func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
-	rows, err := s.store.AgentList(ctx, a.viewer(), maxListed)
+	rows, err := s.store.AgentList(ctx, a.viewer(), maxListed+1)
 	if err != nil {
 		return ArtifactList{}, err
 	}
+	rows, more := firstPart(rows, maxListed)
 	if a.Originals {
-		return s.withOriginals(ctx, a, rows)
+		return s.withOriginals(ctx, a, rows, more)
 	}
 	p, err := s.policy(ctx, a, rowIDs(rows)...)
 	if err != nil {
 		return ArtifactList{}, err
 	}
-	return listed(p, rows), nil
+	out := listed(p, rows)
+	if more {
+		out.Next = firstPartNext(maxListed)
+	}
+	return out, nil
+}
+
+// firstPart is the part of rows, read with a limit of one more than limit,
+// that a list shows, and whether there are more.
+func firstPart[T any](rows []T, limit int) (shown []T, more bool) {
+	return rows[:min(limit, len(rows))], len(rows) > limit
+}
+
+// firstPartNext tells an agent that a list of limit artifacts is not all.
+func firstPartNext(limit int) string {
+	return fmt.Sprintf("this is only the first part, the %d that changed last; open an older one by its id", limit)
 }
 
 // listed is what the policy's viewer sees of rows.

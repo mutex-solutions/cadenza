@@ -260,8 +260,13 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 	})
 }
 
-func (s *Service) usableInvite(ctx context.Context, r Repo, token string) (*Invite, error) {
-	inv, err := r.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
+func (s *Service) usableInvite(ctx context.Context, r inviteReader, token string) (*Invite, error) {
+	return s.usableInviteOf(ctx, r, kernel.HashSecret(strings.TrimSpace(token)))
+}
+
+// usableInviteOf is usableInvite by the stored hash of the token.
+func (s *Service) usableInviteOf(ctx context.Context, r inviteReader, hash string) (*Invite, error) {
+	inv, err := r.GetInviteByToken(ctx, hash)
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
 		return nil, errInviteOver()
 	}

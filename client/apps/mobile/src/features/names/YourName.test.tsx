@@ -82,7 +82,11 @@ describe("YourName", () => {
 
   it("says that an admin took a name away", async () => {
     await show({ ...KEPT, suggested: "reader.4821", suggested_from: "nothing", handle_taken: "bad.word" });
-    expect(screen.getByText("An admin removed @bad.word. You're @reader.4821 now.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "An admin removed @bad.word. @reader.4821 is reserved for you instead. No one sees it until you share or accept something.",
+      ),
+    ).toBeTruthy();
   });
 
   it("offers no button that can only fail while a change has to wait", async () => {

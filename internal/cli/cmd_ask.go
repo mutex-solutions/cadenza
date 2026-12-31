@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,10 +111,61 @@ type pollWindow struct {
 	immediate bool // check once after a deletion, without holding
 }
 
-// poll makes one held call; status points at out's status. Servers up to
-// v0.3.1 end a held call with an empty answer when they stop: that is no
-// answer, so it is retried like an unreachable server.
+const (
+	// Allow for ordinary timer and transport delays after a held call.
+	lateBy = time.Second
+	// lastReadLimit bounds the one read after that.
+	lastReadLimit = 5 * time.Second
+)
+
+// poll makes one held call, and one more if the process stood still
+// (afterPause); status points at out's status.
 func (c *client) poll(ctx context.Context, name, id string, window pollWindow, out any, status *string) error {
+	start := time.Now()
+	err := c.pollOnce(ctx, name, id, window, out, status)
+	if !start.Before(window.deadline) {
+		return err // it was asked after the deadline, so it is not old
+	}
+	// A full server hold can end well before the local deadline.
+	// Measure lateness from the poll we expected back, not the entire wait.
+	due := start.Add(serverWait)
+	if window.deadline.Before(due) {
+		due = window.deadline
+	}
+	return c.afterPause(ctx, polled{name, id, out, status, err}, window, due)
+}
+
+// polled is a poll that ended: its call, what it brought and its error.
+type polled struct {
+	name, id string
+	out      any
+	status   *string
+	err      error
+}
+
+// afterPause is what the poll p comes to. If the process stood
+// still past the deadline, the poll was cut off or brought the state from
+// before, and the answer may be there: it reads once more, not held.
+func (c *client) afterPause(ctx context.Context, p polled, window pollWindow, due time.Time) error {
+	goesOn := p.err == nil && (*p.status == spec.QuestionOpen || *p.status == spec.ShareWaiting) || away(p.err)
+	now := time.Now()
+	if !window.limited || !goesOn || now.Before(window.deadline) || now.Sub(due) < lateBy || ctx.Err() != nil {
+		return p.err
+	}
+	reflect.ValueOf(p.out).Elem().SetZero() // nothing of the old state may stay in the new one
+	last := pollWindow{deadline: time.Now().Add(lastReadLimit), limited: true, immediate: true}
+	again := c.pollOnce(ctx, p.name, p.id, last, p.out, p.status)
+	if p.err == nil && away(again) {
+		stillWaiting(p.id, p.out)
+		return nil
+	}
+	return again
+}
+
+// pollOnce is one held call. Servers up to v0.3.1 end it with an empty answer
+// when they stop: that is no answer, so it is retried like an unreachable
+// server.
+func (c *client) pollOnce(ctx context.Context, name, id string, window pollWindow, out any, status *string) error {
 	hold := serverWait
 	request := ctx
 	if window.limited {
@@ -176,9 +228,20 @@ func cmdWait(ctx context.Context, a *App, args []string) error {
 	case spec.QuestionDismissed, spec.QuestionWithdrawn:
 		return a.exit(out, spec.ExitDismissed)
 	case spec.QuestionReplaced:
-		return a.exit(replaced{WaitOutput: out, Next: replacedNext(out.ReplacedBy)}, spec.ExitReplaced)
+		return a.exit(waited{WaitOutput: out, Next: replacedNext(out.ReplacedBy)}, spec.ExitReplaced)
 	}
-	return a.exit(out, spec.ExitStillOpen)
+	return a.exit(waited{WaitOutput: out, Next: stoppedNext(f.pos[0], " without collecting an answer", "check `cadenza inbox`, or ")}, spec.ExitStillOpen)
+}
+
+// stoppedNext says that the wait on id ended before what it waited for, and
+// how to get that. check is what else has it: the inbox has answers, but not
+// what became of a request to share.
+func stoppedNext(id, how, check string) string {
+	again := "wait again"
+	if hintID(id) {
+		again = "run `cadenza wait " + id + "` again"
+	}
+	return "stopped waiting at your timeout" + how + "; " + check + again
 }
 
 // waitable refuses an id wait can't take, saying what does wait for it.
@@ -193,8 +256,9 @@ func waitable(id string) error {
 	return nil
 }
 
-// replaced is what wait prints for a question that was replaced.
-type replaced struct {
+// waited is what wait prints for a question that has no answer: it was
+// replaced, or the wait stopped.
+type waited struct {
 	spec.WaitOutput
 	Next string `json:"next,omitempty"`
 }
@@ -234,7 +298,9 @@ func (c *client) pollAnswers(ctx context.Context, name, id string, window pollWi
 	}
 	hold := window
 	hold.deadline = window.deadline.Add(-min(left/4, 500*time.Millisecond))
-	err = c.poll(ctx, name, id, hold, out, status)
+	err = c.pollOnce(ctx, name, id, hold, out, status)
+	// The server rounds this last hold up to whole seconds.
+	err = c.afterPause(ctx, polled{name, id, out, status, err}, window, hold.deadline)
 	if err != nil || *status != spec.QuestionOpen || time.Now().Before(hold.deadline) {
 		return false, err
 	}

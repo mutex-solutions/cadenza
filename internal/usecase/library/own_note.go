@@ -41,6 +41,9 @@ func (s *Service) ownNote(ctx context.Context, c Caller, id string) (Reach, erro
 
 // notANote tells a session that may edit t why it can't comment or save there.
 func notANote(t *Thread) error {
+	if !t.Open() {
+		return archivedThread(t.ID)
+	}
 	err := kernel.Forbidden("artifact %s is not a note; comment and note-save work on notes and on work other people shared", t.ID)
 	if t.Kind == librarydomain.KindDrawing {
 		return err.WithFix("change it with `cadenza draw`")
