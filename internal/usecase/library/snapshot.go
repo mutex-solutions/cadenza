@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -139,6 +140,7 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 				WithFix("pick a published version from 1 to %d", latest.Seq)
 		}
 	}
+	chosen = withDrawingPictures(chosen, all)
 	title := versionTitle(row.Title, chosen, posts)
 	snap := Snapshot{Title: title, Kind: row.Kind, Version: chosen.Seq, Number: number,
 		Summary: chosen.Summary, Lines: chosen.lines, Post: postView(chosen), Files: postFiles(chosen)}
@@ -146,6 +148,46 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 		snap.Kind = librarydomain.KindDrawing
 	}
 	return snap, nil
+}
+
+// withDrawingPictures is a note's version with the picture of each drawing in
+// its text: one it no longer has comes from the newest version before it that
+// has it, never from a later one. Pages and files show that picture, and
+// nothing here can draw one.
+func withDrawingPictures(p Post, versions []Post) Post {
+	own := attachedFiles(p)
+	p.Attachments = slices.Clone(p.Attachments)
+	for _, f := range own {
+		if len(p.Attachments) >= MaxAttachments {
+			break
+		}
+		if !sceneFile(f) || !strings.Contains(p.SummaryHTML, FileScheme+f.SHA256) || drawingPicture(attachedFiles(p), f) != nil {
+			continue
+		}
+		for i := range slices.Backward(versions) {
+			if versions[i].Seq > p.Seq {
+				continue
+			}
+			if picture := drawingPicture(attachedFiles(versions[i]), f); picture != nil {
+				p.Attachments = append(p.Attachments, Attachment{Index: len(p.Attachments), File: picture})
+				break
+			}
+		}
+	}
+	return p
+}
+
+// drawingPicture is the picture the apps keep beside a scene in a note, named
+// after the scene's bytes.
+func drawingPicture(files []media.FileRef, scene media.FileRef) *media.FileRef {
+	i := slices.IndexFunc(files, func(f media.FileRef) bool {
+		name, ok := strings.CutPrefix(f.Name, "drawing-"+scene.SHA256)
+		return ok && (name == ".png" || name == ".webp") && media.KindOf(f.Type) == media.KindImage
+	})
+	if i < 0 {
+		return nil
+	}
+	return &files[i]
 }
 
 // workVersion is a post's number as the apps' tabs count: posts that are only

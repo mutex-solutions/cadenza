@@ -7,7 +7,7 @@ import { fileSaid } from "./keptFiles.ts";
 import { nextOf } from "./nextOf.ts";
 
 /** What the pictures and links of a Markdown text point at, as written and as a file name. */
-function visitTargets(body: string, visit: (at: string, offset: number) => void): void {
+export function visitTargets(body: string, visit: (at: string, offset: number) => void): void {
   const start = /\]\(\s*/g;
   const plain = /(?:[^\s()]|\([^\s()]*\))+/y;
   const close = nextOf(body, /[>\n]/g);

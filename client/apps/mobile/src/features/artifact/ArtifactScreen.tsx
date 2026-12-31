@@ -18,6 +18,7 @@ import { LitContext, useMentions } from "../sharing/useMentions";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
 import { useApp, useSync } from "../../context";
+import { withPictures } from "../../lib/drawingPictures";
 import { hostPosts } from "../../lib/hostPosts";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
@@ -152,8 +153,11 @@ function useThreadState(id: string) {
 
 /** The version's pages as the screen draws them: a question on its card isn't said again as a part. */
 function usePosts(shown: Parameters<typeof hostPosts>[0], view: ThreadView | undefined, viewsOnly: boolean) {
-  const { questions, replies } = view ?? {};
-  const drawn = useMemo(() => shown && withoutAskedPart(shown, questions ?? [], replies ?? []), [shown, questions, replies]);
+  const { questions, replies, posts } = view ?? {};
+  const drawn = useMemo(
+    () => shown && withoutAskedPart(withPictures(shown, posts ?? []), questions ?? [], replies ?? []),
+    [shown, posts, questions, replies],
+  );
   return useMemo(
     () => hostPosts(drawn, view?.thread.kind, !viewsOnly, !!view?.origin),
     [drawn, view?.thread.kind, viewsOnly, view?.origin],

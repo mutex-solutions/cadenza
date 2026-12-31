@@ -68,7 +68,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, v
 		}
 	}
 	out := Exported{ID: t.ID, Title: title, Kind: t.Kind, Version: p.Seq, Lang: p.Lang, Body: p.Summary}
-	return s.exportAttachments(out, p)
+	return s.exportAttachments(out, withDrawingPictures(p, posts))
 }
 
 func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
