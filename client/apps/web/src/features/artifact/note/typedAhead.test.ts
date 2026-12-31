@@ -2,6 +2,7 @@
 import { createNoteEditor, type NoteEditor } from "@cadenza/note-editor";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { navigate, renameHere } from "../../../app/router.tsx";
+import { pasteClip } from "./pastedText.ts";
 import { noTyping, typedAhead } from "./typedAhead.ts";
 
 // A browser tells of a selection later, this DOM in the middle of the editor's own work.
@@ -26,7 +27,7 @@ const stand = (text = "Title\nend", vim = false) => {
   document.body.append(parent);
   editor = createNoteEditor({ parent, text, vim });
   editor.select(6);
-  return typedAhead().into(editor, vim, files);
+  return typedAhead().into(editor, vim, files, undefined, (into, clip) => !!pasteClip(into, clip, true));
 };
 
 beforeEach(() => {
@@ -58,6 +59,20 @@ it("deletes and moves in the note's own text", async () => {
   press("Delete");
   await stand();
   expect(editor?.text()).toBe("Titlexeyd");
+});
+
+it("keeps the address of a link pasted among what is typed, and ends lines as the note does", async () => {
+  const paste = (all: Record<string, string>) => {
+    const clipboardData = new DataTransfer();
+    for (const [type, words] of Object.entries(all)) clipboardData.setData(type, words);
+    field()?.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  };
+  type("see ");
+  paste({ "text/plain": "a page", "text/html": 'a <a href="https://x.test/p">page</a>' });
+  paste({ "text/plain": "\r\nand\r" });
+  type("more ");
+  await stand();
+  expect(editor?.text()).toBe("Title\nsee a [page](https://x.test/p)\nand\nmore end");
 });
 
 it("selects all and writes over it, and makes the next words bold", async () => {

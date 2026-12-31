@@ -18,7 +18,7 @@ import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
 import { NoteVersions } from "./NoteVersions.tsx";
 import { useFeature } from "../../../app/useFeature.ts";
-import { pastedText } from "./pastedText.ts";
+import { clipOf, pasteClip, type Paste } from "./pastedText.ts";
 import { keepNewNoteHere } from "./newNoteHere.ts";
 import { PictureWarning } from "./PictureWarning.tsx";
 import { NoteInsert } from "./NoteInsert.tsx";
@@ -36,14 +36,13 @@ const STATUS = {
   failed: noteStatusWords.failed,
 } as const;
 
-/** Before the editor consumes a missing plain copy as an empty replacement. Leaves Find alone. */
-function pasteText(e: ClipboardEvent, editor: NoteEditor, nothing: () => void): void {
+/** Before the editor takes the plain words alone, or a missing plain copy as an empty replacement. Leaves Find alone. */
+function pasteText(e: ClipboardEvent, editor: NoteEditor, paste: Paste, nothing: () => void): void {
   if (e.target instanceof HTMLInputElement) return;
-  const text = pastedText(e.clipboardData);
-  if (text === undefined) return;
-  e.preventDefault();
-  if (text) editor.insert(text);
-  else nothing();
+  const clip = clipOf(e.clipboardData);
+  const done = clip && paste(editor, clip);
+  if (done) e.preventDefault();
+  if (done === "nothing") nothing();
 }
 
 /** unnamed: what is written has no address yet, and will get this id. */
@@ -88,7 +87,8 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   );
   // Pictures pasted or dropped onto the page go in at the caret.
   const accepts = (f: File) => (isDrawingFile(f) ? drawings : f.type.startsWith("image/"));
-  const typed = useTypedAhead(note, vim, (files) => files.some(accepts) && void pictures.run(files.filter(accepts)));
+  const paste: Paste = (into, clip) => pasteClip(into, clip, !owner);
+  const typed = useTypedAhead(note, vim, (files) => files.some(accepts) && void pictures.run(files.filter(accepts)), paste);
   // Words wait for an editor that may still come. A note that is closed to you has none to come.
   const comes = () => !!typed.current?.any() && !note.locked() && !(note.error instanceof NoteClosed);
   const leaving = useAskLeaving({
@@ -278,7 +278,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           ref={note.host}
           className="cz-note-text"
           hidden={!ready || !!versions}
-          onPasteCapture={(e) => tools && editor && pasteText(e, editor, () => toaster.show("No text to paste."))}
+          onPasteCapture={(e) => tools && editor && pasteText(e, editor, paste, () => toaster.show("No text to paste."))}
           onPaste={(e) => dropped(e.clipboardData.files, () => e.preventDefault())}
           onDragOver={(e) => {
             if (drawings && e.dataTransfer.types.includes("Files")) e.preventDefault();

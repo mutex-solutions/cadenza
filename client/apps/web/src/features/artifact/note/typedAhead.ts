@@ -7,9 +7,9 @@ import { S } from "@cadenza/strings";
 import { earlyNote } from "@cadenza/strings/noteEditor";
 import { composing } from "@cadenza/ui-web";
 import { movesMade, subscribe } from "../../../app/router.tsx";
-import { pastedText } from "./pastedText.ts";
+import { clipOf, wordsOf, type Clip, type Paste } from "./pastedText.ts";
 
-type Step = { text: string; pasted?: boolean } | { key: KeyboardEventInit & { key: string } } | { files: File[] };
+type Step = { text: string; pasted?: boolean; clip?: Clip } | { key: KeyboardEventInit & { key: string } } | { files: File[] };
 
 /** The addresses a note is written at, also on another source. */
 const WRITING = /^(\/sources\/[^/]+)?\/(a\/[^/]+\/edit|new(\/[^/]+)?)$/;
@@ -81,8 +81,9 @@ export class TypedAhead {
     if (!data) return;
     e.preventDefault();
     this.flush();
-    const text = pastedText(data) ?? (data.getData("text/plain") || data.getData("text/uri-list"));
-    if (text) this.steps.push({ text, pasted: true });
+    const clip = clipOf(data);
+    const text = clip && clip.plain === undefined ? wordsOf(clip.html) : data.getData("text/plain") || data.getData("text/uri-list");
+    if (text) this.steps.push({ text, pasted: true, clip });
     if (data.files.length) this.steps.push({ files: [...data.files] });
   }
 
@@ -136,7 +137,13 @@ export class TypedAhead {
    * Puts all of it in at the editor's caret, and the keyboard goes on there. A word being composed is finished first.
    * Into a locked note nothing goes: words wait here until it opens, or for the way out.
    */
-  async into(editor: NoteEditor, vim: boolean, addFiles: (files: File[]) => void, locked = () => false): Promise<void> {
+  async into(
+    editor: NoteEditor,
+    vim: boolean,
+    addFiles: (files: File[]) => void,
+    locked = () => false,
+    paste: Paste = () => false,
+  ): Promise<void> {
     if (vim) await editor.setVim(true).catch(() => undefined);
     while (this.composes && this.open)
       await new Promise((r) => this.field.addEventListener("compositionend", () => setTimeout(r), { once: true }));
@@ -148,6 +155,7 @@ export class TypedAhead {
     for (const step of this.steps) {
       if ("key" in step) press(step.key);
       else if ("files" in step) addFiles(step.files);
+      else if (step.clip && paste(editor, step.clip)) continue;
       else if (step.pasted || editor.vimMode() === "off") editor.insert(step.text);
       // With Vim keys a letter is a command first.
       else for (const key of step.text) if (!press({ key }) && editor.vimMode() !== "normal") editor.insert(key);
