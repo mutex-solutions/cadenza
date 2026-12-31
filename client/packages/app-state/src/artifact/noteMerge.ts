@@ -2,7 +2,9 @@
 // from. Lines only the other side changed come in; where both changed the same lines, mine stay. Theirs stay too,
 // under mine, when no version of the note holds them.
 import type { FileRef } from "@cadenza/app-transport/api";
+import { attachedFile } from "./attached.ts";
 import type { DraftText } from "./draftTexts.ts";
+import { nameAdditions } from "./noteFiles.ts";
 
 /** @internal Exported for its tests. */
 export interface LineMerge {
@@ -43,11 +45,11 @@ export function numbering(texts: string[]): (text: string) => number[] {
 }
 
 /**
- * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
+ * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepBoth,
  * their lines of a clash that mine don't have follow mine. arrived is an earlier text of mine that theirs was made
  * from. @internal Exported for its tests.
  */
-export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false, arrived = base): LineMerge {
+export function mergeLines(base: string, mine: string, theirs: string, keepBoth = false, arrived = base, pics: FileRef[] = []): LineMerge {
   if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
   if (mine === base) return { text: theirs, clashes: 0 };
   const texts: string[] = [];
@@ -113,13 +115,13 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
       add(out, mineLines);
       if (theirsHere.length && !sameLines(mineLines, theirLines)) {
         clashes++;
-        addTheirs(out, mineLines, theirLines, keepTheirs);
+        addTheirs(out, mineLines, theirLines, keepBoth);
       }
     }
     at = end;
   }
   add(out, b, at);
-  if (clashes && !keepTheirs) putBack(out, myLines, texts);
+  if (clashes && !keepBoth) putBack(out, myLines, texts, pics);
   return { text: out.map((n) => texts[n]).join("\n"), clashes };
 }
 
@@ -134,9 +136,14 @@ function addTheirs(out: number[], mineLines: number[], theirLines: number[], kee
   }
 }
 
-/** Takes the marked lines out again, but for one of mine that is nowhere else in the merge: it stays at its clash. */
-function putBack(out: number[], mine: number[], texts: string[]): void {
+/** Keep my missing lines and their new pictures: a picture next to a changed line can land in the same clash. */
+function putBack(out: number[], mine: number[], texts: string[], addedPics: FileRef[]): void {
   const missing = new Set(mine);
+  if (addedPics.length)
+    texts.forEach((line, n) => {
+      const dest = /^!\[[^\]]*\]\((.+)\)$/.exec(line.trim())?.[1];
+      if (dest && attachedFile(addedPics, dest)) missing.add(n);
+    });
   for (const n of out) missing.delete(n);
   let write = 0;
   for (const n of out) {
@@ -152,7 +159,9 @@ function putBack(out: number[], mine: number[], texts: string[]): void {
  * arrived: the body of a save of mine that got no answer, when a version shows that it arrived.
  */
 export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false, arrived?: string): NoteMerge {
-  const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs, arrived);
+  const local = nameAdditions(base, mine, theirs);
+  const added = theirs.files.filter((f) => !base.files.some((b) => b.name === f.name));
+  const body = mergeLines(base.body, local.body, theirs.body, keepTheirs, arrived, added);
   const changed = mine.title.normalize() !== base.title.normalize();
   const titleClash = changed && theirs.title.normalize() !== base.title.normalize() && mine.title.normalize() !== theirs.title.normalize();
   const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
@@ -160,7 +169,7 @@ export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, k
     text: {
       title: changed ? mine.title : theirs.title,
       body: theirTitle + body.text,
-      files: mergeFiles(base.files, mine.files, theirs.files),
+      files: mergeFiles(base.files, local.files, theirs.files),
     },
     clashes: body.clashes + (titleClash ? 1 : 0),
   };

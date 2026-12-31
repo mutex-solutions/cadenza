@@ -1,6 +1,6 @@
 import { PlainError } from "@cadenza/app-transport";
 import { useRef } from "react";
-import { attachFiles, fileSize, notAdded, uploadProblem } from "@cadenza/app-state";
+import { attachFiles, fileSize, notAdded, roomFor, uploadProblem } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
@@ -19,12 +19,15 @@ export function AttachedFiles({
   const input = useRef<HTMLInputElement>(null);
   const attach = useAction(async (picked: File[]) => {
     const bad = picked.map(uploadProblem).find(Boolean);
-    const good = picked.filter((f) => !uploadProblem(f));
+    const { fit: good, over } = roomFor(
+      files.length,
+      picked.filter((f) => !uploadProblem(f)),
+    );
     const refs = await upload(good).catch((e: unknown) => {
       throw notAdded(e, good);
     });
     onChange(attachFiles(files, refs));
-    if (bad) throw new PlainError(bad);
+    if (bad || over) throw new PlainError([bad, over].filter(Boolean).join(" "));
   });
 
   return (

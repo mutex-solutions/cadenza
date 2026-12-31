@@ -296,7 +296,7 @@ describe("files attached to an answer", () => {
     expect(said).toContain(".env looks like a secret. Not added.");
     expect(said).toContain("none.pdf is empty. Not added.");
     await attachIn(await form(), ...Array.from({ length: 21 }, (_, i) => pdf(`${i + 1}.pdf`)));
-    expect(await screen.findByText("21.pdf wasn't added. You can attach up to 20 files.")).toBeTruthy();
+    expect(await screen.findByText("21.pdf wasn't added: you can attach up to 20 files.")).toBeTruthy();
     expect(within(await list()).getAllByRole("listitem")).toHaveLength(20);
   });
 

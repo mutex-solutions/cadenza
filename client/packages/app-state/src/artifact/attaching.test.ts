@@ -86,7 +86,7 @@ describe("attached files", () => {
     ]);
     expect(place.read()).toBeUndefined();
     const many = Array.from({ length: 23 }, (_, i) => picked(`${i + 1}.pdf`));
-    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added. You can attach up to 20 files."]);
+    expect(all.add(place, many)).toEqual(["21.pdf, 22.pdf and 23.pdf weren't added: you can attach up to 20 files."]);
     expect(all.list(place)).toHaveLength(20);
   });
 

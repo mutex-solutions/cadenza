@@ -2,7 +2,7 @@
 // server knows it by once it is up. attaching.ts brings them up.
 import type { FileRef, ReplyView } from "@cadenza/app-transport/api";
 
-/** As many files as one answer or comment can have (the server's limit). */
+/** As many files as one answer, comment, note or canvas can have (the server's limit). */
 export const MAX_FILES = 20;
 
 export interface KeptFile {

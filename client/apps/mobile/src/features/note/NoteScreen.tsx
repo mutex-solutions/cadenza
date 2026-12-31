@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem, uploadTo } from "@cadenza/app-state";
+import { attachFiles, notAdded, noteStatusWords, roomFor, sharpChoice, showDeleted, uploadProblem, uploadTo } from "@cadenza/app-state";
 import type { Client, SyncEngine, UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
 import { S } from "@cadenza/strings";
@@ -97,15 +97,21 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
           ? "Only pictures can be added to someone else's note."
           : uploadProblem({ name: i.name, type: i.type, size: i.data.size });
       const bad = items.map(problemOf).find(Boolean);
-      const ok = items.filter((i) => !problemOf(i));
-      if (bad) setProblem(bad);
+      const good = items.filter((i) => !problemOf(i));
+      const { fit: ok, over } = roomFor(current.state.text.files.length, good);
+      setProblem([bad, over].filter(Boolean).join(" "));
       if (!ok.length) return;
       setAttaching((c) => c + ok.length);
       try {
-        const refs = await uploadTo(place.client, ok);
+        const up = await uploadTo(place.client, ok);
         if (current !== n.session.current || current.state.closed) return;
-        n.setFiles(attachFiles(current.state.text.files, refs));
-        for (const r of refs) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
+        // Others may have come in while these went up.
+        const existing = current.state.text.files;
+        const { fit: refs, over: late } = roomFor(existing.length, up);
+        if (late) setProblem([late, over].filter(Boolean).join(" "));
+        const files = attachFiles(existing, refs);
+        n.setFiles(files);
+        for (const r of files.slice(existing.length)) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
       } catch (e) {
         throw notAdded(e, ok);
       } finally {
