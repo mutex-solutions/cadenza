@@ -22,7 +22,9 @@ interface Outbox {
   away: (e: unknown) => boolean;
   /** Whether an error says that its owner no longer shares the note. */
   closed?: (e: unknown) => NoteRecord["closed"];
-  refused?: (e: unknown) => void;
+  refused?: (e: unknown, key: string) => void;
+  /** The note the last round ended at: this one begins with the next, so one that always fails holds up no other. */
+  after?: string;
 }
 
 /**
@@ -33,13 +35,14 @@ interface Outbox {
 export async function sendWaiting(store: NoteStore, o: Outbox): Promise<number> {
   let sent = 0;
   const waiting = (await store.list()).filter((r) => r.unsent && !r.moving && !r.closed).sort((a, b) => a.updatedAt - b.updatedAt);
-  for (const { key } of waiting) {
+  const first = waiting.findIndex((r) => r.key === o.after) + 1;
+  for (const { key } of [...waiting.slice(first), ...waiting.slice(0, first)]) {
     try {
       await store.request(key, async () => {
         if (await sendOne(store, key, o)) sent++;
       });
     } catch (e) {
-      o.refused?.(e);
+      o.refused?.(e, key);
       if (o.away(e)) break;
     }
   }
