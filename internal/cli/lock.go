@@ -28,7 +28,7 @@ func lockConfig(dir string) (unlock func(), err error) {
 		return nil, kernel.Conflict("the config directory is busy: another cadenza is updating it").WithFix("try again")
 	}
 	if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EROFS) {
-		return nil, fmt.Errorf("can't write to %s. A sandbox may be blocking writes: %w", dir, err)
+		return nil, fmt.Errorf("can't write to %s. Make this config folder writable or set CADENZA_CONFIG_DIR to a writable folder. A sandbox may be blocking writes: %w", dir, err)
 	}
 	return unlock, err
 }

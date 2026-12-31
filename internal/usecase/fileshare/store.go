@@ -50,8 +50,11 @@ func (s *Service) fromFile(ctx context.Context, owner kernel.OwnerID, f *cadenza
 		}
 		uses[ref.SHA256] = true
 	}
-	if len(others) > 0 {
-		if err := s.d.Files.Confirm(ctx, owner, others); err != nil {
+	for _, ref := range others {
+		if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{ref}); err != nil {
+			if kernel.HasReason(err, kernel.ReasonNotUploaded) {
+				return nil, missingPicture(shown, ref, err)
+			}
 			return nil, err
 		}
 	}
@@ -67,6 +70,22 @@ func (s *Service) fromFile(ctx context.Context, owner kernel.OwnerID, f *cadenza
 		}
 	}
 	return out, nil
+}
+
+// Earlier exports named a note block's pictures but left their bytes out.
+func missingPicture(shown []media.FileRef, missing media.FileRef, err error) error {
+	for _, ref := range shown {
+		if ref.Block == nil {
+			continue
+		}
+		for _, p := range ref.Block.Pictures {
+			if missing.SHA256 == p.SHA256 || missing.SHA256 == p.PreviewSHA256 {
+				return kernel.Invalid("this file was made by an older version and lacks a picture (%s)", p.Name).
+					WithFix("ask for a new export")
+			}
+		}
+	}
+	return err
 }
 
 // store stores the files refs of f as the owner's together with what use

@@ -230,6 +230,19 @@ func TestAnEarlierListClosesNoInvitations(t *testing.T) {
 			if err := os.WriteFile(earlier, b, 0o600); err != nil {
 				t.Fatal(err)
 			}
+			delete(list, "access")
+			old, err := json.Marshal(list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldest := filepath.Join(t.TempDir(), "oldest.json")
+			if err := os.WriteFile(oldest, old, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			check, err := backup.CheckOpen(ctx, restored, oldest)
+			if err != nil || check.Warning != "This list cannot check sign-ins or machines. This list cannot check invitations, who stopped them, or what people took out of their library. Use a new list from the later database." {
+				t.Errorf("oldest list: %q %v", check.Warning, err)
+			}
 			got, err := backup.CloseAgain(ctx, restored, earlier, false, time.UnixMilli(7))
 			if err != nil || !strings.Contains(got.Warning, "cannot check invitations") || len(got.Access) != 0 {
 				t.Errorf("%v %q %v", got.Access, got.Warning, err)

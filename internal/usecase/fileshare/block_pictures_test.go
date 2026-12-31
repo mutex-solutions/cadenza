@@ -52,7 +52,11 @@ func TestNoteBlockPicturesRoundTrip(t *testing.T) {
 	old := cadenzafile.Artifact{ID: pub.ArtifactID, Title: "Pair", Kind: "canvas", Version: 1, Files: []media.FileRef{block, blue}}
 	page, _ := owner.Blobs.Get(block.SHA256)
 	pixels, _ := owner.Blobs.Get(blue.SHA256)
-	id := openSignedArtifact(t, owner, old, map[string][]byte{block.SHA256: page, blue.SHA256: pixels})
+	contents := map[string][]byte{block.SHA256: page, blue.SHA256: pixels}
+	t.Run("old file on another server", func(t *testing.T) {
+		checkMissingPicture(t, signedArtifact(t, old, contents))
+	})
+	id := openSignedArtifact(t, owner, old, contents)
 	check(t, owner, id, "")
 	open := func(t *testing.T, reader *side) {
 		out, err := reader.open(t, file, true)
@@ -66,6 +70,14 @@ func TestNoteBlockPicturesRoundTrip(t *testing.T) {
 	}
 	t.Run("owner", func(t *testing.T) { open(t, owner) })
 	t.Run("new reader", func(t *testing.T) { open(t, newSide(t, 2)) })
+}
+
+func checkMissingPicture(t *testing.T, file []byte) {
+	t.Helper()
+	_, err := newSide(t, 3).open(t, file, true)
+	if err == nil || err.Error() != "this file was made by an older version and lacks a picture (red.webp) (fix: ask for a new export)" {
+		t.Errorf("old file on another server: %v", err)
+	}
 }
 
 func photoCard(t *testing.T, owner *side) (media.FileRef, media.FileRef, media.FileRef) {

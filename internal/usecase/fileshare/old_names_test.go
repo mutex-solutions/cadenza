@@ -16,6 +16,15 @@ import (
 
 func openSignedArtifact(t *testing.T, s *side, a cadenzafile.Artifact, contents map[string][]byte) string {
 	t.Helper()
+	out, err := s.open(t, signedArtifact(t, a, contents), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.ArtifactID
+}
+
+func signedArtifact(t *testing.T, a cadenzafile.Artifact, contents map[string][]byte) []byte {
+	t.Helper()
 	m := cadenzafile.Manifest{Artifact: a, Sender: cadenzafile.Sender{Name: "Alex"}}
 	var file bytes.Buffer
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
@@ -25,11 +34,7 @@ func openSignedArtifact(t *testing.T, s *side, a cadenzafile.Artifact, contents 
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.open(t, file.Bytes(), true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.ArtifactID
+	return file.Bytes()
 }
 
 func oldRef(name, kind string, data []byte) media.FileRef {
