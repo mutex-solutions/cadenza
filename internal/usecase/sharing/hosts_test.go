@@ -22,6 +22,7 @@ func TestHostsAddSetListRemove(t *testing.T) {
 	}
 	_, err = f.Sharing.AddHost(ctx, f.ana, sharing.ShareHostInput{URL: "https://x.test", Key: "nope"})
 	wantKind(t, err, kernel.KindInvalid, "a key that is not a host key")
+	wantFix(t, err, "Settings → Sharing", "Host keys")
 	off, name := false, "Team"
 	h, err = f.Sharing.SetHost(ctx, f.ana, h.ID, sharing.ShareHostSettings{Name: &name, AgentsMayPublish: &off})
 	must(t, err)

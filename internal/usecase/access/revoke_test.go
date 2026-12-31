@@ -99,8 +99,8 @@ func TestRevokedSessionStaysRevoked(t *testing.T) {
 	if err := e.Access.RevokeSession(ctx, owner, s.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "revoked") {
-		t.Fatalf("the revoked key must say it was revoked: %v", err)
+	if _, err := e.Access.Authenticate(ctx, key); !kernel.Is(err, kernel.KindUnauthorized) || !strings.Contains(err.Error(), "revoked it in Settings → Devices") {
+		t.Fatalf("the revoked key must say it was revoked, and where: %v", err)
 	}
 	m, _ := e.Access.Authenticate(ctx, mk)
 	for range 2 {

@@ -1,9 +1,11 @@
 package library_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -132,5 +134,32 @@ func TestAskAgainMarksTheQuestionAsWaiting(t *testing.T) {
 		if err != nil || !q.Waiting || !q.Open() {
 			t.Fatalf("waiting %v: %+v %v", waiting, q, err)
 		}
+	}
+}
+
+// A retry id has the length the caller may send, whatever is stored with it,
+// and asking again with it finds the first question.
+func TestAskTakesARetryIDUpToTheLimit(t *testing.T) {
+	f := setup(t)
+	in := library.AskInput{Text: "Ship it?", Why: "Ready", IfYes: "Ship", IfNo: "Hold"}
+	for _, n := range []int{119, 120, library.MaxRetryID} {
+		in.RetryID = strings.Repeat("x", n)
+		first, err := f.Library.Ask(ctx, f.a, in)
+		if err != nil {
+			t.Fatalf("%d characters: %v", n, err)
+		}
+		again, err := f.Library.Ask(ctx, f.a, in)
+		if err != nil || again.QuestionID != first.QuestionID {
+			t.Fatalf("%d characters again: %+v %v, want %s", n, again, err, first.QuestionID)
+		}
+		// Its version keeps the name earlier servers gave it, so their retries match.
+		p, err := f.Store.Library().GetPostByRetry(ctx, f.owner, f.a.SessionID, "decision:"+in.RetryID)
+		if err != nil || p.ThreadID != first.ThreadID {
+			t.Fatalf("%d characters: the stored version %+v %v", n, p, err)
+		}
+	}
+	in.RetryID = strings.Repeat("x", library.MaxRetryID+1)
+	if _, err := f.Library.Ask(ctx, f.a, in); !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "129 characters") {
+		t.Fatalf("one over the limit: %v", err)
 	}
 }

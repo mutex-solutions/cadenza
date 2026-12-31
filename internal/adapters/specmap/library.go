@@ -48,6 +48,7 @@ func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 		Version:         v.Version,
 		Posts:           mapSlice(v.Posts, PostViewToSpec),
 		CanEdit:         v.CanEdit,
+		Archived:        v.Archived,
 		CanSaveNote:     v.CanSaveNote,
 		Decisions:       mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
 		DecisionsBefore: v.DecisionsBefore,
@@ -63,6 +64,7 @@ func ArtifactEntryToSpec(v library.ArtifactEntry) spec.ArtifactEntry {
 func ArtifactListToSpec(v library.ArtifactList) spec.ArtifactList {
 	return spec.ArtifactList{
 		Artifacts: mapSlice(v.Artifacts, ArtifactEntryToSpec),
+		Next:      v.Next,
 	}
 }
 
@@ -420,6 +422,7 @@ func SpotToSpec(v library.Spot) spec.Spot {
 func ThreadListToSpec(v library.ThreadList) spec.ThreadList {
 	return spec.ThreadList{
 		Threads: mapSlice(v.Threads, ThreadSummaryToSpec),
+		Next:    v.Next,
 	}
 }
 

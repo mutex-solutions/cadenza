@@ -49,7 +49,7 @@ With `--json` or `CADENZA_OUTPUT=json`, errors from recognized CLI commands go t
 | Command | Code | Meaning |
 |---|---|---|
 | `cadenza wait` | 0 | answered (the answer is printed) |
-| `cadenza wait` | 2 | still open at your timeout (wait again or carry on) |
+| `cadenza wait` | 2 | stopped, no answer collected: check inbox, wait again |
 | `cadenza wait` | 3 | dismissed, withdrawn, denied or not found |
 | `cadenza wait` | 4 | replaced by a newer question or round |
 | `cadenza open` | 0 | readable |

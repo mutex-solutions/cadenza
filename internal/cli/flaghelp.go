@@ -90,7 +90,7 @@ var commandNotes = map[string][]string{
 	"wait": {
 		"Takes a question (q_…), a post with questions (p_…) or a publish or send request (pr_…). For a request to read (ar_…) run `cadenza open <artifact id> --wait`.",
 		"For a post, exit 0 means nothing is open any more: each item's status says answered, dismissed, withdrawn or replaced (a newer version closed it).",
-		"For a question, exit 4 with replaced_by p_…: a newer version without --review closed the review. Other questions stay open.",
+		"For a question, exit 4 with replaced_by q_…: a newer question took its place; wait for that one. With replaced_by p_…: a newer version without --review closed the review. Other questions stay open.",
 		"With --json, a notice while it waits (the server is away, retrying) is a JSON line on stderr: {\"notice\": …}.",
 	},
 	"inbox": {

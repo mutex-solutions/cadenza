@@ -198,7 +198,7 @@ func AgentOriginalsSQL(d Dialect, person, id string, limit int) (string, []any) 
 func AgentOriginalOrOwnSQL(d Dialect, person, sessionID, id string) (string, []any) {
 	b := &sqlBuilder{d: d}
 	sql := "SELECT * FROM (" + b.agentOriginals(person, id, 1) + `) shared
-UNION ALL SELECT id, owner_id, 'owner', '', title, kind, author, updated_at, 0 FROM threads
+UNION ALL SELECT id, owner_id, 'owner', '', title, kind, author, updated_at, 0, status FROM threads
 WHERE id = ` + b.arg(id) + " AND owner_id = " + b.arg(person) + " AND session_id = " + b.arg(sessionID)
 	return b.finish(sql), b.args
 }
@@ -206,7 +206,7 @@ WHERE id = ` + b.arg(id) + " AND owner_id = " + b.arg(person) + " AND session_id
 func (b *sqlBuilder) agentOriginals(person, id string, limit int) string {
 	sql := `SELECT t.id, t.owner_id, sp.role, pr.handle, t.title, t.kind, t.author, t.updated_at,
   CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END
+    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END, t.status
 FROM ` + originals + `
 JOIN share_profiles pr ON pr.owner_id = t.owner_id AND pr.handle <> ''
 WHERE ` + b.opensFor(person) + letIn + `

@@ -26,7 +26,11 @@ import (
 func (s *Service) AgentShare(ctx context.Context, a library.Actor, id string, in AgentShareInput) (AgentShareOutput, error) {
 	ctx, endAction := s.startAction(ctx, a.Owner, agentAsk)
 	defer endAction()
-	if (in.To == "") == (in.ToPerson == "") {
+	if in.To != "" && in.ToPerson != "" {
+		return AgentShareOutput{}, kernel.Invalid("choose only one place to share it").
+			WithFix("leave out --to to send it to the person, or leave out --to-person to publish it")
+	}
+	if in.To == "" && in.ToPerson == "" {
 		return AgentShareOutput{}, kernel.Invalid("say where to share it").
 			WithFix("use --to <host> to publish, or --to-person <email|@handle> to send")
 	}

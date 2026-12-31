@@ -87,7 +87,7 @@ func (a *API) hostKeyHandlers() map[string]handler {
 // accepted on the incoming calls.
 func (a *API) hostKey(r *http.Request, token string) (*accessdomain.Principal, error) {
 	if !strings.HasPrefix(token, sharingdomain.PrefixHostKey) {
-		return nil, kernel.Unauthorized("this call takes a host key").WithFix("make a host key on this server in Settings → Sources")
+		return nil, kernel.Unauthorized("this call takes a host key").WithFix("on the server that sends here, open Settings → Sharing and connect this one by code")
 	}
 	k, err := a.d.Sharing.AuthenticateHostKey(r.Context(), token)
 	if err != nil {
