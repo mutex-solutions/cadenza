@@ -346,7 +346,9 @@ func (w *walk) failsToStore() {
 		w.t.Fatalf("a file that can't be stored: %d", status)
 	}
 	line := logLine(w.t, w.log.String(), "an uploaded file could not be stored")
-	if !strings.Contains(line, "no such file or directory") || !strings.Contains(line, "request_id="+by) {
+	// Windows says it in its own words.
+	cause := strings.Contains(line, "no such file or directory") || strings.Contains(line, "cannot find the path")
+	if !cause || !strings.Contains(line, "request_id="+by) {
 		w.t.Errorf("want the cause and the request %s in: %s", by, line)
 	}
 	_, signature, _ := strings.Cut(address, "?")
