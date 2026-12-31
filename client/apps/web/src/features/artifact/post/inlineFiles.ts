@@ -1,8 +1,11 @@
-import { dropPictureSpace, keepPictureSpace } from "@cadenza/app-state";
+import { dropPictureSpace, keepPictureSpace, MAX_IMAGE_SIDE } from "@cadenza/app-state";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import { opensPicture, opensVideo } from "@cadenza/viewer";
 
 type FileRef = NonNullable<AttachmentView["file"]>;
+
+/** drawn: a drawing's picture, made on this page. */
+type InlineFile = FileRef & { drawn?: boolean };
 
 /** A picture or video of the text, and where it is. */
 type Placed = { file: FileRef; el: HTMLElement; caption: string };
@@ -37,7 +40,7 @@ export function inlineNames(html: string): Set<string> {
  */
 export async function placeInlineFiles(
   root: HTMLElement,
-  files: FileRef[],
+  files: InlineFile[],
   resolve: (sha256: string, name: string) => Promise<string>,
   open?: (all: Placed[], at: number, without?: () => void) => void,
 ): Promise<void> {
@@ -59,12 +62,15 @@ export async function placeInlineFiles(
   for (const { img, f } of images) {
     if (!f.type.startsWith("image/")) continue;
     img.classList.add("cz-inline-img");
+    // A capped preview gives only the proportion. Use it when even the preview fills the column.
+    if (f.drawn && f.height === MAX_IMAGE_SIDE && f.width && f.width < (img.parentElement?.clientWidth ?? 0)) continue;
     keepPictureSpace(img, f);
   }
   for (const { img, f } of images) {
     const url = await resolve(f.sha256, f.name).catch(() => "");
     if (!url) {
-      dropPictureSpace(img);
+      // What is under a drawing stays where it is, with its picture or without.
+      if (!f.drawn) dropPictureSpace(img);
       continue;
     }
     if (f.type.startsWith("image/")) {
