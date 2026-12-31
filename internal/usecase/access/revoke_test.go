@@ -81,7 +81,7 @@ func TestRevokeSaysTheMachineChanged(t *testing.T) {
 	if err != nil || len(evs) != 1 || evs[0].Kind != eventlogdomain.EventMachineChanged || evs[0].RefID != s.MachineID {
 		t.Fatalf("want one machine.changed for %s: %+v %v", s.MachineID, evs, err)
 	}
-	if ms, err := e.Access.Machines(ctx, owner); err != nil || len(ms.Machines) != 1 {
+	if ms, err := e.Access.Machines(ctx, person(owner)); err != nil || len(ms.Machines) != 1 {
 		t.Fatalf("the machine stays: %+v %v", ms, err)
 	}
 }
@@ -109,7 +109,7 @@ func TestRevokedSessionStaysRevoked(t *testing.T) {
 			t.Fatalf("a revoked session must get no key: %+v %v", out, err)
 		}
 	}
-	if list, _ := e.Access.Sessions(ctx, owner); len(list.Sessions) != 1 || list.Sessions[0].ID != other.SessionID {
+	if list, _ := e.Access.Sessions(ctx, person(owner)); len(list.Sessions) != 1 || list.Sessions[0].ID != other.SessionID {
 		t.Fatalf("the revoked session must not come back: %+v", list.Sessions)
 	}
 	if again, err := e.Access.MintSessionKey(ctx, m, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "other"}); err != nil || again.SessionID != other.SessionID {

@@ -71,7 +71,7 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 		if id == p.DeviceID {
 			kind = LogSignout
 			_, err = r.EndSigninDevice(ctx, p.Owner, id, now)
-		} else if err = mayEnd(ctx, r, p, d.ApprovedBy, s.localMode(), now); err == nil {
+		} else if err = mayEnd(ctx, r, p, d.ApprovedBy, errOnlyItsOwn(s.localMode()), now); err == nil {
 			err = endDeviceTree(ctx, r, p, id, now)
 		}
 		if err != nil {
@@ -96,7 +96,7 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 			return err
 		}
 		now := s.d.Clock.Now()
-		if err := mayEnd(ctx, r, p, "", s.localMode(), now); err != nil {
+		if err := mayEnd(ctx, r, p, "", errOnlyItsOwn(s.localMode()), now); err != nil {
 			return err
 		}
 		if p.DeviceID != "" {

@@ -794,8 +794,9 @@ VALUES ($1, $2, $3, $4, $5, $6)
 `
 	case "CreateMachine":
 		return `-- name: CreateMachine :exec
-INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8)
 `
 	case "CreateMailedLink":
 		return `-- name: CreateMailedLink :exec
@@ -1396,7 +1397,7 @@ WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NULL
 `
 	case "GetAgentSessionByKeyHash":
 		return `-- name: GetAgentSessionByKeyHash :one
-SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
+SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at, m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.key_hash = $1
 `
 	case "GetAgentSessionNamed":
@@ -1501,11 +1502,11 @@ SELECT level FROM access_levels WHERE owner_id = $1
 `
 	case "GetMachine":
 		return `-- name: GetMachine :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE owner_id = $1 AND id = $2
 `
 	case "GetMachineByKeyHash":
 		return `-- name: GetMachineByKeyHash :one
-SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at FROM machines WHERE key_hash = $1
+SELECT id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by FROM machines WHERE key_hash = $1
 `
 	case "GetMailedLink":
 		return `-- name: GetMailedLink :one
@@ -1854,7 +1855,7 @@ ORDER BY created_at DESC, id DESC
 	case "ListAgentSessions":
 		return `-- name: ListAgentSessions :many
 SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at,
-  m.name AS machine_name
+  m.name AS machine_name, m.approved_by AS machine_approved_by
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = $1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
 ORDER BY s.last_used_at DESC, s.id LIMIT CAST($2 AS BIGINT)
@@ -2014,7 +2015,7 @@ ORDER BY s.last_used_at DESC, s.id
 `
 	case "ListMachines":
 		return `-- name: ListMachines :many
-SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
+SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by,
   (SELECT COUNT(*) FROM agent_sessions s WHERE s.machine_id = m.id AND s.revoked_at IS NULL) AS session_count
 FROM machines m
 WHERE m.owner_id = $1 AND m.removed_at IS NULL

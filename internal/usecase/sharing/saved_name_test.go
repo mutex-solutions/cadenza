@@ -45,7 +45,7 @@ func TestSignedOutReadersOfOldLinksAndInvitesSeeTheSendersName(t *testing.T) {
 	link := l.opening(t, sharing.ShareLinkInput{})
 	l.exec(t, `UPDATE share_links SET sender_name = ''`)
 	l.exec(t, `UPDATE share_invites SET sender_name = ''`)
-	l.exec(t, `DELETE FROM schema_migrations WHERE version > 95`)
+	l.exec(t, `DELETE FROM schema_migrations WHERE version = 96`)
 	must(t, sqlstore.Migrate(ctx, l.db, "sqlite"))
 	i, err := l.Sharing.LookInvite(ctx, "", invite)
 	must(t, err)

@@ -85,7 +85,7 @@ func (a *API) ownerRoutes() map[string]handler {
 			return done(w, a.d.Signin.Signout(r.Context(), token))
 		},
 		"sessions": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Access.Sessions(r.Context(), p.Owner)
+			out, err := a.d.Access.Sessions(r.Context(), p)
 			if err != nil {
 				return err
 			}

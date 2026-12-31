@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -201,7 +202,7 @@ func TestAttachToReplyRefusals(t *testing.T) {
 	if err := note(own.Posts[0].ID, up.ArtifactID); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("a note on your own upload has no agent to share with: %v", err)
 	}
-	m, err := f.Access.Machines(ctx, f.owner)
+	m, err := f.Access.Machines(ctx, &accessdomain.Principal{Owner: f.owner})
 	if err != nil || len(m.Machines) != 1 {
 		t.Fatalf("machines %+v %v", m, err)
 	}

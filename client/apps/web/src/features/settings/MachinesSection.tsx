@@ -9,12 +9,14 @@ import { PairDialog } from "./PairDialog.tsx";
 export function MachinesSection({
   store,
   state,
+  local,
   say,
   pairing,
   setPairing,
 }: {
   store: SettingsStore;
   state: SettingsState;
+  local: boolean;
   say: Say;
   pairing: boolean;
   setPairing: (on: boolean) => void;
@@ -55,7 +57,7 @@ export function MachinesSection({
           </button>
         </li>
       </ul>
-      {open && <MachineDialog machine={open} store={store} state={state} say={say} onClose={() => setOpenId(null)} />}
+      {open && <MachineDialog machine={open} store={store} state={state} local={local} say={say} onClose={() => setOpenId(null)} />}
       {pairing && <PairDialog store={store} say={say} onClose={() => closePairing(setPairing)} />}
     </section>
   );

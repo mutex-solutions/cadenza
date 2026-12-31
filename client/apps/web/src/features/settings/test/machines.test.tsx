@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { S } from "@cadenza/strings";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -13,6 +14,32 @@ const meAs =
   });
 
 describe("Settings → Machines", () => {
+  it.each([
+    ["local", S.settings.removesOnlyOwn],
+    ["public", S.settings.signsOutOnlyOwn],
+  ])("shows a computer this browser can't change without the buttons, and says why, in %s mode", async (mode, why) => {
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/version": () => ({ body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode } }),
+        "GET /api/v1/machines": () => ({
+          body: { machines: [{ ...machine("m_1", "vm-01"), end_refused: true }, machine("m_2", "vm-02")] },
+        }),
+        "GET /api/v1/sessions": () => ({ body: { sessions: [session("s_1", "m_1", { end_refused: true }), session("s_2", "m_2")] } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: /vm-01/ }));
+    const refused = await screen.findByRole("dialog", { name: "vm-01" });
+    expect(within(refused).getByText(/Claude Code/)).toBeTruthy();
+    expect(await within(refused).findByText(why)).toBeTruthy();
+    expect(within(refused).queryByRole("button", { name: /Rename|Remove|Revoke/ })).toBeNull();
+    fireEvent.click(within(refused).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: /vm-02/ }));
+    const own = await screen.findByRole("dialog", { name: "vm-02" });
+    for (const name of [/^Rename/, /^Remove/, /^Revoke/]) expect(within(own).getByRole("button", { name })).toBeTruthy();
+    expect(within(own).queryByText(why)).toBeNull();
+  });
+
   it("pairs a machine with a typed code and name", async () => {
     let machines = [machine("m_1", "vm-01")];
     const { services, f } = makeServices(

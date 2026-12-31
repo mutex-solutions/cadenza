@@ -67,6 +67,25 @@ describe("Devices", () => {
     expect(screen.getByText(version === LOCAL ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn)).toBeTruthy();
   });
 
+  it.each([LOCAL, PUBLIC])("shows a computer and its session without offering a refused end in %j", async (version) => {
+    await show({
+      version,
+      "trusted-devices": { devices: [] },
+      "trusted-device-requests": { requests: [] },
+      machines: {
+        machines: [
+          { ...studio, end_refused: true },
+          { ...studio, id: "m2", name: "Laptop" },
+        ],
+      },
+      sessions: { sessions: [{ ...session, end_refused: true }] },
+    });
+    expect(await screen.findByText("Studio")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Studio/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Laptop/ })).toBeTruthy();
+    expect(screen.getAllByText(version === LOCAL ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn)).toHaveLength(1);
+  });
+
   it("says nothing of that where every device can be signed out", async () => {
     await show();
     expect(await screen.findByText(firefox.name)).toBeTruthy();

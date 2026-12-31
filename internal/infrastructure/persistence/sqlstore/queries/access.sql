@@ -21,8 +21,9 @@ DELETE FROM web_sessions WHERE token_hash = sqlc.arg(token_hash) RETURNING owner
 DELETE FROM web_sessions WHERE owner_id = sqlc.arg(owner_id) RETURNING token_hash;
 
 -- name: CreateMachine :exec
-INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at)
-VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_seen_at), sqlc.narg(removed_at));
+INSERT INTO machines (id, owner_id, name, key_hash, created_at, last_seen_at, removed_at, approved_by)
+VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(name), sqlc.arg(key_hash), sqlc.arg(created_at), sqlc.arg(last_seen_at), sqlc.narg(removed_at),
+  sqlc.arg(approved_by));
 
 -- name: GetMachine :one
 SELECT * FROM machines WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
@@ -54,7 +55,7 @@ UPDATE agent_sessions SET revoked_at = sqlc.arg(revoked_at)
 WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND revoked_at IS NULL;
 
 -- name: ListMachines :many
-SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at,
+SELECT m.id, m.owner_id, m.name, m.key_hash, m.created_at, m.last_seen_at, m.removed_at, m.approved_by,
   (SELECT COUNT(*) FROM agent_sessions s WHERE s.machine_id = m.id AND s.revoked_at IS NULL) AS session_count
 FROM machines m
 WHERE m.owner_id = sqlc.arg(owner_id) AND m.removed_at IS NULL
@@ -166,7 +167,7 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND revoked_at IS NULL
 
 -- name: ListAgentSessions :many
 SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.key_hash, s.created_at, s.last_used_at, s.revoked_at,
-  m.name AS machine_name
+  m.name AS machine_name, m.approved_by AS machine_approved_by
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL
 ORDER BY s.last_used_at DESC, s.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

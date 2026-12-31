@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -478,7 +479,7 @@ func TestLogoutRefusesArguments(t *testing.T) {
 func TestStatusWithoutASessionKeySaysWhenRemoved(t *testing.T) {
 	w := newWorld(t)
 	w.login()
-	machines, err := w.Access.Machines(context.Background(), w.owner)
+	machines, err := w.Access.Machines(context.Background(), &accessdomain.Principal{Owner: w.owner})
 	must(t, err)
 	check := func(want int) {
 		t.Helper()
@@ -495,7 +496,7 @@ func TestStatusWithoutASessionKeySaysWhenRemoved(t *testing.T) {
 		}
 	}
 	check(spec.ExitOK)
-	if list, _ := w.Access.Sessions(context.Background(), w.owner); len(list.Sessions) != 0 {
+	if list, _ := w.Access.Sessions(context.Background(), &accessdomain.Principal{Owner: w.owner}); len(list.Sessions) != 0 {
 		t.Fatalf("status started a session: %+v", list.Sessions)
 	}
 	must(t, w.Access.RemoveMachine(context.Background(), w.owner, machines.Machines[0].ID))

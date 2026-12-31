@@ -113,10 +113,10 @@ A signed-in person: the web and phone apps.
 | `events` | `GET /api/v1/events` | owner-only | Numbered changes after ?after=N, or just the latest released cursor with ?latest=true. | `EventQuery` (query) | `EventList` |
 | `events-stream` | `GET /api/v1/events/stream` | owner-only | Server-sent events: each new change as it happens. |  |  |
 | `machines` | `GET /api/v1/machines` | owner-only | Paired machines. |  | `MachineList` |
-| `machine-rename` | `POST /api/v1/machines/{id}/rename` | owner-only | Rename a machine. | `RenameMachineInput` |  |
-| `machine-remove` | `DELETE /api/v1/machines/{id}` | owner-only | Remove a machine; its keys stop working at once. What it showed stays. |  |  |
+| `machine-rename` | `POST /api/v1/machines/{id}/rename` | owner-only | Rename a machine. A device approved by code only one it paired. | `RenameMachineInput` |  |
+| `machine-remove` | `DELETE /api/v1/machines/{id}` | owner-only | Remove a machine; its keys stop working at once. What it showed stays. A device approved by code only one it paired. |  |  |
 | `sessions` | `GET /api/v1/sessions` | owner-only | Live agent sessions on all machines. |  | `SessionList` |
-| `session-revoke` | `DELETE /api/v1/sessions/{id}` | owner-only | Revoke one agent session's key. |  |  |
+| `session-revoke` | `DELETE /api/v1/sessions/{id}` | owner-only | Revoke one agent session's key. A device approved by code only on a machine it paired. |  |  |
 | `push-config` | `GET /api/v1/push/config` | owner-only | Which push providers are enabled, and the Web Push public key. |  | `PushConfig` |
 | `devices` | `GET /api/v1/devices` | owner-only | Phones and browsers that receive notifications. |  | `DeviceList` |
 | `device-register` | `POST /api/v1/devices` | owner-only | Register this phone or browser for notifications. | `DeviceInput` | `DeviceOutput` |

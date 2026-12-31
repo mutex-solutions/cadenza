@@ -46,7 +46,7 @@ func (a *API) pairingRoutes() map[string]handler {
 			if err := a.takeCode(r); err != nil {
 				return err
 			}
-			out, err := a.d.Access.PairApprove(r.Context(), p.Owner, in.Code, in.Name)
+			out, err := a.d.Access.PairApproveAs(r.Context(), p, in.Code, in.Name)
 			a.codeTried(r, wrongCode(err))
 			if err != nil {
 				return err
