@@ -14,6 +14,8 @@ const SOON_MS = 500;
 interface Words {
   /** Whether leaving now loses something. It tries to keep it here first. */
   loses: () => boolean;
+  /** So much longer nobody is asked, because something has to come first. */
+  waits?: () => number;
   /** Sends or keeps it once more. */
   again: () => unknown;
   /** What it says, one of S.leaving. */
@@ -38,7 +40,7 @@ export function useAskLeaving(words: Words): { ask: Ask; question: ReactNode } {
     // Another way out was tried meanwhile: the last one is the one asked about.
     end.current?.(false);
     return new Promise((answer) => {
-      const timer = setTimeout(() => show(true), SOON_MS);
+      const timer = setTimeout(() => show(true), SOON_MS + (now.current.waits?.() ?? 0));
       const mine = (leave: boolean) => {
         if (end.current !== mine) return;
         end.current = undefined;

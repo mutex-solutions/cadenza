@@ -26,6 +26,8 @@ import { useNoteDrawing } from "./useNoteDrawing.tsx";
 import { isWriting } from "./noteSending.ts";
 import { undoable } from "./undoDelete.ts";
 import { useNote } from "./useNote.ts";
+import { SETTLE_MS } from "./typedAhead.ts";
+import { useTypedAhead } from "./useTypedAhead.ts";
 
 const STATUS = {
   saved: noteStatusWords.saved,
@@ -76,11 +78,31 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     }
   }, [base, id, note.error, note.phase, toaster]);
   const { view, session, editor, owner } = note;
+  const vim = notesVimPref.use();
+  useEffect(() => void editor?.setVim(vim), [editor, vim]);
+  const drawings = useFeature("drawings");
+  const pictures = useAction((files: File[]) =>
+    note.addPictures(files).catch((e: unknown) => {
+      throw notAdded(e, files);
+    }),
+  );
+  // Pictures pasted or dropped onto the page go in at the caret.
+  const accepts = (f: File) => (isDrawingFile(f) ? drawings : f.type.startsWith("image/"));
+  const typed = useTypedAhead(note, vim, (files) => files.some(accepts) && void pictures.run(files.filter(accepts)));
+  // Words wait for an editor that may still come. A note that is closed to you has none to come.
+  const comes = () => !!typed.current?.any() && !note.locked() && !(note.error instanceof NoteClosed);
   const leaving = useAskLeaving({
-    loses: () => session?.wouldLose() ?? false,
-    again: () => session?.leave(),
+    loses: () => !!typed.current?.any() || (session?.wouldLose() ?? false),
+    waits: () => (comes() ? SETTLE_MS : 0),
+    again: async () => {
+      if (comes()) {
+        if (note.phase === "load-error") note.reload();
+        await typed.current?.settles();
+      }
+      await saving.current?.leave();
+    },
     why: S.leaving.browser,
-    text: () => editor?.text() ?? "",
+    text: () => (typed.current?.any() ? typed.current.text() : (editor?.text() ?? "")),
   });
   const closed = view?.error instanceof NoteClosed ? view.error : undefined;
   // Closed to you altogether, the reason below says all there is.
@@ -98,15 +120,6 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const blocked = closed || view?.needsSave;
   const versions = blocked ? undefined : opened;
   const [oldShown, setOldShown] = useState(false);
-  const vim = notesVimPref.use();
-  useEffect(() => void editor?.setVim(vim), [editor, vim]);
-
-  const drawings = useFeature("drawings");
-  const pictures = useAction((files: File[]) =>
-    note.addPictures(files).catch((e: unknown) => {
-      throw notAdded(e, files);
-    }),
-  );
   const old = useAction(async (use: boolean) => {
     await (use ? session?.useOld() : session?.discardOld());
     setOldShown(false);
@@ -136,8 +149,6 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
 
   const drawing = useNoteDrawing(note, artifactId, tools);
 
-  // Pictures pasted or dropped onto the page go in at the caret.
-  const accepts = (f: File) => (isDrawingFile(f) ? drawings : f.type.startsWith("image/"));
   const dropped = (list: FileList | undefined, stop: () => void) => {
     const files = [...(list ?? [])].filter(accepts);
     if (!files.length || !tools) return;

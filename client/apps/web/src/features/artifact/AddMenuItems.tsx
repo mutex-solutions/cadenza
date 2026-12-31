@@ -5,6 +5,7 @@ import { MenuItem, MenuPopup, type MenuParts } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../app/useFeature.ts";
+import { useEditorAhead } from "./note/fetchEditor.ts";
 import { artifactPath, NEW_CANVAS_PATH } from "./paths.ts";
 import { EditorWindow } from "./drawing/EditorWindow.tsx";
 import { chooseFilesToUpload } from "./upload/chooseFiles.ts";
@@ -24,6 +25,7 @@ export function AddMenuItems(menu: MenuParts) {
   const enabled = useFeature("drawings", menu.open);
   const [drawing, draw] = useState(false);
   const [opening, setOpening] = useState<"file" | "link">();
+  useEditorAhead(!!menu.open);
   return (
     <>
       <MenuPopup {...menu}>

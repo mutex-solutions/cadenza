@@ -396,6 +396,7 @@ describe("the server away", () => {
     const { services } = makeServices({}, { fetch: server.fetch });
     renderWith(<NotePage id="t_1" />, services);
     expect(await screen.findByText(/Couldn't open this note\./)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(screen.queryByRole("textbox")).toBeNull();
     server.state.down = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
