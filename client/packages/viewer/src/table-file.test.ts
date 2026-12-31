@@ -48,6 +48,22 @@ describe("CSV and TSV files", () => {
     expect(el.querySelector(".cz-note")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
   });
 
+  it.each([
+    ["both limits", 40, 120, "The first 100 rows and 30 columns. Download the file for the rest."],
+    ["the columns alone", 31, 5, "The first 30 columns. Download the file for the rest."],
+    ["the rows alone", 30, 101, "The first 100 rows. Download the file for the rest."],
+    ["nothing when all of it shows", 30, 100, undefined],
+  ])("says %s", async (_, columns, rows, note) => {
+    const line = Array.from({ length: columns }, (_, i) => `c${i}`).join(",");
+    // Empty cells at the end of a line are no columns that somebody misses.
+    const o = options({ fetchText: async () => `${line},,,\n`.repeat(rows + 1) });
+    const el = renderAttachment({ index: 0, file: ref("./wide.csv", "text/csv") }, o);
+    await flush();
+    await flush();
+    expect(el.querySelectorAll("th")).toHaveLength(Math.min(columns + 3, 30));
+    expect(el.querySelector(".cz-note")?.textContent).toBe(note);
+  });
+
   it("leaves a CSV with only headings as a download", async () => {
     const o = options({ fetchText: async () => "name,amount\n" });
     const el = renderAttachment({ index: 0, file: ref("./refunds.csv", "text/csv") }, o);

@@ -54,6 +54,12 @@ export function parseDelimited(text: string, delim: string, max: number): string
   return rows.filter((r) => r.length > 1 || r[0] !== "");
 }
 
+/** What the table leaves out; empty columns at the end of a sheet are nothing left out. */
+function limits(rows: string[][], moreRows: boolean): string {
+  const moreColumns = rows.some((r) => r.slice(MAX_COLS).some((c) => c.trim()));
+  return [moreRows && `${MAX_ROWS} rows`, moreColumns && `${MAX_COLS} columns`].filter(Boolean).join(" and ");
+}
+
 /** The table drawn from the rows: the first row as the heading. */
 function table(ctx: Ctx, rows: string[][], more: boolean, name: string): HTMLElement {
   const d = ctx.doc;
@@ -71,13 +77,8 @@ function table(ctx: Ctx, rows: string[][], more: boolean, name: string): HTMLEle
     ),
   );
   ctx.cleanups.push(watchTableScroll(box, name));
-  return h(
-    d,
-    "div",
-    { class: "cz-table-file" },
-    box,
-    more ? viewerNote(d, `The first ${MAX_ROWS} rows. Download the file for the rest.`) : null,
-  );
+  const first = limits(rows, more);
+  return h(d, "div", { class: "cz-table-file" }, box, first ? viewerNote(d, `The first ${first}. Download the file for the rest.`) : null);
 }
 
 /** The file's card with its first rows under it, read once it is near the screen. */

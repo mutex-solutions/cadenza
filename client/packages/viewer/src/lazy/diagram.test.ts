@@ -6,7 +6,9 @@ import { renderDiagram } from "./diagram.ts";
 
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div><img src="https://evil.test/pixel.png">Label</div></foreignObject><image href="https://evil.test/i.png"></image></svg>`;
 
-vi.mock("mermaid", () => ({ default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: SVG })) } }));
+vi.mock("mermaid", () => ({
+  default: { initialize: vi.fn(), render: vi.fn(async () => ({ svg: SVG })), mermaidAPI: { reads: "a source" } },
+}));
 
 describe("renderDiagram", () => {
   it("shows the finished diagram only after its references to other servers are gone", async () => {
@@ -54,6 +56,18 @@ describe("renderDiagram", () => {
     expect(last.themeVariables).toMatchObject({ darkMode: false, background: "#eee8d5", textColor: "#073642" });
     vi.unstubAllGlobals();
     page.remove();
+  });
+
+  it("shows the diagram once its words are ready, which it gives mermaid's reader for", async () => {
+    const el = document.createElement("div");
+    let ready = () => {};
+    const clean = vi.fn(() => new Promise<void>((resolve) => (ready = resolve)));
+    const drawing = renderDiagram(el, "graph TD; A-->B", "d3", DIAGRAM_RULES, clean);
+    await vi.waitFor(() => expect(clean).toHaveBeenCalledWith(expect.anything(), mermaid.mermaidAPI));
+    expect(el.childNodes).toHaveLength(0);
+    ready();
+    await drawing;
+    expect(el.querySelector("svg")).not.toBeNull();
   });
 
   it("draws one after the other, each with its own settings", async () => {

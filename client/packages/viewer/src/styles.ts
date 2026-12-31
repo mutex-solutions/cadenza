@@ -52,7 +52,7 @@ const CSS = `
 .cz-checklist li[data-done="true"] .cz-check{background:var(--_text);border-color:var(--_text)}
 .cz-checklist li[data-done="true"] .cz-md{color:var(--_muted);text-decoration:line-through}
 .cz-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-/* A chart's values are only for who hears the page: they are neither copied nor printed. */
+/* A chart's values and a diagram's connections are only for who hears the page: they are neither copied nor printed. */
 .cz-chart-words{-webkit-user-select:none;user-select:none}@media print{.cz-chart-words{display:none}}
 .cz-pick-area{position:relative;display:block;max-width:100%}
 .cz-image:has(img){width:fit-content}
