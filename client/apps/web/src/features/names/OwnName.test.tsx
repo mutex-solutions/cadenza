@@ -81,7 +81,11 @@ it("takes an old name back through the same dialog once a change is possible", a
 
 it("says that an admin took the name away, and which one is kept now", async () => {
   await show(own({ suggested: "reader.4821", suggested_from: "nothing", handle_taken: "bad.word" }));
-  expect(screen.getByText("An admin removed @bad.word. You're @reader.4821 now.")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "An admin removed @bad.word. @reader.4821 is reserved for you instead. No one sees it until you share or accept something.",
+    ),
+  ).toBeTruthy();
 });
 
 it("says what somebody you know was called before", async () => {

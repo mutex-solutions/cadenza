@@ -88,7 +88,7 @@ func TestMoreReportsEmailsTheirNumber(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(m.sent) != 2 || m.sent[0].Subject != want[0] || !strings.Contains(m.sent[1].Text, want[1]) ||
-			!strings.Contains(m.sent[1].Text, "https://app.acme.dev/admin/reports") {
+			!strings.Contains(m.sent[1].Text, "Admin, Reports: https://app.acme.dev/admin/reports") {
 			t.Errorf("%d reports: %+v", n, m.sent)
 		}
 	}
@@ -108,7 +108,7 @@ func TestAccountReportedEmailsEachAdmin(t *testing.T) {
 	}
 	got := m.sent[0]
 	if got.Subject != "New report on Cadenza: Sent to a person" || !strings.Contains(got.Text, "Report: rp_9") ||
-		!strings.Contains(got.Text, "https://app.acme.dev/admin/reports") {
+		!strings.Contains(got.Text, "Admin, Reports: https://app.acme.dev/admin/reports") {
 		t.Fatalf("mail = %+v", got)
 	}
 }

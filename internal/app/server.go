@@ -180,7 +180,7 @@ func assemble(p parts) *Server {
 	mt := &metrics{s: s, token: cfg.MetricsToken, requests: observe.NewRequests(), streams: api.Streams, version: string(p.Version),
 		usage: usageCache{read: svc.Accounts.Totals, log: log}}
 	if m, ok := p.Mailer.(*smtpmail.Mailer); ok {
-		hc.mail, mt.emails = m.Problem, m.Counts
+		hc.mail, hc.lastMail, mt.emails = m.Problem, m.Last, m.Counts
 	}
 	mux.Handle("GET /healthz", hc)
 	mux.HandleFunc("GET /api/v1/server/qr.svg", s.serveQR)

@@ -21,6 +21,10 @@ describe("strings", () => {
     }
   });
 
+  it("directs people to a device they signed in to without assuming a particular sign-in method", () => {
+    expect(S.settings.signsOutOnlyOwn).toMatch(/To sign out another one, use a device you signed in to yourself\.$/);
+  });
+
   it("fill in their parts", () => {
     expect([1, 2].map(S.phoneSettings.copies)).toEqual(["1 copy", "2 copies"]);
     expect(S.member.notSavedRow("Trip")).toBe("Trip, not saved");

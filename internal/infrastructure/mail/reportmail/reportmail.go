@@ -45,7 +45,8 @@ func (n *Notifier) ReportReceived(ctx context.Context, r legal.Report) error {
 	return n.tellAdmins(ctx, r.ID, n.message(r))
 }
 
-// MoreReports emails every admin how many reports came since the last email.
+// MoreReports emails every admin how many reports came since the last email,
+// about public pages and about what people were sent: the page Reports lists both.
 func (n *Notifier) MoreReports(ctx context.Context, more int) error {
 	reports, them := fmt.Sprintf("%d more reports", more), "them"
 	if more == 1 {
@@ -53,7 +54,7 @@ func (n *Notifier) MoreReports(ctx context.Context, more int) error {
 	}
 	return n.tellAdmins(ctx, "(gathered)", account.Mail{Subject: reports + " on Cadenza",
 		Text: reports + " about content on your Cadenza server arrived since the last email.\n\n" +
-			"Read " + them + " and decide in Admin, Content reports: " + n.web + "/admin/reports\n\n" +
+			"Read " + them + " and decide in Admin, Reports: " + n.web + "/admin/reports\n\n" +
 			"Nothing is taken down until you decide.\n"})
 }
 
@@ -63,7 +64,7 @@ func (n *Notifier) AccountReported(ctx context.Context, id string) error {
 	return n.tellAdmins(ctx, id, account.Mail{Subject: "New report on Cadenza: Sent to a person",
 		Text: "Someone reported what another person sent them on your Cadenza server.\n\n" +
 			"Report: " + id + "\n\n" +
-			"Read it and decide in Admin, Content reports: " + n.web + "/admin/reports\n\n" +
+			"Read it and decide in Admin, Reports: " + n.web + "/admin/reports\n\n" +
 			"Nothing is removed until you decide.\n"})
 }
 

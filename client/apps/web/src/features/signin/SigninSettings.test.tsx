@@ -175,7 +175,7 @@ describe("Settings → Sign-in", () => {
         return { body: current };
       },
     });
-    renderWith(<SigninMethodsPanel />, services);
+    renderWith(<SigninMethodsPanel methods={["email", "passkey"]} />, services);
     expect(await screen.findByText("Off. The owner signs in with an email code or a passkey.")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Password" }));
     expect(
@@ -201,6 +201,44 @@ describe("Settings → Sign-in", () => {
     const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, password: true, ...extra } }) });
     renderWith(<SigninMethodsPanel />, services);
     expect(await screen.findByText(hint)).toBeTruthy();
+  });
+
+  it.each([
+    [{ passkey: true }, "Off. When on, it needs a passkey too."],
+    [{ passkey: false }, "Off. When on, it needs a passkey too, and passkeys are off."],
+    [{ owner_password: false, email_link: false }, "Off. The owner signs in with a passkey."],
+    [{ owner_password: false, mail_ready: false }, "Off. The owner signs in with a passkey."],
+    [{ owner_password: false, passkey: false }, "Off. The owner signs in with an email code."],
+    [
+      { owner_password: false, email_link: false, sso: { ...settings.sso, on: true } },
+      "Off. The owner signs in with a passkey or company SSO.",
+    ],
+    [{ owner_password: false, passkey: false, mail_ready: false }, "Off."],
+    [
+      { owner_password: false, password: true, passkey: false },
+      "On, but it needs a passkey too, and passkeys are off: no one can sign in with it.",
+    ],
+  ])("recommends beside the password only ways that are on: %o", async (extra, hint) => {
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, ...extra } }) });
+    renderWith(<SigninMethodsPanel methods={["email", "passkey"]} />, services);
+    expect(await screen.findByText(hint)).toBeTruthy();
+  });
+
+  it.each([{ methods: undefined }, { methods: ["email"] }])(
+    "does not promise a passkey unless the server offers it: %j",
+    async ({ methods }) => {
+      const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, owner_password: false } }) });
+      renderWith(<SigninMethodsPanel methods={methods} />, services);
+      await screen.findByRole("switch", { name: "Password" });
+      expect(screen.getByText("Off. The owner signs in with an email code.")).toBeTruthy();
+    },
+  );
+
+  it("says members cannot use passkeys while company SSO is required", async () => {
+    const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, sso: { on: true, only: true } } }) });
+    renderWith(<SigninMethodsPanel />, services);
+    await screen.findByRole("switch", { name: "Passkeys" });
+    expect(screen.getByText("Members can't sign in with a passkey while company SSO is required.")).toBeTruthy();
   });
 
   it("shows a pending email address and resends its verification email", async () => {

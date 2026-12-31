@@ -94,7 +94,8 @@ func handleRemovalIsTold(t *testing.T, e *testkit.Env, who kernel.OwnerID) {
 	if s := fmt.Sprintf("%+v", mine); !strings.Contains(s, "handle_removed") || !strings.Contains(s, "@mai.boss") {
 		t.Errorf("security log %s", s)
 	}
-	if m := e.Mail.Last(); m.To != "mai.boss@example.com" || !strings.Contains(m.Text, "@mai.boss") {
+	if m := e.Mail.Last(); m.To != "mai.boss@example.com" || !strings.Contains(m.Text, "@mai.boss") ||
+		!strings.Contains(m.Text, "you are offered another one") || strings.Contains(m.Text, "You have another") {
 		t.Errorf("mail %+v", m)
 	}
 }

@@ -353,7 +353,7 @@ peopleTest("an admin takes a @name away, and its owner is told which one is kept
   await expect(ask).toBeHidden();
   await app.become(bad.token);
   await app.settings("people");
-  await expect(page.getByText(/An admin removed @bad\.word\. You're @\S+ now\./)).toBeVisible();
+  await expect(page.getByText(/An admin removed @bad\.word\. @\S+ is reserved for you instead\./)).toBeVisible();
 });
 
 test("the first owner of a server sees the screen as its owner", async ({ browser }) => {
