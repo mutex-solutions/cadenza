@@ -18,7 +18,9 @@ import {
   type CommentsHost,
   type HeadingButtons,
   type Marker,
+  type Markdown,
   type PostViewer,
+  type View,
 } from "@cadenza/viewer";
 import { useFileLinks } from "../member/useMembership.ts";
 import { untilLoaded } from "../../../app/staleChunks.ts";
@@ -44,8 +46,14 @@ function withText(host: CommentsHost, text: HeadingButtons | undefined): Comment
   return text ? { ...host, taken: text.labels } : host;
 }
 
+/** The text of a post that is a filled note: it names its files as a canvas's own text does. */
+function noteHtml(post: PostView): string {
+  const slots = post.attachments.flatMap((a) => (a.template === "note" && (a.data as Partial<View> | undefined)?.slots) || []);
+  return slots.map((slot) => (slot.value as Partial<Markdown> | undefined)?.html ?? "").join("");
+}
+
 function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean) {
-  const inline = inlineNames(post.summary_html ?? "");
+  const inline = inlineNames((post.summary_html ?? "") + noteHtml(post));
   if (hasInline)
     for (const { file } of post.attachments) {
       if (file && isDrawingFile(file) && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
@@ -64,6 +72,14 @@ function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean)
  */
 export function sceneOf(post: PostView, isDrawing: boolean) {
   return post.attachments.find(({ file: f }) => f?.drawing || (isDrawing && f && isDrawingFile(f)))?.file;
+}
+
+/**
+ * The text over a post. Of a drawing it is what somebody wrote beside it: the words inside it have no HTML, but in
+ * a copy or an opened file they come as this post's text, and nobody says which they are.
+ */
+function textOver(post: PostView, scene: boolean, isDrawing: boolean) {
+  return !scene || (isDrawing && post.summary) ? post.summary_html : undefined;
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
@@ -97,6 +113,7 @@ export function PostCard({
   const convert = actions?.convert;
   const source = sceneOf(post, !!actions?.drawing);
   const scene = !!source;
+  const above = textOver(post, scene, !!actions?.drawing);
   const keep = !!source && !source.drawing?.svg && actions?.edit;
   const kept = useRef(false);
   const hasInline = post.attachments.some((a) => a.file && isDrawingFile(a.file)) && !scene;
@@ -105,6 +122,7 @@ export function PostCard({
   const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
   const editInline = hasInline && actions?.note && (actions.pending ? "pending" : actions.edit);
   const box = useRef<HTMLDivElement>(null);
+  const placeInNotes = useRef<() => void>(undefined);
   const summary = useRef<HTMLDivElement>(null);
   const { inline, shown } = visibleAttachments(post, hasInline, !!actions?.opened && !!convert);
   const viewer = useRef<PostViewer | null>(null);
@@ -147,7 +165,8 @@ export function PostCard({
     headings.current = buttons && text ? commentHeadings(text, buttons, !shown.length) : undefined;
     const picture = source
       ? drawing(
-          { ...post, attachments: shown },
+          // The text above is read already, so the picture has its name only.
+          { ...post, ...(above ? { summary: undefined } : {}), attachments: shown },
           dark,
           resolveFile,
           async () => {
@@ -195,6 +214,7 @@ export function PostCard({
       ...(buttons ? { comments: withText(buttons, headings.current) } : {}),
     });
     viewer.current = v;
+    placeInNotes.current?.();
     onViewer(post.id, v, pages?.host.at?.page ?? first);
     return () => {
       onViewer(post.id, null);
@@ -216,7 +236,7 @@ export function PostCard({
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
       if (!file || file.block) return [];
-      if (!el || !hasInline || !isDrawingFile(file)) return [file];
+      if (!hasInline || !(el || inline.size) || !isDrawingFile(file)) return [file];
       const image = drawing(
         { ...post, attachments: [a] },
         dark,
@@ -234,9 +254,9 @@ export function PostCard({
     if (el && editInline && actions)
       for (const [img, file] of drawingsIn(el, all, post.summary ?? "")) marks.push(inlineEdit(img, file, actions, resolveFile, app));
     const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
-    if (el && inline.size)
+    const place = (root: HTMLElement) =>
       void placeInlineFiles(
-        el,
+        root,
         files,
         (hash, name) => previews.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name),
         (all, at, without) =>
@@ -246,6 +266,11 @@ export function PostCard({
             without,
           ),
       );
+    if (el && inline.size) place(el);
+    // The viewer draws a filled note later, and again whenever it draws the post.
+    placeInNotes.current = () => {
+      if (inline.size) box.current?.querySelectorAll<HTMLElement>('[data-template="note"]').forEach(place);
+    };
     return () => {
       for (const image of previews.values()) image?.close();
       previews.clear();
@@ -277,9 +302,9 @@ export function PostCard({
           {post.title}
         </h2>
       </div>
-      {!scene && post.summary_html && (
+      {above && (
         <div key={(dark ? paper : "") + String(editInline)} ref={summary} lang={post.lang}>
-          <Html className="post-summary" html={post.summary_html} tableName={post.title} />
+          <Html className="post-summary" html={above} tableName={post.title} />
         </div>
       )}
       <div className={scene ? "post-body draw-picture" : "post-body"} lang={post.lang} ref={box} />

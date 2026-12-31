@@ -14,7 +14,7 @@ export { pagesInAddress } from "./address.ts";
 export { backCloses } from "./back.ts";
 export { opensPicture, opensVideo } from "./opener.ts";
 export type { Marker, PostViewer } from "./core.ts";
-export type { CommentsHost } from "./types.ts";
+export type { CommentsHost, Markdown, View } from "./types.ts";
 
 // Vite splits these into their own chunks, loaded only when a chart, diagram, web page or picture scrolls into view,
 // or a post has pages.

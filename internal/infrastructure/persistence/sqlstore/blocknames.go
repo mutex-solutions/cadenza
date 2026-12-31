@@ -27,7 +27,7 @@ func AttachmentNames(a library.Attachment) string {
 	parts := []string{a.Template}
 	if a.Template == template.LayoutName {
 		parts[0] = "pages"
-	} else {
+	} else if a.Template != "" { // other data has names nobody chose
 		parts = append(parts, objectKeys(a.Data)...)
 	}
 	parts = append(parts, template.ViewTitle(a.View))

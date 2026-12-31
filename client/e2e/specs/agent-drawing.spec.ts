@@ -55,3 +55,32 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
     }
   }
 });
+
+const stop = { id: "s", type: "text", text: "Station", x: 40, y: 30, width: 90, height: 25, fontSize: 20, fontFamily: 5 };
+
+test("shows the words an agent gave beside a drawing", async ({ app, page }) => {
+  const machine = app.agentMachine("s1");
+  const file = await machine.file(sessions.s1, "way.excalidraw", JSON.stringify({ type: "excalidraw", elements: [stop] }));
+  const text = await machine.file(sessions.s1, "way.md", "How a **parcel** travels.\n\n![Way](way.excalidraw)\n");
+  const { thread } = await app.agent("s1").json<{ thread: string }>(["post", text, file, "--title", "Way"]);
+  await page.goto(`/a/${thread}`);
+  await expect(page.locator(".post-summary")).toHaveText("How a parcel travels.");
+  await expect(page.locator(".post-summary img")).toHaveCount(0);
+  const image = page.locator(".cz-pick-area img");
+  await expect(image).toHaveAttribute("alt", "Way · version 1");
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+});
+
+test("draws a drawing where an agent's note names it, and not below again", async ({ app, page }) => {
+  const machine = app.agentMachine("s1");
+  const file = await machine.file(sessions.s1, "map.excalidraw", JSON.stringify({ type: "excalidraw", elements: [stop] }));
+  const data = JSON.stringify({ body: "Trip.\n\n![Map](map.excalidraw)\n\nAfter the map." });
+  const { thread } = await app
+    .agent("s1")
+    .json<{ thread: string }>(["post", file, "--title", "Trip", "--template", "note", "--data", data]);
+  await page.goto(`/a/${thread}`);
+  const image = page.locator('img[alt="Map"]');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator(".cz-attachment")).toHaveCount(1);
+  await expect(page.getByText("Download")).toHaveCount(0);
+});

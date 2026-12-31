@@ -82,10 +82,14 @@ func parts(kind, ref string, places []place) []SearchPart {
 }
 
 // attachmentPlaces are the places of one filled template. A plain file has
-// none: its bytes are not in the database. Data that is not what a template
+// none: its bytes are not in the database. Only a drawing with a text beside
+// it brings the words inside it. Data that is not what a template
 // stores is taken as one place, or as nothing when it is no JSON.
 func attachmentPlaces(a library.Attachment) []place {
-	if a.Template == "" || len(a.Data) == 0 {
+	if a.Template == "" {
+		return []place{{text: []string{a.WordsInside()}}}
+	}
+	if len(a.Data) == 0 {
 		return nil
 	}
 	var data map[string]any
