@@ -115,7 +115,8 @@ describe("several agents on one artifact", () => {
     expect(screen.getByTestId("dismiss-review")).toBeEnabled();
     await fireEvent.press(screen.getByRole("button", { name: "Send to Claude Code on laptop" }));
     await fireEvent.press(screen.getByTestId("approve"));
-    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Approved. Sent to Claude Code on laptop", expect.anything()));
+    const message = "Approved. Sent to Claude Code on laptop";
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith(message, expect.any(Function), undefined, expect.any(Function)));
   });
   it("lets you dismiss a review that nobody can take, and not one its agent waits for", async () => {
     const review = { review: true, post_id: "p1" };

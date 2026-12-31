@@ -167,13 +167,13 @@ function sessionsFor(asked: readonly Asked[], { goesOf, commentGoes }: Answering
 }
 
 /** Takes an answer back, also with the Undo of the line that says it was sent. */
-function useTakeBack(threadId: string) {
+export function useTakeBack(threadId: string) {
   const { client, sync } = useApp();
   const { toast } = useShell();
   const refresh = () => sync.refreshThread(threadId);
   const takeBack = (reply: string) => client.call("reply-take-back", { params: { id: reply } });
-  const sent = (text: string, { reply }: ReplyOutput) => {
-    const undo = () => void takeBack(reply).then(refresh, (e: unknown) => toast(errorText(e)));
+  const sent = (text: string, { reply }: ReplyOutput, onUndo: () => void = refresh) => {
+    const undo = () => void takeBack(reply).then(onUndo, (e: unknown) => toast(errorText(e)));
     toast(text, undo, undefined, (remove) => {
       const check = () => {
         if (sync.getState().threads[threadId]?.replies.some((r) => r.id === reply && r.delivered)) remove();

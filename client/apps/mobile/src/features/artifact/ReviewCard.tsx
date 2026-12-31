@@ -23,9 +23,8 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { FileRef, PostView, QuestionView } from "@cadenza/app-transport/api";
-import { useShell } from "../../app/shell";
 import { useSendError } from "../../app/useWhenBack";
-import { errorText, useApp } from "../../context";
+import { useApp } from "../../context";
 import { haptics } from "../../native/haptics";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -44,7 +43,7 @@ import { wordsPlace } from "./attach/attaching";
 import { useAttached } from "./attach/useAttached";
 import { cardStyles } from "./cardStyles";
 import { CommentRows } from "./questions/CommentRows";
-import { ALL } from "./questions/useAnswering";
+import { ALL, useTakeBack } from "./questions/useAnswering";
 import type { Questions } from "./questions/useQuestions";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useWords, useWordsStore } from "./useWords";
@@ -57,6 +56,7 @@ type Verdict = "approve" | "request_changes";
  * back until the agent picks it up. again sends it as a correction of a decision the agent already has.
  */
 export function ReviewCard(props: {
+  threadId: string;
   q: QuestionView;
   agent: string;
   onDone: () => void;
@@ -74,7 +74,7 @@ export function ReviewCard(props: {
 }) {
   const { colors } = useTheme();
   const { client } = useApp();
-  const { toast } = useShell();
+  const { sent } = useTakeBack(props.threadId);
   const { q, questions } = props;
   const { owner, answering } = useContext(WritersContext);
   const agent = agentLabel(props.agent);
@@ -179,10 +179,7 @@ export function ReviewCard(props: {
       );
       attached.sent();
       haptics.success();
-      toast(
-        props.again ? answerWords.correctionSent(agent) : done,
-        () => void client.call("reply-take-back", { params: { id: out.reply } }).then(props.onDone, (e: unknown) => toast(errorText(e))),
-      );
+      sent(props.again ? answerWords.correctionSent(agent) : done, out, props.onDone);
     });
   };
 

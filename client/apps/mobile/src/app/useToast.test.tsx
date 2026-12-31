@@ -173,3 +173,65 @@ describe("useToast", () => {
     expect(result.current.toast?.text).toBe("Work stays");
   });
 });
+
+async function watched(readerOn = false, delivered = false) {
+  reader.mockResolvedValue(readerOn);
+  const { result, unmount } = await renderHook(useToast);
+  const undo = jest.fn();
+  const stop = jest.fn();
+  let remove: () => void;
+  await act(async () =>
+    result.current.show("Sent", undo, undefined, (gone) => {
+      remove = gone;
+      if (delivered) gone();
+      return stop;
+    }),
+  );
+  return { result, unmount, undo, stop, deliver: () => act(async () => remove()) };
+}
+
+it("ignores a late press on a removed Undo without closing the message", async () => {
+  const t = await watched();
+  const press = t.result.current.toast!.undo!;
+  await t.deliver();
+  await act(async () => press());
+  expect(t.undo).not.toHaveBeenCalled();
+  expect(t.result.current.toast?.text).toBe("Sent");
+  await pass(TOAST_MS);
+  expect(t.result.current.toast).toBeNull();
+  expect(t.stop).toHaveBeenCalledTimes(1);
+});
+
+it("does not bring Undo back when the screen reader answers after delivery", async () => {
+  const t = await watched(true, true);
+  expect(t.result.current.toast?.text).toBe("Sent");
+  expect(t.result.current.toast?.undo).toBeUndefined();
+  await pass(TOAST_MS);
+  expect(t.result.current.toast).toBeNull();
+});
+
+it("keeps the screen reader's Close after Undo goes away", async () => {
+  const t = await watched(true);
+  await t.deliver();
+  await pass(TOAST_MS);
+  expect(t.result.current.toast?.text).toBe("Sent");
+  expect(t.result.current.toast?.undo).toBeUndefined();
+  await act(async () => t.result.current.toast?.close?.());
+  expect(t.result.current.toast).toBeNull();
+});
+
+it("stops watching on replacement and ignores late delivery of the first message", async () => {
+  const t = await watched();
+  const later = jest.fn();
+  await act(async () => t.result.current.show("Archived", later));
+  expect(t.stop).toHaveBeenCalledTimes(1);
+  await t.deliver();
+  await act(async () => t.result.current.toast?.undo?.());
+  expect(later).toHaveBeenCalledTimes(1);
+});
+
+it("stops watching on unmount", async () => {
+  const t = await watched();
+  await t.unmount();
+  expect(t.stop).toHaveBeenCalledTimes(1);
+});

@@ -137,6 +137,7 @@ export function AnsweredCard(props: { card: Answered; agent: string; posts: Post
       </View>
       {again && !ended ? (
         <ReviewCard
+          threadId={reply.thread}
           q={question}
           agent={props.agent}
           has={reply.to}
