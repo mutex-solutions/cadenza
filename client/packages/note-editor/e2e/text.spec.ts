@@ -220,7 +220,7 @@ test("pasted text goes in as text, with its lines", async ({ page }) => {
   await expect(page.getByRole("checkbox")).toHaveCount(1);
 });
 
-for (const how of ["paste", "drop", "keyboard"] as const) {
+for (const how of ["paste", "drop", "keyboard", "insert"] as const) {
   test(`text with line ends of other systems goes in as lines, and one undo takes it back: ${how}`, async ({ page }) => {
     await open(page);
     for (const [given, want] of [
@@ -231,6 +231,7 @@ for (const how of ["paste", "drop", "keyboard"] as const) {
       await focus(page);
       await select(page, 1);
       if (how === "keyboard") await page.keyboard.insertText(given);
+      else if (how === "insert") await page.evaluate((words) => window.noteTest!.insert(words), given);
       else
         await surface(page).evaluate(
           (el, [kind, words]) => {

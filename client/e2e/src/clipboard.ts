@@ -48,3 +48,13 @@ export async function pasteItems(page: Page, items: Record<string, string>): Pro
   );
   await page.keyboard.press("ControlOrMeta+v");
 }
+
+/** Copies all of another page with the keys. The page it is for has the focus again afterwards. */
+export async function copyFrom(page: Page, html: string): Promise<void> {
+  const other = await page.context().newPage();
+  await other.setContent(html);
+  await other.keyboard.press("ControlOrMeta+a");
+  await other.keyboard.press("ControlOrMeta+c");
+  await other.close();
+  await page.bringToFront();
+}

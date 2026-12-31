@@ -1,5 +1,6 @@
 import { isGone } from "@cadenza/app-state";
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import type { Paste } from "./pastedText.ts";
 import { typedAhead, type TypedAhead } from "./typedAhead.ts";
 import type { Note } from "./useNote.ts";
 
@@ -7,10 +8,15 @@ import type { Note } from "./useNote.ts";
 const TYPING_MS = 2_000;
 
 /** Gives the editor the keyboard as soon as it stands, with what was typed until then. */
-export function useTypedAhead(note: Note, vim: boolean, addFiles: (files: File[]) => void): RefObject<TypedAhead | undefined> {
+export function useTypedAhead(
+  note: Note,
+  vim: boolean,
+  addFiles: (files: File[]) => void,
+  paste: Paste,
+): RefObject<TypedAhead | undefined> {
   const typed = useRef<TypedAhead>(undefined);
-  const now = useRef({ vim, addFiles, locked: note.locked });
-  now.current = { vim, addFiles, locked: note.locked };
+  const now = useRef({ vim, addFiles, paste, locked: note.locked });
+  now.current = { vim, addFiles, paste, locked: note.locked };
   useLayoutEffect(() => {
     if (note.phase === "loading" && !typed.current?.open) typed.current = typedAhead();
     if (note.phase !== "load-error") return;
@@ -28,8 +34,8 @@ export function useTypedAhead(note: Note, vim: boolean, addFiles: (files: File[]
   const locked = note.locked();
   useLayoutEffect(() => {
     if (!shown) return;
-    const { vim, addFiles } = now.current;
-    if (typed.current?.open) void typed.current.into(shown, vim, addFiles, now.current.locked);
+    const { vim, addFiles, paste } = now.current;
+    if (typed.current?.open) void typed.current.into(shown, vim, addFiles, now.current.locked, paste);
     else if (given.current !== shown) shown.focus();
     given.current = shown;
   }, [shown, locked]);
