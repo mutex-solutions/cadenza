@@ -160,7 +160,8 @@ func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target, ro
 		return nil // sent to the same handle: the sender's server may have lost the first answer
 	}
 	return kernel.Conflict("@%s already has a copy of this", to.person.Handle).
-		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
+		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again").
+		ForLog("the person already has a copy of this")
 }
 
 // holds refuses a copy for an audience this server can't show it to.

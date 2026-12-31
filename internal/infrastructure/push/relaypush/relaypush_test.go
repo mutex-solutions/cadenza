@@ -255,6 +255,8 @@ func TestGoneAndForeignHandles(t *testing.T) {
 	other := register(t, srv, "someone-else", "native-3")
 	if _, err := s.Send(ctx, other, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("a handle made for another server is refused: %v", err)
+	} else if got := kernel.LogText(err); got != "push relay answered 403" {
+		t.Fatalf("the log says %q of %v", got, err)
 	}
 	if _, err := s.Send(ctx, json.RawMessage(`"x"`), notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("bad token: %v", err)

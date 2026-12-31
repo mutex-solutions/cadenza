@@ -28,7 +28,7 @@ func (s *Service) RemoveHandle(ctx context.Context, actor, id kernel.OwnerID, ha
 	if err != nil || email == "" {
 		return err
 	}
-	s.mail(ctx, handleMail(email, handle, s.d.Config.PublicURL))
+	s.mail(ctx, "the email about a removed @name", handleMail(email, handle, s.d.Config.PublicURL))
 	return nil
 }
 

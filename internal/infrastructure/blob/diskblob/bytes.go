@@ -34,12 +34,12 @@ func (s *Store) ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, err
 // WriteBlob stores bytes from an opened .cadenza file. Like an upload, they
 // are kept only when their size and SHA-256 are the ones given.
 func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error {
-	_, endSpan := tracework.Start(ctx, "storage.write")
+	ctx, endSpan := tracework.Start(ctx, "storage.write")
 	defer endSpan()
 	if !media.ValidSHA256(sha256) {
 		return kernel.Invalid("diskblob: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
-	if _, msg := s.store(r, sha256, size, ""); msg != "" {
+	if _, msg := s.store(ctx, r, sha256, size, ""); msg != "" {
 		return kernel.Invalid("storing %s: %s", sha256, msg)
 	}
 	return nil

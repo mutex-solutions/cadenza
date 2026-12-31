@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 )
 
@@ -37,7 +37,10 @@ func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		a.signinFailed(w, r, kernel.Unauthorized("the provider did not sign you in (%s)", clipText(e, 64)).WithReason(kernel.ReasonSSORefused))
+		if !errorCode.MatchString(e) {
+			e = "no error code"
+		}
+		a.signinFailed(w, r, kernel.Unauthorized("the provider did not sign you in (%s)", e).WithReason(kernel.ReasonSSORefused))
 		return
 	}
 	g, next, err := a.d.Signin.SSOFinish(r.Context(), a.client(w, r, false), q.Get("state"), q.Get("code"))
@@ -49,12 +52,15 @@ func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // next is a path on this server (access.safeReturn)
 }
 
+// errorCode is a provider's code for a failed sign-in, such as access_denied.
+// Anything else in its place is somebody's own words.
+var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
 func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {
-	log := tracework.Log(r.Context(), a.d.Log)
 	if kernel.Is(err, kernel.KindInternal) {
-		log.Error("SSO sign-in failed", "error", err)
+		a.d.Log.ErrorContext(r.Context(), "SSO sign-in failed", "error", err)
 	} else {
-		log.Info("SSO sign-in failed", "error", err)
+		a.d.Log.InfoContext(r.Context(), "SSO sign-in failed", "error", err)
 	}
 	code := "failed"
 	var ke *kernel.Error
@@ -66,11 +72,4 @@ func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {
 		to += "&company=" + url.QueryEscape(kernel.ClipChars(refused.HostedDomain, 100))
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
-}
-
-func clipText(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }

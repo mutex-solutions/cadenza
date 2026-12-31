@@ -81,7 +81,8 @@ func keepFiles(ctx context.Context, r Repo, c *Copy) error {
 	for _, f := range refs {
 		if slices.Contains(missing, f.SHA256) {
 			return kernel.Invalid("file %q (%s) is no longer stored", f.Name, f.SHA256[:12]).
-				WithFix("send it again; if that fails too, add the file to the artifact again first")
+				WithFix("send it again; if that fails too, add the file to the artifact again first").
+				ForLog("a file (%s) is no longer stored", f.SHA256[:12])
 		}
 	}
 	return nil

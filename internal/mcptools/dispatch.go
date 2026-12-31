@@ -53,7 +53,7 @@ func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, 
 	s.inputs[tool.Name] = schema
 	operation := "usecase." + tool.Name
 	mcp.AddTool(s.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (result *mcp.CallToolResult, _ any, _ error) {
-		defer recoverTool(tool.Name, &result)
+		defer recoverTool(ctx, tool.Name, &result)
 		ctx, end := tracework.Start(ctx, operation)
 		defer end()
 		b := s.caller(ctx)
@@ -66,9 +66,9 @@ func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, 
 
 // The SDK runs tools in its own goroutines. Only the registered name is safe
 // to log: even the panic value may contain the caller's data.
-func recoverTool(name string, result **mcp.CallToolResult) {
+func recoverTool(ctx context.Context, name string, result **mcp.CallToolResult) {
 	if recover() != nil {
-		slog.Error("MCP tool panicked", "tool", name)
+		slog.ErrorContext(ctx, "MCP tool panicked", "tool", name)
 		*result = Result(nil, kernel.Internal(nil, "the tool failed").WithFix("check what changed before trying again"))
 	}
 }

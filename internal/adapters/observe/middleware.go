@@ -33,8 +33,9 @@ func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) 
 			id = newID()
 		}
 		w.Header().Set(spec.HeaderRequestID, id)
+		r = r.WithContext(withRequestID(r.Context(), id))
 		rec := &recorder{ResponseWriter: w}
-		defer func() {
+		defer func() { //nolint:contextcheck // it reads the request's own context
 			if p := recover(); p != nil {
 				if p == any(http.ErrAbortHandler) {
 					if m.Work != nil {

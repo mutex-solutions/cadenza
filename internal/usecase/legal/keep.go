@@ -109,7 +109,7 @@ func (s *Service) makeRoom(ctx context.Context) error {
 		}
 		if dropped {
 			s.d.Log.WarnContext(ctx, "a report was dropped: its address shows nothing, and there are too many such reports",
-				"report", r.ID, "reason", r.Reason, "path", r.Path, "created_at", r.CreatedAt)
+				"report", r.ID, "reason", r.Reason, "page", r.pageKind(), "created_at", r.CreatedAt)
 		}
 	}
 	return nil
@@ -140,7 +140,7 @@ func (s *Service) keepNotice(ctx context.Context, r *Report, missing bool) error
 		return s.store(ctx, r, missing)
 	}
 	s.d.Log.WarnContext(ctx, "a legal notice was not stored: its page has too many open ones; the sender was told to write to the operator",
-		"reason", r.Reason, "path", r.Path, "open", open)
+		"reason", r.Reason, "page", r.pageKind(), "open", open)
 	return kernel.Conflict("your report was not stored: this page already has %d legal notices waiting for a decision", open).
 		WithFix("%s", s.writeInstead()).WithReason(kernel.ReasonTooMany)
 }

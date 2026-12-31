@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -407,7 +408,7 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 		return out, err
 	}
 	if entry.Status == notifydomain.StatusFailed {
-		s.log.WarnContext(ctx, "notification failed", "device", d.ID, "provider", d.Provider, "error", entry.Error)
+		s.log.WarnContext(ctx, "notification failed", "device", d.ID, "provider", d.Provider, "error", cmp.Or(err, errors.New(entry.Error)))
 	}
 	return out, nil
 }

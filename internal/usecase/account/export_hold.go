@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -18,10 +19,10 @@ type heldWriter struct {
 
 // hold returns a writer that holds back what goes to w. Where no temporary
 // file can be made it holds nothing back.
-func hold(w io.Writer, log *slog.Logger) *heldWriter {
+func hold(ctx context.Context, w io.Writer, log *slog.Logger) *heldWriter {
 	tmp, err := os.CreateTemp("", "cadenza-export-*.zip")
 	if err != nil {
-		log.Warn("no temporary file for an export: the database is read as slowly as the client reads", "error", err)
+		log.WarnContext(ctx, "no temporary file for an export: the database is read as slowly as the client reads", "error", err)
 		return &heldWriter{to: w}
 	}
 	// Without its name nothing is left when the server is killed. Where an open

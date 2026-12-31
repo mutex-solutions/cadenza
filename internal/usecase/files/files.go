@@ -420,7 +420,8 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, sessionID s
 // to be the caller's.
 func NotUploaded(ref media.FileRef) error {
 	err := kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
-		WithFix("upload it first: cadenza does this for you; retry the command")
+		WithFix("upload it first: cadenza does this for you; retry the command").
+		ForLog("a file (%s) is not uploaded", ref.SHA256[:12])
 	err.Reason = kernel.ReasonNotUploaded
 	return err
 }

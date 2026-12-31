@@ -3,6 +3,7 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -162,7 +163,10 @@ type Error struct {
 	// RetryAfter, when set, is how long to wait before trying again (a
 	// rate limit, or storage that is briefly busy).
 	RetryAfter time.Duration
-	Err        error // wrapped cause, never shown to callers
+	// Log, when set, is what the server's log says in place of this error:
+	// its text repeats another server's words, or names a person or a file.
+	Log string
+	Err error // wrapped cause, never shown to callers
 }
 
 func (e *Error) Error() string {
@@ -174,6 +178,36 @@ func (e *Error) Error() string {
 		s += ": " + e.Err.Error()
 	}
 	return s
+}
+
+// ForLog returns a copy of e with what the log says in its place.
+func (e *Error) ForLog(format string, args ...any) *Error {
+	c := *e
+	c.Log = fmt.Sprintf(format, args...)
+	return &c
+}
+
+// LogText is err for the server's log: its text, with Log where an error in
+// it has one.
+func LogText(err error) string {
+	text := err.Error()
+	var visit func(error)
+	visit = func(err error) {
+		if e, ok := err.(*Error); ok && e.Log != "" { //nolint:errorlint // each error of the tree is looked at by itself
+			text = strings.ReplaceAll(text, e.Error(), e.Log)
+			return
+		}
+		switch e := err.(type) { //nolint:errorlint // this walks the tree
+		case interface{ Unwrap() error }:
+			visit(e.Unwrap())
+		case interface{ Unwrap() []error }:
+			for _, one := range e.Unwrap() {
+				visit(one)
+			}
+		}
+	}
+	visit(err)
+	return text
 }
 
 func (e *Error) Unwrap() error { return e.Err }
