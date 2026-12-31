@@ -139,6 +139,23 @@ export default tseslint.config(
     rules: { "no-restricted-syntax": ["error", askedInOnePlace] },
   },
   {
+    // With one such import Playwright loads no spec at all, and no browser test runs.
+    files: ["e2e/specs/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@cadenza/app-state",
+              message: "Node can't load its index. Compare with the server and the page, or import an entry of its own.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Playwright fixtures pass values on with a function named `use`, and a
     // fixture that needs no other fixture takes `{}`: neither is React.
     files: ["e2e/**"],
