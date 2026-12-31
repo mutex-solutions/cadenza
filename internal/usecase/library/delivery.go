@@ -43,6 +43,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	if err != nil {
 		return out, err
 	}
+	files := s.diffFiles(ctx, a.Owner)
 	for i := range reps {
 		var q *Question
 		if id := reps[i].QuestionID; id != "" {
@@ -53,7 +54,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 			reps[i].inbox = &info
 			q = &Question{Text: info.Text, Detail: QuestionDetail{Key: info.Key}}
 		}
-		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q)
+		resp, err := s.toResponse(ctx, a.Owner, &reps[i], q, files)
 		if err != nil {
 			return out, err
 		}

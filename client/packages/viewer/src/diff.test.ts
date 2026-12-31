@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import cases from "../../../../internal/template/testdata/diff-files.json";
 import { parseDiff } from "./diff.ts";
 
 describe("parseDiff", () => {
@@ -35,5 +36,10 @@ describe("parseDiff", () => {
       ["add", 11],
       ["add", 12],
     ]);
+  });
+
+  it.each(cases)("says which file a line is in: $name", ({ diff, lines }) => {
+    const rows = parseDiff(diff).filter((r) => r.old ?? r.new);
+    expect(rows.map((r) => ({ line: r.new ?? r.old, side: r.new ? "new" : "old", file: r.file ?? "", text: r.text }))).toEqual(lines);
   });
 });

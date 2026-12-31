@@ -48,7 +48,7 @@ var memberGets = map[string]string{
 	"thread-view replies":                               "id kind thread post question question_text correction choice text verdict decision note skipped key spot files extra artifacts created_at agent_reply agent_reply_at delivered session_ended to author send_id mentions",
 	"thread-view replies.mentions":                      "field start end",
 	"thread-view replies.author":                        "handle name server looks_like was was_until used_before used_before_until agent you",
-	"thread-view replies.spot":                          "attachment block line side x y w h time_ms quote",
+	"thread-view replies.spot":                          "attachment block line side file x y w h time_ms quote",
 	"thread-view replies.files":                         "sha256 size type name preview_sha256 width height drawing block",
 	"thread-view replies.files.block":                   "name title version",
 	"thread-view replies.files.drawing":                 "svg svg_dark png inside box shapes",

@@ -233,6 +233,7 @@ type Spot struct {
 	Block      string  `json:"block,omitempty"`   // block or slot name
 	Line       int     `json:"line,omitempty"`    // code, diff: 1-based line
 	Side       string  `json:"side,omitempty"`    // diff: "old" or "new"
+	File       string  `json:"file,omitempty"`    // diff of several files: the one the line is in, by its new name
 	X          float64 `json:"x,omitempty"`       // image, webpage: 0..1 of width
 	Y          float64 `json:"y,omitempty"`       // image, webpage: 0..1 of height
 	W          float64 `json:"w,omitempty"`       // optional area width, 0..1

@@ -85,7 +85,7 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 		v.Questions = append(v.Questions, qv)
 		keys[qs[i].ID] = qs[i].Detail.Key
 	}
-	if v.Replies, err = replyViews(ctx, reps, keys, who, reader); err != nil {
+	if v.Replies, err = replyViews(ctx, reps, s.diffFiles(ctx, owner, posts...), keys, who, reader); err != nil {
 		return ThreadView{}, err
 	}
 	return v, nil
@@ -107,9 +107,8 @@ func postViews(thread *Thread, posts []Post, qs []Question, who *refs, reader ke
 }
 
 // replyViews lists replies oldest first. Only the sender sees the receipt.
-func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *refs, reader kernel.OwnerID) ([]ReplyView, error) {
+func replyViews(ctx context.Context, reps []Reply, files diffFiles, keys map[string]string, who *refs, reader kernel.OwnerID) ([]ReplyView, error) {
 	out := []ReplyView{}
-	var err error
 	answered := map[string]bool{} // replies come oldest first
 	for i := range reps {
 		r := &reps[i]
@@ -117,8 +116,12 @@ func replyViews(ctx context.Context, reps []Reply, keys map[string]string, who *
 		if r.Kind == librarydomain.ReplyAnswer {
 			answered[r.QuestionID] = true
 		}
+		spot, err := files.spot(r)
+		if err != nil {
+			return nil, err
+		}
 		rv := ReplyView{Response: Response{ID: r.ID, Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID,
-			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: r.Spot, Extra: r.Extra,
+			QuestionID: r.QuestionID, Correction: again, Choice: r.Choice, Text: r.Text, Verdict: r.Verdict, Spot: spot, Extra: r.Extra,
 			Decision: r.Decision, Note: r.Note, Skipped: r.Skipped, Key: keys[r.QuestionID],
 			Artifacts: r.Artifacts, CreatedAt: kernel.Millis(r.CreatedAt)}, AgentReply: r.AgentReply, Delivered: r.DeliveredAt != nil, AuthorID: r.Author, AuthorAgent: r.AuthorAgent,
 		}
