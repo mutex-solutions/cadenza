@@ -1,7 +1,6 @@
 package notify
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -164,9 +163,6 @@ func (n note) where() string {
 	return ""
 }
 
-// quoteSigns are all that look like the end of a quote.
-var quoteSigns = regexp.MustCompile(`["\x{02ba}\x{02dd}\x{02ee}\x{201c}-\x{201f}\x{2033}\x{2036}\x{275d}\x{275e}\x{301d}-\x{301f}\x{ff02}]`)
-
 // computer is a computer's name in quotes, "" if it has none. A program may have
 // suggested it, so no sign of it ends the quote and reads as Cadenza's own words.
 func computer(name string) string {
@@ -174,7 +170,7 @@ func computer(name string) string {
 	if name == "" {
 		return ""
 	}
-	return "“" + quoteSigns.ReplaceAllString(name, "'") + "”"
+	return "“" + kernel.WithinQuotes(name) + "”"
 }
 
 // known names w where who and where show: push services read that, so never in

@@ -134,7 +134,7 @@ func TestKeyHelpExplainsProgramComparison(t *testing.T) {
 // What the help says of the input, of variables and of files is what the tests of
 // those show.
 func TestKeyHelpSaysWhatACommandGets(t *testing.T) {
-	for _, s := range []string{"A command gets no input from you.", "With --input it does", "Only names of a secret or a login are", "in a container or a sandbox on Linux the key ends with\n  whoever asked", "Elsewhere a running command goes on until it ends, Stop or the end of the time.", "-- env NAME=VALUE PROGRAM", "Without --submit no button is pressed."} {
+	for _, s := range []string{"A command gets no input from you.", "With --input it does", "Only names of a secret or a login are", "in a container or a sandbox on Linux the key ends with\n  whoever asked", "Elsewhere a running command goes on until it ends, Stop or the end of the time.", "-- env NAME=VALUE PROGRAM", "Without --submit no button is pressed.", "-I hides the packages of pip --user"} {
 		if !strings.Contains(keyHelp, s) {
 			t.Errorf("the help doesn't say %q", s)
 		}

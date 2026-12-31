@@ -66,8 +66,9 @@ const keyTooLarge = "too_large"
 
 type keyReply struct {
 	ID, Error string
-	Script    string // with unclear and shut; with unsure the word, with through the program, with no_folder that one, with unfit the whole sentence
-	By        string // with unclear: the interpreter to name instead, "" if that isn't known; with unsure: the one whose option the word is, "" if it is none
+	Script    string     // with unclear and shut; with unsure the word, with through the program, with no_folder that one, with unfit the whole sentence
+	By        string     // with unclear: the interpreter to name instead, "" if that isn't known; with unsure: the one whose option the word is, "" if it is none
+	Why       launch.Why // with unsure: what works instead
 	Execute   bool
 	Got       []string // with Execute: names of variables the program gets by the question
 	Notes     []string // what the agent should know before anybody is asked

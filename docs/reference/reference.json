@@ -4726,7 +4726,7 @@
       },
       {
         "name": "CADENZA_AGENT_KEYS",
-        "description": "`off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on."
+        "description": "`off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on. `0`, `false` and `no` do the same, in any case; a word it doesn't know is refused."
       }
     ],
     "installer": [
