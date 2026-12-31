@@ -10,7 +10,11 @@ import (
 // that got a no.
 func (r *run) agentShares(ctx context.Context) {
 	free := r.people[1]
-	name, _ := r.namedHost(ctx, free)
+	name, here := r.namedHost(ctx, free)
+	if !older(r.options.release, "v0.3.25") {
+		// Agents ask first on this server until its owner lets them publish.
+		r.do(ctx, free.token, "POST", "/share-hosts/"+here, obj{"agents_may_publish": true})
+	}
 	id := r.agentWork(ctx, free.agents[0], "Trợ lý tự đăng")
 	out := r.shareAs(ctx, free.agents[0], id, name)
 	r.links = append(r.links, publicLink{text: "Trợ lý tự đăng", url: out.str("link"), live: true, owner: free})

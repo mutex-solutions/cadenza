@@ -43,6 +43,44 @@ const namesIn = (text: string) => {
   return [...prose.matchAll(new RegExp(mentionPattern, "gu"))].flatMap((m) => (m[1] ? [m[1]] : []));
 };
 
+// The rows shared with the server leave out names beside a backtick.
+it.each([
+  ["a|b|c\n-|-\n1 |x`@mail.de and @mai `", []],
+  ["a|b|c\n-|-\n1 |x`@mail.de` and @mai `", ["mai"]],
+  ["a|b\n-|-\n2|3\n1 |x`@mail.de` and @mai `", []],
+  ["a\n2. [x]x`@mail.de and @mai `", []],
+  ["- [foo @bao\n- x`@mail.de and @mai `", ["bao", "mai"]],
+  ["- [x]x`@mail.de and @mai `", ["mai"]],
+  ["- [x]x`@mail.de` and @mai `", []],
+  ["[x]x`@mail.de and @mai `", []],
+  ["[x]x`@mail.de` and @mai `", ["mai"]],
+  ["a |x`@mail.de and @mai `", []],
+  ["a |x`@mail.de` and @mai `", ["mai"]],
+  ["[foo @bao x`@mail.de and @mai `", ["bao"]],
+  ["[foo @bao x`@mail.de` and @mai `", ["bao", "mai"]],
+  ["- first\n\n  [x]x`@mail.de and @mai `", []],
+  ["- first\n\n  [x]x`@mail.de` and @mai `", ["mai"]],
+  ["> 1. [X]x`@mail.de and @mai `", ["mai"]],
+  ["> 1. [X]x`@mail.de` and @mai `", []],
+  ["-\n  [ ]x`@mail.de and @mai `", ["mai"]],
+  ["-\n  [ ]x`@mail.de` and @mai `", []],
+  ["- [x]x`@mail.de` @mai `", []],
+  ["- [x]@mai `note`", []],
+  ["- [x]x`@mail.de @mai", ["mai"]],
+  ["a|b\n-|-\n1 |x`@mail.de` and @mai `", []],
+  ["x`@mail.de and @mai here `", ["mai"]],
+  ["x`@mail.de` and @mai here `", []],
+  ["éx`@mail.de` @mai `", ["mai"]],
+  ["x`@mail.de-` @mai `", ["mai"]],
+  ["x`@mail` @mai `", ["mai"]],
+  ["a\tx`@mail.de` @mai `", ["mai"]],
+  ["\\*x`@mail.de` @mai `", ["mai"]],
+  ["\\\\*x`@mail.de` @mai `", []],
+  ["[ x`@mail.de` @mai `", ["mai"]],
+  ["www.`@mail.de and @mai `", ["mai"]],
+  ["|x`@mail.de` @mai `", []],
+])("reads a backtick in an email as the server does: %s", (text, names) => expect(namesIn(text)).toEqual(names));
+
 // The rows shared with the server leave out names that stand in a text of several lines.
 it.each([
   ["a bullet inside an empty bullet", "*\n  *\n    @mai", ["mai"]],
@@ -87,7 +125,23 @@ it("keeps names beside marks and tags that end with the word", () => {
 });
 
 it("reads a long text of marks and tags at once", () => {
-  for (const part of ["@mai**", "@mai<", "@mai<b>", "<b>\n", "\n\n<b", "<meta\n", " @mai*~_."]) {
+  for (const part of [
+    "@mai**",
+    "@mai<",
+    "@mai<b>",
+    "<b>\n",
+    "\n\n<b",
+    "<meta\n",
+    " @mai*~_.",
+    "_a",
+    "_a`",
+    "(a`@b.c-",
+    "\n- ",
+    "\n> 1",
+    "[a",
+    " www.a",
+    "\\",
+  ]) {
     const text = part.repeat(60_000 / part.length);
     const start = performance.now();
     [...text.matchAll(new RegExp(mentionPattern, "gu"))].length.toFixed();

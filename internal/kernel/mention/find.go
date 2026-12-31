@@ -41,11 +41,11 @@ func Find(markdown string) []Mention {
 			continue
 		}
 		rule := b.hasRule()
-		found := scanInline(b.text, defs, rule)
+		found := scanInline(b.text, defs, rule, b.firstInItem && (b.columns == 0 || b.head > 0))
 		table := len(b.text)
 		if b.columns > 0 {
 			table = b.from[b.head]
-			found = inCells(found, b.text, b.cells(), defs)
+			found = b.inCells(found, defs)
 		}
 		if rule {
 			found = outsideEmails(found, b.text, table)
@@ -74,10 +74,10 @@ func outsideEmails(found []Mention, text string, table int) []Mention {
 
 // inCells keeps the names that are also found when each table cell is read by
 // itself: a code span ends with its cell.
-func inCells(found []Mention, text string, cells []span, defs labels) []Mention {
+func (b *block) inCells(found []Mention, defs labels) []Mention {
 	alone := map[int]string{}
-	for _, c := range cells {
-		for _, m := range scanInline(text[c.from:c.end], defs, false) {
+	for i, c := range b.cells() {
+		for _, m := range scanInline(b.text[c.from:c.end], defs, false, i == 0 && b.firstInItem) {
 			alone[m.Start+c.from] = m.Handle
 		}
 	}
