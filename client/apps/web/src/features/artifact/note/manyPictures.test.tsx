@@ -199,3 +199,24 @@ it.each([true, false])("keeps the other device's pictures and reports omissions 
     expect(await screen.findByText(/their start/)).toBeTruthy();
   }
 });
+
+it.each([
+  { deleted: ["p1.png"], left: ["p1-2.png"] },
+  { deleted: ["p1-2.png"], left: ["p1.png"] },
+  { deleted: ["p1.png", "p1-2.png"], left: [] },
+])("of two pictures with the same contents, only that whose place was deleted goes: $deleted", async ({ deleted, left }) => {
+  const same = async (files: { name: string; type: string }[]) => files.map((f) => ({ ...ref(f), sha256: "same" }));
+  const { editor, view } = await open({}, { upload: same as Services["upload"] });
+  await act(() => ways.choosing(editor, [...pictures(1), ...pictures(1)]));
+  await waitFor(() => expect(placed(editor)).toEqual(["p1.png", "p1-2.png"]));
+  await pause();
+  expect(saved()).toEqual(["p1.png", "p1-2.png"]);
+  const text = deleted.reduce((now, name) => now.replace(`![Picture](${name})`, "gone"), editor.box.value);
+  await act(async () => editor.type(text));
+  await pause();
+  expect(saved()).toEqual(left);
+  view.unmount();
+  const again = await open({ draftId: [...server.drafts.keys()][0]! });
+  expect(again.editor.box.value).toBe(text);
+  expect([...server.drafts.values()][0]?.files.map((f) => f.name)).toEqual(left);
+});

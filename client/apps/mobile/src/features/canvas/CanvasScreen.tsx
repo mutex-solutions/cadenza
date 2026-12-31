@@ -213,7 +213,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
           <View style={styles.files}>
             <Text style={[styles.lbl, { color: colors.muted }]}>Attached</Text>
             {d.content.files.map((f) => (
-              <View key={f.sha256} style={[styles.file, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
+              <View key={`${f.sha256} ${f.name}`} style={[styles.file, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
                 <Text numberOfLines={1} style={[styles.fileName, { color: colors.text }]}>
                   {f.name}
                 </Text>
@@ -221,7 +221,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
                   label="Remove"
                   accessibilityLabel={`Remove ${f.name}`}
                   disabled={busy}
-                  onPress={() => d.change({ files: d.content.files.filter((x) => x.sha256 !== f.sha256) })}
+                  onPress={() => d.change({ files: d.content.files.filter((x) => x !== f) })}
                 />
               </View>
             ))}
