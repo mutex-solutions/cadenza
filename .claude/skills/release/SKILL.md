@@ -19,7 +19,8 @@ description: >-
   stores review a new minor.
 - The releases of one minor share one **native side** of the phone app (`expo.runtimeVersion` in
   `client/apps/mobile/app.json`), so their fixes reach phones over the air, until a patch changes it and is a store
-  build of its own. A new minor is always a new store build.
+  build of its own. So does a new minor whose native side is the same;
+  another one is a new store build.
 
 | Tag | Hosted server | Phones | Latest, Homebrew |
 |---|---|---|---|
@@ -124,8 +125,9 @@ The examples below use v0.3 as the line and v0.3.5 as the release. Put in the re
 
 ## Start a new minor
 
-1. Check that `main` has the new minor in `client/apps/mobile/app.json`: `version` and `runtimeVersion` both `0.4.0`. If
-   not, get that merged to `main` first.
+1. Check that `main` has the new minor in `client/apps/mobile/app.json`: `version` is `0.4.0`. `runtimeVersion` becomes
+   `0.4.0` only when the phone app's native side changed; otherwise it stays, and phones get the minor over the air
+   (`cadenza-check patch` says which). Get that merged to `main` first.
 2. Make the branch, after the yes: `git push origin origin/main:refs/heads/release/v0.4`
 3. Right away, move `main` on with a pull request: `version` and `runtimeVersion` both `0.5.0`, and a new section in
    `CHANGELOG.md`. `main` never waits for the release.
