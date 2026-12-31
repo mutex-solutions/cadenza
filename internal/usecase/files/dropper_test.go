@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -123,5 +124,53 @@ func TestEarlierDirectUploadRespectsImportPin(t *testing.T) {
 	}
 	if _, ok := b.objects[r.SHA256]; !ok {
 		t.Fatal("deleted a pinned file")
+	}
+}
+
+// The store pauses after the final grant check but before removing the
+// object. Let the upload run until it finishes or is waiting on cleanup.
+func TestGrantDuringDelete(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, repo, b := newSvc()
+		r := ref(shaA, 10)
+		b.put(shaA, r.Size)
+		done := make(chan error, 1)
+		s.UseDropper(NewDropper(repo, &deleteHookBlobs{fakeBlobs: b, onDelete: func(ctx context.Context, sha string) error {
+			go func() {
+				_, err := s.PrepareUpload(ctx, "o_1", []media.FileRef{r})
+				if err == nil {
+					b.put(sha, r.Size)
+				}
+				done <- err
+			}()
+			synctest.Wait()
+			return nil
+		}}))
+		if err := s.DropWritten(t.Context(), []string{shaA}); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Confirm(t.Context(), "o_1", []media.FileRef{r}); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestRefusedDrawingDuringImportWaitsForSweep(t *testing.T) {
+	s, repo, b := newSvc()
+	data := []byte("drawing")
+	r := ref(hashOf(data), int64(len(data)))
+	hashes := []string{r.SHA256}
+	release := s.LockFiles(hashes)
+	refusal := errors.New("refused")
+	err := s.WriteGenerated(t.Context(), "o_1", r, data, func(RecordFiles) error { return refusal })
+	release()
+	if !errors.Is(err, refusal) || !repo.pending[r.SHA256] || len(b.objects) != 1 {
+		t.Fatalf("rollback: %v, %d marks, %d objects", err, len(repo.pending), len(b.objects))
+	}
+	if err := s.DropUnused(t.Context(), hashes); err != nil || len(b.objects) != 0 {
+		t.Fatalf("sweep: %v, %d objects", err, len(b.objects))
 	}
 }

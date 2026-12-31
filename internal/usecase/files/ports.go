@@ -34,6 +34,14 @@ type BlobStore interface {
 	Delete(ctx context.Context, sha256 string) error
 }
 
+// MissingBlob asks WriteBlob to keep a matching upload that arrives
+// after the caller checked storage. The store still checks the input and
+// sets Reused if it kept the existing object instead of writing one.
+type MissingBlob struct {
+	io.Reader
+	Reused bool
+}
+
 // LateDeleter is a BlobStore that may carry out a delete after it failed. The
 // deletes of any other are over when Delete returns.
 type LateDeleter interface {

@@ -149,13 +149,14 @@ func (s *Service) dropFiles(ctx context.Context, written []string) error {
 	if len(written) == 0 {
 		return nil
 	}
-	return s.d.Files.DropUnused(context.WithoutCancel(ctx), written)
+	return s.d.Files.DropWritten(context.WithoutCancel(ctx), written)
 }
 
 // storeFile stores one of the file's files. Bytes already stored are still
 // read from the .cadenza file and checked against their hash, unless the owner
 // has them on record: opening a file whose manifest only names a hash must not
-// hand the owner someone else's bytes. isNew says that storage lacked them.
+// hand the owner someone else's bytes. isNew says that this call wrote them, or
+// may have when storage didn't answer.
 func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string, recorded bool) (isNew bool, err error) {
 	if recorded {
 		if got, exists, err := s.d.Blobs.Stat(ctx, sha); err != nil || exists && got == f.Size(sha) {
@@ -175,12 +176,14 @@ func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string
 	if ok {
 		_, err = io.Copy(io.Discard, entry)
 	} else {
-		err = s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), entry)
+		src := &files.MissingBlob{Reader: entry}
+		err = s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), src)
+		isNew = !src.Reused && !kernel.Is(err, kernel.KindInvalid) // refused bytes are never stored
 	}
 	if entry.damaged {
-		return !ok, missingAttachment()
+		return false, missingAttachment()
 	}
-	return !ok, err
+	return isNew, err
 }
 
 func missingAttachment() error { return kernel.Invalid("a file isn't in this .cadenza") }

@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/diskfull"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // cutOff is what a client reads when its upload stopped arriving. How long an
@@ -122,7 +123,24 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 	if err := os.MkdirAll(filepath.Dir(final), 0o750); err != nil {
 		return notWritten(err, "cannot create folder")
 	}
-	if err := os.Rename(tmp.Name(), final); err != nil {
+	src, _ := body.(*files.MissingBlob)
+	return s.publishFile(tmp.Name(), sha, size, uploadID, src)
+}
+
+// Only the last check, rename and proof must take turns with other PUTs.
+func (s *Store) publishFile(tmp, sha string, size int64, uploadID string, src *files.MissingBlob) (int, string) {
+	final := s.path(sha)
+	s.publish.Lock()
+	defer s.publish.Unlock()
+	if src != nil {
+		if fi, err := os.Stat(final); err == nil && fi.Size() == size {
+			src.Reused = true
+			return http.StatusOK, ""
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return notWritten(err, "checking file failed")
+		}
+	}
+	if err := os.Rename(tmp, final); err != nil {
 		return notWritten(err, "storing file failed")
 	}
 	if uploadID == "" {

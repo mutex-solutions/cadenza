@@ -86,6 +86,8 @@ func (m *memRecords) UploadGrants(_ context.Context, owner kernel.OwnerID, sha s
 	return m.grants[ownerKey(owner, sha)], nil
 }
 
+func (m *memRecords) UploadOpen(context.Context, string, time.Time) (bool, error) { return false, nil }
+
 func (m *memRecords) UnfinishedBytes(context.Context, kernel.OwnerID, time.Time) (int64, error) {
 	return 0, nil
 }

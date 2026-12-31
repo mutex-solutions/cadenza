@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 func zipFileSize(f *zip.File) (int64, error) {
@@ -134,7 +135,8 @@ func (s *Service) putFiles(ctx context.Context, blobs map[string]*zip.File) ([]s
 	return written, context.Cause(ctx)
 }
 
-// putFile stores one file; it calls isNew before writing one storage lacks.
+// putFile stores one file; it calls isNew for one storage lacked, unless its bytes
+// were refused: those are never stored.
 func (s *Service) putFile(ctx context.Context, sha string, f *zip.File, isNew func()) error {
 	size, err := zipFileSize(f)
 	if err != nil {
@@ -149,11 +151,26 @@ func (s *Service) putFile(ctx context.Context, sha string, f *zip.File, isNew fu
 		return kernel.Invalid("the export is damaged: %s", f.Name)
 	}
 	defer rc.Close()
-	if !exists {
-		isNew()
-	}
 	reader := &zipHashReader{r: rc, h: sha256.New(), size: size, sha: sha}
-	err = s.d.Blobs.WriteBlob(ctx, sha, size, reader)
+	if exists {
+		// Keep a good upload's proof, but still validate the archive and
+		// replace damaged stored bytes as before.
+		same, checkErr := files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, size)
+		if checkErr != nil {
+			return checkErr
+		}
+		if same {
+			_, err = io.Copy(io.Discard, reader)
+		} else {
+			err = s.d.Blobs.WriteBlob(ctx, sha, size, reader)
+		}
+	} else {
+		src := &files.MissingBlob{Reader: reader}
+		err = s.d.Blobs.WriteBlob(ctx, sha, size, src)
+		if !src.Reused && reader.bad == nil && !kernel.Is(err, kernel.KindInvalid) {
+			isNew()
+		}
+	}
 	if reader.bad != nil {
 		return reader.bad
 	}
@@ -173,5 +190,5 @@ func (s *Service) dropBlobs(ctx context.Context, shas []string) error {
 	if len(shas) == 0 {
 		return nil
 	}
-	return s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), shas)
+	return s.d.Sweeper.DropWritten(context.WithoutCancel(ctx), shas)
 }

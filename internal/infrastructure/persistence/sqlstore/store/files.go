@@ -60,6 +60,11 @@ func (r *repo) UploadGrants(ctx context.Context, owner kernel.OwnerID, sha256 st
 	return out, nil
 }
 
+func (r *repo) UploadOpen(ctx context.Context, sha256 string, since time.Time) (bool, error) {
+	n, err := r.q.OpenUploads(ctx, db.OpenUploadsParams{Sha256: sha256, Since: ms(since)})
+	return n > 0, wrap(err, "look for open uploads")
+}
+
 func (r *repo) UnfinishedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
 	n, err := r.q.UnfinishedBytes(ctx, db.UnfinishedBytesParams{OwnerID: string(owner), Since: ms(since)})
 	return n, wrap(err, "add up unfinished uploads")

@@ -53,7 +53,7 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 	// This grant wrote other bytes under the hash: drop them unless someone
 	// holds the file (a race the store can't prevent), so the hash is free
 	// for its real bytes.
-	if err := s.dropper.dropUnheld(ctx, ref.SHA256); err != nil {
+	if err := s.dropper.dropUnheld(ctx, ref.SHA256, false); err != nil {
 		return Grant{}, false, kernel.Unavailable("file storage is not reachable")
 	}
 	return Grant{}, false, nil

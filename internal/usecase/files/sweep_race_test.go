@@ -9,18 +9,20 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// racingBlobs starts an upload's confirm while a sweep deletes the bytes,
+// racingRepo starts an upload's confirm while a sweep marks the bytes,
 // and gives it a moment to finish first, as an unlucky schedule would.
-type racingBlobs struct {
-	*fakeBlobs
+type racingRepo struct {
+	*memRepo
 	during func()
 }
 
-func (r *racingBlobs) Delete(ctx context.Context, sha string) error {
+func (r *racingRepo) MarkDeletion(ctx context.Context, sha string) error {
 	if r.during != nil {
-		r.during()
+		during := r.during
+		r.during = nil
+		during()
 	}
-	return r.fakeBlobs.Delete(ctx, sha)
+	return r.memRepo.MarkDeletion(ctx, sha)
 }
 
 func TestASweepNeverLeavesAnUploadWithoutBytes(t *testing.T) {
@@ -34,12 +36,12 @@ func TestASweepNeverLeavesAnAdoptedFileWithoutBytes(t *testing.T) {
 
 func testSweepRace(t *testing.T, record func(*Service, context.Context, kernel.OwnerID, []media.FileRef) error) {
 	ctx := context.Background()
-	repo := &memRepo{recs: map[string]Record{}}
-	blobs := &racingBlobs{fakeBlobs: &fakeBlobs{objects: map[string]int64{}}}
+	repo := &racingRepo{memRepo: &memRepo{recs: map[string]Record{}}}
+	blobs := &fakeBlobs{objects: map[string]int64{}}
 	s := NewService(repo, blobs, kernel.NewFakeClock(time.Now()))
-	uploadAs(t, s, blobs.fakeBlobs, "o_1", ref(shaA, 10))
+	uploadAs(t, s, blobs, "o_1", ref(shaA, 10))
 	confirmed := make(chan error, 1)
-	blobs.during = func() {
+	repo.during = func() {
 		go func() { confirmed <- record(s, ctx, "o_1", []media.FileRef{ref(shaA, 10)}) }()
 		select {
 		case err := <-confirmed:

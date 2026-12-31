@@ -1097,6 +1097,23 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	return oldest, err
 }
 
+const openUploads = `-- name: OpenUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = ?1 AND created_at >= ?2
+`
+
+type OpenUploadsParams struct {
+	Sha256 string
+	Since  int64
+}
+
+// How many uploads of a file anybody was handed since and has not used up.
+func (q *Queries) OpenUploads(ctx context.Context, arg OpenUploadsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, openUploads, arg.Sha256, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const ownersWithUploadGrantsBefore = `-- name: OwnersWithUploadGrantsBefore :many
 SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < ?1
 `

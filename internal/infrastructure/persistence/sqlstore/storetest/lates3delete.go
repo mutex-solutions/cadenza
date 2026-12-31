@@ -40,6 +40,11 @@ func (f *lateS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := r.URL.Path
 	switch r.Method {
 	case http.MethodPut:
+		if _, ok := f.objects[key]; ok && r.Header.Get("If-None-Match") == "*" {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
 		f.objects[key], _ = io.ReadAll(r.Body)
 		f.proofs[key] = r.Header.Get("X-Amz-Meta-Upload-Id")
 	case http.MethodDelete:
@@ -111,6 +116,8 @@ func newLateWorldWith(t *testing.T, s Store, checksum string) *lateWorld {
 	must(t, err)
 	w.restart()
 	w.put(t)
+	// Only an abandoned upload is eligible for deletion.
+	w.clock.Advance(files.UploadGrantTTL + time.Second)
 	return w
 }
 
