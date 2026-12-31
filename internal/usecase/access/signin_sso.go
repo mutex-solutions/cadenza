@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // SSOCallbackPath is the redirect URI to register with the provider.
@@ -161,7 +162,8 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 // ssoAccount finds the account for the provider's user by issuer and
 // subject, never by email alone. A first sign-in links to the account
 // signed in in this browser, or makes a new account if the person may join
-// and nobody has their email yet. Roles follow the groups each time.
+// and nobody has their email yet, with the role of an invitation that waits
+// for them. Roles follow the groups each time.
 func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, step ssoStep) (*Account, bool, error) {
 	if s.d.Invites != nil {
 		release, err := s.d.Invites.HoldMode()
@@ -263,7 +265,25 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	if err := r.CreateSigninAccount(ctx, acct); err != nil {
 		return nil, err
 	}
+	if err := s.useInvite(ctx, r, cfg, acct); err != nil {
+		return nil, err
+	}
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+}
+
+// useInvite uses the invitation that waits for the new account's address, and
+// makes the account an admin if it says so. With an admin group the group
+// decides (RoleFor).
+func (s *Signin) useInvite(ctx context.Context, r Repo, cfg SSOSettings, acct *Account) error {
+	if s.d.Invites == nil {
+		return nil
+	}
+	role, err := s.d.Invites.UseInviteTo(ctx, r, acct.Email, acct.ID)
+	if err != nil || role != account.RoleAdmin || cfg.AdminGroup != "" {
+		return err
+	}
+	acct.Role = AccountAdmin
+	return setSigninRole(ctx, r, acct.ID, AccountAdmin, false)
 }
 
 // errNotConnected says how somebody gets into the account that has their

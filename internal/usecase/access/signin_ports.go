@@ -140,6 +140,7 @@ type Invites interface {
 	LinkJoined()
 	InviteEmail(ctx context.Context, token string) (string, error)
 	AcceptInvite(ctx context.Context, token, email, name string) (*account.Account, error)
+	UseInviteTo(ctx context.Context, r account.InviteRepo, email string, id kernel.OwnerID) (role string, err error)
 	SignUp(ctx context.Context, email string) (*account.Account, error)
 }
 
