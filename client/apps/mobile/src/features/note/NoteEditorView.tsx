@@ -24,6 +24,8 @@ export interface NoteEditorHandle {
   act(action: PageAction): void;
   /** Puts an attached picture at the caret. */
   picture(name: string): void;
+  /** Takes the caret out of the text, and the keyboard goes: `Keyboard.dismiss` knows only the app's own fields. */
+  rest(): void;
 }
 
 interface Props extends EditorEvents {
@@ -118,6 +120,7 @@ export function NoteEditorView(props: Props) {
       apply: (next, from) => link.apply(next, from),
       act: (action) => link.act(action),
       picture: (name) => link.picture(name, name),
+      rest: () => web.current?.injectJavaScript("document.activeElement?.blur();true;"),
     }),
     [link],
   );
@@ -141,7 +144,7 @@ export function NoteEditorView(props: Props) {
     <View
       testID="note-editor"
       onLayout={props.measure ? (e) => props.measure?.(e.nativeEvent.layout.height) : undefined}
-      style={[styles.fill, { backgroundColor: colors.bg }]}
+      style={[styles.page, { backgroundColor: colors.bg }]}
     >
       {!shown ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {page === undefined ? null : (
@@ -181,4 +184,8 @@ export function NoteEditorView(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // Never without a size, however little room there is: Android then takes the focus away, and what is typed is lost.
+  page: { flex: 1, minHeight: 1 },
+});

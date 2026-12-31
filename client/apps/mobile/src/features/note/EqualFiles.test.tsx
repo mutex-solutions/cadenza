@@ -78,6 +78,8 @@ it.each(cases)("removes $press while another device changes the note, and keeps 
   versions[0]!.files = both.map(same);
   await show({ place: HOME.id, artifactId: "t1" }, s.place);
   await waitFor(() => expect(shown()).toEqual(both));
+  // A list that has just come takes no tap for a moment (useOpeningTap).
+  await act(async () => jest.advanceTimersByTimeAsync(1000));
   s.server.personPost("t1", `${words}\nfrom the other device`);
   versions[1]!.files = both.map(same);
   await remove(press);

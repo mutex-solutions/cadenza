@@ -35,6 +35,15 @@ describe("strings", () => {
     expect(S.onboarding.signedInAs("ana@example.com")).toBe("You're signed in as ana@example.com.");
   });
 
+  it("puts a note's files in one line, first what needs a look", () => {
+    const t = S.noteFiles;
+    expect([1, 4].map((n) => t.line(n, 0, false))).toEqual(["1 file", "4 files"]);
+    expect(t.line(4, 2, false)).toBe("Uploading 2… · 4 files");
+    expect(t.line(1, 0, true)).toBe("Not added · 1 file");
+    expect(t.line(4, 1, true)).toBe("Not added · Uploading 1… · 4 files");
+    expect([1, 4].map(t.showLabel)).toEqual(["Show 1 file. This hides the keyboard.", "Show 4 files. This hides the keyboard."]);
+  });
+
   it("says the same about a new email address on web and phone", () => {
     const t = S.accountEmail;
     expect(t.waiting("new@acme.dev")).toBe("Waiting for you to verify new@acme.dev");
