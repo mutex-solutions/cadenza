@@ -2,7 +2,7 @@
 
 declare global {
   interface Window {
-    cadenzaDropped?: { files: File[][]; start?: () => void; stop: () => void };
+    cadenzaDropped?: { files: File[][]; folder?: boolean; start?: () => void; stop: () => void };
   }
 }
 
@@ -19,6 +19,14 @@ export const startEarlyDrops = (): void => window.cadenzaDropped?.start?.();
 export function takeEarlyDrops(): File[][] {
   stopEarlyDrops();
   return window.cadenzaDropped?.files.splice(0) ?? [];
+}
+
+/** Whether a folder was dropped so far, once. It isn't among the files. */
+export function tookFolder(): boolean {
+  const early = window.cadenzaDropped;
+  const folder = !!early?.folder;
+  if (early) early.folder = false;
+  return folder;
 }
 
 /** How many files were lost as this tab left a page. Only the number is kept, nothing of the files. */

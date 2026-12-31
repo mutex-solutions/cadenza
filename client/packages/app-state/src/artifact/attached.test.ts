@@ -28,4 +28,10 @@ describe("the files attached to a canvas", () => {
     ]);
     expect(first.map((f) => f.sha256)).toEqual(["a", "b", "c"]);
   });
+
+  it("keeps the number of a long name that is taken, in as many bytes as a name may have", () => {
+    const long = `${"a".repeat(250)}.webp`;
+    const names = attachFiles([], [file(long, "a"), file(long, "b"), file(long, "c")]).map((f) => f.name);
+    expect(names).toEqual([long, `${"a".repeat(248)}-2.webp`, `${"a".repeat(248)}-3.webp`]);
+  });
 });

@@ -94,6 +94,31 @@ describe("uploadFiles", () => {
     ]);
   });
 
+  it("cuts a file name to the 255 bytes the server takes, keeping its ending and whole letters", async () => {
+    const sent: string[] = [];
+    const api = fakeFetch({
+      "POST /api/v1/uploads": (call) => {
+        sent.push(...(call.body as { files: { name: string }[] }).files.map((f) => f.name));
+        return { body: { uploads: [], existing: [] } };
+      },
+    });
+    const upload = async (name: string, preview?: Blob) => {
+      const [ref] = await uploadFiles(createClient({ fetch: api.fetch }), [
+        { data: new Blob(["x"]), name, type: "image/webp", ...(preview ? { preview } : {}) },
+      ]);
+      return ref!.name;
+    };
+    expect(await upload(`${"a".repeat(251)}.txt`)).toBe(`${"a".repeat(251)}.txt`);
+    expect(await upload(`${"é".repeat(200)}.txt`)).toBe(`${"é".repeat(125)}.txt`);
+    expect(await upload(`${"e\u0302\u0301".repeat(200)}.txt`)).toBe(`${"e\u0302\u0301".repeat(50)}.txt`);
+    expect(await upload("ê".repeat(200))).toBe("ê".repeat(127));
+    // What follows the last dot is a sentence, not an ending.
+    expect(await upload(`v1.${" word".repeat(60)}`)).toBe(`v1.${" word".repeat(60)}`.slice(0, 255));
+    sent.length = 0;
+    await upload(`${"é".repeat(125)}.webp`, new Blob(["small"]));
+    expect(sent).toEqual([`${"é".repeat(121)}.preview.webp`, `${"é".repeat(125)}.webp`]);
+  });
+
   it("sends nothing when one of the links isn't the server's", async () => {
     const [a, b] = [new Blob(["a"]), new Blob(["b"])];
     const shas = await Promise.all([sha256Hex(a), sha256Hex(b)]);

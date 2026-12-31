@@ -47,7 +47,10 @@ type Store struct {
 	clock    kernel.Clock
 }
 
-var _ files.BlobStore = (*Store)(nil)
+var (
+	_ files.BlobStore   = (*Store)(nil)
+	_ files.ProofKeeper = (*Store)(nil)
+)
 
 // New checks cfg and creates Dir if needed.
 func New(cfg Config) (*Store, error) {

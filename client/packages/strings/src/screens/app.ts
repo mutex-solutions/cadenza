@@ -5,6 +5,7 @@ export const app = {
   loading: "Loading…",
   upload: (n: number) => `Getting ready to upload ${n} ${n === 1 ? "file" : "files"}…`,
   notUploaded,
+  noFolders: "Folders can't be added. Choose the files inside.",
   skip: "Skip to content",
   notFound: (path: string) => `There's no page at ${path}.`,
   goLibrary: "Go to the library",
