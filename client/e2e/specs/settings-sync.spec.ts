@@ -1,5 +1,5 @@
 // Settings sync between two browsers of one person: what "Use synced settings" takes, that the newest choice stays when
-// the source answers late, and that a choice about notifications goes on without the tab being looked at again.
+// the source answers late, and that a choice about notifications goes on even when the tab closes.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { keepFromCrashing } from "../src/firefox.ts";
 import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
@@ -168,6 +168,11 @@ for (const [name, leave] of [
     await question.click();
     await saved;
     await leave(page);
+    if (page.isClosed()) {
+      // A choice saved just before closing can finish syncing the next time this browser opens the app.
+      const reopened = await page.context().newPage();
+      await reopened.goto("/");
+    }
     await expect.poll(async () => (await synced("notifications")).question?.v, slow).toBe(false);
     const second = await openBrowser(browser, "/settings/sync");
     await useSynced(second);

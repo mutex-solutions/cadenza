@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { makeServices, renderWith, threadView, type Routes } from "../../app/test/helpers.tsx";
 import { OriginLine } from "./OriginLine.tsx";
 
@@ -23,6 +23,10 @@ function show(origin: Parameters<typeof OriginLine>[0]["origin"], routes: Routes
     [`POST ${WORK}/api/v1/auth/app/token`]: () => ({ body: { access_token: "for-work", refresh_token: "r", expires: 9e12 } }),
     "POST https://other.example/api/v1/auth/app/token": () => ({ body: { access_token: "for-other", refresh_token: "r", expires: 9e12 } }),
     ...routes,
+  });
+  onTestFinished(() => {
+    made.services.sources.stop();
+    expect(made.services.sources.scope("other.example")).toBeUndefined();
   });
   act(() => {
     made.services.sources.setEnabled(true, "local");

@@ -1,4 +1,6 @@
 // What a request asks just before it leaves: whether the server answers, and what is chosen at the last moment.
+import { discard } from "./discard.ts";
+
 export const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
 
 /** Whether the server answers at all; version is the address of the call that asks nothing of it. */
@@ -8,7 +10,7 @@ export async function answers(
   credentials: RequestCredentials,
 ): Promise<boolean> {
   try {
-    await fetch(version, { signal, credentials });
+    discard(await fetch(version, { signal, credentials }));
     return true;
   } catch (err) {
     if (isAbort(err)) throw err;

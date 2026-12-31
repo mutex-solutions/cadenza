@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NO_FILTERS } from "@cadenza/app-state";
 import { type TokenShelf } from "@cadenza/app-state/web";
 import { Toaster } from "@cadenza/ui-web";
@@ -224,6 +224,7 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
     await signIn(r, opened, "a.example");
     await signIn(r, opened, "b.example");
     r.start();
+    onTestFinished(() => r.stop());
     r.setOnly("a.example");
     r.follow({ ...NO_FILTERS, q: "secret" }, "client");
     const searched = (origin: string) => net.sent.some((c) => c.url.startsWith(`${origin}/api/v1/library`) && c.url.includes("secret"));
@@ -248,6 +249,7 @@ describe("SourceRegistry: how many match a search", () => {
     r.add(A);
     await signIn(r, opened, "a.example");
     r.start();
+    onTestFinished(() => r.stop());
     const source = () => r.getState().sources[0];
     await vi.waitFor(() => expect(source()?.matching).toBe(2));
     r.follow({ ...NO_FILTERS, agent: "codex" }, "client");
@@ -272,6 +274,7 @@ describe("SourceRegistry: how many match a search", () => {
     r.add(A);
     await signIn(r, opened, "a.example");
     r.start();
+    onTestFinished(() => r.stop());
     const matching = () => r.getState().sources[0]?.matching;
     r.follow({ ...NO_FILTERS, q: "first" }, "client");
     await vi.waitFor(() => expect(matching()).toBe(4));
