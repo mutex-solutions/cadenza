@@ -154,7 +154,7 @@ type RowAccess struct {
 	Machine    string `json:"machine,omitempty"`
 	Grants     int    `json:"grants"`
 	FirstGrant string `json:"first_grant,omitempty"`
-	// TitleOnly tells your own listed work from what is hidden, when no agent reads it.
+	// TitleOnly tells listed work from what is hidden, when no other agent reads it.
 	TitleOnly *bool `json:"title_only,omitempty"`
 	// Usual is whether this is what it would be if nobody had chosen.
 	Usual *bool `json:"usual,omitempty"`

@@ -1,7 +1,7 @@
 import { serverNow } from "@cadenza/app-transport";
 import type { AccessRequest, ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { ALL_AGENTS, NO_AGENT, ONLY_YOU, TITLE_ONLY } from "./accessSign.ts";
+import { ALL_AGENTS, NO_AGENT, ONLY_YOU, unreadWords } from "./accessSign.ts";
 
 /** The access level names, by number. */
 export const LEVEL_NAMES: Record<number, string> = {
@@ -34,7 +34,7 @@ export function sessionName(names: Names, id: string): string {
 
 /**
  * The line under "Agent access" in menus: "Same computer (your default)", "Only you", "Agents on vm0".
- * Your own upload or canvas that follows the level reads as its library row does: agents read your own work
+ * What you made yourself and follows the level reads as its library row does: agents read your own work
  * without asking only at Everything. Permissions you gave count too: "Agents on vm0 + 1 more".
  */
 export function ruleLabel(
@@ -46,7 +46,7 @@ export function ruleLabel(
   if (access.unpublished) return NO_AGENT;
   const rule = access.hidden && access.rule === "follow" ? ONLY_YOU : ruleOnly(access, level, names, own);
   const [first, ...rest] = access.grants ?? [];
-  if (!first && own && rule === ONLY_YOU && access.hidden === false) return TITLE_ONLY;
+  if (!first && rule === ONLY_YOU) return unreadWords(access.hidden === false);
   if (!first || rule === ALL_AGENTS) return rule;
   // "Only you" plus somebody is no longer only you: the first one allowed stands in for it.
   if (rule === ONLY_YOU) return grantLabel(first, names) + (rest.length ? ` + ${rest.length} more` : "");

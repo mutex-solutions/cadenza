@@ -205,7 +205,7 @@ func addAccessMatrix(t *testing.T, s Store) {
 	no := []bool{false, true}
 	for name, open := range circles(t, s) {
 		title = name
-		add(open, permissiondomain.AuthorAgent, permissiondomain.RuleOwnerOnly, false, false, false)
+		add(open, permissiondomain.AuthorAgent, permissiondomain.RuleOwnerOnly, true, false, false)
 		add(open, permissiondomain.AuthorOwner, permissiondomain.RuleFollow, true, false, false)
 		add(open, permissiondomain.AuthorOwner, permissiondomain.RuleFollow, false, false, true)
 	}
