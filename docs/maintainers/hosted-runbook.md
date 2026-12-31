@@ -178,12 +178,15 @@ People may not get their sign-in codes or invites; who signs in with a passkey o
 the mail server took counts as sent, however the connection ended after it.
 
 1. Look in the log. `/healthz` also says when the settings stop every email.
-   - Sign-in codes: `sending a sign-in email failed`, with a reason and the mail server's code.
+   - Every line has the step that failed and the mail server's code or why it gave none. No line has an address or
+     the mail server's own words: those are in the mail server's log.
+   - Sign-in codes: `sending a sign-in email failed`.
    - Copies sent, invites to them, and people told about a page: `sending an email about something shared failed`. The
      sender doesn't see it.
    - Reports: `emailing the admins about a report failed`. Counter-notices and takedowns have their own lines, which
      start with `emailing the reporter` and `emailing the account`.
    - Account invites: `sending an invite email failed`. The person who invited also sees it in the app.
+   - A removed @name: `sending the email about a removed @name failed`.
    - Not logged: a failed address check. The person who asked sees it in the app. With no line in the log it is
      this; ask for a sign-in code yourself, and if that fails too, the log says why.
 2. Every email fails: is the mail provider up, is its password still valid, is its sending limit used?

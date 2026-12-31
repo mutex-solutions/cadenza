@@ -252,8 +252,8 @@ func TestLinkNotificationNamesItsMaker(t *testing.T) {
 		private bool
 		want    [2][2]string // title and body: a frozen link, then one that keeps up to date
 	}{
-		{false, [2][2]string{{"Codex made a public page on macbook", "Plan"},
-			{"Codex made a public page on macbook", "Plan. It keeps up to date."}}},
+		{false, [2][2]string{{"Codex made a public page on “macbook”", "Plan"},
+			{"Codex made a public page on “macbook”", "Plan. It keeps up to date."}}},
 		{true, [2][2]string{{"An agent made a public page", "Open Cadenza to see it."},
 			{"An agent made a public page that keeps up to date", "Open Cadenza to see it."}}},
 	} {

@@ -70,6 +70,9 @@ func copyFailureDiagnostic(err error) string {
 		return strings.Join(parts, ": ")
 	}
 	if hasCause {
+		if cause.Log != "" {
+			return cause.Log
+		}
 		if cause.Err == nil {
 			return cause.Msg
 		}

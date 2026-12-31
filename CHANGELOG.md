@@ -3,6 +3,35 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.0
+
+Back up your server before you upgrade from v0.3.27 or older: v0.3.28 changed the database, and an earlier version can't open it afterwards.
+
+This is the first stable release.
+
+### Passwords and keys for agents
+
+- **An agent can use a password, a key or a one-time code without being given it.** It asks, you enter it on your phone or in your browser, and Cadenza hands it to one command or one sign-in page on the agent's computer. The server passes it on locked and can't read it.
+- You choose **Once**, 15 minutes, an hour or a day. **Stop** ends it.
+- **It is off until whoever runs the server switches it on:** `CADENZA_AGENT_KEYS=on`, and an `https://` address. The agent's computer needs Linux or macOS and `cadenza` v0.4.0. Compare the eight words of `cadenza key pair` once on each phone and browser.
+- A program that gets a key can still reveal it. For a key that matters, choose **Once**, and use one that can do little.
+
+### What you notice
+
+- **Notes and answers written offline** on the phone are sent by themselves once the server is back, also when the first try got no answer.
+- **The note editor:** no button removes the words you selected. **Checklist** makes an item of each line; a table or picture goes below them. Ctrl+Shift+Z redoes on every keyboard.
+- **A picture or drawing changed on two devices** says which version has the other one.
+- **Two equal drawings in one note** each keep their own button and picture.
+- **An answer you take back never reaches the agent, and one you give always does,** also when the connection drops at that moment. An agent that waits hears that a comment came with the answer. The agent's `cadenza` has to be v0.4.0 for it.
+- **Notifications** say **Saving…** until the server has your choice.
+- A folder you drop says which files to choose. Long file names keep their ending.
+
+### If you run your own server
+
+- **Company sign-in:** the form saves only what you changed, so it no longer undoes what another admin changed meanwhile.
+- **Settings sync** turns off when somebody else signs in at the other server in the same browser.
+- A name invites somebody only where the page marks it, also beside broken links.
+
 ## v0.3.28
 
 Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
@@ -12,7 +41,7 @@ Back up your server before you upgrade: this version changes the database, and a
 - **Notes on small phones.** Android: the files of a note no longer take the room of the text while you type. They become one line, such as "4 files", and **Show** brings the list back. With the phone on its side, the text stays in view, too.
 - **Many pictures in one note.** The first 20 files are added and the rest are named, in notes and in the library. The line that says so stays beside the save status while you write. Pictures added on two devices at once both stay, also under the same name.
 - **Notifications show what you chose last.** An older choice from another device never shows more by itself, and quick changes end on the last one.
-- **Settings sync belongs to the person who turned it on.** When somebody else signs in at the other server in the same browser, nothing of yours goes to them.
+- **Settings sync belongs to the person who turned it on.** When somebody else signs in at the other server in the same browser, sync stops until **Settings sync** is opened there.
 - **Undo** on the phone goes away once the agent has read your answer or your decision on a review.
 - **Admin → Server** says when the last email was sent or failed, and why. It says "refused" only when the mail server really refused.
 - **Devices** says why one device can't sign out another, and what to do.
@@ -27,15 +56,15 @@ Back up your server before you upgrade: this version changes the database, and a
 - Web: a note keeps room for a drawing and its **Edit** button, so nothing jumps when the drawing arrives.
 - Web: keys such as s or y on a draft in the library no longer act on another artifact. After Esc in a menu, the next key is for the same row.
 - An @name counts only where the page shows it as text, not inside code, a web address or an email.
-- Two emails to one address arrive in the order they were sent, so the last invitation has the link that works.
+- Two invitations to one address arrive in the order they were sent, so the last one has the link that works.
 - Opening a damaged `.cadenza` file never removes what somebody else is uploading at that moment.
 - **Usage** says that the files of deleted artifacts still count for 7 days.
 
 ### For agents
 
 - `cadenza wait` looks once more when the computer slept past the timeout, and says what to do next when it stops without an answer.
-- An archived artifact says that nothing can be added to it.
-- When the config folder can't be written, the CLI says which variable to set.
+- An archived artifact says that no new posts can be added to it.
+- When the CLI can't write to its config folder, it says which variable to set.
 
 ### If you run your own server
 

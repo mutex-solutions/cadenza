@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -134,7 +135,7 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 			first := attachments[0]
 			file := *first.File
 			// Use only the text rendered here, not the original Markdown from the sender.
-			if words := strings.Join(strings.Fields(html.UnescapeString(summaryTag.ReplaceAllString(content.Post.SummaryHTML, " "))), " "); words != "" {
+			if words := strings.Join(strings.Fields(html.UnescapeString(summaryTag.ReplaceAllString(mention.Together(content.Post.SummaryHTML), " "))), " "); words != "" {
 				file.Name = words
 			}
 			first.File = &file

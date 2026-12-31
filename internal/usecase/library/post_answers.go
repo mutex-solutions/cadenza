@@ -33,6 +33,7 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 	}
 	out := PostAnswers{PostID: postID, Status: AnswersClosed, Items: []PostAnswer{}}
 	var waiting *Question
+	var sends []sendKey
 	still := newReader(s.store, a, s.clock.Now())
 	for i := range qs {
 		q := &qs[i]
@@ -43,9 +44,11 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 			return PostAnswers{}, q, err
 		}
 		item := PostAnswer{QuestionID: q.ID, Key: q.Detail.Key, N: q.Ordinal, Status: q.Status}
-		if err = s.answerFor(ctx, a, q, &item); err != nil {
+		send, err := s.answerFor(ctx, a, q, &item)
+		if err != nil {
 			return PostAnswers{}, q, err
 		}
+		sends = append(sends, send)
 		if q.Status == librarydomain.QuestionAnswered && item.Answer == nil {
 			// Taken back between the two reads: the question is open again.
 			item.Status = librarydomain.QuestionOpen
@@ -67,7 +70,11 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 			files = append(files, media.SentBy(it.Answer.From, len(it.Answer.Files))...)
 		}
 	}
-	out.NextStep = media.FilesStepFrom(files)
+	comments, err := s.commentsStep(ctx, a, sends)
+	if err != nil {
+		return PostAnswers{}, nil, err
+	}
+	out.NextStep = media.WithFilesStep(comments, files)
 	if waiting != nil {
 		// Deleted: what is open stays open, and nobody can answer it.
 		if _, err := s.store.GetThread(ctx, a.Owner, out.ThreadID); err != nil {
@@ -83,27 +90,30 @@ func noQuestions(postID string) error {
 }
 
 // answerFor puts q's answer into item as session a may read it: its own, or
-// as history one another session picked up.
-func (s *Service) answerFor(ctx context.Context, a Actor, q *Question, item *PostAnswer) error {
+// as history one another session picked up. send is what its own came in.
+func (s *Service) answerFor(ctx context.Context, a Actor, q *Question, item *PostAnswer) (send sendKey, err error) {
 	rep, mine, _, err := s.currentAnswer(ctx, a, q)
 	if err != nil {
-		return err
+		return send, err
 	}
 	if !mine {
 		if rep, err = s.answerAsHistory(ctx, rep); err != nil {
-			return err
+			return send, err
 		}
 	}
 	if rep == nil {
-		return nil
+		return send, nil
 	}
 	out, err := s.toResponse(ctx, a.Owner, rep, q)
 	if err != nil {
-		return err
+		return send, err
+	}
+	if mine {
+		send = rep.sendKey()
 	}
 	out.Correction = out.Correction && mine
 	item.Answer, item.History, item.PickedUp = &out, !mine, mine && rep.DeliveredAt != nil
-	return nil
+	return send, nil
 }
 
 // throughUndo runs read, which returns the question its error is about. A read

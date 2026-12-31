@@ -59,8 +59,8 @@ func TestKeyInUseEndsWhenTheServerDoesNotKnowIt(t *testing.T) {
 			if live, _ := h.live(t.Context()); live == tc.ends {
 				t.Errorf("a key for a time stays in use: %t", live)
 			}
-			if stopped, _ := h.stopped(t.Context(), "kr_local"); stopped != tc.ends {
-				t.Errorf("the program of a key given once is stopped: %t", stopped)
+			if stopped, _ := h.stopped(t.Context(), "kr_local"); (stopped != "") != tc.ends {
+				t.Errorf("the program of a key given once is stopped: %q", stopped)
 			}
 		})
 	}

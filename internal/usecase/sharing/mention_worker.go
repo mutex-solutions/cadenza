@@ -197,7 +197,7 @@ func (s *Service) PostMentions(ctx context.Context, a library.Actor, post librar
 	}
 	jobs, err := s.postMentions(ctx, a, post)
 	if err != nil {
-		s.log.Error("reading post mentions", "error", err)
+		s.log.ErrorContext(ctx, "reading post mentions", "error", err)
 		return nil
 	}
 	immediate := 0
@@ -212,7 +212,7 @@ func (s *Service) PostMentions(ctx context.Context, a library.Actor, post librar
 		immediate++
 		work := mentionWork{m: Mention{Mention: j.Mention, Person: j.Recipient}, job: j.PendingMention}
 		if err := s.matchMention(ctx, &work); err != nil {
-			s.log.Error("matching post mention", "error", err)
+			s.log.ErrorContext(ctx, "matching post mention", "error", err)
 		}
 	}
 	// A worker may have claimed the same word. Report only committed results.
@@ -220,7 +220,7 @@ func (s *Service) PostMentions(ctx context.Context, a library.Actor, post librar
 		if latest, err := s.postMentions(ctx, a, post); err == nil {
 			jobs = latest
 		} else {
-			s.log.Error("reading mention receipts", "error", err)
+			s.log.ErrorContext(ctx, "reading mention receipts", "error", err)
 		}
 	}
 	return mentionReceipts(jobs)

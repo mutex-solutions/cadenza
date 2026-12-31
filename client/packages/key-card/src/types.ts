@@ -7,7 +7,7 @@ export interface Field {
   label: string;
 }
 export interface KeyRequest extends Context {
-  v: 2;
+  v: 3;
   kind: "key";
   id: string;
   helper: string;
@@ -35,8 +35,6 @@ export interface KeyRequest extends Context {
   unlocked: boolean;
   /** The browser's profile stays, with what is filled in. */
   keeps: boolean;
-  /** The program reads settings of its folder or the home by itself. */
-  settings: boolean;
   /** The agent can send the program input, and with it more to do. */
   input: boolean;
   suite: string;

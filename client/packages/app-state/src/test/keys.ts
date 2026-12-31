@@ -27,7 +27,6 @@ export const signedRequest = (change: Partial<SignedRequest> = {}): SignedReques
   swap: false,
   unlocked: false,
   keeps: false,
-  settings: false,
   input: false,
   ...change,
 });
@@ -159,7 +158,7 @@ export function keySource(answer: Record<string, (options: { params?: Record<str
   const calls: { name: string; params?: Record<string, string>; body?: unknown }[] = [];
   const call = async (name: string, options: { params?: Record<string, string>; body?: unknown } = {}) => {
     if (name === "me") return { owner_id: "o_1" };
-    if (name === "version") return { features: ["agent-keys-v2"] };
+    if (name === "version") return { features: ["agent-keys-v3"] };
     const { params, body } = options;
     calls.push({ name, ...(params && { params }), ...(body !== undefined && { body }) });
     const reply = answer[name];
@@ -167,6 +166,6 @@ export function keySource(answer: Record<string, (options: { params?: Record<str
     return reply(options);
   };
   const client = { baseUrl: SERVER, call: call as never };
-  heardFeatures(client, ["agent-keys-v2"]);
+  heardFeatures(client, ["agent-keys-v3"]);
   return { client, calls, names: () => calls.map((c) => c.name) };
 }

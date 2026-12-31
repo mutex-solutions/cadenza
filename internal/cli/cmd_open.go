@@ -241,7 +241,7 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 	if ct.Artifact.SharedBy != "" {
 		return out, nil
 	}
-	if err := c.call(ctx, "responses-ack", nil, nil, mcptools.OpenedVersion(ct), nil); err != nil {
+	if err := c.acknowledgeUntilBack(ctx, mcptools.OpenedVersion(ct)); err != nil {
 		return out, err
 	}
 	c.rememberVersion(ct.Artifact.ID, ct.Version)

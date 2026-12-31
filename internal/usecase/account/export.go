@@ -138,7 +138,7 @@ func (s *Service) export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	if err != nil {
 		return Manifest{}, err
 	}
-	held := hold(w, s.d.Log)
+	held := hold(ctx, w, s.d.Log)
 	defer held.drop()
 	zw := zip.NewWriter(held)
 	ex := &exporter{zw: zw, used: map[string]string{}, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),

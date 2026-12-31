@@ -210,7 +210,7 @@ describe("Account", () => {
       },
     });
     await fireEvent.press(await screen.findByTestId("passkey-k1"));
-    expect(screen.getByLabelText(/^Added, \d+ \w+$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Added, \d+ \w+( \d{4})?$/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("thing-act"));
     expect(screen.getByRole("header", { name: "Remove First?" })).toBeTruthy();
     expect(removed).toEqual([]);

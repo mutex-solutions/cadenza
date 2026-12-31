@@ -140,16 +140,10 @@ func (w *keptWorld) upload(t *testing.T, who kernel.OwnerID, ref media.FileRef, 
 	out, err := w.files.PrepareUpload(ctx, who, []media.FileRef{ref})
 	must(t, err)
 	for _, up := range out.Uploads {
-		req, err := http.NewRequestWithContext(ctx, up.Method, up.URL, bytes.NewReader(data))
+		status, err := send(ctx, up, data)
 		must(t, err)
-		for k, v := range up.Headers {
-			req.Header.Set(k, v)
-		}
-		res, err := http.DefaultClient.Do(req)
-		must(t, err)
-		must(t, res.Body.Close())
-		if res.StatusCode != http.StatusOK {
-			t.Fatalf("the upload was answered with %d", res.StatusCode)
+		if status != http.StatusOK {
+			t.Fatalf("the upload was answered with %d", status)
 		}
 	}
 }

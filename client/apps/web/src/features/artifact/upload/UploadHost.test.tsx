@@ -61,6 +61,50 @@ it("keeps files dropped while the dialog is open for one of their own", async ()
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("says that a folder can't be added, and offers the files dropped with it", async () => {
+  const all = services();
+  const show = vi.spyOn(all.toaster, "show");
+  const words = "Folders can't be added. Choose the files inside.";
+  renderWith(<UploadHost />, all);
+  const folder = new File(["x"], "holiday");
+  const file = new File(["x"], "notes.txt");
+  const item = (f: File, isDirectory: boolean) => ({ kind: "file", webkitGetAsEntry: () => ({ isDirectory }), getAsFile: () => f });
+  const dropAll = (files: File[], items: object[]) => {
+    const e = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { types: ["Files"], files, items } });
+    act(() => void document.body.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(true);
+  };
+  dropAll([folder], [item(folder, true)]);
+  expect(show.mock.calls).toEqual([[words]]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+  dropAll([folder, file], [{ kind: "string" }, item(folder, true), item(file, false)]);
+  expect(show.mock.calls).toEqual([[words], [words]]);
+  const text = (await sheet()).textContent;
+  expect(text).toContain("notes.txt");
+  expect(text).not.toContain("holiday");
+  await close();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("says it too of a folder dropped before the app was there, and once", async () => {
+  const e = new Event("drop", { bubbles: true, cancelable: true });
+  const files = [new File(["x"], "holiday"), new File(["x"], "notes.txt")];
+  const items = files.map((f) => ({ kind: "file", webkitGetAsEntry: () => ({ isDirectory: f.name === "holiday" }) }));
+  Object.assign(e, { dataTransfer: { types: ["Files"], files, items: [{ kind: "string" }, ...items] } });
+  document.body.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(true);
+  const all = services();
+  const show = vi.spyOn(all.toaster, "show");
+  const { unmount } = renderWith(<UploadHost />, all);
+  expect((await sheet()).textContent).toContain("notes.txt");
+  expect(screen.getByRole("dialog").textContent).not.toContain("holiday");
+  unmount();
+  renderWith(<UploadHost />, all);
+  expect(show.mock.calls).toEqual([["Folders can't be added. Choose the files inside."]]);
+});
+
 it("leaves what is pasted into the open dialog to its Name field", async () => {
   renderWith(<UploadHost />, services());
   expect(drop("first.txt")).toBe(true);

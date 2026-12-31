@@ -308,8 +308,9 @@ func TestUpdateTagRuntime(t *testing.T) {
 		{"v0.4.0-rc.1", "0.4.0", `"0.4.0"`, "0.4.0"},
 		{"v0.3.3", "0.3.3", `{"policy": "appVersion"}`, "0.3.3"}, // a tag from before
 		{"v0.3.5", "0.3.4", `"0.3.3"`, ""},                       // the version was not raised
-		{"v0.4.0", "0.4.0", `"0.3.3"`, ""},                       // a new minor on the old native side
+		{"v0.4.0", "0.4.0", `"0.3.3"`, "0.3.3"},                  // a new minor on the same native side
 		{"v0.3.5", "0.3.5", `"0.3.6"`, ""},
+		{"v0.3.5", "0.3.5", `"0.4.0"`, ""},
 		{"v0.3.5", "0.3.5", `"0.3"`, ""},
 		{"v0.3.5", "0.3.5", `{"policy": "fingerprint"}`, ""},
 	} {

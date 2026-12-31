@@ -171,6 +171,9 @@ func (h *keeper) fillResult(ctx context.Context, c *net.UnixConn, r keyfill.Resu
 		s.Result = w.Failed
 		s.Status = 1
 	}
+	if h.once {
+		h.buffers.wipe() // before anything waits for the server
+	}
 	h.tell(ctx, s)
 	if s.Result != w.DidNotRun {
 		h.filled.Store(&s)

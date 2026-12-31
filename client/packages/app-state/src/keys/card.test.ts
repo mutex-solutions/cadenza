@@ -239,7 +239,7 @@ describe("no field", () => {
   it("shows before the words were compared here, and nothing of the request", async () => {
     const t = open(signedRequest(), { pinned: false });
     await t.opened();
-    expect(t.view()).toMatchObject({ step: "closed", known: { veil: "compare", computer: "Studio" } });
+    expect(t.view()).toMatchObject({ step: "closed", known: { veil: "compare", computer: "“Studio”" } });
     expect(t.view().known?.request).toBeUndefined();
     t.card.type(0, MARKER);
     await t.card.send();

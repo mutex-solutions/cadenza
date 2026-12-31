@@ -94,6 +94,8 @@ describe("when changes may have been missed", () => {
     const missed = () => listeners.forEach((tell) => tell());
     renderWith(<Unanswered />, { ...services, sync: { ...services.sync, openThread }, onChange });
     await screen.findByText("no answer");
+    // The words show a moment before the screen listens.
+    await waitFor(() => expect(listeners.size).toBe(1));
     // Two rounds before the screen shows anything of the first.
     await act(async () => (missed(), missed()));
     expect(opened).toBe(2);

@@ -238,9 +238,10 @@ it("says that the agent can change what a command uses, and where a time is offe
   ] as const) {
     const { id, request, sig } = stub.ask(asked);
     const { unmount } = await open(keyServer("token", { id, request, sig }));
-    const seen = [/^Your agent can change files this command uses\.$/, /For something important, choose Once\.$/].map(
-      (line) => !!screen.queryByText(line),
-    );
+    const seen = [
+      /^The agent can change files this command uses, and get the key that way\.$/,
+      /For a key that matters, choose Once\.$/,
+    ].map((line) => !!screen.queryByText(line));
     expect(seen).toEqual(says);
     await unmount();
   }
@@ -364,7 +365,7 @@ describe("a site that wants a passkey", () => {
     const server = keyServer("passkey");
     await open(server);
     expect(screen.getByText(/wants to sign in at/)).toBeTruthy();
-    expect(screen.getByText(/^This site wants a passkey\. Sign in yourself in the agent’s browser on Studio\.$/)).toBeTruthy();
+    expect(screen.getByText(/^This site wants a passkey\. Sign in yourself in the agent’s browser on “Studio”\.$/)).toBeTruthy();
     expect(screen.queryByText(/password manager|Cadenza fills/)).toBeNull();
     expect(JSON.stringify(screen.toJSON())).not.toContain('"TextInput"');
     const before = server.sent.length;
@@ -374,7 +375,7 @@ describe("a site that wants a passkey", () => {
       { name: "key-done", body: undefined },
     ]);
     expect(screen.getByText("Passkey · Nothing was filled")).toBeTruthy();
-    expect(screen.getByText("The agent may still be signed in. To end that, sign out in its browser on Studio.")).toBeTruthy();
+    expect(screen.getByText("The agent may still be signed in. To end that, sign out in its browser on “Studio”.")).toBeTruthy();
   });
 
   it("can be refused", async () => {
@@ -665,9 +666,9 @@ describe("what became of it", () => {
     expect(screen.getByText("Username and password · Submitted")).toBeTruthy();
     // The library reads every space on the screen as a plain one.
     const clock = endText(server.row.asked, Date.now() / 1000).replaceAll("\u00a0", " ");
-    expect(screen.getByText(new RegExp(`^For .* on Studio, ${clock}$`))).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^For .* on “Studio”, ${clock}$`))).toBeTruthy();
     expect(screen.queryByText(/signed in at/i)).toBeNull();
-    expect(screen.getByText("The agent may still be signed in. To end that, sign out in its browser on Studio.")).toBeTruthy();
+    expect(screen.getByText("The agent may still be signed in. To end that, sign out in its browser on “Studio”.")).toBeTruthy();
   });
 
   it.each([

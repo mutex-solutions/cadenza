@@ -84,6 +84,32 @@ func TestAMachinesNameHidesNothing(t *testing.T) {
 	}
 }
 
+// A name of signs that only go onto a letter shows nothing. A person who gives
+// one is refused as for an empty one; a program that suggests one pairs all the
+// same, and its computer is called as one that suggested none.
+func TestAMachinesNameHasALetterThatShows(t *testing.T) {
+	const marks = "\u0301 \u0302"
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	start, err := e.Access.PairStart(ctx, marks, access.PairOrigin{Private: true, Addr: "192.168.1.20"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := pendingPairings(t, e); len(list) != 1 || list[0].Hostname != "" {
+		t.Errorf("the person is asked about %+v", list)
+	}
+	got, err := e.Access.PairApprove(ctx, owner, start.Code, marks)
+	if err != nil || got.Name != "machine" {
+		t.Errorf("it is called %+v, %v", got, err)
+	}
+	if err := e.Access.RenameMachine(ctx, person(owner), got.MachineID, marks); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("a new name that shows nothing: %v", err)
+	}
+	if err := e.Access.RenameMachine(ctx, person(owner), got.MachineID, "e\u0302\u0323"); err != nil {
+		t.Errorf("a letter with marks: %v", err)
+	}
+}
+
 func TestPendingPairingsEmptyInPublicMode(t *testing.T) {
 	e := testkit.New(t)
 	owner, _ := e.Owner(t)

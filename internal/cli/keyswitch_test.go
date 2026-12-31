@@ -83,10 +83,10 @@ func asUnknown(t *testing.T, args []string) keyRun {
 	return got
 }
 
-// `cadenza key` is a command only when this computer and the server both have
-// it on, over HTTPS. Otherwise the word is as unknown as any other, and with
-// it off here the server isn't even asked.
-func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
+// `cadenza key` is a command only where the server has it on, over HTTPS, and
+// this computer doesn't have it off. Otherwise the word is as unknown as any
+// other, and with it off here the server isn't even asked.
+func TestKeyIsACommandOnlyWhereTheServerHasItOn(t *testing.T) {
 	has := append(spec.ServerFeatures(), spec.FeatureAgentKeys)
 	for _, c := range []struct {
 		name     string
@@ -96,11 +96,12 @@ func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
 		on       bool
 	}{
 		{"both on", "on", true, has, true},
-		{"only the old protocol", "on", true, []string{"agent-keys"}, false},
+		{"another feature", "on", true, []string{"agent-keys-later"}, false},
+		{"other features with a number", "on", true, []string{"agent-keys-10", "agent-keys-v-4", "agent-keys-v+4", "agent-keys-v"}, false},
 		{"on only here", "on", true, spec.ServerFeatures(), false},
-		{"on only there", "", true, has, false},
+		{"on only there", "", true, has, true},
 		{"off here", "off", true, has, false},
-		{"not the word on", "1", true, has, false},
+		{"another word here", "1", true, has, true},
 		{"both off", "", true, spec.ServerFeatures(), false},
 		{"a server without features", "on", true, []string{}, false},
 		{"a server that answers 404", "on", true, nil, false},
@@ -121,7 +122,7 @@ func TestKeyIsACommandOnlyWhereBothSidesHaveItOn(t *testing.T) {
 				if len(got.reached) != 0 || got.found || got.code != want.code || got.code == 0 || got.out != want.out || got.errOut != want.errOut {
 					t.Errorf("%q: exit %d, reached %q, said %q %q, want %q %q", args, got.code, got.reached, got.out, got.errOut, want.out, want.errOut)
 				}
-				if c.set != "on" && len(got.calls) != 0 {
+				if c.set == "off" && len(got.calls) != 0 {
 					t.Errorf("%q asked the server: %v", args, got.calls)
 				}
 			}
@@ -138,7 +139,7 @@ func TestKeySaysWhyTheServerGaveNoAnswer(t *testing.T) {
 	gone := featureServer(t, true, nil, &calls)
 	gone.Close()
 	for server, says := range map[string]string{srv.URL: "he certificate of " + srv.URL + " isn't trusted", gone.URL: "unreachable"} {
-		for set, unknown := range map[string]bool{"on": false, "": true} {
+		for set, unknown := range map[string]bool{"on": false, "": false, "off": true} {
 			a, stdout, stderr, _ := newHelpApp(t)
 			a.HTTP = &http.Client{Transport: &http.Transport{}} // trusts what the system trusts
 			a.Getenv = func(k string) string { return map[string]string{"CADENZA_AGENT_KEYS": set}[k] }
@@ -151,11 +152,27 @@ func TestKeySaysWhyTheServerGaveNoAnswer(t *testing.T) {
 	}
 }
 
+// Where the two sides have keys of another version, the agent hears which one is
+// older, and nothing is asked. With the switch off here the word stays unknown.
+func TestKeySaysWhichSideIsOlder(t *testing.T) {
+	for feature, says := range map[string]string{"agent-keys": "update the server", "agent-keys-v2": "update the server", "agent-keys-v4": "cadenza upgrade", "agent-keys-v10": "cadenza upgrade"} {
+		for _, args := range [][]string{{"key", "status"}, {"key", "use", "TOKEN", "--why", "read", "--", "tool"}} {
+			got := runKey(t, "on", true, append(spec.ServerFeatures(), feature), args...)
+			if got.code == 0 || got.found || len(got.reached) != 0 || len(got.calls) != 1 || !strings.Contains(got.errOut, says) || strings.Contains(got.errOut, "nknown command") {
+				t.Errorf("%s, %q: exit %d, %q, called %q", feature, args, got.code, got.errOut, got.calls)
+			}
+			if off := runKey(t, "off", true, []string{feature}, args...); !strings.Contains(off.errOut, "nknown command") || len(off.calls) != 0 {
+				t.Errorf("%s, off here: %q", feature, off.errOut)
+			}
+		}
+	}
+}
+
 // Help is the same whatever the switch says: it names no unfinished command.
 func TestHelpDoesNotNameTheKeyCommand(t *testing.T) {
 	has := append(spec.ServerFeatures(), spec.FeatureAgentKeys)
 	for _, args := range [][]string{{}, {"help"}, {"--help"}, {"status", "--help"}, {"completion"}, {"__complete", "ke"}} {
-		off, on := runKey(t, "", true, has, args...), runKey(t, "on", true, has, args...)
+		off, on := runKey(t, "off", true, has, args...), runKey(t, "on", true, has, args...)
 		if off.out != on.out || off.errOut != on.errOut || off.code != on.code || len(on.calls)+len(off.calls) != 0 {
 			t.Errorf("%q differs: %d %q %q, %d %q %q", args, off.code, off.out, off.errOut, on.code, on.out, on.errOut)
 		}

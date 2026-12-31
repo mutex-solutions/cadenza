@@ -19,7 +19,7 @@ The same steps as a checklist for coding agents: [.claude/skills/release/SKILL.m
 | Tag | Hosted server | Phone apps | Latest, `latest` images, Homebrew |
 |---|---|---|---|
 | `v0.4.0-rc.1`, a candidate | No | Test builds only | No |
-| `v0.4.0`, a new minor | Updates itself | Test builds; to App Review after an approval, to Google Play by hand | Yes |
+| `v0.4.0`, a new minor | Updates itself | Test builds; with the native side of the store's app over the air after an approval, else to App Review after an approval, to Google Play by hand | Yes |
 | `v0.4.1`, a patch for the newest line | Updates itself | Test builds; over the air after an approval | Yes |
 | `v0.3.6`, a patch for an older line | No, it runs v0.4 | Over the air after an approval, no test builds | No |
 

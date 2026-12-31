@@ -255,6 +255,8 @@ func TestGoneAndForeignHandles(t *testing.T) {
 	other := register(t, srv, "someone-else", "native-3")
 	if _, err := s.Send(ctx, other, notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("a handle made for another server is refused: %v", err)
+	} else if got := kernel.LogText(err); got != "push relay answered 403" {
+		t.Fatalf("the log says %q of %v", got, err)
 	}
 	if _, err := s.Send(ctx, json.RawMessage(`"x"`), notify.Message{Kind: notifydomain.KindTest}); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("bad token: %v", err)
@@ -298,10 +300,10 @@ func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 // what shows, and for each choice.
 func TestNotificationsThroughTheRelay(t *testing.T) {
 	for shows, want := range map[string][2]string{
-		"":                           {"Claude Code asks a question", "On vm-03."},
+		"":                           {"Claude Code asks a question", "On “vm-03”."},
 		notifydomain.ShowsNothing:    {"", ""},
-		notifydomain.ShowsWho:        {"Claude Code asks a question", "On vm-03."},
-		notifydomain.ShowsEverything: {"Claude Code asks on vm-03", "q? · launch codes?"},
+		notifydomain.ShowsWho:        {"Claude Code asks a question", "On “vm-03”."},
+		notifydomain.ShowsEverything: {"Claude Code asks on “vm-03”", "q? · launch codes?"},
 	} {
 		d := askThroughRelay(t, shows)
 		if d.Title != want[0] || d.Text != want[1] {

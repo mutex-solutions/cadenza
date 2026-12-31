@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -32,6 +33,8 @@ import (
 type keyAgent struct {
 	a                 *App
 	server, dir, path string
+	late              lateWords
+	others            sync.WaitGroup // what is said of the session's other keys
 	machine           [32]byte
 	identity          keylocal.Identity
 	clock             keylocal.Clock
@@ -64,16 +67,20 @@ type keyAnswer struct {
 	ok      bool          // state is an answer
 	unknown bool          // the server's own word that it knows no such request of this computer
 	wait    time.Duration // it took no call, and takes the next one after this
-	away    bool          // it can't be reached, or is in trouble: later it may be there
+	away    bool          // no word of the server's own: later it may be there
 	reason  string        // why it refused, where that helps the agent
 }
+
+// final reports whether asking on is of no use. A server that is away may only
+// be starting again.
+func (a keyAnswer) final() bool { return !a.ok && !a.away && a.wait == 0 }
 
 // longestQuiet is how long the helper asks nothing at the most, whatever the
 // server says: Stop is only heard by asking.
 const longestQuiet = 2 * time.Minute
 
-// say makes a signed call. Whatever else isn't an answer is none: a proxy's
-// page, an outage, any other error.
+// say makes a signed call. What the server didn't say itself is no answer: an
+// outage, one that was cut, a proxy's page.
 func (k *keyAgent) say(ctx context.Context, s w.Statement) keyAnswer {
 	s.Helper = k.identity.ID()
 	s.At = k.clock.Now().Unix()
@@ -118,15 +125,15 @@ func readKeyAnswer(resp *http.Response, id string) keyAnswer {
 	case resp.StatusCode == http.StatusOK:
 		var state w.State
 		if body.Decode(&state) != nil || state.ID != id {
-			return keyAnswer{}
+			return keyAnswer{away: true}
 		}
 		return keyAnswer{state: state, ok: true}
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return keyAnswer{wait: min(max(retryAfter(resp.Header.Get("Retry-After")), time.Second), longestQuiet)}
 	case resp.StatusCode >= http.StatusInternalServerError:
 		return keyAnswer{away: true}
-	case body.Decode(&said) != nil:
-		return keyAnswer{}
+	case body.Decode(&said) != nil || said.Error.Kind == "":
+		return keyAnswer{away: true}
 	case resp.StatusCode == http.StatusForbidden:
 		return keyAnswer{unknown: said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature}
 	case resp.StatusCode == http.StatusConflict && slices.Contains([]string{kernel.ReasonStartLimit, kernel.ReasonStale}, said.Error.Reason):
@@ -138,9 +145,6 @@ func readKeyAnswer(resp *http.Response, id string) keyAnswer {
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 func validKeyID(s string) bool { return idPattern.MatchString(s) }
-func (k *keyAgent) end(ctx context.Context, id, reason string) {
-	k.statement(context.WithoutCancel(ctx), w.Statement{Op: w.OpEnd, ID: id, Reason: reason})
-}
 
 func (k *keyAgent) loggedIn() bool {
 	cfg, m, e := k.a.loadConfig(k.server)
@@ -163,7 +167,7 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 	if c.Server != cfg.Server || c.Machine != cfg.MachineID || c.Account == "" {
 		return nil, a.keyError("no key: offline")
 	}
-	k, e := a.localIdentity(c, m)
+	k, e := a.pairedIdentity(c, m, args.Op)
 	if e != nil {
 		return nil, e
 	}
@@ -181,11 +185,33 @@ func (a *App) keyAgent(ctx context.Context, args keyArgs) (*keyAgent, error) {
 		return nil, a.keyError("no key: offline")
 	}
 	k.c = cl
-	k.path = filepath.Join(k.dir, keyHash(cl.sess.Agent, cl.sess.ID, args.Plan.Name))
+	k.path = k.pathOf(args.Plan.Name)
 	if len(k.path) > 103 {
 		return nil, a.keyError("Home path too long for the key socket.")
 	}
 	return k, nil
+}
+
+// pairedIdentity is this computer's own identity. One that an older version paired
+// is good only for pairing anew.
+func (a *App) pairedIdentity(c w.Context, machine, op string) (*keyAgent, error) {
+	k, e := a.localIdentity(c, machine)
+	if e != nil || !pairing.Older(k.dir) {
+		return k, e
+	}
+	if op != "pair" {
+		return nil, a.keyError(olderPairing)
+	}
+	a.tell("This computer was paired under an older version of cadenza. It is paired anew: your human compares the eight words again.\n")
+	return k, nil
+}
+
+const olderPairing = "This computer was paired under an older version of cadenza. Run cadenza key pair, then your human compares the eight words again on each phone and browser."
+
+// pathOf is where the helper of this session's key of that name listens. Its lock
+// lies beside it.
+func (k *keyAgent) pathOf(name string) string {
+	return filepath.Join(k.dir, keyHash(k.c.sess.Agent, k.c.sess.ID, name))
 }
 
 func (k *keyAgent) status(ctx context.Context, m string, c w.Context, pair bool) error {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Retry backoff for a poll that failed with a transient error, such as a
@@ -133,4 +134,12 @@ func (a *App) untilBack(ctx context.Context, what string, deadline time.Time, li
 			return rerr
 		}
 	}
+}
+
+// acknowledgeUntilBack makes a pick-up again while the server is away, for as
+// long as a wait does: with the same ids it is safe.
+func (c *client) acknowledgeUntilBack(ctx context.Context, in spec.AckInput) error {
+	return c.a.untilBack(ctx, "picking up the answers", time.Now().Add(c.within), c.within > 0, func() error {
+		return c.call(ctx, "responses-ack", nil, nil, in, nil)
+	})
 }

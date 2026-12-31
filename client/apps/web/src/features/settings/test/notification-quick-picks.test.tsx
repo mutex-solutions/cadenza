@@ -11,6 +11,7 @@ type Shows = keyof typeof LABEL;
 const NEN: Shows[] = ["nothing", "everything", "nothing"];
 const ENE: Shows[] = ["everything", "nothing", "everything"];
 const BACK = "Not saved. Try again.";
+const saving = () => screen.queryByText("Saving…");
 
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -87,6 +88,54 @@ describe("Settings → Notifications: three quick picks of what shows", () => {
     }
     endsOn(server, picks[2]!);
     expect(screen.queryByText(/^Not saved/)).toBeNull();
+  });
+
+  it("a pick to show more says Saving… while it waits and while it is sent, and only then stands as saved", async () => {
+    const server = aServer("who");
+    server.next = [trip(100, 100), trip(100, 100)];
+    await open(server);
+    expect(saving()).toBeNull();
+    press("nothing");
+    expect(saving(), "less is shown as before").toBeNull();
+    await pass(50);
+    press("everything");
+    expect(saving()?.getAttribute("role")).toBe("status");
+    for (let ms = 50; ms < 400; ms += 50) {
+      expect.soft(saving(), `${ms} ms`).not.toBeNull();
+      expect.soft(screen.queryByText("Notifications show everything")).toBeNull();
+      await pass(50);
+    }
+    await pass(50);
+    expect(saving()).toBeNull();
+    expect(screen.getByText("Notifications show everything")).toBeTruthy();
+    expect(server.sent).toEqual([
+      { shows: "nothing", shows_rev: 5 },
+      { shows: "everything", shows_rev: 6 },
+    ]);
+  });
+
+  it("a pick to show more that can't be saved goes from Saving… to not saved", async () => {
+    const server = aServer("who");
+    server.next = [lost];
+    await open(server);
+    press("everything");
+    expect(saving()).not.toBeNull();
+    await pass(2000);
+    expect(saving()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(BACK);
+    endsOn(server, "who");
+  });
+
+  it("a newer pick to show less ends Saving…", async () => {
+    const server = aServer("who");
+    server.next = [trip(100, 100), trip(100, 100)];
+    await open(server);
+    press("everything");
+    expect(saving()).not.toBeNull();
+    press("nothing");
+    expect(saving()).toBeNull();
+    await pass(2000);
+    endsOn(server, "nothing");
   });
 
   it("does not send a pick that a newer one has overtaken", async () => {

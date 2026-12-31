@@ -56,6 +56,6 @@ export function fakeKeyCard(kind: "token" | "fill" | "otp" | "passkey", on: bool
     pin,
     pair: { body: vectors.pair, sig: vectors.pair_sig },
     expected: { id, account, machine },
-    features: on ? ["agent-keys-v2"] : [],
+    features: on ? ["agent-keys-v3"] : [],
   };
 }

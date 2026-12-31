@@ -177,9 +177,11 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 		s.tokens.Invalidate()
 	}
 	if ae.Error.Status != "" {
-		return notify.Result{}, kernel.Unavailable("fcm returned %d %s: %s", resp.StatusCode, ae.Error.Status, ae.Error.Message)
+		return notify.Result{}, kernel.Unavailable("fcm returned %d %s: %s", resp.StatusCode, ae.Error.Status, ae.Error.Message).
+			ForLog("fcm returned %d %s", resp.StatusCode, ae.Error.Status)
 	}
-	return notify.Result{}, kernel.Unavailable("fcm returned %d: %s", resp.StatusCode, truncate(data))
+	return notify.Result{}, kernel.Unavailable("fcm returned %d: %s", resp.StatusCode, truncate(data)).
+		ForLog("fcm returned %d", resp.StatusCode)
 }
 
 // messageData is the data map the app receives: msg.Data plus thread_id and url.

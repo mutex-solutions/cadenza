@@ -149,7 +149,7 @@ together("a token", 3, () => {
     await button(page, "Give once").click();
     const { code, stdout, stderr } = await asked.result;
     expect([code, stdout, stderr]).toEqual([18, HIDDEN, expect.stringContaining("once")]);
-    await expect(page.getByText("Used once by Claude Code on Studio")).toBeVisible();
+    await expect(page.getByText("Used once by Claude Code on “Studio”")).toBeVisible();
     expect((await world.cli(session("once"), ["key", "run", "TOKEN", "--", ...program(0)])).code).toBe(3);
     // A phone hears that something waits, not what.
     const push = JSON.parse(world.pushes[0]!) as object;
@@ -192,7 +192,7 @@ together("a token", 3, () => {
     await expect(page.getByText("· Running")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Running commands end too.")).toBeVisible();
     await button(page, "Stop").click();
-    await expect(page.getByText("Stopped for Claude Code on Studio")).toBeVisible();
+    await expect(page.getByText("Stopped for Claude Code on “Studio”")).toBeVisible();
     expect((await runs).code).toBe(137);
     const after = await world.cli(agent, ["key", "run", "TOKEN", "--", ...program(0)]);
     expect([after.code, after.stdout, after.stderr]).toEqual([3, "", expect.stringContaining("no key: stopped")]);
@@ -323,7 +323,7 @@ together("a server that lies", 0, () => {
     // Before the request was opened, then while the person types.
     world.proxy.lie = swap;
     await page.goto(link);
-    await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "“Studio”" })).toBeVisible();
     await expect(page.locator("main input")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("Hurry");
     world.proxy.lie = undefined;

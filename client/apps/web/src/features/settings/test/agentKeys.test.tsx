@@ -30,7 +30,7 @@ describe("keys for agents in Settings", () => {
   it.each<[string, string, string[] | undefined]>([
     ["the server has them switched off", https, ["share"]],
     ["the server is an older one", https, undefined],
-    ["the server has no HTTPS", "http://cadenza.example.com", ["agent-keys-v2"]],
+    ["the server has no HTTPS", "http://cadenza.example.com", ["agent-keys-v3"]],
   ])("have no row and an unknown address when %s", async (_name, url, features) => {
     open(url, features, "agent-keys");
     expect(await screen.findByText(/\/settings\/agent-keys/)).toBeTruthy();
@@ -48,7 +48,7 @@ describe("keys for agents in Settings", () => {
     const page = (baseUrl: string, status: number) => {
       const { services } = makeServices(
         settingsRoutes({
-          "GET /api/v1/version": () => (status === 200 ? { body: { mode: "local", features: ["agent-keys-v2"] } } : { status }),
+          "GET /api/v1/version": () => (status === 200 ? { body: { mode: "local", features: ["agent-keys-v3"] } } : { status }),
         }),
       );
       services.client = { ...services.client, baseUrl };
@@ -76,7 +76,7 @@ describe("keys for agents in Settings", () => {
     const section = <SettingsPage params={{ "*": "agent-keys" }} />;
     const view = renderWith(
       section,
-      at(https, async () => ({ mode: "local", features: ["agent-keys-v2"] })),
+      at(https, async () => ({ mode: "local", features: ["agent-keys-v3"] })),
     );
     expect(await screen.findByRole("heading", { name: "Keys for agents" })).toBeTruthy();
     const silent = at("https://other.example.com", () => new Promise(() => undefined));
@@ -88,7 +88,7 @@ describe("keys for agents in Settings", () => {
   it("reads a request once the server offers keys, and says that the address is unknown once it has none", async () => {
     const { services, f } = makeServices(
       settingsRoutes({
-        "GET /api/v1/version": () => ({ body: { mode: "local", features: ["agent-keys-v2"] } }),
+        "GET /api/v1/version": () => ({ body: { mode: "local", features: ["agent-keys-v3"] } }),
         "GET /api/v1/key-requests/kr_1": () => ({ status: 404, body: { error: { kind: "not_found", message: "no such request" } } }),
       }),
     );
@@ -102,9 +102,9 @@ describe("keys for agents in Settings", () => {
   });
 
   it.each<[string, string[], string[] | null, boolean]>([
-    ["has no row when a newer answer took the keys back", ["agent-keys-v2"], [], false],
-    ["has no row when a newer question got no answer", ["agent-keys-v2"], null, false],
-    ["has the row when a newer answer offers them again", [], ["agent-keys-v2"], true],
+    ["has no row when a newer answer took the keys back", ["agent-keys-v3"], [], false],
+    ["has no row when a newer question got no answer", ["agent-keys-v3"], null, false],
+    ["has the row when a newer answer offers them again", [], ["agent-keys-v3"], true],
   ])("%s while its own question was under way", async (_name, late, newer, there) => {
     const { services } = makeServices(settingsRoutes({}));
     const { call } = services.client;
@@ -134,7 +134,7 @@ describe("keys for agents in Settings", () => {
   });
 
   it("closes an open section when the same server stops naming keys", async () => {
-    let features = ["agent-keys-v2"];
+    let features = ["agent-keys-v3"];
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/version": () => ({ body: { mode: "local", features } }) }));
     services.client = { ...services.client, baseUrl: https };
     renderWith(<SettingsPage params={{ "*": "agent-keys" }} />, services);
@@ -149,7 +149,7 @@ describe("keys for agents in Settings", () => {
   });
 
   it("drops the keys row when the device dialog learns that the server stopped offering keys", async () => {
-    let features = ["agent-keys-v2"];
+    let features = ["agent-keys-v3"];
     const { services } = makeServices(
       settingsRoutes({
         "GET /api/v1/version": () => ({ body: { mode: "local", features, discovery: { on: !features.length } } }),
@@ -168,7 +168,7 @@ describe("keys for agents in Settings", () => {
   });
 
   it("open from their row where the server offers them", async () => {
-    open(https, ["agent-keys-v2"], "agent-keys/m_1");
+    open(https, ["agent-keys-v3"], "agent-keys/m_1");
     expect(await screen.findByRole("heading", { name: "Keys for agents" })).toBeTruthy();
     expect(row()?.getAttribute("href")).toBe("/settings/agent-keys");
     expect(await screen.findByRole("radiogroup", { name: "Show" })).toBeTruthy();

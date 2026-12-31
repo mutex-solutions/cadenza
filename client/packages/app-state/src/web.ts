@@ -7,6 +7,7 @@ export { newId } from "./artifact/newId.ts";
 export { findDraft } from "./artifact/noteRead.ts";
 export { forgetAgentPublishing } from "./sharing/agentPublishing.ts";
 export { drawingPlaced, NoteFiles } from "./artifact/noteFiles.ts";
+export { drawingPlaces } from "./artifact/drawingPlaces.ts";
 export { needsYouNews } from "./library/needsYouNews.ts";
 export { chooseWho } from "./library/filterOptions.ts";
 export { LibraryStore } from "./library/store.ts";

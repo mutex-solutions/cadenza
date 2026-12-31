@@ -77,6 +77,19 @@ describe.each(errors)("an answer of which the line says that %s", (_, error, lin
     expect(unsent.read("src1", "a").choice).toBe("Red");
   });
 
+  it.each([2, 30])("sends nothing by itself in %i minutes while the feed goes on, and once at the next Send", async (minutes) => {
+    const s = await fails();
+    jest.useFakeTimers();
+    await act(async () => jest.advanceTimersByTimeAsync(minutes * 60_000));
+    jest.useRealTimers();
+    expect(s.sent("answer")).toHaveLength(1);
+    expect(unsent.read("src1", "a").choice).toBe("Red");
+    s.client.call.mockImplementation(async () => ({ reply: "r9" }));
+    await press("send-answer");
+    expect(s.sent("answer")).toHaveLength(2);
+    expect(unsent.read("src1", "a")).toEqual({});
+  });
+
   it("loses it when the words change, and when they are sent again", async () => {
     const s = await fails();
     await s.becomes({ connection: "live" });

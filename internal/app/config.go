@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
 	"github.com/mutex-solutions/cadenza/internal/adapters/publicpage"
 	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure"
@@ -327,9 +328,9 @@ func (c Config) validateOps() error {
 func (c Config) Logger(w io.Writer) *slog.Logger {
 	level, _ := c.logLevel() // checked by LoadConfig
 	if c.LogFormat == "json" {
-		return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+		return observe.Log(slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})))
 	}
-	return slog.New(newTextLog(w, level))
+	return observe.Log(slog.New(newTextLog(w, level)))
 }
 
 func (c Config) logLevel() (slog.Level, error) {

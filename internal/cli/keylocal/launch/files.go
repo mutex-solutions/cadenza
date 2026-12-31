@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"syscall"
 
@@ -20,7 +19,8 @@ import (
 // folder that its programs read.
 type Files []File
 
-// File is one of them. It is another one as soon as anything here differs.
+// File is one of them. It stays the same while its contents do. Where those
+// weren't read, its number, its size and its times count.
 type File struct {
 	Path           string
 	Dev, Ino       uint64
@@ -34,6 +34,7 @@ type File struct {
 	Unread  bool   `json:",omitempty"` // its contents aren't compared: there was no room for them
 	Folder  bool   `json:",omitempty"` // the one that the command runs in: only which one it is counts
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
+	Nothing bool   `json:",omitempty"` // of one that is Gone: nothing else was there either, no folder and no link
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
 	By      bool   `json:",omitempty"` // a first line led to it
 
@@ -49,10 +50,19 @@ const mostRead = 256 << 20
 // computer. The person waits for it before they are asked.
 const MostGiven = 512 << 20
 
+// MostSettings is how much is read of the settings and git's hooks together.
+const MostSettings = 64 << 20
+
 var errNoProgram = errors.New("no such program")
 
-// ErrTooLarge is a command whose files are together more than MostGiven.
+// ErrTooLarge is a command whose files are together more than MostGiven,
+// or its settings more than MostSettings.
 var ErrTooLarge = errors.New("too much to read")
+
+// NoFolderError is a folder to run in that isn't there, or can't be opened.
+type NoFolderError struct{ Folder string }
+
+func (e *NoFolderError) Error() string { return "no folder " + e.Folder }
 
 // Look remembers the files of a plan. An UnclearError names a script of which
 // it can't be told what would run it.
@@ -79,8 +89,9 @@ type looking struct {
 	beside         string // the program's own folder, if it is searched too
 	files          Files
 	guessing       bool // what comes now is only found by its name
-	always         bool // what comes now is read whatever room is left
 	read           int64
+	settling       bool // what comes now is a setting
+	settled        room
 	tooLarge       bool
 }
 
@@ -89,29 +100,32 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 		return errNoProgram
 	}
 	if !l.follow(plan.Program) {
-		return &UnclearError{plan.Program}
+		return unclear(plan.Program)
 	}
-	l.inFolder()
+	if err := l.inFolder(); err != nil {
+		return err
+	}
 	if err := l.started(plan); err != nil {
 		return err
 	}
 	return l.arguments(given(plan))
 }
 
-// inFolder remembers which folder the command runs in: another one at its place
-// has other files.
-func (l *looking) inFolder() {
+// inFolder remembers which folder the command runs in, and keeps it open: the
+// command starts in this very one. Another one at its place has other files.
+func (l *looking) inFolder() error {
 	held, err := hold(l.folder)
 	if err != nil {
-		return // it can't start there either
+		return &NoFolderError{l.folder}
 	}
 	info, err := held.Stat()
 	if err != nil || !info.IsDir() {
 		_ = held.Close()
-		return
+		return &NoFolderError{l.folder}
 	}
 	f := stampOf(info)
 	l.files = append(l.files, File{Path: l.folder, Folder: true, Dev: f.Dev, Ino: f.Ino, held: held})
+	return nil
 }
 
 func (l *looking) knows(path string) bool {
@@ -138,7 +152,12 @@ func (l *looking) add(path string, as File) bool {
 
 // fits counts what sumOf will read of a file that isn't known yet.
 func (l *looking) fits(info os.FileInfo) bool {
-	if l.always || info.Size() > mostRead {
+	if l.settling {
+		fits := l.settled.fits(info)
+		l.tooLarge = l.tooLarge || !fits
+		return fits
+	}
+	if info.Size() > mostRead {
 		return true
 	}
 	if l.read+info.Size() > MostGiven {
@@ -149,16 +168,25 @@ func (l *looking) fits(info os.FileInfo) bool {
 	return true
 }
 
+// room counts what is read of the settings.
+type room int64
+
+func (r *room) fits(info os.FileInfo) bool {
+	*r += room(info.Size())
+	return *r <= MostSettings
+}
+
 // follow remembers what a first line names, by the search that the command gets.
 // It is false where that can't be told.
 func (l *looking) follow(path string) bool {
 	line, is, ok := firstLine(path)
-	if !ok {
-		return false
+	if !ok || !is {
+		return ok
 	}
-	if !is {
-		return true
-	}
+	return l.followLine(line)
+}
+
+func (l *looking) followLine(line string) bool {
 	by, name, ok := parseLine(line)
 	if !ok || !l.interpreter(by, "") {
 		return false
@@ -167,11 +195,10 @@ func (l *looking) follow(path string) bool {
 }
 
 func (l *looking) interpreter(path, name string) bool {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || filepath.Base(resolved) == "env" && path != "/usr/bin/env" {
+	if path == "" || !l.add(path, File{Started: true, By: true, Name: name, Search: l.search}) {
 		return false
 	}
-	if path == "" || !l.add(path, File{Started: true, By: true, Name: name, Search: l.search}) {
+	if path != "/usr/bin/env" && !isInterpreter(path) { // of that one parseLine knows the form
 		return false
 	}
 	_, script, ok := firstLine(path)
@@ -197,7 +224,7 @@ func (f File) same() bool {
 	case f.Folder:
 		return f.sameFolder()
 	case f.Name == gitHooks:
-		return sumOfHooks(f.Above) == f.Sum
+		return sumOfHooks(f.Above, new(room).fits) == f.Sum
 	case f.Above != "":
 		if settingsAt(f.Name, f.Above) != f.Path {
 			return false
@@ -208,10 +235,24 @@ func (f File) same() bool {
 		}
 	}
 	if f.Gone {
-		info, err := os.Stat(f.Path)
-		return f.Path == "" || err != nil || !info.Mode().IsRegular()
+		return f.staysGone()
 	}
 	return f.sameContents()
+}
+
+// staysGone: a program may open a folder or a pipe, too, where it was given the
+// name of a file. Only what was there already may be there.
+func (f File) staysGone() bool {
+	if f.Nothing {
+		return nothingAt(f.Path)
+	}
+	info, err := os.Stat(f.Path)
+	return f.Path == "" || err != nil || !info.Mode().IsRegular()
+}
+
+func nothingAt(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 func (f File) sameContents() bool {
@@ -219,14 +260,27 @@ func (f File) sameContents() bool {
 	if err != nil {
 		return false
 	}
-	if f.Unread {
+	return f.stays(info)
+}
+
+// stays reports whether the file at the path of f, which info is about, is still
+// the same: by what is in it where that was read, for a tool may write it again
+// word for word.
+func (f File) stays(info os.FileInfo) bool {
+	if f.Unread || f.Sum == "" {
 		return f.is(info)
 	}
-	sum := sumOf(f.Path, info)
-	if f.Above != "" && sum != "" {
-		return f.Sum == sum // settings that a tool wrote again, word for word
+	return info.Size() == f.Size && sumOf(f.Path, info) == f.Sum
+}
+
+// folder is the open folder that the command runs in, nil if it isn't held.
+func (all Files) folder() *os.File {
+	for _, f := range all {
+		if f.Folder {
+			return f.held
+		}
 	}
-	return f.is(info) && f.Sum == sum
+	return nil
 }
 
 // sumOf is the sum of what is in the file that info is about, "" where that

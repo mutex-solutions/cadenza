@@ -448,7 +448,7 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 			if err != nil {
 				j.t.Fatal(err)
 			}
-			if err := os.Rename(file(j.t, j.dir, "other", string(whole)), own); err != nil {
+			if err := os.Rename(file(j.t, j.dir, "other", string(whole)+"x"), own); err != nil {
 				j.t.Fatal(err)
 			}
 		}, false},
@@ -491,7 +491,10 @@ func TestAChangedProgramDoesNotRun(t *testing.T) {
 // Of a script that is the program itself the interpreter counts too.
 func TestAChangedInterpreterIsNoticed(t *testing.T) {
 	j := newJob(t, "")
-	own := ownProgram(t, j.dir)
+	own := filepath.Join(j.dir, "sh")
+	if err := os.Rename(ownProgram(t, j.dir), own); err != nil {
+		t.Fatal(err)
+	}
 	j.Plan.Program = file(t, j.dir, "script", "#!"+own+"\nexit 6\n")
 	j.Plan.Argv, j.Files = []string{"script"}, nil
 	j.Files = looked(t, j.Plan)
@@ -501,10 +504,25 @@ func TestAChangedInterpreterIsNoticed(t *testing.T) {
 	if e := j.begin().end(); e != (Ending{6, ByItself}) {
 		t.Errorf("ended %+v", e)
 	}
-	if err := os.Chmod(own, 0o755); err != nil { //nolint:gosec // a program
+	if err := os.Rename(file(t, j.dir, "other", "another one"), own); err != nil {
 		t.Fatal(err)
 	}
 	if j.Files.Same() {
 		t.Error("nobody noticed the interpreter")
+	}
+}
+
+// The program runs in the very folder that was looked at, whatever the path of
+// the plan leads to at the moment of the start.
+func TestTheProgramRunsInTheFolderThatWasLookedAt(t *testing.T) {
+	j := newJob(t, "")
+	work, other := folder(t, j.dir, "work"), folder(t, j.dir, "other")
+	file(t, work, "code", "6")
+	file(t, other, "code", "9")
+	j.Plan.Program, j.Plan.Argv, j.Plan.Folder = "/bin/sh", []string{"sh", "-c", "read code <code; exit $code"}, work
+	j.Files = looked(t, j.Plan)
+	j.Plan.Folder = other // as if it led there for just that moment
+	if e := j.begin().end(); e != (Ending{6, ByItself}) {
+		t.Errorf("ended %+v", e)
 	}
 }

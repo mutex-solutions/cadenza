@@ -1,6 +1,7 @@
 package diskblob
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -74,7 +75,7 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 	// is how an account shows it has the file (files.storedNew), so
 	// answering 200 unread would hand anyone a file by its hash.
 	body := http.MaxBytesReader(w, r.Body, l.size)
-	code, msg := s.store(body, sha, l.size, l.upload)
+	code, msg := s.store(r.Context(), body, sha, l.size, l.upload)
 	if code != http.StatusOK {
 		http.Error(w, msg, code)
 		return
@@ -85,10 +86,10 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 // store streams body to a temp file while hashing it, then moves it into
 // place only when the size and SHA-256 match and records uploadID as the
 // blob's proof (or drops any proof when uploadID is empty).
-func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (int, string) {
+func (s *Store) store(ctx context.Context, body io.Reader, sha string, size int64, uploadID string) (int, string) {
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "tmp"), "put-*")
 	if err != nil {
-		return notWritten(err, "cannot create temp file")
+		return s.notWritten(ctx, err, "cannot create temp file")
 	}
 	defer os.Remove(tmp.Name()) // no-op after a successful rename
 	h := sha256.New()
@@ -101,7 +102,7 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 		return http.StatusRequestEntityTooLarge, "file is larger than the link allows"
 	case dst.failed != nil:
 		tmp.Close()
-		return notWritten(dst.failed, "writing file failed")
+		return s.notWritten(ctx, dst.failed, "writing file failed")
 	case err != nil:
 		tmp.Close()
 		return http.StatusBadRequest, cutOff
@@ -114,21 +115,21 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return notWritten(err, "writing file failed")
+		return s.notWritten(ctx, err, "writing file failed")
 	}
 	if err := tmp.Close(); err != nil {
-		return notWritten(err, "writing file failed")
+		return s.notWritten(ctx, err, "writing file failed")
 	}
 	final := s.path(sha)
 	if err := os.MkdirAll(filepath.Dir(final), 0o750); err != nil {
-		return notWritten(err, "cannot create folder")
+		return s.notWritten(ctx, err, "cannot create folder")
 	}
 	src, _ := body.(*files.MissingBlob)
-	return s.publishFile(tmp.Name(), sha, size, uploadID, src)
+	return s.publishFile(ctx, tmp.Name(), sha, size, uploadID, src)
 }
 
 // Only the last check, rename and proof must take turns with other PUTs.
-func (s *Store) publishFile(tmp, sha string, size int64, uploadID string, src *files.MissingBlob) (int, string) {
+func (s *Store) publishFile(ctx context.Context, tmp, sha string, size int64, uploadID string, src *files.MissingBlob) (int, string) {
 	final := s.path(sha)
 	s.publish.Lock()
 	defer s.publish.Unlock()
@@ -137,24 +138,26 @@ func (s *Store) publishFile(tmp, sha string, size int64, uploadID string, src *f
 			src.Reused = true
 			return http.StatusOK, ""
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return notWritten(err, "checking file failed")
+			return s.notWritten(ctx, err, "checking file failed")
 		}
 	}
 	if err := os.Rename(tmp, final); err != nil {
-		return notWritten(err, "storing file failed")
+		return s.notWritten(ctx, err, "storing file failed")
 	}
 	if uploadID == "" {
 		if err := s.removeProof(sha); err != nil {
-			return notWritten(err, "recording upload proof failed")
+			return s.notWritten(ctx, err, "recording upload proof failed")
 		}
 	} else if err := s.writeProof(sha, uploadID); err != nil {
-		return notWritten(err, "recording upload proof failed")
+		return s.notWritten(ctx, err, "recording upload proof failed")
 	}
 	return http.StatusOK, ""
 }
 
-// notWritten is the answer when the server couldn't write the file for err.
-func notWritten(err error, msg string) (int, string) {
+// notWritten is the answer when the server couldn't write the file for err,
+// which only the log has.
+func (s *Store) notWritten(ctx context.Context, err error, msg string) (int, string) {
+	s.log.ErrorContext(ctx, "an uploaded file could not be stored", "step", msg, "error", err)
 	if diskfull.Is(err) {
 		return http.StatusInsufficientStorage, diskIsFull
 	}
@@ -190,12 +193,14 @@ func (s *Store) get(w http.ResponseWriter, r *http.Request, sha string) {
 		return
 	}
 	if err != nil {
+		s.log.ErrorContext(r.Context(), "a stored file could not be read", "error", err)
 		http.Error(w, "cannot open file", http.StatusInternalServerError)
 		return
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
+		s.log.ErrorContext(r.Context(), "a stored file could not be read", "error", err)
 		http.Error(w, "cannot read file", http.StatusInternalServerError)
 		return
 	}

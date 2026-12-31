@@ -27,7 +27,7 @@ it("loads the code of the screens about keys only once the server offers them", 
   expect(await screen.findByRole("link", { name: /^Server/ })).toBeTruthy();
   expect(seen.loaded).toBe(0);
   off.unmount();
-  open(["agent-keys-v2"], "agent-keys");
+  open(["agent-keys-v3"], "agent-keys");
   expect(await screen.findByRole("heading", { name: "Keys for agents" })).toBeTruthy();
   expect(seen.loaded).toBe(1);
 });

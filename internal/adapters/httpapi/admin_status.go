@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -47,7 +46,7 @@ func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomai
 	if a.checks != nil {
 		if err := a.checks.Storage(ctx); err != nil {
 			out.Storage.OK, out.Storage.Detail = false, a.d.StorageKind+": failing, the server log says why"
-			tracework.Log(r.Context(), a.d.Log).Warn("admin status: storage check failed", "error", err)
+			a.d.Log.WarnContext(ctx, "admin status: storage check failed", "error", err)
 		}
 	}
 	on := a.humanSiteKey() != ""

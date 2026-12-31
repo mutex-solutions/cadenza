@@ -171,11 +171,11 @@ func (p process) signal(s syscall.Signal) {
 
 func endStrays(map[int]bool) {}
 
-// EndMarked ends what still runs with a mark that begins like this one.
-func EndMarked(mark string) {
+// EndMarked ends what still runs with a mark that begins like one of these.
+func EndMarked(marks ...string) {
 	all, _ := list()
 	for _, p := range all {
-		if marked(int(p.Proc.P_pid), mark) {
+		if marked(int(p.Proc.P_pid), marks...) {
 			is(p).signal(syscall.SIGKILL)
 		}
 	}
@@ -205,4 +205,6 @@ func afterArguments(b []byte) []byte {
 	return b
 }
 
-func marked(pid int, mark string) bool { return pid != os.Getpid() && hasMark(environ(pid), mark) }
+func marked(pid int, marks ...string) bool {
+	return pid != os.Getpid() && hasMark(environ(pid), marks...)
+}

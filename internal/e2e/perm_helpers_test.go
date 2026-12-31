@@ -76,6 +76,12 @@ const ownAddr = "CADENZA_ADDR"
 // startWith is startOn with more settings.
 func startWith(t *testing.T, url string, more map[string]string) *system {
 	t.Helper()
+	return startLogged(t, url, more, io.Discard)
+}
+
+// startLogged is startWith with all the server logs written to log.
+func startLogged(t *testing.T, url string, more map[string]string, log io.Writer) *system {
+	t.Helper()
 	dir := t.TempDir()
 	ts := httptest.NewUnstartedServer(nil)
 	base := "http://" + ts.Listener.Addr().String()
@@ -91,7 +97,7 @@ func startWith(t *testing.T, url string, more map[string]string) *system {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := app.New(context.Background(), cfg, "e2e", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv, err := app.New(context.Background(), cfg, "e2e", slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	if err != nil {
 		t.Fatal(err)
 	}

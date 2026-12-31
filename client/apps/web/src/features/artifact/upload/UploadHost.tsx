@@ -5,7 +5,7 @@ import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
 import { useServices } from "../../../app/services.tsx";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { onKeptDrawing, type KeptRequest } from "../drawing/keptRequests.ts";
-import { lostDrops, takeEarlyDrops } from "./earlyFiles.ts";
+import { lostDrops, takeEarlyDrops, tookFolder } from "./earlyFiles.ts";
 import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 
@@ -37,8 +37,12 @@ export function UploadHost() {
     keepPage();
     setFiles((s) => ({ ...s, waiting: [...s.waiting, f] }));
   }, []);
-  const over = useFileDrop(take, !files);
-  useEffect(() => takeEarlyDrops().forEach(take), [take]);
+  const noFolders = useCallback(() => toaster.show(S.app.noFolders), [toaster]);
+  const over = useFileDrop(take, !files, noFolders);
+  useEffect(() => {
+    takeEarlyDrops().forEach(take);
+    if (tookFolder()) noFolders();
+  }, [take, noFolders]);
   useEffect(() => {
     const lost = lostDrops();
     if (lost) toaster.show(S.app.notUploaded(lost));

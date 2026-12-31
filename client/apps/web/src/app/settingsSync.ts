@@ -90,8 +90,8 @@ function resume(): Session {
     // Nobody is signed in at the source yet: nothing syncs, and an answer waits.
     if (now === "nobody") return { ...stored, signed };
     if (now === "someone else") {
-      // Someone else's settings are there: whose to use is asked again.
-      choice = { ...choice, joined: false };
+      // Someone else's settings are there: sync is off until it is turned on for them, and whose to use is asked again.
+      choice = { ...choice, on: false, joined: false };
       remember({});
       return { signed };
     }

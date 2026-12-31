@@ -6,6 +6,7 @@ package keywire
 import (
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 )
 
 // Duration limits a request or grant in seconds; zero means only the automatic launch.
@@ -64,7 +65,6 @@ type Request struct {
 	Swap                                                       bool     // the computer's swap may be readable
 	Unlocked                                                   bool     // the helper's memory for the values isn't locked
 	Keeps                                                      bool     // the browser's profile stays, with what is filled in
-	Settings                                                   bool     // the program reads settings of its folder or the home by itself
 	Input                                                      bool     // the agent can send the program input, and with it more to do
 	Suite                                                      string
 	Key                                                        []byte `json:"-"`
@@ -107,13 +107,14 @@ type Pair struct {
 // Signed is a message and its signature. Body is exactly what was signed.
 type Signed struct{ Body, Sig []byte }
 
-// ErrUpdate is a message from a newer version than this one; ErrMalformed is
-// one no version writes; ErrSignature is one the key it is checked with did
-// not sign.
+// ErrUpdate is a message of another version than this one; ErrMalformed is
+// one no version writes, and ErrTooLong such a one of which only the length is
+// wrong; ErrSignature is one the key it is checked with did not sign.
 var (
 	ErrUpdate    = errors.New("update")
 	ErrMalformed = errors.New("malformed")
 	ErrSignature = errors.New("signature")
+	ErrTooLong   = fmt.Errorf("%w: too long", ErrMalformed)
 )
 
 // Post is what the CLI and the helper send to the server.
@@ -179,6 +180,7 @@ const (
 	Over     = "over"
 	Consumed = "consumed"
 	Lost     = "lost"
+	Unheard  = "unheard" // a run ended because its computer couldn't ask the server whether the key was stopped
 	Offline  = "offline"
 	Busy     = "busy"
 	Restored = "restored"

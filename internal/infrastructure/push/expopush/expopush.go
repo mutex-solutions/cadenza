@@ -151,7 +151,8 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 		return notify.Result{}, err
 	}
 	if len(resp.Errors) > 0 {
-		return notify.Result{}, kernel.Unavailable("expo rejected the request: %s %s", resp.Errors[0].Code, resp.Errors[0].Message)
+		return notify.Result{}, kernel.Unavailable("expo rejected the request: %s %s", resp.Errors[0].Code, resp.Errors[0].Message).
+			ForLog("expo rejected the request: %s", resp.Errors[0].Code)
 	}
 	t, err := firstTicket(resp.Data)
 	if err != nil {
@@ -163,7 +164,8 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 	case t.Details.Error == "DeviceNotRegistered":
 		return notify.Result{Gone: true}, nil
 	default:
-		return notify.Result{}, kernel.Unavailable("expo send failed: %s %s", t.Details.Error, t.Message)
+		return notify.Result{}, kernel.Unavailable("expo send failed: %s %s", t.Details.Error, t.Message).
+			ForLog("expo send failed: %s", t.Details.Error)
 	}
 }
 
@@ -260,7 +262,8 @@ func (s *Sender) postOnce(ctx context.Context, path string, body []byte, out any
 		if json.Unmarshal(data, out) == nil && bytes.Contains(data, []byte(`"errors"`)) {
 			return false, nil
 		}
-		return false, kernel.Unavailable("expo push returned %d: %s", resp.StatusCode, truncate(data))
+		return false, kernel.Unavailable("expo push returned %d: %s", resp.StatusCode, truncate(data)).
+			ForLog("expo push returned %d", resp.StatusCode)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		e := kernel.Unavailable("expo returned unreadable JSON")

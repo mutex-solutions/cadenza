@@ -170,8 +170,9 @@ func docProblems(text string) []string {
 func commandUseProblems(name, args string) []string {
 	cmd, ok := spec.LookupCommand(name)
 	if !ok {
-		// "help", and the server's log line "cadenza server listening".
-		if name == "help" || name == "server" {
+		// "help", the server's log line "cadenza server listening", and
+		// "key", a command only where the server has it on.
+		if name == "help" || name == "server" || name == "key" {
 			return nil
 		}
 		return []string{fmt.Sprintf("cadenza %s is not a command", name)}

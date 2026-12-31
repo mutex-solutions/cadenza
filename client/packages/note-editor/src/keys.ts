@@ -1,8 +1,10 @@
 // The editor's own keys: Return goes on with a list, and ticking, bold and italic work from the keyboard.
+import { redo } from "@codemirror/commands";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
-import type { EditorView, KeyBinding } from "@codemirror/view";
-import { tick, wrap } from "./blocks.ts";
+import { EditorView, type KeyBinding } from "@codemirror/view";
+import { tick } from "./blocks.ts";
 import { lineInfo } from "./fences.ts";
+import { wrap } from "./marks.ts";
 import { continuation } from "./md.ts";
 
 /** The kinds of line Return goes on with. The title and code are never lists, whatever they look like. */
@@ -44,9 +46,23 @@ const marked = (mark: "**" | "*") => (view: EditorView) => {
   return true;
 };
 
+/**
+ * Redo with Shift, on every system. The key list looks a letter up as it was typed, without Shift: with Caps Lock on
+ * that is "z", and it would find Undo.
+ */
+export const redoKey = EditorView.domEventHandlers({
+  keydown(event, view) {
+    if (event.key !== "z" || !event.shiftKey || event.altKey || !(event.ctrlKey || event.metaKey)) return false;
+    redo(view);
+    event.preventDefault();
+    return true;
+  },
+});
+
 export const noteKeys: readonly KeyBinding[] = [
   returnKey,
   { key: "Mod-Enter", run: tickHere },
   { key: "Mod-b", run: marked("**") },
   { key: "Mod-i", run: marked("*") },
+  { key: "Mod-Shift-z", run: redo, preventDefault: true },
 ];

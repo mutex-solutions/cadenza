@@ -28,7 +28,7 @@ type questionSpec struct {
 
 func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Actor, t *Thread, in questionSpec) (*Question, error) {
 	if in.textHTML == "" {
-		in.textHTML = s.render.Render(in.text)
+		in.textHTML = renderAsked(s.render, in.text)
 	}
 	q := &Question{ID: kernel.NewID("q"), Owner: a.Owner, ThreadID: t.ID, PostID: in.postID, SessionID: a.SessionID,
 		Text: in.text, TextHTML: in.textHTML, Choices: in.choices, Waiting: in.waiting, NotifyTitle: kernel.ClipTitle(textform.Title(in.notify), MaxTitle),

@@ -28,7 +28,7 @@ interface Reply {
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const no = (status: number, kind: string): Reply => ({ status, body: { error: { kind, message: "The stub says no." } } });
 
-const signed = (kind: "request" | "pair", body: string, seed: Uint8Array) => toBase64(sign(utf8(`cadenza key ${kind} v2\n${body}`), seed));
+const signed = (kind: "request" | "pair", body: string, seed: Uint8Array) => toBase64(sign(utf8(`cadenza key ${kind} v3\n${body}`), seed));
 const helperOf = (seed: Uint8Array) => bytesToHex(sha256(getPublicKey(seed)).subarray(0, 8));
 
 function requestOf(change: Asked, seed: Uint8Array, key = vectors.request_fields.key) {
@@ -68,7 +68,7 @@ export class KeyStub {
   computer(change: Partial<KeyHelperRow> = {}, seed = HONEST): KeyHelperRow {
     const at = change.machine ?? machine;
     const helper = helperOf(seed);
-    const say = { v: 2, op: "pair", server, account, machine: at, user: vectors.words_user, helper };
+    const say = { v: 3, op: "pair", server, account, machine: at, user: vectors.words_user, helper };
     const statement = JSON.stringify({ ...say, public: toBase64(getPublicKey(seed)), os: "linux", at: this.now() });
     const row = {
       machine: at,

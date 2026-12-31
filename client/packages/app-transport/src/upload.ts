@@ -3,6 +3,7 @@ import type { FileAt } from "./download.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { discard } from "./discard.ts";
+import { clipFileName } from "./letters.ts";
 import { sha256 } from "./sha256.ts";
 import { isStored } from "./storedFiles.ts";
 import { withTimeLimit } from "./timeLimit.ts";
@@ -124,7 +125,7 @@ export interface UploadOptions {
  * @internal Exported for its tests.
  */
 export async function fileRef(data: Blob, name: string, type: string): Promise<FileRef> {
-  return { sha256: await sha256Hex(data), size: data.size, type, name };
+  return { sha256: await sha256Hex(data), size: data.size, type, name: clipFileName(name) };
 }
 
 /** Uploads the files the server doesn't have yet and returns their FileRefs; PUTs carry exactly the signed headers. */
@@ -140,7 +141,8 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
       const base = it.name.replace(/\.[^.]+$/, "");
       // A PNG kept sharp can have a JPEG preview, from a browser that can't make WebP.
       const jpeg = it.type === "image/jpeg" || it.preview.type === "image/jpeg";
-      const pref = await fileRef(it.preview, `${base}.preview.${jpeg ? "jpg" : "webp"}`, jpeg ? "image/jpeg" : "image/webp");
+      const end = `.preview.${jpeg ? "jpg" : "webp"}`;
+      const pref = await fileRef(it.preview, clipFileName(base + end, end), jpeg ? "image/jpeg" : "image/webp");
       ref.preview_sha256 = pref.sha256;
       all.push({ ref: pref, data: it.preview });
     }

@@ -14,7 +14,7 @@ export async function openSealed(sealed: string, body = vectors.request): Promis
   const suite = new CipherSuite({ kem: new XWing(), kdf: new HkdfSha256(), aead: new Chacha20Poly1305() });
   const example = [vectors.fill, vectors.otp].find((v) => v.body === body);
   const recipientKey = await suite.kem.deserializePrivateKey(hexToBytes(example?.recipient_seed_hex ?? vectors.recipient_seed_hex));
-  const info = concatBytes(utf8("cadenza key answer v2\n"), sha256(utf8(body)));
+  const info = concatBytes(utf8("cadenza key answer v3\n"), sha256(utf8(body)));
   const all = fromBase64(sealed)!;
   return new Uint8Array(await suite.open({ recipientKey, info, enc: all.slice(0, 1120) }, all.slice(1120)));
 }

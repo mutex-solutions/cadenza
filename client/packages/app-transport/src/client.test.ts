@@ -226,6 +226,12 @@ describe("createClient", () => {
     await expect(client.call("thread-view", { params: { id: "t1" } })).rejects.toMatchObject({ offline: true, retryAfter: 8 });
   });
 
+  it.each(["threads", "star"] as const)("says what a proxy answered and how long it asked to wait (%s)", async (name) => {
+    const c = createClient({ fetch: async () => new Response("down", { status: 502, headers: { "Retry-After": "8" } }) });
+    const call = name === "star" ? c.call(name, { params: { id: "t1" } }) : c.call(name);
+    await expect(call).rejects.toMatchObject({ offline: true, status: 0, answer: { status: 502, retryAfter: 8 } });
+  });
+
   it.each([200, 404, 502, 503, 504, 522])("counts a proxy's page with status %i as a server that is away", async (status) => {
     const page = "<!doctype html><h1>Restarting</h1>";
     const c = createClient({ fetch: (async () => new Response(page, { status })) as typeof fetch });

@@ -183,7 +183,7 @@ var messages = sync.OnceValue(func() map[string]any {
 	put("pair", keywire.PrefixPair, keywire.EncodePair(p))
 	p.Machine = "m_2"
 	put("other_pair", keywire.PrefixPair, keywire.EncodePair(p))
-	r := keywire.Request{V: 2, Kind: "key", ID: id, Server: server, Account: "o_1", Machine: "m_1", Agent: "test-agent", Session: "s_1", Helper: i.ID(), Asked: now, Deadline: now + 600, Name: "TEST_NAME", Fields: []keywire.Field{{Name: "TEST_NAME", Kind: keywire.Token, Label: "TEST_NAME"}}, Method: "env", Why: "test reason", Argv: []string{"tool"}, Program: "/test/tool", Folder: "/work", Suite: keywire.Suite, Key: make([]byte, 1216)}
+	r := keywire.Request{V: keywire.Version, Kind: "key", ID: id, Server: server, Account: "o_1", Machine: "m_1", Agent: "test-agent", Session: "s_1", Helper: i.ID(), Asked: now, Deadline: now + 600, Name: "TEST_NAME", Fields: []keywire.Field{{Name: "TEST_NAME", Kind: keywire.Token, Label: "TEST_NAME"}}, Method: "env", Why: "test reason", Argv: []string{"tool"}, Program: "/test/tool", Folder: "/work", Suite: keywire.Suite, Key: make([]byte, 1216)}
 	body, _ := keywire.EncodeRequest(r)
 	put("request", keywire.PrefixRequest, body)
 	st := keywire.Statement{Op: "check", ID: id, Helper: i.ID(), At: now}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { showsLetter } from "@cadenza/app-transport/keyText";
 import vectors from "./testdata/vectors.json";
 import { fromBase64, isBroken, isPlain, isReadable, toBase64, utf8 } from "./text.ts";
 
@@ -24,6 +25,12 @@ describe("the text of a message", () => {
     for (const half of ["\ud800", "\udfff", "a\ud83d", "\udd11\ud83d"])
       expect([isReadable(half, 200), isBroken(half)]).toEqual([false, true]);
     expect([isReadable("🔑", 200), isBroken("🔑")]).toEqual([true, false]);
+  });
+
+  it("finds no letter that shows in what the table calls blank, and one beside it", () => {
+    for (const blank of vectors.agent_text.blank)
+      expect([blank, showsLetter(blank), showsLetter(`${blank}a`)]).toEqual([blank, false, true]);
+    for (const text of ["🔑", "❤️", "é", "ก็", "“"]) expect([text, showsLetter(text)]).toEqual([text, true]);
   });
 
   it("counts bytes, not letters", () => {

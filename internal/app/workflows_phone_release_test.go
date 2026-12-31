@@ -90,6 +90,8 @@ func TestHowAReleaseReachesPhones(t *testing.T) {
 		{"a newer one is a store build", "v0.3.9", "0.3.7", append(line, "v0.3.9:0.3.7", "v0.3.10:0.3.10"), "way=ota runtime=0.3.7 store=0.3.7"},
 		{"the store build before it was never submitted", "v0.3.11", "0.3.7", append(line, "v0.3.10:0.3.10", "v0.3.11:0.3.10"), "way=store runtime=0.3.10 store=0.3.7"},
 		{"a new minor", "v0.4.0", "0.3.7", append(line, "v0.4.0:0.4.0"), "way=store runtime=0.4.0 store=0.3.7"},
+		{"a new minor with the same native side", "v0.4.0", "0.3.7", append(line, "v0.4.0:0.3.7"), "way=ota runtime=0.3.7 store=0.3.7"},
+		{"a new minor has the old line's native side", "v0.3.8", "0.3.7", append(line, "v0.4.0:0.3.7"), "way=none runtime=0.3.7 store=0.3.7"},
 		{"a newer store build", "v0.4.0", "0.3.7", append(line, "v0.4.0:0.4.0", "v0.4.1:0.4.1"), "way=none runtime=0.4.0 store=0.3.7"},
 		{"the old line while the stores review a new minor", "v0.3.8", "0.3.7", append(line, "v0.4.0:0.4.0"), "way=ota runtime=0.3.7 store=0.3.7"},
 		{"the store build itself", "v0.3.7", "0.3.7", line[:2], "way=none runtime=0.3.7 store=0.3.7"},

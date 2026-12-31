@@ -52,9 +52,10 @@ describe("app.json for iOS, links and sharing", () => {
 
 describe("app.json over-the-air updates", () => {
   const expo = appJson.expo as unknown as { runtimeVersion: unknown; updates: Record<string, unknown> };
-  it("reaches every store build of this minor", () => {
-    const minor = appJson.expo.version.split(".").slice(0, 2).join(".");
-    expect(expo.runtimeVersion).toMatch(new RegExp(`^${minor}\\.\\d+$`));
+  it("reaches every store build with the same native side, also of an earlier minor", () => {
+    expect(expo.runtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
+    const order = String(expo.runtimeVersion).localeCompare(appJson.expo.version, "en", { numeric: true });
+    expect(order, "no later than the app's own version").toBeLessThanOrEqual(0);
   });
   it("checks the update service on launch without delaying the start", () => {
     expect(expo.updates).toMatchObject({

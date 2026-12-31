@@ -71,7 +71,7 @@ func newMarkdown(d drawn) goldmark.Markdown {
 	} else {
 		inline = slices.DeleteFunc(inline, func(p util.PrioritizedValue) bool { return p.Value == parser.NewEmphasisParser() })
 	}
-	trees := []util.PrioritizedValue{util.Prioritized(linkPolicy{}, 1000)}
+	trees := []util.PrioritizedValue{util.Prioritized(linkPolicy{}, 1000), util.Prioritized(namesOnly{}, 1001)}
 	var draw []renderer.Option
 	if d.lines {
 		blocks = lineBlocks(blocks)

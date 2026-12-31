@@ -35,6 +35,11 @@ func looked(t *testing.T, plan keywire.Request) Files {
 	return files
 }
 
+// settings reports whether settings of the folder or the home are among them.
+func (all Files) settings() bool {
+	return slices.ContainsFunc(all, func(f File) bool { return f.Above != "" })
+}
+
 // paths are those of the files that were there, without the settings.
 func (all Files) paths() []string {
 	var paths []string
@@ -48,7 +53,7 @@ func (all Files) paths() []string {
 
 func TestTheProgramOfAFirstLine(t *testing.T) {
 	for line, want := range map[string]string{
-		"/bin/sh\n": "/bin/sh ", " \t/bin/sh -e\n": "/bin/sh ", "/bin/bash -pu": "/bin/bash ", "/usr/bin/perl -w": "/usr/bin/perl ", "/usr/bin/env  sh": "/usr/bin/env sh", " /bin/sh": "/bin/sh ", "/bin/sh ": "/bin/sh ", "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15": "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15 ", "/bin/sh": "/bin/sh ", "/bin/sh\x00x\n": "", "./run\n": "", "/bin/sh " + strings.Repeat("x", 300): "",
+		"/bin/sh\n": "/bin/sh ", " \t/bin/sh -e\n": "/bin/sh ", "/bin/bash -eu": "/bin/bash ", "/bin/bash -pu": "/bin/bash ", "/bin/sh -p": "", "/bin/sh -c": "", "/bin/sh -": "", "/usr/bin/awk -f": "", "/usr/bin/perl -w": "/usr/bin/perl ", "/usr/bin/env  sh": "/usr/bin/env sh", " /bin/sh": "/bin/sh ", "/bin/sh ": "/bin/sh ", "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15": "/opt/homebrew/Cellar/python@3.15/3.15.3/bin/python3.15 ", "/bin/sh": "/bin/sh ", "/bin/sh\x00x\n": "", "./run\n": "", "/bin/sh " + strings.Repeat("x", 300): "",
 		"/usr/bin/env sh\n": "/usr/bin/env sh", "/usr/bin/env python3.12": "/usr/bin/env python3.12", "/usr/bin/env -S node --flag 'a b'\n": "", "/usr/bin/env /opt/x\n": "",
 		"/usr/bin/env -Suv run --script\n": "", "/usr/bin/env --split-string=A=1 -u B deno run\n": "",
 		"\n": "", "": "", "/usr/bin/env\n": "", "/usr/bin/env -i sh\n": "", "/usr/bin/env -S PATH=/tmp sh\n": "", "/usr/bin/env -u PATH sh\n": "", "/usr/bin/env -P /tmp sh\n": "",
@@ -88,7 +93,7 @@ func TestAnotherFileOfTheNameIsNoticed(t *testing.T) {
 func TestAFirstLineThatLeadsNowhereIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	loop := filepath.Join(dir, "loop")
-	wrapper := file(t, dir, "own-node", "#!/bin/sh\n")
+	wrapper := file(t, dir, "node-99", "#!/bin/sh\n")
 	alias := filepath.Join(dir, "alias")
 	if err := os.Symlink(file(t, dir, "env", "fixture"), alias); err != nil {
 		t.Fatal(err)
@@ -96,7 +101,7 @@ func TestAFirstLineThatLeadsNowhereIsRefused(t *testing.T) {
 	for name, line := range map[string]string{
 		"linked env": alias, "attribute": "[allow(dead_code)]",
 		"a program that isn't there": "/no/such/program", "a name nobody has": "/usr/bin/env no-such-program", "env without a name": "/usr/bin/env",
-		"a wrapper": wrapper, "beside the program": "/usr/bin/env own-node",
+		"a wrapper": wrapper, "beside the program": "/usr/bin/env node-99",
 		"another search": "/usr/bin/env -S PATH=/tmp sh", "itself": loop, "nothing": "", "a folder": dir,
 	} {
 		file(t, dir, "loop", "#!"+line+"\n")
@@ -288,8 +293,8 @@ func TestTheSettingsOfTheFolderAreRemembered(t *testing.T) {
 			}
 			reads := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: below})
 			other := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat"}, Folder: below})
-			if !reads.Settings() || other.Settings() || !reads.Same() || !other.Same() {
-				t.Fatalf("%s: read by sh %t, by cat %t", name, reads.Settings(), other.Settings())
+			if !reads.settings() || other.settings() || !reads.Same() || !other.Same() {
+				t.Fatalf("%s: read by sh %t, by cat %t", name, reads.settings(), other.settings())
 			}
 			file(t, filepath.Join(top, "a"), name, "two")
 			if reads.Same() || !other.Same() {
@@ -306,7 +311,7 @@ func TestWhoReadsSettings(t *testing.T) {
 		}
 	}
 	// A script does, whatever it is called.
-	if files := looked(t, keywire.Request{Program: file(t, t.TempDir(), "deploy", "#!/bin/sh\n"), Argv: []string{"deploy"}, Folder: "/"}); !files.Settings() {
+	if files := looked(t, keywire.Request{Program: file(t, t.TempDir(), "deploy", "#!/bin/sh\n"), Argv: []string{"deploy"}, Folder: "/"}); !files.settings() {
 		t.Error("a script reads none")
 	}
 }
@@ -367,13 +372,14 @@ func TestUnreadablePrograms(t *testing.T) {
 		t.Skip("this user can read execute-only files")
 	}
 	for _, plan := range []keywire.Request{{Program: other}, {Program: "/bin/sh", Argv: []string{"sh", other}}, {Program: file(t, dir, "script", "#!"+other+"\n")}} {
+		plan.Folder = dir
 		files, err := Look(plan)
 		files.Close()
 		if err == nil {
 			t.Errorf("accepted %q %q", plan.Program, plan.Argv)
 		}
 	}
-	files := looked(t, keywire.Request{Program: reader, Argv: []string{"reader", other}}) // only given to it
+	files := looked(t, keywire.Request{Program: reader, Argv: []string{"reader", other}, Folder: dir}) // only given to it
 	if !files.Same() || !slices.Contains(files.paths(), other) {
 		t.Errorf("remembered %q", files.paths())
 	}
@@ -387,13 +393,13 @@ func TestUnreadablePrograms(t *testing.T) {
 
 func TestInterpreterBesideProgram(t *testing.T) {
 	dir := t.TempDir()
-	file(t, dir, "own-node", "fixture")
-	path := file(t, dir, "script", "#!/usr/bin/env own-node\n")
+	file(t, dir, "node-99", "fixture")
+	path := file(t, dir, "script", "#!/usr/bin/env node-99\n")
 	files := looked(t, keywire.Request{Program: path, Folder: dir})
-	if !files.Same() || !slices.Contains(files.paths(), dir+"/own-node") {
+	if !files.Same() || !slices.Contains(files.paths(), dir+"/node-99") {
 		t.Errorf("remembered %q", files.paths())
 	}
-	if file(t, dir, "own-node", "another"); files.Same() {
+	if file(t, dir, "node-99", "another"); files.Same() {
 		t.Error("nobody noticed another interpreter")
 	}
 }

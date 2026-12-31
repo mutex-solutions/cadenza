@@ -1,6 +1,6 @@
 import { DrawingActions, isExported } from "../drawing/actions.ts";
 import { convertButton } from "../drawing/convertButton.ts";
-import { inlineEdit } from "../drawing/inlineEdit.ts";
+import { drawingsIn, inlineEdit } from "../drawing/inlineEdit.ts";
 import { useServices } from "../../../app/services.tsx";
 import { usePaper } from "../drawing/paper.ts";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
@@ -228,15 +228,11 @@ export function PostCard({
         paper,
       );
       previews.set(file.sha256, image);
-      if (editInline && actions)
-        for (const img of el.querySelectorAll("img")) {
-          const ref = img.dataset.file ?? img.getAttribute("src");
-          if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
-          marks.push(inlineEdit(img, file, actions, resolveFile, app));
-        }
       const { width, height } = file.width && file.height ? file : (drawingPicture(all, file) ?? file);
       return [{ ...file, type: "image/png", drawn: true, width, height }];
     });
+    if (el && editInline && actions)
+      for (const [img, file] of drawingsIn(el, all, post.summary ?? "")) marks.push(inlineEdit(img, file, actions, resolveFile, app));
     const attachmentOf = (sha: string) => post.attachments.find((a) => a.file?.sha256 === sha)?.index;
     if (el && inline.size)
       void placeInlineFiles(

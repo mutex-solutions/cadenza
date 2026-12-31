@@ -160,7 +160,8 @@ type WaitOutput struct {
 	Answer *Response `json:"answer,omitempty"`
 	// ReplacedBy is the newer question or post that replaced this one.
 	ReplacedBy string `json:"replaced_by,omitempty"`
-	// NextStep is set when the answer has files: what they are for.
+	// NextStep is set when comments came with the answer: how to get them, and
+	// when it has files: what they are for.
 	NextStep string `json:"next_step,omitempty"`
 }
 

@@ -118,6 +118,15 @@ describe("a permission for a time", () => {
     expect(face(timed, { ...over, runs }, NOW + 960).clock?.small).toBe(`Time over ${local(NOW + 900)}, no new uses`);
   });
 
+  it.each(["lost", "ended"])("doesn't say Stopped where nobody stopped it (%s)", (result) => {
+    const ended = { ...given, state: "closed", result, closed: NOW + 240 };
+    const still = { ...ended, confirmed: 1, runs: [keyRun({ result: "running" })] };
+    expect(above(timed, ended, NOW + 300)).toBe("Ended for Claude Code on Studio");
+    expect(word(timed, ended, NOW + 300)).toContain("Ended · Not used");
+    expect(word(timed, still, NOW + 300)).toBe("Ended · Still running");
+    expect(face(timed, still, NOW + 300).clock?.small).toBe(`Ended ${local(NOW + 240)}, no new uses`);
+  });
+
   it("says how long it had, and what was asked where nothing was given", () => {
     const stopped = { ...given, state: "closed", result: "stopped", closed: NOW + 240 };
     expect([above(timed, stopped, NOW + 300), face(timed, stopped, NOW + 300).below]).toEqual([
@@ -258,10 +267,13 @@ describe("one use", () => {
     // Stop was pressed; its computer hasn't said yet that it ended.
     expect(face(signedRequest(), run({ result: "running" }, { result: "stopped" }))).toMatchObject({ stage: "running", stop: false });
     const ended = (reason: string) => face(signedRequest(), run({ result: "failed", code: 137, reason }, { result: "stopped" })).command;
-    expect(["stopped", "expired", "lost", ""].map(ended)).toEqual([
+    // A word that a later server may say reads as failed, never as running.
+    expect(["stopped", "expired", "lost", "unheard", "", "later"].map(ended)).toEqual([
       "Stopped",
       "Ended with its time",
       "Ended with the agent or Cadenza on the computer",
+      "Ended: Cadenza couldn’t check with the server",
+      "Failed, code 137",
       "Failed, code 137",
     ]);
   });

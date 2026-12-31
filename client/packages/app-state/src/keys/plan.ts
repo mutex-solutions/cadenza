@@ -182,9 +182,8 @@ export const couldText = (r: SignedRequest): string =>
  */
 export const staysTexts = (r: SignedRequest): string[] => [
   ...(r.input ? ["The agent can send the command more to do while it runs."] : []),
-  ...(r.settings ? ["It also uses settings from its folder and your home folder."] : []),
   // Always, for a program that gets a key: no look at files finds all that it uses.
-  ...(r.method === "fill" ? [] : ["Your agent can change files this command uses."]),
+  ...(r.method === "fill" ? [] : ["The agent can change files this command uses, and get the key that way."]),
   ...(r.swap && r.unlocked ? [`${r.fields.length > 1 ? "They" : "It"} may end up on the computer’s disk.`] : []),
   ...(r.keeps ? ["This browser keeps what is filled in."] : []),
 ];
