@@ -3,6 +3,12 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.28
+
+### Repairs
+
+- Android: the files of a note no longer take the room of the text while you type. On a small screen they become one line, such as "4 files", and **Show** brings the list back.
+
 ## v0.3.27
 
 Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.

@@ -204,7 +204,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const { busy, choose } = useVersionChoice();
   const [moving, setMoving] = useState(false);
   const { problem, attaching, attach, pictures } = useAttachments(place, n, editor);
-  const { keyboardUp, low, spare, measure } = useNoteRoom(n.files.length, !!attaching);
+  const { keyboardUp, low, spare, oneLine, measure } = useNoteRoom(n.files.length, !!attaching);
   const [vim, setVim] = useNoteFlag("notesVim");
   const [hardware, setHardware] = useNoteFlag("hardwareKeyboard");
   const { versions, openVersions } = useLocalVersions(n.key, () => setSheet("versions"));
@@ -365,17 +365,19 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onVimCommand={(c) => (c === "leave" ? back() : void n.session.current?.keep())}
         />
       ) : (
-        <View style={styles.wait}>
-          {state?.error ? (
-            <LinkButton label="Try again" onPress={() => n.session.current?.retry()} testID="note-retry" />
-          ) : (
-            <Text style={[styles.metaText, { color: colors.muted }]}>Loading…</Text>
-          )}
-        </View>
+        <NoteWait failed={!!state?.error} onRetry={() => n.session.current?.retry()} />
       )}
-      {!low && (n.files.length || attaching) ? (
-        <NoteFiles files={n.files} attaching={attaching} readOnly={readOnly} setFiles={n.setFiles} />
-      ) : null}
+      {low ? null : (
+        <NoteFiles
+          files={n.files}
+          attaching={attaching}
+          readOnly={readOnly}
+          setFiles={n.setFiles}
+          oneLine={oneLine}
+          failed={!!problem}
+          onShow={() => editor.current?.rest()}
+        />
+      )}
       {low || state?.closed ? null : (
         <NoteToolbar
           {...here}
@@ -430,6 +432,20 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         <AccessSheet artifact={{ kind: "canvas" }} id={state?.artifactId ?? null} onClose={() => setSheet(null)} />
       ) : null}
     </AboveKeyboard>
+  );
+}
+
+/** What stands in the place of the text until the note is there. */
+function NoteWait({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.wait}>
+      {failed ? (
+        <LinkButton label="Try again" onPress={onRetry} testID="note-retry" />
+      ) : (
+        <Text style={[styles.metaText, { color: colors.muted }]}>Loading…</Text>
+      )}
+    </View>
   );
 }
 

@@ -8,6 +8,7 @@ export { companySignin } from "./screens/companySignin.ts";
 export { library } from "./screens/library.ts";
 export { libraryLater } from "./screens/libraryLater.ts";
 export { canvas } from "./screens/canvas.ts";
+export { noteFiles } from "./screens/noteFiles.ts";
 export { privacyPolicy } from "./screens/privacyPolicy.ts";
 export { onboarding } from "./screens/onboarding.ts";
 export { sources } from "./screens/sources.ts";
