@@ -1,5 +1,6 @@
 import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useLayoutEffect, useRef } from "react";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { PostCard, sceneOf } from "./PostCard.tsx";
@@ -72,4 +73,30 @@ it("shows a picture in the text that is named like a drawing", async () => {
   const { container } = renderWith(<PostCard post={post} replies={[]} onViewer={() => {}} pictures={{ onOpen: () => {} }} />, services);
   await vi.waitFor(() => expect(container.querySelector(".post-summary img")?.getAttribute("src")).toBe("https://files.test/a.png"));
   expect(asked).toEqual(["p"]);
+});
+
+it("keeps a drawing's room in the text before the text is first painted", () => {
+  const scene = { sha256: "j", name: "map.excalidraw", size: 1, type: "application/octet-stream" };
+  const picture = { sha256: "p", name: "drawing-j.png", size: 1, type: "image/png", width: 308, height: 178 };
+  const attachments = [scene, picture].map((file, index) => ({ index, file }));
+  const summary_html = '<p><img src="cadenza-file:j" alt="Map"></p>';
+  const post = { id: "p1", seq: 1, created_at: 0, title: "Trip", summary_html, attachments };
+  let first: (string | null | undefined)[] = [];
+  function Page() {
+    const box = useRef<HTMLDivElement>(null);
+    // Runs before the browser paints.
+    useLayoutEffect(() => {
+      const img = box.current?.querySelector(".post-summary img");
+      first = [img?.getAttribute("width"), img?.getAttribute("height")];
+    }, []);
+    return (
+      <div ref={box}>
+        <PostCard post={post} replies={[]} onViewer={() => {}} pictures={{ onOpen: () => {} }} />
+      </div>
+    );
+  }
+  const { services } = makeServices({});
+  services.resolveFile = () => new Promise(() => {});
+  renderWith(<Page />, services);
+  expect(first).toEqual(["308", "178"]);
 });

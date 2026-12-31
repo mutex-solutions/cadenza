@@ -122,6 +122,14 @@ describe("the place of a picture in the text", () => {
     expect(img.style.aspectRatio).toBe("");
   });
 
+  it("keeps a drawing's room even when its picture can't be drawn", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml('<p><img src="cadenza-file:a" alt="z"></p>');
+    const img = root.querySelector("img")!;
+    await placeInlineFiles(root, [{ ...file, drawn: true }], () => Promise.reject(new Error("down")));
+    expect(img.style.aspectRatio).toBe("300 / 200");
+  });
+
   it("is given back when there is no link", async () => {
     const { img, done } = place(() => Promise.reject(new Error("down")));
     await done;
