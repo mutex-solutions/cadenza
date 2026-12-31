@@ -62,6 +62,7 @@ describe("Admin → Invites", () => {
     const link = await screen.findByRole("link", { name: "Sign-up and sign-in" });
     expect(link.getAttribute("href")).toBe("/admin/signin");
     expect(link.closest("p")?.textContent).toContain(how);
+    if ("sso" in s) expect(link.closest("p")?.textContent).toContain("Everyone but the owner signs in through company SSO.");
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
@@ -277,6 +278,23 @@ it("makes a member link without email and ends it", async () => {
   fireEvent.click(screen.getByRole("button", { name: "End link l1" }));
   await waitFor(() => expect(screen.queryByText("https://example.org/#once")).toBeNull());
   expect(ended).toBe(true);
+});
+
+it("says why a link names fewer people than it counts", async () => {
+  const link = { invited_by: "Ada", people: 5, ended: true, expires_at: 1 };
+  const links = [
+    { ...link, id: "l1", used: 3, joined: ["Bo", "Cy"] },
+    { ...link, id: "l2", used: 2, joined: [] },
+    { ...link, id: "l3", used: 1, joined: ["Di"] },
+  ];
+  const { services } = makeServices({
+    "GET /api/v1/auth/settings": () => ({ body: settings }),
+    "GET /api/v1/invites": () => ({ body: { invites: [], links } }),
+  });
+  renderWith(<InvitesSection />, services);
+  expect(await screen.findByText("Joined: Bo, Cy · 1 account deleted since")).toBeTruthy();
+  expect(screen.getByText("Joined: 2 accounts deleted since")).toBeTruthy();
+  expect(screen.getByText("Joined: Di")).toBeTruthy();
 });
 
 it("makes a member link for several people for thirty days", async () => {

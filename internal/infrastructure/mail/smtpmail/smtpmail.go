@@ -45,6 +45,9 @@ type Mailer struct {
 	// /healthz report email as not set up instead of failing quietly.
 	mu      sync.Mutex
 	problem error
+	// lastAt and lastErr are how the last sending went (Last).
+	lastAt  time.Time
+	lastErr error
 
 	sent, failed atomic.Int64
 }
@@ -94,7 +97,14 @@ func (m *Mailer) Problem() error {
 func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 	ctx, endSpan := tracework.Start(ctx, "mail.send")
 	defer endSpan()
-	err := m.send(ctx, mail)
+	err := checkAddresses(mail)
+	if err == nil {
+		err = m.send(ctx, mail)
+		// Whoever asked went away before it was done: that says nothing about the mail server.
+		if err == nil || !errors.Is(ctx.Err(), context.Canceled) {
+			m.remember(err)
+		}
+	}
 	if err != nil {
 		m.failed.Add(1)
 	} else {
@@ -107,15 +117,33 @@ func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
 // started (for metrics and alerts).
 func (m *Mailer) Counts() (sent, failed int64) { return m.sent.Load(), m.failed.Load() }
 
-func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
+// Last is when an email was last given to the mail server, or couldn't be,
+// and why not (nil when it was sent). The time is zero while the server has
+// sent none since it started.
+func (m *Mailer) Last() (at time.Time, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastAt, m.lastErr
+}
+
+func (m *Mailer) remember(err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastAt, m.lastErr = time.Now(), err
+}
+
+func checkAddresses(mail account.Mail) error {
 	if _, err := mailbox(mail.To); err != nil {
 		return err
 	}
-	if mail.ReplyTo != "" {
-		if _, err := mailbox(mail.ReplyTo); err != nil {
-			return err
-		}
+	if mail.ReplyTo == "" {
+		return nil
 	}
+	_, err := mailbox(mail.ReplyTo)
+	return err
+}
+
+func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	c, err := m.dial(ctx)

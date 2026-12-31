@@ -80,8 +80,8 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
               <EmailSetup />
             ) : ssoOnly ? (
               <p>
-                Everybody signs in with company SSO only. Under <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company SSO and
-                turn SSO only off
+                Everyone but the owner signs in through company SSO. Under <Link to="/admin/signin">Sign-up and sign-in</Link>, open Company
+                SSO and turn SSO only off
                 {signin?.email_link ? "" : ", then turn Email code on"}. Then invite people here.
               </p>
             ) : !canInvite ? (

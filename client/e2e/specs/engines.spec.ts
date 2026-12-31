@@ -4,6 +4,14 @@ import type { Page } from "@playwright/test";
 import { canvasText, canvasTexts, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
 import { emptyTest, expect, peopleTest, test } from "../src/fixtures.ts";
 import { signUp } from "../src/signup.ts";
+import { axeProblems } from "../src/ui/axe.ts";
+import { test as screenTest } from "../src/ui/world.ts";
+
+screenTest("axe can check a dialog after Playwright finds it by its heading", async ({ page }) => {
+  await page.setContent('<div role="dialog" aria-labelledby="title"><h2 id="title">Company SSO</h2><button>Save</button></div>');
+  await expect(page.getByRole("dialog", { name: "Company SSO" })).toBeVisible();
+  expect(await axeProblems(page, '[role="dialog"]')).toEqual([]);
+});
 
 for (const [name, typed, want] of [
   ["Checklist", "bread", "Milk.\n- [ ] bread\n- [ ] eggs\n"],

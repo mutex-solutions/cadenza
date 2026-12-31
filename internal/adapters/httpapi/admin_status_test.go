@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -15,10 +16,13 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-type fakeChecks struct{ storage, mail error }
+type fakeChecks struct {
+	storage, mail error
+	mailed        time.Time
+}
 
 func (f fakeChecks) Storage(context.Context) error { return f.storage }
-func (f fakeChecks) Mail() error                   { return f.mail }
+func (f fakeChecks) Mail() (time.Time, error)      { return f.mailed, f.mail }
 
 // Disabling a member ends its browsers, machines and agent sessions at
 // once, for good: enabling it again doesn't bring them back. Its content
@@ -82,9 +86,39 @@ func TestAdminStatus(t *testing.T) {
 		t.Fatalf("status: %d", code)
 	}
 	checkStatus(t, st)
-	h.API.SetChecks(fakeChecks{storage: errors.New("bucket gone"), mail: errors.New("no TLS")})
+	h.API.SetChecks(fakeChecks{storage: errors.New("bucket gone"), mail: errors.New("no TLS"), mailed: time.UnixMilli(5)})
 	if code, _ := h.call(t, "GET", "/api/v1/admin/status", ownerTok, nil, &st); code != http.StatusOK || st.Storage.OK || st.Email.OK {
 		t.Fatalf("failing status: %d %+v", code, st)
+	}
+}
+
+// Email is how the last sending went, with its time. Before one, it is only
+// set up; and a server that found it can't send any says so, not "not set up".
+func TestAdminStatusTellsHowTheLastEmailWent(t *testing.T) {
+	e := testkit.New(t)
+	_, tok := e.Public(t)
+	h := harnessFor(t, e, nil)
+	at := time.UnixMilli(1_800_000_000_000)
+	const notSetUp = "not set up: sign-in links, codes and invites can't be sent"
+	for _, tc := range []struct {
+		name   string
+		checks fakeChecks
+		off    bool
+		want   spec.Check
+	}{
+		{"nothing sent yet", fakeChecks{}, false, spec.Check{Configured: true, OK: true, Detail: "nothing sent since the server started"}},
+		{"sent", fakeChecks{mailed: at}, false, spec.Check{Configured: true, OK: true, At: at.UnixMilli()}},
+		{"failed", fakeChecks{mailed: at, mail: errors.New("connecting to the mail server failed")}, false,
+			spec.Check{Configured: true, Detail: "connecting to the mail server failed", At: at.UnixMilli()}},
+		{"no email can go out", fakeChecks{mailed: at, mail: errors.New("no TLS")}, true, spec.Check{Configured: true, Detail: "no TLS", At: at.UnixMilli()}},
+		{"not set up", fakeChecks{}, true, spec.Check{Detail: notSetUp}},
+	} {
+		h.API.SetChecks(tc.checks)
+		e.SigninMail.Off = tc.off
+		var st spec.ServerStatus
+		if code, _ := h.call(t, "GET", "/api/v1/admin/status", tok, nil, &st); code != http.StatusOK || st.Email != tc.want {
+			t.Errorf("%s: %d %+v, want %+v", tc.name, code, st.Email, tc.want)
+		}
 	}
 }
 

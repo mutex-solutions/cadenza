@@ -39,6 +39,12 @@ function open(s: SigninSettings, reason?: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+it("says before Save that company SSO stays on, and what still works beside it", () => {
+  open(settings({ on: false }));
+  expect(screen.getAllByText(/SSO only/)).toHaveLength(1);
+  expect(screen.getByText(/can't be switched off in the app\. Leave this switch off to allow other ways to sign in too\./)).toBeTruthy();
+});
+
 it.each([
   ["whole pixels", Math.trunc, 37.6, 238],
   ["whole pixels at a half-pixel boundary", Math.trunc, 37.5, 238],

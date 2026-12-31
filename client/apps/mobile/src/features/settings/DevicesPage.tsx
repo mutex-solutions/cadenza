@@ -85,6 +85,9 @@ export function DevicesPage() {
           />
         ) : null}
       </CellGroup>
+      {data.others.some((t) => t.endRefused) ? (
+        <Note testID="only-own">{data.local ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn}</Note>
+      ) : null}
       <SettingLabel>{W.clis}</SettingLabel>
       <CellGroup testID="machines">
         {data.clis.map(row)}

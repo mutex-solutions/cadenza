@@ -1,8 +1,18 @@
-import { methodsLabel, signupLabel } from "@cadenza/app-state/web";
+import { useState } from "react";
+import { methodsLabel, signupLabel, signupReason } from "@cadenza/app-state/web";
+import type { SigninSettings } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
+import { useAdminStatus } from "./useAdminStatus.ts";
 import { useAdminVersion } from "./useAdminVersion.ts";
 import { SigninMethodsPanel } from "../signin/index.ts";
+
+/** Why sign-up is as it is; nothing until the server said what CADENZA_SIGNUP is. */
+function SignupReason({ signup, settings }: { signup: string; settings: SigninSettings | undefined }) {
+  const { status } = useAdminStatus(signup);
+  const reason = status && signupReason(signup, status.signup, settings);
+  return reason ? <small>{reason}</small> : null;
+}
 
 /**
  * Admin → Sign-up and sign-in: who may make an account (set on the server,
@@ -10,6 +20,7 @@ import { SigninMethodsPanel } from "../signin/index.ts";
  */
 export function SigninSection() {
   const { version, error, reload } = useAdminVersion();
+  const [settings, setSettings] = useState<SigninSettings>();
   return (
     <>
       <ErrorText error={error} onRetry={reload} />
@@ -31,8 +42,8 @@ export function SigninSection() {
                     </>
                   ) : (
                     <>
-                      <span className="set-wrap">{signupLabel(version.signup)}</span>
-                      <small>Set by CADENZA_SIGNUP on the server.</small>
+                      <span className="set-wrap">{signupLabel(version.signup, settings?.sso, version.signin_methods)}</span>
+                      <SignupReason signup={version.signup} settings={settings} />
                     </>
                   )}
                 </span>
@@ -49,7 +60,7 @@ export function SigninSection() {
           </ul>
         </section>
       )}
-      <SigninMethodsPanel onChanged={reload} />
+      <SigninMethodsPanel methods={version?.signin_methods} onChanged={reload} onSettings={setSettings} />
     </>
   );
 }

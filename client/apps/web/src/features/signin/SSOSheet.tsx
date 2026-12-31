@@ -154,6 +154,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
             onToggle={() => setF({ ...f, only: !f.only })}
           />
         </div>
+        <p className="dlg-hint">{T.staysOn}</p>
         <ErrorText error={save.error ?? (stale ? null : test.error)} />
         {stale && (
           <div className="sso-again" role="alert">

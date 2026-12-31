@@ -217,4 +217,48 @@ describe("/admin", () => {
     expect(await screen.findByText(/Invite only/)).toBeTruthy();
     expect(screen.getByText("Passkeys, Email code")).toBeTruthy();
   });
+
+  it.each([
+    [true, "New members join through company SSO without an invite", "CADENZA_SIGNUP is open on the server, but SSO only is on."],
+    [false, "Colleagues can join through company SSO without an invite. Others need an invite.", "Set by CADENZA_SIGNUP on the server."],
+  ] as const)("explains who can join with company SSO (only: %s)", async (only, label, reason) => {
+    const { services } = makeServices({
+      ...routes(meOwner, { ...current, signin_methods: only ? ["sso"] : ["email", "sso"] }),
+      "GET /api/v1/admin/status": () => ({ body: { signup: only ? "open" : "invite" } }),
+      "GET /api/v1/auth/settings": () => ({
+        body: { sso: { on: true, only, name: "Acme" }, email_link: true, mail_ready: true, passkey: true, owner_password: false },
+      }),
+    });
+    renderWith(<AdminPage params={{ "*": "signin" }} />, services);
+    await screen.findByText("Allowed sign-in methods");
+    await screen.findByRole("switch", { name: "Password" });
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(
+      screen.getByText(
+        only ? "Off for members. They sign in through company SSO." : "Off. The owner signs in with an email code or company SSO.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("names what really keeps sign-up to invites, also after Email code is switched on again", async () => {
+    let on = false;
+    const settings = () => ({ passkey: true, email_link: on, password: false, mail_ready: true, owner_password: true, redirect_uri: "" });
+    const { services } = makeServices({
+      ...routes(meOwner, current),
+      "GET /api/v1/version": () => ({ body: { ...current, signup: on ? "open" : "invite", features: ["one-setting"] } }),
+      "GET /api/v1/admin/status": () => ({ body: { signup: "open" } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings() }),
+      "POST /api/v1/auth/settings/change": () => {
+        on = true;
+        return { body: settings() };
+      },
+    });
+    renderWith(<AdminPage params={{ "*": "signin" }} />, services);
+    await screen.findByText(/CADENZA_SIGNUP is open/);
+    expect(screen.getByText(/open sign-up needs an email code, and Email code is off\.$/)).toBeTruthy();
+    expect(screen.queryByText("Set by CADENZA_SIGNUP on the server.")).toBeNull();
+    fireEvent.click(screen.getByRole("switch", { name: "Email code" }));
+    expect(await screen.findByText("Set by CADENZA_SIGNUP on the server.")).toBeTruthy();
+  });
 });

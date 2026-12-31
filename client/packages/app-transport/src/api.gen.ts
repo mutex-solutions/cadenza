@@ -465,6 +465,7 @@ export interface Check {
   configured: boolean;
   ok: boolean;
   detail?: string;
+  at?: number;
 }
 
 export interface ClosedPage {

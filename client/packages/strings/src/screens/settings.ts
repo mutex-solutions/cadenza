@@ -14,6 +14,11 @@ export const settings = {
   thisPhone: "This phone",
   removeDeviceQuestion: (name: string) => `Remove ${name}?`,
   removeDeviceNote: "It will be signed out. To use it again, approve it again.",
+  /** Under the devices, when this one can't sign out all of them. */
+  signsOutOnlyOwn:
+    "This device was approved with a code, so it can sign out only itself and the devices it approved. To sign out another one, use a device you signed in to yourself.",
+  removesOnlyOwn:
+    "This device was approved with a code, so it can remove only itself and the devices it approved. Remove the others on the server's own computer.",
   approveHow: 'On the new device, choose "Use a code from a signed-in device".',
   approveWarning: "Only approve a device you have in your hand. It gets the same access you have.",
   callsItself: (name: string) => `It calls itself “${name}”.`,

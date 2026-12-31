@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { S } from "@cadenza/strings";
 import { trustedDevicePref } from "../../../app/prefs.ts";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -27,6 +28,7 @@ describe("Settings → Phones and browsers", () => {
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     expect(await screen.findByText("Laptop")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove Laptop" })).toBeNull();
+    expect(screen.getByText(S.settings.removesOnlyOwn)).toBeTruthy();
   });
 
   it("in Public mode lists who is signed in and approves a new one by its code, with no list of trusted devices", async () => {

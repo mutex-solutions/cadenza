@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { byClientKind, deviceSubtitle, newestOnly } from "@cadenza/app-state";
 import type { SigninDevice, SigninDeviceList } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ApproveDevice } from "./ApproveDevice.tsx";
@@ -119,6 +120,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
           </li>
         )}
       </ul>
+      {list?.some((d) => !d.current && d.end_refused) && <p className="set-note">{S.settings.signsOutOnlyOwn}</p>}
       <p className="set-note">Each one is signed in to your account. A new phone or browser shows a code: approve it here.</p>
       {confirm && (
         <Confirm
