@@ -1,9 +1,12 @@
-// A new database at the home address leaves two independent sources signed out, with work waiting on each.
+// A new database at the home address leaves two independent sources signed out, with work waiting on each, when it is
+// surely the same person who signs in there. Anybody else finds nothing of them.
 import { expect, test, type Page } from "@playwright/test";
 import { canvasText, canvasTexts, makeCanvas, notSaved, replaceCanvas } from "../src/canvas.ts";
-import { signInOwner } from "../src/owner.ts";
+import { sessionCookie, signInOwner } from "../src/owner.ts";
 import { alone, type Alone } from "../src/profile.ts";
+import { signInByCode } from "../src/seed-people.ts";
 import { startServer, type OwnServer } from "../src/server.ts";
+import { startSmtpSink } from "../src/smtp-sink.ts";
 
 const slow = { timeout: 20_000 };
 const box = (page: Page) => page.getByRole("region", { name: / asks: / }).getByRole("textbox");
@@ -75,7 +78,7 @@ async function source(home: OwnServer, name: string, fixture: Alone) {
     await page.goto(root + thread);
     await expect(box(page)).toHaveValue(answer, slow);
   }
-  return { add, leaveWork, signBackIn, written, name, host, text, root, note };
+  return { add, leaveWork, signBackIn, written, name, host, url: server.url, text, root, note };
 }
 
 for (const scenario of ["recorded ids", "no recorded source ids", "original home returns"]) {
@@ -137,6 +140,92 @@ for (const scenario of ["recorded ids", "no recorded source ids", "original home
       expect(await clinic.written()).not.toContain(studio.text);
     } finally {
       await Promise.all(running.map((s) => s.stop()));
+    }
+  });
+}
+
+/** The home server and who signs in there: the address its owner confirmed, or "" for an owner with a password. */
+type Home = { mode: "local" | "public"; email: string; pending?: string };
+const local: Home = { mode: "local", email: "" };
+const ana: Home = { mode: "public", email: "ana@acme.dev" };
+
+/** What an older version leaves: it kept nothing of who signed in. */
+const older = { older: true };
+const people: [string, Home, Home, "keeps" | "clean", { older: boolean }?][] = [
+  ["the same person on Local servers", local, local, "keeps"],
+  ["the same confirmed address", ana, ana, "keeps"],
+  ["another confirmed address", ana, { mode: "public", email: "ben@acme.dev" }, "clean"],
+  ["an address that isn't confirmed", ana, { mode: "public", email: "", pending: ana.email }, "clean"],
+  ["Local before and Public now", local, ana, "clean"],
+  ["Public before and somebody else on Local now", ana, local, "clean"],
+  ["an address this browser never kept", ana, ana, "clean", older],
+  ["Local now, and this browser never kept who it was", local, local, "keeps", older],
+];
+for (const [who, first, then, ends, before] of people) {
+  test(`somebody signs in at a new home server, ${ends}: ${who}`, async ({ context }) => {
+    test.setTimeout(120_000);
+    const sink = await startSmtpSink();
+    const env: Record<string, string> = { CADENZA_SMTP_URL: sink.url, CADENZA_SMTP_FROM: "Cadenza <cadenza@e2e.test>" };
+    const setUpFor = ({ mode, email }: Home) =>
+      Object.assign(env, { CADENZA_WEB_SOURCES: "on", CADENZA_MODE: mode, CADENZA_OWNER_EMAIL: email });
+    setUpFor(first);
+    const home = await startServer(env, "localhost");
+    const fixture = await alone();
+    /** The owner signs in, and this browser is theirs from now on. The first owner has the same id on every server. */
+    const enter = async ({ email, pending }: Home, log = "") => {
+      const owner = email ? await signInByCode(home.url, sink, email) : await signInOwner(home.url, log);
+      if (pending) await owner.client.call("email-address", { body: { email: pending } });
+      await context.addCookies([{ name: sessionCookie, value: owner.token, url: home.url }]);
+    };
+    const kept = (page: Page) =>
+      page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("cadenza.unsent/") || k === "cadenza.sources"));
+    try {
+      await enter(first, home.log());
+      const clinic = await source(home, "Clinic", fixture);
+      const adding = await context.newPage();
+      await clinic.add(adding);
+      await adding.close();
+      const page = await context.newPage();
+      await clinic.leaveWork(await context.newPage(), async () => {
+        // A tab of the first person stays open on their note.
+        const open = await context.newPage();
+        await open.goto(`${clinic.root}${clinic.note}/edit`);
+        await expect(canvasText(open)).toContainText(clinic.text, slow);
+        if (before?.older) await open.evaluate(() => localStorage.removeItem("cadenza.account-person"));
+        const printed = home.log().length;
+        setUpFor(then);
+        await home.anew();
+        await enter(then, home.log().slice(printed));
+        await page.goto(`${home.url}/settings/server`);
+        await expect(page.getByRole("button", { name: "Sign out", exact: true }).first()).toBeVisible(slow);
+        if (ends !== "keeps") {
+          await expect.poll(() => kept(page), slow).toEqual([]);
+          // That tab starts over as the new person, and writes nothing back.
+          await expect(canvasText(open)).toHaveCount(0, slow);
+        }
+        await open.close();
+        if (ends !== "keeps") expect(await kept(page)).toEqual([]);
+      });
+      if (ends === "keeps") {
+        expect(JSON.stringify(await kept(page))).toContain(clinic.text);
+        expect(await clinic.written()).not.toContain(clinic.text);
+        return await clinic.signBackIn(page);
+      }
+      const asked: string[] = [];
+      context.on("request", (r) => void (r.url().startsWith(clinic.url) && asked.push(r.url())));
+      await page.goto(`${home.url}/settings/web-sources`);
+      await expect(page.getByRole("button", { name: "Add server" })).toBeVisible(slow);
+      await expect(page.locator("body")).not.toContainText(clinic.host);
+      await page.goto(`${home.url}/settings/server`);
+      await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
+      // Nothing waits, so it signs out without a question.
+      await expect(page.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0, slow);
+      await expect(page.getByText("Not sent yet")).toHaveCount(0);
+      await page.waitForLoadState("networkidle");
+      expect(asked).toEqual([]);
+      expect(await clinic.written()).not.toContain(clinic.text);
+    } finally {
+      await Promise.all([home.stop(), fixture.server.stop(), sink.stop()]);
     }
   });
 }

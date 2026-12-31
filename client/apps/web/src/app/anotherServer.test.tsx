@@ -20,7 +20,7 @@ const refused = { status: 401, body: { error: { kind: "unauthorized", message: "
 
 /** What answers at the address: the server's own id, who is signed in there, and what it was sent. */
 function world(server?: string) {
-  const at = { server, account: "o_owner", next: "o_owner", sent: [] as unknown[] };
+  const at = { server, account: "o_owner", next: "o_owner", mode: "local", email: "", sent: [] as unknown[] };
   const as = (reply: () => { status?: number; body: unknown }) => () => (at.account ? reply() : refused);
   const signsIn = () => {
     at.account = at.next;
@@ -31,7 +31,7 @@ function world(server?: string) {
       body: { server_id: at.server, server: "1.0.0", api: 1, min_cli_version: "1.0.0", setup_needed: false },
     }),
     "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
-    "GET /api/v1/me": as(() => ({ body: { owner_id: at.account, role: "owner", server_id: at.server } })),
+    "GET /api/v1/me": as(() => ({ body: { owner_id: at.account, role: "owner", server_id: at.server, mode: at.mode, email: at.email } })),
     "GET /api/v1/threads": as(() => ({ body: { threads: [] } })),
     "GET /api/v1/library": as(() => libPage([])),
     "GET /api/v1/drafts": as(() => ({ body: { drafts: [] } })),
@@ -128,6 +128,7 @@ afterEach(() => {
 it("keeps the old server warning readable after Welcome closes", async () => {
   welcomePref.set("new");
   noteServer(HOME, A);
+  localStorage.setItem("cadenza.account-person", JSON.stringify(["o_owner", known(A, A), "local", ""]));
   keepNote();
   const { routes } = world(B);
   const { services } = makeServices({
@@ -198,6 +199,22 @@ it("sends the new server nothing written for the one before, says so, and that o
   await signIn(A);
   expect(words.read(HOME, "note", "e1")).toBe(text);
   await waitFor(() => expect(at.sent).toMatchObject([{ new_id: NOTE, body: "for the first server" }]));
+});
+
+it("gives somebody else at the new server nothing of the person before, though both accounts have the same name", async () => {
+  const { at, said, signIn } = start(A);
+  await inside();
+  Object.assign(at, { mode: "public", email: "ana@example.com" });
+  await signIn(A);
+  keepNote();
+  words.keep("work.example", "answer", "q_1", JSON.stringify({ note: "Monday" }));
+  at.email = "ben@example.com";
+  await signIn(B);
+  await settled();
+  expect(words.sources()).toEqual([]);
+  expect(Object.values(localStorage).join()).not.toMatch(/for the first server|Monday|ana@example/);
+  expect(said).not.toContain(SAID);
+  expect(at.sent).toEqual([]);
 });
 
 it.each([
