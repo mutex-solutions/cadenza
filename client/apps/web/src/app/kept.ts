@@ -18,6 +18,45 @@ export const plainAddress = (email = "") => email.trim().toLowerCase();
 
 /** The session this browser is signed in with, by its CSRF value, where the page can't read the cookie that holds it. */
 export const SESSION_KEY = "cadenza.session";
+/** Where an emailed link and an invite link open. */
+export const LINK_PATH = "/signin/email";
+const JOIN_KEY = "cadenza.joinToken";
+/** Now while somebody joins in this tab, until the recovery codes, shown only once, are put away: it follows no other tab. */
+export const joining = { now: false };
+/** The emailed code this tab waits for (EmailForm.tsx). */
+export const SENT_KEY = "cadenza.emailCode";
+
+/** The invite link this tab opened there and nobody joined with yet: it outlasts a reload, and no other tab has it. */
+export function keptJoin(): string | null {
+  try {
+    return location.pathname === LINK_PATH ? sessionStorage.getItem(JOIN_KEY) : null;
+  } catch {
+    return null; // storage blocked: nothing is kept
+  }
+}
+
+/** Keeps the invite link for this tab and takes it out of the address; null once somebody joined, or follows another tab. */
+export function keepJoin(token: string | null): void {
+  let kept = false;
+  try {
+    if (token) sessionStorage.setItem(JOIN_KEY, token);
+    else sessionStorage.removeItem(JOIN_KEY);
+    kept = !!token;
+  } catch {
+    /* storage blocked: a reload loses the link */
+  }
+  history.replaceState(null, "", kept ? LINK_PATH : "/");
+}
+
+/** Somebody entered in this tab, whichever way: what it kept for a reload on the way in is over. */
+export function forgetWayIn(): void {
+  try {
+    for (const key of [JOIN_KEY, SENT_KEY]) sessionStorage.removeItem(key);
+  } catch {
+    /* storage blocked: nothing is kept */
+  }
+}
+
 /** The session a sign-out could not end because the server was out of reach, by its CSRF value. */
 export const OWED_KEY = "cadenza.signout-owed";
 

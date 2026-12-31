@@ -1140,6 +1140,10 @@ export interface InviteLink {
   joined: string[];
 }
 
+export interface InviteLinkCheckOutput {
+  joined?: boolean;
+}
+
 export interface InviteLinkInput {
   people?: number;
   days?: number;
@@ -3093,7 +3097,7 @@ export interface EndpointTypes {
   "account-handle-remove": { input: AccountHandleInput; output: void };
   "invite-link-create": { input: InviteLinkInput; output: InviteLinkOutput };
   "invite-link-end": { input: void; output: void };
-  "invite-link-check": { input: InviteTokenInput; output: void };
+  "invite-link-check": { input: InviteTokenInput; output: InviteLinkCheckOutput };
   "invite-link-join": { input: InviteJoinInput; output: InviteJoinOutput };
   "invites": { input: void; output: InviteList };
   "invite-create": { input: InviteInput; output: InviteOutput };

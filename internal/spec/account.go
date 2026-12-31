@@ -220,6 +220,12 @@ type InviteJoinOutput struct {
 	RecoveryCodes []string `json:"recovery_codes,omitempty"`
 }
 
+// InviteLinkCheckOutput says that this browser is signed in to the account it
+// made with the link.
+type InviteLinkCheckOutput struct {
+	Joined bool `json:"joined,omitempty"`
+}
+
 // InviteTokenInput names an invite by the token in its link.
 type InviteTokenInput struct {
 	Token string `json:"token"`

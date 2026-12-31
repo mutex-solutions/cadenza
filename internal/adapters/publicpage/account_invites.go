@@ -15,12 +15,10 @@ import (
 // that emails a sign-in link to the invited address.
 func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.PathValue("token"))
-	stop := "/invites/stop?token=" + url.QueryEscape(token)
+	stop := stopInvitesPath(token)
 	inv, err := p.d.Accounts.CheckInvite(r.Context(), token)
 	if kernel.Is(err, kernel.KindNotFound) {
-		// The email said this link stops invites, and an invite that ran out can still.
-		p.render(w, http.StatusNotFound, view{Title: "This invite doesn't work any more",
-			Message: "It was used or cancelled, or it ran out. Ask whoever invited you for a new one.", Stop: stop})
+		p.accountInviteOver(w, err, stop)
 		return
 	}
 	if err != nil {
@@ -32,6 +30,7 @@ func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 		role = "member"
 	}
 	expires := time.UnixMilli(inv.ExpiresAt).UTC().Format("2 January 2006 UTC")
+	p.signinBinding(w, r) // before the press, so that two presses at once come from one browser
 	f := &form{Action: "/invite/accept", Token: token, CSRF: p.formToken(w, r), Button: "Email me a sign-in link"}
 	if key := p.humanSiteKey(); key != "" {
 		f.TurnstileKey, f.TurnstileAction = key, inviteAction
@@ -66,6 +65,10 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	client := access.Client{IP: ip, UserAgent: r.UserAgent(), Binding: p.signinBinding(w, r)}
 	if err := p.d.Signin.InviteEmailLink(r.Context(), client, token); err != nil {
+		if kernel.HasReason(err, kernel.ReasonUsed) {
+			p.accountInviteOver(w, err, stopInvitesPath(token))
+			return
+		}
 		if kernel.Is(err, kernel.KindNotFound) || kernel.DatabaseAway(err) {
 			p.fail(w, err)
 			return
@@ -78,6 +81,27 @@ func (p *Pages) accountInviteAccept(w http.ResponseWriter, r *http.Request) {
 		p.render(w, http.StatusBadRequest, view{Title: "Couldn't send the link", Message: message})
 		return
 	}
+	// A page of its own: loading it again doesn't ask for another email.
+	w.Header().Set("Location", "/invite/sent")
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func stopInvitesPath(token string) string { return "/invites/stop?token=" + url.QueryEscape(token) }
+
+// accountInviteOver is the page of an invite that works no more: whoever
+// joined with it signs in. The email said its link stops invites, and one that
+// ran out can still.
+func (p *Pages) accountInviteOver(w http.ResponseWriter, err error, stop string) {
+	next := "Ask whoever invited you for a new one."
+	if kernel.HasReason(err, kernel.ReasonUsed) {
+		next = "If you already joined, sign in."
+	}
+	p.render(w, http.StatusNotFound, view{Title: "This invite doesn't work any more",
+		Message: "It was used or cancelled, or it ran out. " + next,
+		Link:    &link{Href: "/signin", Text: "Sign in", Button: true}, Stop: stop})
+}
+
+func (p *Pages) accountInviteSent(w http.ResponseWriter, _ *http.Request) {
 	p.render(w, http.StatusOK, view{
 		Title:   "Check your email",
 		Message: "If this invite is still open, we sent a sign-in link to the address it was for. Open it in this browser within 10 minutes to finish making your account.",

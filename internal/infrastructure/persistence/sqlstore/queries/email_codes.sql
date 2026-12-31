@@ -4,10 +4,18 @@ VALUES (sqlc.arg(attempt_hash), sqlc.arg(link_hash), sqlc.arg(purpose), sqlc.arg
         sqlc.arg(binding_hash), sqlc.arg(data), sqlc.arg(created_at), sqlc.arg(expires_at));
 
 -- Ends the live attempt of one client for this address and purpose; other
--- clients' attempts are left alone.
+-- clients' attempts are left alone, and so is one for the same data from
+-- after since, which CountEmailCodesAsked finds.
 -- name: RetireEmailCodes :exec
 UPDATE email_codes SET used_at = sqlc.arg(used_at)
-WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose) AND binding_hash = sqlc.arg(binding_hash) AND used_at IS NULL;
+WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose) AND binding_hash = sqlc.arg(binding_hash) AND used_at IS NULL
+  AND (data <> sqlc.arg(data) OR created_at <= sqlc.arg(since));
+
+-- Whether one client asked for the same thing after a time, and that attempt is live.
+-- name: CountEmailCodesAsked :one
+SELECT COUNT(*) FROM email_codes
+WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose) AND binding_hash = sqlc.arg(binding_hash) AND used_at IS NULL
+  AND data = sqlc.arg(data) AND created_at > sqlc.arg(since);
 
 -- Counts one more code checked against a live attempt, before it is
 -- checked: the cap holds however many guesses arrive at once.

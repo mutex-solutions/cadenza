@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -19,6 +20,7 @@ import (
 // browser got with it.
 type accountInvite struct {
 	e          *testkit.Env
+	owner      kernel.OwnerID
 	pages      *Pages
 	token      string
 	body       string
@@ -35,7 +37,7 @@ func newAccountInvite(t *testing.T, role string) *accountInvite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &accountInvite{e: e, pages: newInvitePages(e), token: strings.TrimPrefix(out.Link, e.BaseURL+account.InvitePath)}
+	c := &accountInvite{e: e, owner: owner, pages: newInvitePages(e), token: strings.TrimPrefix(out.Link, e.BaseURL+account.InvitePath)}
 	c.open(t)
 	return c
 }
@@ -99,7 +101,7 @@ func TestAccountInviteSignUp(t *testing.T) {
 		t.Fatal("a refused post sent an email")
 	}
 	w := c.post(c.e.BaseURL, c.csrf)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Check your email") {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/invite/sent" {
 		t.Fatalf("accept with CSRF: %d %s", w.Code, w.Body.String())
 	}
 	finishInviteSignUp(t, c, w)

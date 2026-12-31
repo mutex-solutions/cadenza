@@ -168,6 +168,7 @@ func New(d Deps) *Pages {
 	p.mux.HandleFunc("POST /invites/claim", p.claim)
 	p.mux.HandleFunc("GET /invites/{token}", p.inviteForm)
 	p.mux.HandleFunc("GET /invite/{token}", p.accountInviteForm)
+	p.mux.HandleFunc("GET /invite/sent", p.accountInviteSent)
 	p.mux.HandleFunc("POST /invite/accept", p.accountInviteAccept)
 	return p
 }

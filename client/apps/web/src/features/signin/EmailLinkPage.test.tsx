@@ -69,6 +69,8 @@ describe("email link page", () => {
     expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Request a new link" });
     expect(link.getAttribute("href")).toBe("/invite/cz_in_abc");
+    // Whoever made their account with it already only needs to sign in.
+    expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/signin");
   });
 
   it.each([

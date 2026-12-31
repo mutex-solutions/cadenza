@@ -118,6 +118,8 @@ type accountCreator interface {
 type JoinRepo interface {
 	accountCreator
 	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
+	// JoinedByLink reports whether member's account was made with the link.
+	JoinedByLink(ctx context.Context, hash string, member kernel.OwnerID) (bool, error)
 }
 
 // CheckInviteLink reads the same availability that claiming a place checks again.

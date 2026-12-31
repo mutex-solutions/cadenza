@@ -122,7 +122,8 @@ type Client struct {
 	// header), or "".
 	Origin string
 	// Press is a random number an app makes for one press of Sign in and
-	// sends with it, so a repeat of the request is known as one.
+	// sends with it, so a repeat of the request is known as one. Joining with
+	// an invite link sets it (joinPress).
 	Press string
 	// token is the one that press leads to (presses).
 	token string

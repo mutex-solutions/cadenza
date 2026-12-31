@@ -267,10 +267,19 @@ func (s *Service) usableInvite(ctx context.Context, r inviteReader, token string
 // usableInviteOf is usableInvite by the stored hash of the token.
 func (s *Service) usableInviteOf(ctx context.Context, r inviteReader, hash string) (*Invite, error) {
 	inv, err := r.GetInviteByToken(ctx, hash)
+	if err == nil && inv.AcceptedBy != "" {
+		return nil, InviteUsed("this invite link is not valid any more")
+	}
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
 		return nil, errInviteOver()
 	}
 	return inv, err
+}
+
+// InviteUsed refuses an invitation to the server that somebody joined with:
+// most who open it again are that person.
+func InviteUsed(msg string) error {
+	return kernel.NotFound("%s", msg).WithFix("if you already joined, sign in").WithReason(kernel.ReasonUsed)
 }
 
 func errInviteOver() error {

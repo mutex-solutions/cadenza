@@ -157,9 +157,9 @@ func (r countingRepo) CountEmailSent(ctx context.Context, email, purpose string,
 	return r.Repo.CountEmailSent(ctx, email, purpose, now, windowStart)
 }
 
-func (r countingRepo) RetireEmailCodes(ctx context.Context, email, purpose, bindingHash string, at time.Time) error {
+func (r countingRepo) RetireEmailCodes(ctx context.Context, c *access.EmailCode, since, at time.Time) error {
 	r.note("RetireEmailCodes")
-	return r.Repo.RetireEmailCodes(ctx, email, purpose, bindingHash, at)
+	return r.Repo.RetireEmailCodes(ctx, c, since, at)
 }
 
 func (r countingRepo) CreateEmailCode(ctx context.Context, c *access.EmailCode) error {

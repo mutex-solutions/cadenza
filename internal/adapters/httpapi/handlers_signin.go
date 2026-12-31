@@ -44,7 +44,12 @@ func (a *API) signinHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return done(w, sg().CheckInviteLink(r.Context(), in.Token))
+			// With the browser's cookie from here on, its tabs are known as one.
+			joined, err := sg().CheckInviteLink(r.Context(), a.client(w, r, true), in.Token)
+			if err != nil {
+				return err
+			}
+			return ok(w, spec.InviteLinkCheckOutput{Joined: joined})
 		},
 		"invite-link-join": a.joinByLink,
 		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {

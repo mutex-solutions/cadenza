@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -52,11 +53,18 @@ type emailAttempt struct {
 	// app is a request from the phone app: a smaller email allowance.
 	app  bool
 	data any
+	// once is how long the same client asking for the same again gets no new
+	// email (errEmailedAlready), so the one on its way keeps working; 0 for
+	// every time a new one.
+	once time.Duration
 	// deliver is false for an address that gets no email (no account, or not
 	// the configured owner): the attempt is stored, logged and answered the
 	// same way, so neither the answer nor its cost says which addresses exist.
 	deliver bool
 }
+
+// errEmailedAlready is the same client asking again within emailAttempt.once.
+var errEmailedAlready = errors.New("access: this was emailed a moment ago")
 
 // issuedCode is what an attempt's email carries.
 type issuedCode struct {
@@ -154,10 +162,21 @@ func (s *Signin) issueEmailCode(ctx context.Context, c Client, a emailAttempt) (
 		row := &EmailCode{AttemptHash: kernel.HashSecret(out.sent.Attempt), LinkHash: kernel.HashSecret(out.link), Purpose: a.purpose,
 			Email: a.email, Account: a.account, CodeHash: emailCodeHash(out.sent.Attempt, a.purpose, out.code),
 			BindingHash: a.bindingHash, Data: raw, CreatedAt: now, ExpiresAt: now.Add(EmailLinkTTL)}
+		since := row.ExpiresAt // later than any attempt there is: each one ends
+		if a.once > 0 {
+			since = now.Add(-a.once)
+		}
 		// Attempt rows first, then the address's guard row: the order a code
 		// check and a link take them in too, so Postgres can't deadlock them.
 		err = s.d.Store.InTx(ctx, func(r Repo) error {
-			if err := r.RetireEmailCodes(ctx, a.email, a.purpose, a.bindingHash, now); err != nil {
+			if a.once > 0 {
+				if asked, err := r.EmailCodeAsked(ctx, row, since); err != nil {
+					return err
+				} else if asked {
+					return errEmailedAlready
+				}
+			}
+			if err := r.RetireEmailCodes(ctx, row, since, now); err != nil {
 				return err
 			}
 			if err := r.CreateEmailCode(ctx, row); err != nil {

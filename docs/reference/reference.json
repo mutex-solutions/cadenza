@@ -2926,7 +2926,8 @@
       "guard": "public",
       "agent": false,
       "summary": "Check that a member invite link still has a place, without taking it.",
-      "input": "InviteTokenInput"
+      "input": "InviteTokenInput",
+      "output": "InviteLinkCheckOutput"
     },
     {
       "name": "invite-link-join",
