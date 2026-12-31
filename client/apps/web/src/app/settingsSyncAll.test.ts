@@ -691,6 +691,53 @@ it.each(["focus", "restart", "slow appearance sync"])("retries No names on %s wi
   }
 });
 
+it("a switch saved while No names waits reaches the source without another look at the page", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  const off = sendKeptShows(client);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  at.write = () => Promise.reject(new Error("offline"));
+  await showsSending(client).choose(at.prefs, "nothing");
+  await changeNotificationSettings(client, (s) => ({ ...s, review: false }));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(at.sent).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1000);
+  off();
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing" }, review: { v: false } });
+});
+
+it("no notification round starts while Everything waits behind an older request", async () => {
+  const {
+    at,
+    services: { client, sources },
+  } = server({});
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  at.sent.length = 0;
+  const first = Promise.withResolvers<void>();
+  const taken = at.prefs;
+  at.write = () => first.promise;
+  const sending = showsSending(client);
+  const picks = (["everything", "nothing", "everything"] as const).map((shows) => sending.choose(taken, shows));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.prefs.shows).toBe("nothing");
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("pagehide"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.sent).toEqual([]);
+  first.resolve();
+  await Promise.all(picks);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(at.prefs.shows).toBe("everything");
+  expect(new Set(at.sent.map((s) => s.settings.shows?.v))).toEqual(new Set(["everything"]));
+});
+
 describe("a category turned on while an answer waits", () => {
   const notes = { notes_start: { v: "level", t: 5 } };
   const asks = () => renderHook(() => useSyncChoice()).result.current;

@@ -168,7 +168,7 @@ export function syncClient(home: Client, sources: SyncSources, through = choice.
 
 const CATEGORIES: Category[] = ["appearance", "notifications", "notes"];
 
-const waitingForChoice = (home: Client) => notificationsWait(home) || !!showsSending(home).kept();
+const waitingForChoice = (home: Client) => notificationsWait(home) || showsSending(home).waits();
 
 /** syncNow sends this browser's chosen settings, or only one category, and applies what's newer on the source synced through. */
 async function syncNow(home: Client, via: Client | null, only?: Category) {
