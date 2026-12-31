@@ -34,6 +34,9 @@ func (s *Service) Snapshot(ctx context.Context, owner kernel.OwnerID, id string,
 // Match the title to the versions we actually read, even when the draft was clean.
 func (s *Service) postsForRead(ctx context.Context, t *Thread) ([]Post, error) {
 	posts, err := s.store.ListPosts(ctx, t.Owner, t.ID)
+	if t.Kind == librarydomain.KindDrawing {
+		showDrawingWords(posts)
+	}
 	if err != nil || !t.OwnerMade() || len(posts) == 0 {
 		return posts, err
 	}

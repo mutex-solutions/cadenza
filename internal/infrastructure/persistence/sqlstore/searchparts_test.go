@@ -41,6 +41,18 @@ text p_1 "" "" 1: tàu tau về ve inner last
 	}
 }
 
+// A drawing with a text beside it is found by both, whether or not the file
+// was read along.
+func TestPostPartsTakeTheWordsInsideADrawing(t *testing.T) {
+	p := &library.Post{ID: "p_1", Summary: "A parcel", Attachments: []library.Attachment{{Data: []byte(`{"drawing_words": "Station"}`)}}}
+	want := `text p_1 "" "" 0: a parcel
+text p_1 "" "" 1: station
+`
+	if got := lines(PostParts(p)); got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
+	}
+}
+
 // Pages written directly give a row per page, with its title, group, labels
 // and values; ids, names and block kinds are not text.
 func TestPostPartsOfWrittenPages(t *testing.T) {

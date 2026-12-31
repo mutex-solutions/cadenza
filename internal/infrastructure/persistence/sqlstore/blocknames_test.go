@@ -20,6 +20,8 @@ func TestAttachmentNames(t *testing.T) {
 		{"template keys in order", library.Attachment{Template: "bug-fix", Data: json.RawMessage(`{"root_cause":{"a":1},"fix":[1,{"x":2}]}`)},
 			"bug-fix root_cause fix"},
 		{"a file", library.Attachment{File: &media.FileRef{Name: "shot.png"}}, "shot.png"},
+		{"a file with data and no template", library.Attachment{Data: json.RawMessage(`{"drawing_words":"Station"}`), File: &media.FileRef{Name: "way.excalidraw"}},
+			"way.excalidraw"},
 		{"data not an object", library.Attachment{Template: "plan", Data: json.RawMessage(`[1,2]`)}, "plan"},
 		{"data not JSON", library.Attachment{Template: "plan", Data: json.RawMessage(`not json`)}, "plan"},
 		{"cut-off data keeps the keys read", library.Attachment{Template: "plan", Data: json.RawMessage(`{"a":1,"b":`)}, "plan a b"},

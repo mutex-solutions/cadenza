@@ -239,21 +239,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
             }
             if (file && file.file.block) return;
             if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
-            if (file.file.width && file.file.height) {
-              img.setAttribute("width", file.file.width);
-              img.setAttribute("height", file.file.height);
-              // WebKit keeps no height for a picture without an address.
-              img.style.aspectRatio = file.file.width + "/" + file.file.height;
-            }
-            opensIn(pictures, post.id, img, file);
-            // Once it is there its own size counts; without a link it keeps no place.
-            var drop = function () {
-              img.removeAttribute("width");
-              img.removeAttribute("height");
-              img.style.aspectRatio = "";
-            };
-            img.addEventListener("load", drop);
-            opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, drop);
+            placePicture(pictures, post.id, img, file);
           });
           sec.appendChild(s);
         }
@@ -266,10 +252,13 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         o.staticBlocks = !!post.staticBlocks;
         o.pages = pagesOf(post.id, (at || {})[post.id]);
         if (post.drawing) attachments = drawingFor(post, o);
+        var named = namedInNotes(attachments);
+        attachments = attachments.filter(function (a) { return named.indexOf(a) < 0; });
         o.media = openedOn(post.id, comments);
         o.comments = commentText(post, sec);
         try { viewers[post.id] = V.renderPost(box, attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
+        placeInNotes(box, post, named);
         countHeadings(post.id);
         placeQuestions(post.id);
         lightMentions(sec);
