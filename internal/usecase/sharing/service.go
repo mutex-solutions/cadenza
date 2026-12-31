@@ -57,6 +57,8 @@ type Service struct {
 	toldAgain *accountWindow
 	// mails are the emails going out behind an answer.
 	mails sync.WaitGroup
+	// mailing keeps those to one address in their order.
+	mailing mailOrder
 }
 
 // Deps are the Service's collaborators.

@@ -418,6 +418,7 @@ func (l *ledger) peopleCome(t *testing.T) {
 	x, err := l.Library.Resolve(ctx, library.Caller{Account: l.bao}, l.artifact, librarydomain.RoleView)
 	must(t, err)
 	l.step(t, "person person_left", func() error { return l.Sharing.Leave(ctx, x) })
+	l.Sharing.FinishMail() // The next email, not Bao's, must be the last one.
 	l.step(t, "person person_invited", func() error {
 		_, err := l.give(l.artifact, "new@acme.dev", librarydomain.RoleView)
 		return err
