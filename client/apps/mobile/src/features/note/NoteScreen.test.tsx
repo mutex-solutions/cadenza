@@ -62,6 +62,24 @@ describe("NoteScreen", () => {
     expect(s.server.versions("t_1")).toEqual(["milk"]);
   });
 
+  it.each([false, true])("hands a note to the outbox when it is left and its save lost the line (left at once: %s)", async (atOnce) => {
+    const s = source();
+    noteMocks.flags.set(notesFeatureKey(HOME.id), "1");
+    const conns = { [HOME.id]: { ...s.place, source: HOME, signedIn: true } as unknown as SourceConn };
+    await renderHook(() => useNoteOutbox(conns));
+    const view = await show({ place: HOME.id }, s.place);
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    s.server.state.down = true;
+    await type("Shopping\nmilk");
+    if (!atOnce) await act(async () => jest.advanceTimersByTimeAsync(NOTE_PAUSE_MS));
+    await view.unmount();
+    await act(async () => jest.advanceTimersByTimeAsync(10_000));
+    s.server.state.down = false;
+    await act(async () => jest.advanceTimersByTimeAsync(120_000));
+    expect(s.server.versions("t_1")).toEqual(["milk"]);
+    expect((await notes.of(HOME.id).list())[0]?.unsent).toBe(false);
+  });
+
   it("says what is too long and by how much, offers no try that can't work, and saves once it is shorter", async () => {
     const s = source();
     await show({ place: HOME.id }, s.place);

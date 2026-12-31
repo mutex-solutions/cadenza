@@ -161,7 +161,7 @@ export function useNote(
         .catch((e: unknown) => hear.current(e))
         .finally(() => {
           const state = made?.state;
-          if (key.current) openNotes.remove(at.place, key.current, !!state?.owner && !state.closed && state.status !== "saved");
+          if (key.current) openNotes.remove(at.place, key.current, !!state && !state.closed && state.status !== "saved");
         });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one note per screen: the page gives each note its own
