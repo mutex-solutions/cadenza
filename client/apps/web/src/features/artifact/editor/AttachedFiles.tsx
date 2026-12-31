@@ -35,15 +35,10 @@ export function AttachedFiles({
       {files.length > 0 && <div className="cz-lbl">Attached</div>}
       <ul className="cz-uplist">
         {files.map((f) => (
-          <li key={f.sha256} className="ok">
+          <li key={`${f.sha256} ${f.name}`} className="ok">
             <b>{f.name}</b>
             <small>{fileSize(f.size)}</small>
-            <button
-              type="button"
-              className="cz-link"
-              disabled={disabled}
-              onClick={() => onChange(files.filter((x) => x.sha256 !== f.sha256))}
-            >
+            <button type="button" className="cz-link" disabled={disabled} onClick={() => onChange(files.filter((x) => x !== f))}>
               Remove
             </button>
           </li>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -326,35 +327,49 @@ func attachedFiles(p Post) []media.FileRef {
 
 // canvasFiles are the files of a canvas version with text body: those of the
 // version before, then the added ones. An added file takes the place of one
-// with its name, which the text now shows; the old one stays, after it, only
-// while the text names it by its hash.
+// with its contents, and of one with its name, which the text now shows; the
+// old one stays, after it, only while the text names it by its hash.
 func canvasFiles(before, added []media.FileRef, body string) []media.FileRef {
-	names, posted := map[string]bool{}, map[string]bool{}
+	names, replaced := map[string]bool{}, map[int]bool{}
 	for _, f := range added {
-		names[f.Name], posted[f.SHA256] = true, true
+		names[f.Name] = true
+		replaced[sameContents(before, f, replaced)] = true
 	}
 	var kept, named []media.FileRef
-	for _, f := range before {
+	for i, f := range before {
 		switch {
-		case posted[f.SHA256]:
+		case replaced[i]:
 		case !names[f.Name]:
 			kept = append(kept, f)
 		case strings.Contains(body, "file:"+f.SHA256):
 			named = append(named, f)
 		}
 	}
-	return joinFiles(joinFiles(kept, added), named)
+	kept = joinFiles(kept, added, func(a, b media.FileRef) bool { return a.SHA256 == b.SHA256 && a.Name == b.Name })
+	return joinFiles(kept, named, func(a, b media.FileRef) bool { return a.SHA256 == b.SHA256 })
+}
+
+// sameContents is where files has f: under its name, else the first one with
+// its contents that isn't taken yet, else -1. Two files can have the same
+// contents under two names.
+func sameContents(files []media.FileRef, f media.FileRef, taken map[int]bool) int {
+	at := -1
+	for i, was := range files {
+		switch {
+		case was.SHA256 != f.SHA256:
+		case was.Name == f.Name:
+			return i
+		case at < 0 && !taken[i]:
+			at = i
+		}
+	}
+	return at
 }
 
 // joinFiles is kept followed by the added files it doesn't have yet.
-func joinFiles(kept, added []media.FileRef) []media.FileRef {
-	have := map[string]bool{}
-	for _, f := range kept {
-		have[f.SHA256] = true
-	}
+func joinFiles(kept, added []media.FileRef, same func(a, b media.FileRef) bool) []media.FileRef {
 	for _, f := range added {
-		if !have[f.SHA256] {
-			have[f.SHA256] = true
+		if !slices.ContainsFunc(kept, func(k media.FileRef) bool { return same(k, f) }) {
 			kept = append(kept, f)
 		}
 	}

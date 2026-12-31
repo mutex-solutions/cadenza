@@ -11,7 +11,7 @@ export function NoteFiles(props: { files: FileRef[]; attaching: number; readOnly
   return (
     <View style={[styles.files, { borderTopColor: colors.line }]}>
       {files.map((f) => (
-        <View key={f.sha256} style={[styles.file, { borderColor: colors.line, backgroundColor: colors.sheet2 }]}>
+        <View key={`${f.sha256} ${f.name}`} style={[styles.file, { borderColor: colors.line, backgroundColor: colors.sheet2 }]}>
           <Text numberOfLines={1} style={[styles.fileName, { color: colors.text }]}>
             {f.name}
           </Text>
@@ -19,7 +19,7 @@ export function NoteFiles(props: { files: FileRef[]; attaching: number; readOnly
             label="Remove"
             accessibilityLabel={`Remove ${f.name}`}
             disabled={readOnly}
-            onPress={() => setFiles(files.filter((x) => x.sha256 !== f.sha256))}
+            onPress={() => setFiles(files.filter((x) => x !== f))}
           />
         </View>
       ))}

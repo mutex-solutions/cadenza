@@ -1,5 +1,6 @@
 import { ApiError } from "@cadenza/app-transport";
 import { fireEvent, screen } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { AttachedFiles } from "./AttachedFiles.tsx";
@@ -32,4 +33,23 @@ it("attaches the first files that fit beside those there, and names the others",
   );
   expect(sent).toEqual(["1.png", "2.png", "3.png", "4.png", "5.png"]);
   expect(onChange.mock.calls[0]?.[0].map((f) => f.name)).toEqual([...there.map((f) => f.name), ...sent]);
+});
+
+it.each([
+  { press: [0], left: ["p1-2.png"] },
+  { press: [1], left: ["p1.png"] },
+  { press: [0, 0], left: [] },
+])("removes only the pressed one of two files with the same contents: $press", ({ press, left }) => {
+  const { services } = makeServices({});
+  const both = ["p1.png", "p1-2.png"].map((name) => ({ sha256: "same", size: 1, type: "image/png", name }));
+  let now = both;
+  const Canvas = () => {
+    const [files, setFiles] = useState(both);
+    now = files;
+    return <AttachedFiles files={files} onChange={setFiles} />;
+  };
+  renderWith(<Canvas />, services);
+  for (const at of press) fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[at]!);
+  expect(now.map((f) => f.name)).toEqual(left);
+  expect(screen.queryAllByRole("listitem").map((li) => li.querySelector("b")?.textContent)).toEqual(left);
 });

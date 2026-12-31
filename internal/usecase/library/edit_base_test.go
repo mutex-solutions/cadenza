@@ -138,3 +138,51 @@ func TestACanvasTakesOnlyPictures(t *testing.T) {
 	mustOK(t, err)
 	eq(t, "the files of version 2", pictures(v.Posts[1]), []string{brief.SHA256, pic.SHA256})
 }
+
+// Two pictures of a canvas can have the same contents under two names. An
+// agent's picture with these contents takes the place of one of them, and two
+// such pictures of an agent both stay.
+func TestPicturesWithTheSameContentsStayTwo(t *testing.T) {
+	f, pic := canvasWith(t)
+	as := func(name string) media.FileRef {
+		named := pic
+		named.Name = name
+		return named
+	}
+	names := func() []string {
+		t.Helper()
+		v, err := f.Library.ThreadView(ctx, f.owner, f.art)
+		mustOK(t, err)
+		var out []string
+		for _, at := range v.Posts[len(v.Posts)-1].Attachments {
+			out = append(out, at.File.Name)
+		}
+		return out
+	}
+	save := func(files ...media.FileRef) int {
+		t.Helper()
+		d, err := f.Library.SaveDraft(ctx, f.owner, library.DraftInput{ArtifactID: f.art, Title: "Notes", Body: "![a](map.webp) ![b](map-2.webp)", Files: files})
+		mustOK(t, err)
+		pub, err := f.Library.PublishDraft(ctx, f.owner, library.PublishDraftInput{ID: d.ID})
+		mustOK(t, err)
+		return pub.Version
+	}
+	both := []string{"map.webp", "map-2.webp"}
+	v := save(pic, as("map-2.webp"))
+	eq(t, "the owner's pictures", names(), both)
+	f.UploadAs(t, f.ed, "map.webp", media.TypeWebP, []byte("map-bytes"))
+
+	_, err := f.withPicture("same", "![a](map.webp) ![b](map-2.webp)", v, pic)
+	mustOK(t, err)
+	eq(t, "after the agent sent one again", names(), []string{"map-2.webp", "map.webp"})
+
+	v = save(as("map-2.webp"))
+	eq(t, "after the owner removed one", names(), []string{"map-2.webp"})
+
+	two := as("new-2.webp")
+	one := as("new.webp")
+	_, err = f.Library.Show(ctx, f.ed, library.ShowInput{Title: "Notes", Summary: "![a](new.webp) ![b](new-2.webp)", ThreadID: f.art, RetryID: "two",
+		BaseVersion: v, Attachments: []library.AttachmentInput{{File: &one}, {File: &two}}})
+	mustOK(t, err)
+	eq(t, "after the agent sent two", names(), []string{"new.webp", "new-2.webp"})
+}
