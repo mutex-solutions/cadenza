@@ -50,3 +50,36 @@ func TestGrowthSeesVeryShortWork(t *testing.T) {
 		t.Errorf("very short work in proportion grows %.2f times", g)
 	}
 }
+
+// spread writes to a word in each of n pages of memory, in proportion to n.
+func spread(n int) func() {
+	const page = 4096 / 8
+	words := make([]int, n*page)
+	return func() {
+		for range 8 {
+			for i := range n {
+				words[i*page+i%page] += i
+			}
+		}
+	}
+}
+
+// Memory outside the processor's cache takes several times longer to answer.
+// That is no more work.
+func TestSerialGrowthCountsWorkAndNotTheWaitForMemory(t *testing.T) {
+	c := openCounter()
+	if c == nil {
+		t.Skip("this system doesn't let a program count its own instructions")
+	}
+	c.close()
+	const parts, size = 64, 1 << 15
+	part, whole := spread(size/parts), spread(size)
+	if g := SerialGrowth(3, parts, part, whole); g < 0.8 || g > 1.2 {
+		t.Errorf("the same work, spread over more memory, grows %.2f times", g)
+	}
+	t.Logf("by its time it grows %.1f times", growth(processorTime, 3, parts, part, whole))
+	square := func(n int) func() { return func() { work(n * (n >> 5)) } }
+	if g := SerialGrowth(3, parts, square(size/parts), square(size)); g < parts/2 {
+		t.Errorf("work that grows with the square grows only %.1f times in %d parts", g, parts)
+	}
+}

@@ -65,6 +65,11 @@ var sessionEnds = map[string]string{
 
 type endedAgent struct{ key, session string }
 
+// lastUsed is when each session and its computer were last used: in 2100. A call
+// notes that anew once it is a minute old, so for these the clock stands still,
+// however long the calls take. It says that a call came, not what it stores.
+const lastUsed = 4102444800000
+
 // endedWorld is a server with two people, and a connection of its own to the
 // server's database.
 type endedWorld struct {
@@ -143,6 +148,8 @@ func (w *endedWorld) agent() endedAgent {
 		arg = "$1"
 	}
 	must(w.t, w.db.QueryRowContext(w.t.Context(), "SELECT id FROM agent_sessions WHERE external_id = "+arg, name).Scan(&a.session))
+	w.exec(fmt.Sprintf("UPDATE agent_sessions SET last_used_at = %d WHERE id = '%s'", lastUsed, a.session))
+	w.exec(fmt.Sprintf("UPDATE machines SET last_seen_at = %d", lastUsed))
 	return a
 }
 
