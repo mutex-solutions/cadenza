@@ -18,9 +18,12 @@ type inline struct {
 	// and tags, so that no text takes long. A block that needs more has no names.
 	work       int
 	addressEnd int // already checked for backticks up to here
+	mailStart  int // where the page may begin an email, when i is there
 
 	found    []Mention
 	brackets []bracket
+	// maybeOpen: a bracket stands in a web address, so it may be none.
+	maybeOpen bool
 	// ticks is where the last run of each number of backticks begins.
 	ticks                map[int]int
 	italic               underscores
@@ -40,8 +43,13 @@ type bracket struct {
 	dead bool
 }
 
-func scanInline(text string, defs labels, table bool) []Mention {
-	s := inline{text: text, defs: defs, table: table, work: 1<<16 + 32*len(text)}
+func scanInline(text string, defs labels, table, firstInItem bool) []Mention {
+	// The page takes the space off the start of a text.
+	start := skipSpace(text, 0)
+	if firstInItem {
+		start += len(taskBox.FindString(text[start:]))
+	}
+	s := inline{text: text, defs: defs, table: table, i: start, mailStart: start, work: 1<<16 + 32*len(text)}
 	for s.i < len(text) {
 		if s.work < 0 {
 			return nil
@@ -72,12 +80,13 @@ func (s *inline) step() {
 			n = 1
 		}
 		s.i += n
+		if ok {
+			s.mailStart = s.i
+		}
 	case c == '!' && strings.HasPrefix(s.text[s.i+1:], "["):
-		s.brackets = append(s.brackets, bracket{at: s.i, image: true})
-		s.i += 2
+		s.openBracket(2)
 	case c == '[':
-		s.brackets = append(s.brackets, bracket{at: s.i})
-		s.i++
+		s.openBracket(1)
 	case c == ']':
 		s.closeBracket()
 	case c == '_':
@@ -85,8 +94,21 @@ func (s *inline) step() {
 	case c == '@':
 		s.name()
 	default:
-		s.bareAddress()
-		s.i++
+		s.letter(c)
+	}
+}
+
+// letter steps over one letter or mark, or over the email that begins with it.
+func (s *inline) letter(c byte) {
+	if n := s.ticksInMail(); n > 0 {
+		s.i += n
+		s.mailStart = s.i
+		return
+	}
+	s.bareAddress()
+	s.i++
+	if strings.IndexByte(startsMail, c) >= 0 {
+		s.mailStart = s.i
 	}
 }
 
@@ -147,6 +169,7 @@ func (s *inline) nameContinues(end int) bool {
 
 // code steps over a code span, or over backticks that begin none.
 func (s *inline) code() {
+	defer func() { s.mailStart = s.i }()
 	if s.ticks == nil {
 		s.ticks = map[int]int{}
 		for i := 0; i < len(s.text); i++ {
@@ -187,6 +210,7 @@ func (s *inline) underscore() {
 	for s.i < len(s.text) && s.text[s.i] == '_' {
 		s.i++
 	}
+	s.mailStart = s.i
 	before, _ := utf8.DecodeLastRuneInString(s.text[:from])
 	after, _ := utf8.DecodeRuneInString(s.text[s.i:])
 	opens := s.i < len(s.text) && !unicode.IsSpace(after) && (from == 0 || !unicode.IsLetter(before) && !unicode.IsDigit(before))
@@ -198,9 +222,17 @@ func (s *inline) underscore() {
 	}
 }
 
+// openBracket steps over the [ of a link, or the ![ of a picture.
+func (s *inline) openBracket(n int) {
+	s.brackets = append(s.brackets, bracket{at: s.i, image: n == 2})
+	s.maybeOpen = s.maybeOpen || s.i < s.addressEnd
+	s.i += n
+}
+
 // closeBracket drops the names inside the brackets that end here when they
 // are a link or a picture, and steps over its address.
 func (s *inline) closeBracket() {
+	s.maybeOpen = s.maybeOpen || s.i < s.addressEnd
 	s.i++
 	if len(s.brackets) == 0 {
 		return
@@ -215,7 +247,7 @@ func (s *inline) closeBracket() {
 	if !ok {
 		return
 	}
-	s.i = end
+	s.i, s.mailStart = end, end
 	for len(s.found) > 0 && s.found[len(s.found)-1].Start > b.at {
 		s.found = s.found[:len(s.found)-1]
 	}

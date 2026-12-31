@@ -3,6 +3,7 @@
 /** A quote or a list item. */
 interface Around {
   quote?: boolean;
+  started?: boolean;
   /** How far in the text of an item is. */
   indent: number;
   /** An item with nothing yet: a blank line ends it. */
@@ -126,6 +127,23 @@ function startsTable(head: string, second: string) {
   return /^-+[ \t\r]*$/.test(second) ? "needsRow" : true;
 }
 
+/** How many of the open quotes and items go on in this line. Takes their marks. */
+function goingOn(open: Around[], line: Line) {
+  for (const [i, c] of open.entries()) {
+    if (c.quote) {
+      if (!line.quote()) return i;
+    } else if (line.blank()) {
+      // The page ends the whole list here, not only the item.
+      if (c.empty) return open.findIndex((around) => !around.quote);
+    } else if (line.indent() < c.indent || (c.empty && otherList(line, c.mark))) return i;
+    else {
+      line.skip(c.indent);
+      c.empty = false;
+    }
+  }
+  return open.length;
+}
+
 /** isCode says of each line of a text, asked for in order, whether it belongs to a block of code. */
 export function lineReader() {
   let open: Around[] = [];
@@ -137,32 +155,23 @@ export function lineReader() {
     fence = "";
     open = open.slice(0, n);
   };
-  /** How many of the open quotes and items go on in this line. Takes their marks. */
-  const goingOn = (line: Line) => {
-    for (const [i, c] of open.entries()) {
-      if (c.quote) {
-        if (!line.quote()) return i;
-      } else if (line.blank()) {
-        // The page ends the whole list here, not only the item.
-        if (c.empty) return open.findIndex((around) => !around.quote);
-      } else if (line.indent() < c.indent || (c.empty && otherList(line, c.mark))) return i;
-      else {
-        line.skip(c.indent);
-        c.empty = false;
-      }
-    }
-    return open.length;
-  };
+  let task = -1;
+  let startsBlock = false;
   const isCode = (text: string) => {
+    task = -1;
+    startsBlock = true;
     const line = new Line(text);
     if (open.length > most) return true;
-    let matched = goingOn(line);
+    let matched = goingOn(open, line);
     if (fence && matched === open.length) {
       const words = line.words().trimEnd();
       if (line.indent() < 4 && words.startsWith(fence) && !words.replaceAll(fence.charAt(0), "")) closeTo(matched);
       return true;
     }
     while (!line.blank() && open.length <= most) {
+      const parent = open[matched - 1];
+      const first = parent && !parent.quote && !parent.started;
+      if (parent) parent.started = true;
       if (line.indent() >= 4) {
         if (paragraph) break;
         closeTo(matched);
@@ -181,13 +190,17 @@ export function lineReader() {
       let next: Around | undefined;
       if (line.quote()) next = { quote: true, indent: 0, empty: false, mark: "" };
       else if (!inside || !/^(?:(?:[-+*]|\d+[.)])[ \t\r]*$|0*(?:[2-9]|1\d|0[.)]))/.test(words)) next = line.item();
-      if (!next) break;
+      if (!next) {
+        if (first && /^\[[ \txX]\]/.test(words)) task = text.length - words.length;
+        break;
+      }
       closeTo(matched);
       open.push(next);
       matched++;
     }
     if (line.blank() || !paragraph) closeTo(matched);
     if (!line.blank()) {
+      startsBlock = !paragraph;
       if (!paragraph) paragraph = { head: line.words(), table: false };
       else if (paragraph.table === "needsRow") paragraph.table = true;
       else if (paragraph.head) {
@@ -199,6 +212,9 @@ export function lineReader() {
   };
   return {
     isCode,
+    startsBlock: () => startsBlock,
+    taskStart: () => task,
+    tableRow: () => paragraph?.table === true,
     /** The line read last was no paragraph after all, as an address's definition. */
     endParagraph: () => {
       paragraph = undefined;

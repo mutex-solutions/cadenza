@@ -48,10 +48,56 @@ func TestWhatCountsAsAName(t *testing.T) {
 	}
 }
 
+func TestEmailStartsInRunningText(t *testing.T) {
+	for text, want := range map[string][]string{
+		"a|b|c\n-|-\n1 |x`@mail.de and @mai `":     {},
+		"a|b|c\n-|-\n1 |x`@mail.de` and @mai `":    {"mai"},
+		"a|b\n-|-\n2|3\n1 |x`@mail.de` and @mai `": {},
+		"a\n2. [x]x`@mail.de and @mai `":           {},
+		"- [foo @bao\n- x`@mail.de and @mai `":     {"bao", "mai"},
+		"- [x]x`@mail.de and @mai `":               {"mai"},
+		"- [x]x`@mail.de` and @mai `":              {},
+		"[x]x`@mail.de and @mai `":                 {},
+		"[x]x`@mail.de` and @mai `":                {"mai"},
+		"a |x`@mail.de and @mai `":                 {},
+		"a |x`@mail.de` and @mai `":                {"mai"},
+		"[foo @bao x`@mail.de and @mai `":          {"bao"},
+		"[foo @bao x`@mail.de` and @mai `":         {"bao", "mai"},
+		"- first\n\n  [x]x`@mail.de and @mai `":    {},
+		"- first\n\n  [x]x`@mail.de` and @mai `":   {"mai"},
+		"> 1. [X]x`@mail.de and @mai `":            {"mai"},
+		"> 1. [X]x`@mail.de` and @mai `":           {},
+		"-\n  [ ]x`@mail.de and @mai `":            {"mai"},
+		"-\n  [ ]x`@mail.de` and @mai `":           {},
+		"- [x]x`@mail.de` @mai `":                  {},
+		"- [x]@mai `note`":                         {},
+		"- [x]x`@mail.de @mai":                     {"mai"},
+		"a|b\n-|-\n1 |x`@mail.de` and @mai `":      {},
+	} {
+		if got := handles(text); !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+		if reason := wrong(text) + missed(text); reason != "" {
+			t.Errorf("%q: %s", text, reason)
+		}
+	}
+}
+
 func TestEveryWordOfCodeIsNobody(t *testing.T) {
 	for _, w := range []string{"media", "import", "keyframes", "supports", "param", "returns", "override", "deprecated", "dataclass", "ts-ignore", "2x"} {
 		if got := handles("use @" + w + " here"); len(got) > 0 {
 			t.Errorf("@%s names %q", w, got)
+		}
+	}
+}
+
+func TestBackticksInEmailsNameNobodyInCode(t *testing.T) {
+	for why, text := range map[string]string{
+		"an email of the most letters right before another": "a@b." + strings.Repeat("c", 63) + "x`@mail.de` @mai `",
+		"a web address that seems to close a bracket":       "[ www.a.b/] x`@mail.de and @mai `",
+	} {
+		if got := handles(text); len(got) > 0 || wrong(text) != "" {
+			t.Errorf("%s: %q names %q", why, text, got)
 		}
 	}
 }

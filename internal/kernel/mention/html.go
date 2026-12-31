@@ -109,6 +109,10 @@ func lineTag(s string, closingAttributes bool) bool {
 // angleEnd is where the HTML or the address in angle brackets that s begins
 // with ends. When it is neither, n is how far that took to see.
 func angleEnd(s string) (n int, ok bool) {
+	// The page looks for an address first, also in <?x@example.org>.
+	if i := strings.IndexAny(s[1:], "<> \t\r\n"); i > 0 && s[1+i] == '>' && isAddress(s[1:1+i]) {
+		return i + 2, true
+	}
 	for _, k := range special {
 		if !strings.HasPrefix(s, k.start) || !isSpecial(s, k.start) {
 			continue
@@ -129,11 +133,11 @@ func angleEnd(s string) (n int, ok bool) {
 	if ok {
 		return tag, true
 	}
-	if i := strings.IndexAny(s[1:], "<> \t\r\n"); i > 0 && s[1+i] == '>' && isAddress(s[1:1+i]) {
-		return i + 2, true
-	}
 	return max(n, tag), false
 }
+
+// mailMarks are what an email can have before its @ besides letters and digits.
+const mailMarks = ".!#$%&'*+/=?^_`{|}~-"
 
 // isAddress reports whether <s> is a link: https://example.com or mai@example.com.
 func isAddress(s string) bool {
@@ -143,7 +147,7 @@ func isAddress(s string) bool {
 			!strings.ContainsFunc(rest, func(r rune) bool { return r <= ' ' })
 	}
 	user, host, ok := strings.Cut(s, "@")
-	return ok && user != "" && len(user) <= 64 && onlyWith(user, ".!#$%&'*+/=?^_`{|}~-") && mailHost(host)
+	return ok && user != "" && len(user) <= 64 && onlyWith(user, mailMarks) && mailHost(host)
 }
 
 func mailHost(host string) bool {
