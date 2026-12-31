@@ -142,14 +142,8 @@ func (w *lateWorld) put(t *testing.T) {
 	out, err := w.files.PrepareUpload(ctx, owner, []media.FileRef{w.ref})
 	must(t, err)
 	for _, up := range out.Uploads {
-		req, err := http.NewRequestWithContext(ctx, up.Method, up.URL, bytes.NewReader(lateBytes))
+		_, err := send(ctx, up, lateBytes)
 		must(t, err)
-		for k, v := range up.Headers {
-			req.Header.Set(k, v)
-		}
-		res, err := http.DefaultClient.Do(req)
-		must(t, err)
-		must(t, res.Body.Close())
 	}
 }
 
