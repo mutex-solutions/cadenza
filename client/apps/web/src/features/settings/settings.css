@@ -486,12 +486,25 @@ button.set-cell {
   color: var(--text2);
   font-weight: 600;
 }
+/* Saving… stands where the note does meanwhile, so nothing below moves. */
+.set-room {
+  display: grid;
+}
+.set-room > * {
+  grid-area: 1 / 1;
+}
+.set-room > :empty {
+  margin: 0;
+}
+.set-room > :not(:empty) + .set-note {
+  visibility: hidden;
+}
 /* A button in it that wraps starts where its sentence starts. */
 .set-note > .linkbtn {
   margin-left: -0.125rem;
 }
 .set-note + .set-after,
-.set-radios + .set-after {
+.set-room + .set-after {
   margin-top: 0.75rem;
 }
 .set-radio::after {
