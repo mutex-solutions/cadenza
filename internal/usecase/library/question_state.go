@@ -45,7 +45,7 @@ func (s *Service) questionState(ctx context.Context, a Actor, questionID string)
 		out.Status = librarydomain.QuestionOpen
 		return out, q, nil
 	}
-	resp, err := s.toResponse(ctx, a.Owner, rep, q)
+	resp, err := s.toResponse(ctx, a.Owner, rep, q, s.diffFiles(ctx, a.Owner))
 	if err != nil {
 		return out, q, err
 	}

@@ -16,3 +16,6 @@ export const noteEditor = {
   replaceAll: "Replace all",
   close: "Close",
 } as const;
+
+/** The web's field that takes what is typed until the editor stands. Another name: nobody should take it for the editor. */
+export const earlyNote = "Note";

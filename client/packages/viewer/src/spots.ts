@@ -87,6 +87,8 @@ function ownWords(el: Element | null): string {
   return copy?.textContent ?? "";
 }
 
+const lineQuote = (line: Element) => clipChars(ownWords(line.querySelector(".cz-line-text")), QUOTE_MAX);
+
 /**
  * The spot a pick from `s` to (x, y) on `target` points at: a code line, an image point or area, a video moment,
  * or a block with its selected (or first) text. Null outside any attachment.
@@ -104,7 +106,8 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (line?.dataset.line && line.dataset.line !== "undefined") {
     spot.line = Number(line.dataset.line);
     spot.side = line.dataset.side ?? "new";
-    spot.quote = clipChars(ownWords(line.querySelector(".cz-line-text")), QUOTE_MAX);
+    if (line.dataset.file) spot.file = line.dataset.file;
+    spot.quote = lineQuote(line);
     return spot;
   }
   if (pickArea(spot, target, x, y, s)) return spot;
@@ -184,9 +187,13 @@ export class MarkerLayer {
     if (s.line === undefined) return false;
     // Another server may send anything as the line.
     const line = Number(s.line);
-    const row =
-      scope.querySelector(`.cz-line[data-line="${line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ??
-      scope.querySelector(`.cz-line[data-line="${line}"]`);
+    // Every file of a diff has such a line. Without the file, the words say which it is where they fit only one.
+    const rows = Array.from(
+      scope.querySelectorAll<HTMLElement>(`.cz-line[data-line="${line}"][data-side="${s.side === "old" ? "old" : "new"}"]`),
+    );
+    const inFile = s.file ? rows.filter((r) => r.dataset.file === s.file) : rows;
+    const said = inFile.length > 1 ? inFile.filter((r) => lineQuote(r) === s.quote) : inFile;
+    const row = (s.file || said.length === 1 ? said[0] : undefined) ?? inFile[0] ?? scope.querySelector(`.cz-line[data-line="${line}"]`);
     const cell = row?.querySelector(".cz-line-text");
     if (!cell) return false;
     cell.append(this.button(m));

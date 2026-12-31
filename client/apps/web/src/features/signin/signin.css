@@ -18,8 +18,8 @@
   list-style: none;
   padding: 0;
   display: grid;
-  /* At most two columns, with room for a whole code in each. */
-  grid-template-columns: repeat(auto-fit, minmax(clamp(40%, 12ch, 100%), 1fr));
+  /* As many columns as have room for a whole code (30 characters). */
+  grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr));
   gap: 0.375rem 1rem;
   margin: 0;
   font: 500 0.9375rem/1.5 var(--mono);

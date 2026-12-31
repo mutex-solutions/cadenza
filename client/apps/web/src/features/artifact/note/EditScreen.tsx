@@ -7,6 +7,7 @@ import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
 import { unsentNotes } from "../../../app/keptNotes.ts";
 import { sourceNames } from "../../sources/sourceNames.ts";
 import { useServices } from "../../../app/services.tsx";
+import { noTyping, restTyping } from "./typedAhead.ts";
 
 const NotePage = lazy(() => import("./NotePage.tsx"));
 const CanvasEditor = lazy(() => import("../editor/CanvasEditor.tsx"));
@@ -33,6 +34,11 @@ export default function EditScreen(props: { id?: string; draftId?: string }) {
       live = false;
     };
   }, [client, source, attempt, id, draftId]);
+  // The other editor has fields of its own.
+  useEffect(() => {
+    if (notes === false) noTyping();
+    if (notes === "unknown") restTyping();
+  }, [notes]);
   const loading = <p className="muted lib-msg">{S.app.loading}</p>;
   if (notes === undefined) return loading;
   if (notes === "unknown")

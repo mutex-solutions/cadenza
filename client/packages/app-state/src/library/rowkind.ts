@@ -3,7 +3,7 @@
 import { serverNow } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "../artifact/accessSign.ts";
+import { ALL_AGENTS, NO_AGENT, unreadWords } from "../artifact/accessSign.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
 /** Your own upload or canvas (the server says author "owner"; groups.author "yours"). */
@@ -109,10 +109,9 @@ export function accessLabel(it: RowItem): string {
   if (a.mode === "level") return `Access level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
-  // Older servers say who reads the text, but not whether the title appears in agents' lists.
-  const unknown = it.kind === "canvas" && it.canvas_version && a.title_only === undefined;
-  const alone = a.title_only ? TITLE_ONLY : unknown ? "No agent can read the text" : "Only you";
-  if (!a.grants || !a.first_grant) return alone;
+  // Older servers don't say of a note, or of an agent's work, whether its title appears in agents' lists.
+  const older = (it.kind === "canvas" ? it.canvas_version : !isOwn(it)) ? undefined : false;
+  if (!a.grants || !a.first_grant) return unreadWords(a.title_only ?? older);
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }

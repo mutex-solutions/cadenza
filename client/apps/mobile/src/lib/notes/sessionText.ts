@@ -2,6 +2,7 @@
 import type { DraftText } from "@cadenza/app-state";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { SessionDeps, SessionState } from "./sessionState";
+import type { NoteRecord } from "./store";
 
 export const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -19,6 +20,16 @@ export function restsAt(text: DraftText, filed?: DraftText, refusal?: string, er
   if (refusal !== undefined) return { status: "failed", error: refusal };
   return { status: filed && sameNote(filed, text) ? "onPhone" : "saving", error };
 }
+
+/** What a note shows of its file, before its source is asked. */
+export const stateOf = ({ text, artifactId, closed }: NoteRecord, owner: SessionState["owner"]): Partial<SessionState> => ({
+  loaded: true,
+  text,
+  status: "saved",
+  artifactId,
+  owner,
+  closed,
+});
 
 /** What the note is once the editor took `next`: the editor tells of it too, and of letters typed right after it. */
 export function afterApply(now: DraftText, next: DraftText, from: DraftText, merge: SessionDeps["merge"]): DraftText {

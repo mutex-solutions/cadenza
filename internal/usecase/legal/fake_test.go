@@ -15,6 +15,8 @@ type memRepo struct {
 	mu      sync.Mutex
 	reports map[string]Report
 	terms   map[string][]accepted
+	links   map[string]string // report by hash
+	current map[string]string // hash by report
 }
 
 type accepted struct {
@@ -23,7 +25,31 @@ type accepted struct {
 }
 
 func newMemRepo() *memRepo {
-	return &memRepo{reports: map[string]Report{}, terms: map[string][]accepted{}}
+	return &memRepo{reports: map[string]Report{}, terms: map[string][]accepted{}, links: map[string]string{}, current: map[string]string{}}
+}
+
+func (m *memRepo) SaveCounterLink(_ context.Context, report string, l CounterLink) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.links[l.Hash], m.current[report] = report, l.Hash
+	r := m.reports[report]
+	if r.Counter != nil {
+		c := *r.Counter
+		c.PassedOn, c.SenderShown = l.Sent, l.SenderShown
+		r.Counter = &c
+		m.reports[report] = r
+	}
+	return nil
+}
+
+func (m *memRepo) CounterLinkReport(_ context.Context, hash string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	report, ok := m.links[hash]
+	if !ok {
+		return "", false, kernel.NotFound("no such link")
+	}
+	return report, m.current[report] == hash, nil
 }
 
 func (m *memRepo) CreateReport(_ context.Context, r *Report) error {

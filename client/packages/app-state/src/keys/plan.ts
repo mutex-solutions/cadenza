@@ -1,6 +1,7 @@
 /** What a request asks for, in words and lines: its site or name, its command, how the values get there. */
 import { agentLabel } from "../format.ts";
 import type { AskedField, Duration, SignedRequest } from "./parts.ts";
+import { manySingles, quoteEnds } from "./quoteSigns.gen.ts";
 
 /** The largest line of a card. before: the part of an address in front of the name somebody registered, never cut. */
 export interface KeyTitle {
@@ -86,7 +87,10 @@ export const isPasskey = (r: SignedRequest): boolean => r.fields[0]?.kind === "p
  * as the card's own, and none joins the quote before them.
  */
 export const ownWords = (text: string): string =>
-  text.replace(/^\p{M}+/u, "").replace(/["\u02ba\u02dd\u02ee\u201c-\u201f\u2033\u2036\u275d\u275e\u301d-\u301f\uff02]/g, "'");
+  text
+    .replace(/^\p{M}+/u, "")
+    .replace(quoteEnds(), "'")
+    .replace(manySingles(), "'");
 
 /** The agent as people know it; a computer signs "claude-code", in any case. Any other name is its own word for itself: in quotes. */
 export const agentOf = ({ agent }: SignedRequest): string => {

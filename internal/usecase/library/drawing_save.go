@@ -138,12 +138,12 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 		if w.t.Kind != librarydomain.KindDrawing {
 			return kernel.NotFound("drawing not found")
 		}
-		same, err := in.sameVersion(ctx, r, w.t)
+		latest, same, err := in.sameVersion(ctx, r, w.t)
 		if err != nil {
 			return err
 		}
-		if same != nil {
-			out = NoteSaved{ArtifactID: x.id, PostID: same.ID, Version: same.Seq}
+		if same {
+			out = NoteSaved{ArtifactID: x.id, PostID: latest.ID, Version: latest.Seq}
 			return nil
 		}
 		if err = record(ctx, r); err != nil {
@@ -153,7 +153,9 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 		if err = s.countVersion(ctx, r, x, words, now); err != nil {
 			return err
 		}
-		post := &Post{ID: kernel.NewID("p"), Author: x.author(), Title: w.t.Title, CreatedAt: now, Summary: words, Attachments: version{files: checked}.attachments()}
+		post := &Post{ID: kernel.NewID("p"), Author: x.author(), Title: w.t.Title, CreatedAt: now, Attachments: version{files: checked}.attachments()}
+		text, html := latest.besideDrawing()
+		post.saysOfDrawing(text, html, words)
 		if in.SaveID != "" && !x.Owned() {
 			post.RetryID = "note:" + post.ID + ":" + in.SaveID
 		}
@@ -178,7 +180,7 @@ func (s *Service) staleDrawingBefore(ctx context.Context, x Reach, in DrawingInp
 	if err != nil || t.Kind != librarydomain.KindDrawing || in.BaseVersion == t.Version() {
 		return err
 	}
-	_, err = in.sameVersion(ctx, s.store, t)
+	_, _, err = in.sameVersion(ctx, s.store, t)
 	return err
 }
 
@@ -333,19 +335,20 @@ func (in DrawingInput) saveRefs(x Reach) ([]media.FileRef, error) {
 	return in.refs(false)
 }
 
-func (in DrawingInput) sameVersion(ctx context.Context, r Repo, t *Thread) (*Post, error) {
+// sameVersion is the latest version, and whether it has this drawing already.
+func (in DrawingInput) sameVersion(ctx context.Context, r Repo, t *Thread) (*Post, bool, error) {
 	latest, err := latestPost(ctx, r, t)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	old := attachedFiles(*latest)
 	if len(old) > 0 && old[len(old)-1].SHA256 == in.File.SHA256 {
-		return latest, nil
+		return latest, true, nil
 	}
 	if in.BaseVersion != t.Version() {
-		return nil, drawingStale(t.ID)
+		return nil, false, drawingStale(t.ID)
 	}
-	return nil, nil
+	return latest, false, nil
 }
 
 func (s *Service) fillPictures(ctx context.Context, in DrawingInput, f *media.FileRef) error {

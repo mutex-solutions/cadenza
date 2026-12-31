@@ -136,4 +136,4 @@ The `cadenza` CLI reads these on the machines where agents work.
 | `CADENZA_CONFIG_DIR` | Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`. |
 | `CADENZA_OUTPUT` | `json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output. |
 | `CADENZA_NO_GUIDE_REFRESH` | `1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary. |
-| `CADENZA_AGENT_KEYS` | `off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on. |
+| `CADENZA_AGENT_KEYS` | `off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on. `0`, `false` and `no` do the same, in any case; a word it doesn't know is refused. |

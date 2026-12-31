@@ -1,0 +1,242 @@
+[
+  {
+    "name": "changed, renamed, new, deleted, and one name in two folders",
+    "diff": "diff --git a/src/app.go b/src/app.go\nindex 1111111..2222222 100644\n--- a/src/app.go\n+++ b/src/app.go\n@@ -1,2 +1,2 @@\n-package old\n+package app\n last\ndiff --git a/old/name.go b/new/name.go\nsimilarity index 90%\nrename from old/name.go\nrename to new/name.go\n--- a/old/name.go\n+++ b/new/name.go\n@@ -1,2 +1,2 @@\n-package name\n+package name2\n last\ndiff --git a/docs/new.md b/docs/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/docs/new.md\n@@ -0,0 +1,2 @@\n+# New\n+last\ndiff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-gone\n-last\ndiff --git a/web/index.ts b/web/index.ts\n--- a/web/index.ts\n+++ b/web/index.ts\n@@ -1,2 +1,2 @@\n-same before\n+same after\n last\ndiff --git a/phone/index.ts b/phone/index.ts\n--- a/phone/index.ts\n+++ b/phone/index.ts\n@@ -1,2 +1,2 @@\n-same before\n+same after\n last\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "src/app.go",
+        "text": "package old"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "src/app.go",
+        "text": "package app"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "src/app.go",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "new/name.go",
+        "text": "package name"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "new/name.go",
+        "text": "package name2"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "new/name.go",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "docs/new.md",
+        "text": "# New"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "docs/new.md",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "gone.txt",
+        "text": "gone"
+      },
+      {
+        "line": 2,
+        "side": "old",
+        "file": "gone.txt",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "web/index.ts",
+        "text": "same before"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "web/index.ts",
+        "text": "same after"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "web/index.ts",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "phone/index.ts",
+        "text": "same before"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "phone/index.ts",
+        "text": "same after"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "phone/index.ts",
+        "text": "last"
+      }
+    ]
+  },
+  {
+    "name": "one file needs no name",
+    "diff": "--- a/x.go\n+++ b/x.go\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n c\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "",
+        "text": "b"
+      },
+      {
+        "line": 9,
+        "side": "new",
+        "file": "",
+        "text": "c"
+      }
+    ]
+  },
+  {
+    "name": "no headers",
+    "diff": "@@ -1 +1 @@\n-a\n+b\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "",
+        "text": "b"
+      }
+    ]
+  },
+  {
+    "name": "names git quotes, names with spaces, line ends of Windows",
+    "diff": "--- \"a/caf\\303\\251 \\\"1\\\".txt\"\r\n+++ \"b/caf\\303\\251 \\\"1\\\".txt\"\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n--- a/two words.txt\t\r\n+++ b/two words.txt\t\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "café \"1\".txt",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "café \"1\".txt",
+        "text": "b"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "two words.txt",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "two words.txt",
+        "text": "b"
+      }
+    ]
+  },
+  {
+    "name": "without prefixes, with times",
+    "diff": "--- lib/a.c\t2026-01-01 10:00:00\n+++ lib/a.c\t2026-01-02 10:00:00\n@@ -1 +1 @@\n-a\n+b\n--- b/b.c\t2026-01-01 10:00:00\n+++ b/b.c\t2026-01-02 10:00:00\n@@ -1 +1 @@\n-a\n+b\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "lib/a.c",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "lib/a.c",
+        "text": "b"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "b/b.c",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "b/b.c",
+        "text": "b"
+      }
+    ]
+  },
+  {
+    "name": "changed lines that look like headers",
+    "diff": "--- a/one.sql\n+++ b/one.sql\n@@ -1,2 +1,2 @@\n--- a/not.sql\n+++ b/not.sql\n last\n--- a/two.sql\n+++ b/two.sql\n@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file\n",
+    "lines": [
+      {
+        "line": 1,
+        "side": "old",
+        "file": "one.sql",
+        "text": "-- a/not.sql"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "one.sql",
+        "text": "++ b/not.sql"
+      },
+      {
+        "line": 2,
+        "side": "new",
+        "file": "one.sql",
+        "text": "last"
+      },
+      {
+        "line": 1,
+        "side": "old",
+        "file": "two.sql",
+        "text": "a"
+      },
+      {
+        "line": 1,
+        "side": "new",
+        "file": "two.sql",
+        "text": "b"
+      }
+    ]
+  }
+]

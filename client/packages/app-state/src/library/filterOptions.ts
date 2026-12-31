@@ -18,7 +18,7 @@ interface AlsoOption {
 
 /** Filter → Access: who can open it. */
 export const ACCESS_OPTIONS: readonly AlsoOption[] = [
-  { id: "only_you", label: "Only you", hint: "No one else can open it" },
+  { id: "only_you", label: "Only you", hint: "No one else can open it or see its title" },
   { id: "readable", label: "Agents can read", hint: "Other agents or CLIs can read it" },
   { id: "public", label: "Public", hint: "Has a public page" },
 ];

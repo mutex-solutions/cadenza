@@ -40,7 +40,7 @@ func referencePage(t testing.TB, v view) string {
 		"Title": v.Title, "Copy": v.Copy, "By": v.By, "Note": v.Note,
 		"Style":   template.CSS(style), //nolint:gosec // a constant
 		"Summary": trusted(v.Summary), "Post": v.Post, "Placed": v.Placed, "Base": v.Base, "Live": v.Live, "Drawn": v.Drawn, "After": v.After,
-		"Message": v.Message, "Meta": v.Meta, "Form": v.Form, "Link": v.Link, "Or": v.Or, "Library": v.Library, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove, "RemoveAs": v.RemoveAs,
+		"Message": v.Message, "Quote": v.Quote, "Referrer": v.referrer(), "Meta": v.Meta, "Form": v.Form, "Link": v.Link, "Or": v.Or, "Library": v.Library, "Stop": v.Stop, "Report": v.Report, "Leave": v.Leave, "Remove": v.Remove, "RemoveAs": v.RemoveAs,
 	}
 	parts := make([]refPart, 0, len(v.Parts))
 	for _, p := range v.Parts {
@@ -84,6 +84,7 @@ func views(s string) map[string]view {
 	return map[string]view{
 		"message":           {Title: s, Message: s},
 		"message, empty":    {},
+		"message, quoting":  {Title: s, Meta: s, Message: s, Quote: []string{s, s}},
 		"message with link": {Title: s, Message: s, Link: &link{Href: s, Text: s}, Report: s},
 		"form":              {Title: s, Message: s, Form: plain, Remove: s, RemoveAs: s},
 		"form with check":   {Title: s, Message: s, Form: check, Link: &link{}, Report: s, Remove: s, RemoveAs: s},

@@ -2,7 +2,7 @@
 // and the account's notifications). App loads it once someone is signed in, so signing out offline has it at hand.
 // It takes the transport as types only: a value import would split the transport out of the first bundle's chunk.
 import type { ApiError, Client } from "@cadenza/app-transport";
-import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, joining, keepJoin, keptJoin, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { dropOldAnswers, SERVERS } from "./unsentWords.ts";
 
 /** True when the server's answer settles nothing: out of reach, failing, or asking to try again later. */
@@ -22,6 +22,10 @@ export function changedElsewhere(
   resetSession: () => Promise<void>,
   check?: () => Promise<void>,
 ): void {
+  // Whoever joins here enters once the codes are put away, and finds then who is signed in.
+  if (joining.now) return;
+  // The invite link this tab keeps would hold it back.
+  if ((e.key === ACCOUNT_KEY || e.key === SIGNED_IN) && e.newValue && e.newValue !== e.oldValue && keptJoin()) keepJoin(null);
   if ((e.key === ACCOUNT_KEY || e.key?.startsWith(SERVERS)) && e.oldValue && e.newValue !== e.oldValue) {
     dropOldAnswers();
     void sync.clear().finally(() => location.reload());

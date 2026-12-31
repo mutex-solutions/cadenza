@@ -1,6 +1,6 @@
 // What this browser keeps of a drawing when it is nearly full.
 import { expect, it, vi } from "vitest";
-import { device } from "./unsavedDrawings.ts";
+import { device, storedAs } from "./unsavedDrawings.ts";
 
 const storage = Object.getPrototypeOf(localStorage) as Storage;
 const { setItem } = storage;
@@ -18,4 +18,12 @@ it("keeps the newest strokes when there is no room for what was sent as well", (
   expect(store.keep({ ...now, sent: { ...sent, scene: scene("first") } })).toBe(true);
   expect(full).toHaveBeenCalledTimes(2);
   expect(store.read()).toEqual({ ...now, sent });
+});
+
+it("forgets which stored drawing came from a place once something else is kept there", () => {
+  const store = device("home", "new");
+  storedAs.set(store.name, "t1");
+  store.keep({ scene: { elements: [], files: {} }, title: "", version: 0, retry: "r3" });
+  store.clear();
+  expect(storedAs.has(store.name)).toBe(false);
 });

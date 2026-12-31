@@ -97,14 +97,14 @@ describe("row thumbnail", () => {
 describe("access line", () => {
   it("says who can read your own artifact", () => {
     expect(accessLabel(item())).toBe("");
-    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 } }))).toBe("Only you");
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 0, title_only: false } }))).toBe("Only you");
     expect(accessLabel(item({ access: { mode: "all", grants: 0 } }))).toBe("All my agents");
     expect(accessLabel(item({ access: { mode: "machine", machine: "vm0", grants: 2 } }))).toBe("Agents on vm0 + 2 more");
     expect(accessLabel(item({ access: { mode: "only_you", grants: 2, first_grant: "codex on macbook" } }))).toBe(
       "Codex on macbook + 1 more",
     );
     // It speaks of agents only: the people stand beside it.
-    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 }, shared_with: 3, invited: 1 }))).toBe("Only you");
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 0, title_only: false }, shared_with: 3, invited: 1 }))).toBe("Only you");
   });
 });
 
@@ -136,12 +136,16 @@ it("names a drawing by version, not by its two files", () => {
   expect(rowWhat(item({ kind: "drawing", posts: 1 }))).toBe("Drawing · version 1");
 });
 
-it("gives the same title visibility to the library and its menu", () => {
-  const row = (title_only?: boolean) => item({ kind: "canvas", canvas_version: 1, access: { mode: "only_you", grants: 0, title_only } });
-  expect(accessLabel(row(true))).toBe("Agents see the title");
-  expect(accessLabel(row(false))).toBe("Only you");
-  expect(accessLabel(row())).toBe("No agent can read the text");
-});
+it.each([{ kind: "canvas", canvas_version: 1 }, { kind: "post" }, { kind: "page" }, { kind: "drawing" }, { kind: "upload" }])(
+  "gives the same title visibility to the library and its menu: $kind",
+  (what) => {
+    const row = (title_only?: boolean) => item({ ...what, access: { mode: "only_you", grants: 0, title_only } });
+    expect(accessLabel(row(true))).toBe("Agents see the title");
+    expect(accessLabel(row(false))).toBe("Only you");
+    // An older server doesn't say it.
+    expect(accessLabel(row())).toBe("No agent can read the text");
+  },
+);
 
 it("says of an unpublished artifact that no agent sees it, also when an older server says more", () => {
   const row = (more: object) =>

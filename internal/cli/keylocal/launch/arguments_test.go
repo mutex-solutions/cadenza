@@ -309,7 +309,7 @@ func TestKnownSettingsAreCompared(t *testing.T) {
 	owner = func() (*user.User, error) { return &user.User{HomeDir: home, Username: "dana"}, nil }
 	defer func() { owner = was }()
 	for _, name := range []string{
-		"DIR/.hg/hgrc", "DIR/.yarnrc", "DIR/.yarnrc.yml", "DIR/Makefile", "DIR/justfile", "DIR/.git/hooks/pre-commit",
+		"DIR/.hg/hgrc", "DIR/.yarnrc", "DIR/.yarnrc.yml", "DIR/Makefile", "DIR/justfile", "DIR/bunfig.toml", "DIR/deno.json", "DIR/deno.jsonc", "DIR/.git/hooks/pre-commit",
 		"HOME/.gitconfig", "HOME/.config/git/config", "HOME/.hgrc", "HOME/.npmrc", "HOME/.curlrc", "HOME/.wgetrc", "HOME/.ssh/config",
 	} {
 		for _, there := range []bool{false, true} {

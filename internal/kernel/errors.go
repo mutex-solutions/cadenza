@@ -68,7 +68,7 @@ const ReasonExpired = "expired"
 const ReasonOldHost = "old_host"
 
 // ReasonUsed is a conflict because a link for one person was accepted by
-// somebody already.
+// somebody already, and a not_found because an invitation to the server was.
 const ReasonUsed = "used"
 
 // ReasonTooMany is an invalid because there are as many as allowed.

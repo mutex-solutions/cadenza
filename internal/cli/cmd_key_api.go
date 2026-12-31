@@ -274,6 +274,9 @@ func (k *keyAgent) showStatus(state string, c w.Context) error {
 	return nil
 }
 
+// The clock a key's time is measured with. Tests move their own.
+var keyClock = sleepclock.NewClock
+
 func (a *App) localIdentity(c w.Context, m string) (*keyAgent, error) {
 	root, e := a.configDir()
 	if e != nil {
@@ -294,6 +297,6 @@ func (a *App) localIdentity(c w.Context, m string) (*keyAgent, error) {
 	if e != nil {
 		return nil, a.keyError("no key: lost")
 	}
-	k := &keyAgent{a: a, server: c.Server, dir: dir, machine: sha256.Sum256([]byte(m)), identity: id, clock: sleepclock.NewClock(), login: info}
+	k := &keyAgent{a: a, server: c.Server, dir: dir, machine: sha256.Sum256([]byte(m)), identity: id, clock: keyClock(), login: info}
 	return k, nil
 }

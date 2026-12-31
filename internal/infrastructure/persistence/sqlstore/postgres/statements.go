@@ -541,6 +541,12 @@ UPDATE email_code_guards SET
 WHERE email = $4 AND purpose = $5
 RETURNING failures, lockouts
 `
+	case "CountEmailCodesAsked":
+		return `-- name: CountEmailCodesAsked :one
+SELECT COUNT(*) FROM email_codes
+WHERE email = $1 AND purpose = $2 AND binding_hash = $3 AND used_at IS NULL
+  AND data = $4 AND created_at > $5
+`
 	case "CountEmailSent":
 		return `-- name: CountEmailSent :one
 UPDATE email_code_guards SET
@@ -561,6 +567,11 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = $1 AND statu
 	case "CountHostKeys":
 		return `-- name: CountHostKeys :one
 SELECT count(*) FROM (SELECT 1 FROM host_keys WHERE owner_id = $1 LIMIT 100) AS entries
+`
+	case "CountInviteJoins":
+		return `-- name: CountInviteJoins :one
+SELECT COUNT(*) FROM invite_joins j JOIN invite_links l ON l.id = j.link_id
+WHERE l.token_hash = $1 AND j.member_id = $2
 `
 	case "CountInvitePlaces":
 		return `-- name: CountInvitePlaces :one
@@ -631,9 +642,10 @@ SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 `
 	case "CountOpenInviteLinks":
 		return `-- name: CountOpenInviteLinks :one
-SELECT COUNT(*) FROM invite_links
-WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
-  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
+SELECT COUNT(CASE WHEN used < people AND ended = 0 AND expires_at > $1
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) THEN 1 END) AS still_open,
+  COUNT(CASE WHEN used >= people THEN 1 END) AS used_up
+FROM invite_links WHERE token_hash = $2
 `
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
@@ -1602,7 +1614,8 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, r.page_owner, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link
 FROM reports r WHERE r.id = $1
 `
 	case "GetRetention":
@@ -2167,6 +2180,7 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
   r.page_owner, r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(COALESCE((SELECT l.value FROM settings l WHERE l.key = 'counter_notice:' || r.id), '') AS TEXT) AS counter_link,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -3036,6 +3050,7 @@ SELECT owner_id, archived_days FROM retention_settings WHERE archived_days > 0 O
 		return `-- name: RetireEmailCodes :exec
 UPDATE email_codes SET used_at = $1
 WHERE email = $2 AND purpose = $3 AND binding_hash = $4 AND used_at IS NULL
+  AND (data <> $5 OR created_at <= $6)
 `
 	case "RevokeAgentSession":
 		return `-- name: RevokeAgentSession :execrows

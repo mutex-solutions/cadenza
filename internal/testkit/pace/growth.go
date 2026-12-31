@@ -15,8 +15,21 @@ import (
 // do the same amount of work and take turns, so what does change with the
 // machine (its clock, its caches) changes for both. Nothing else of the
 // process may run meanwhile: not for tests with t.Parallel.
-func Growth(parts int, part, whole func()) float64 {
-	return growth(processorTime, 3, parts, part, whole)
+//
+// limit is what the caller lets it grow. The clock also shows what other
+// programs do to this one, so a result over the limit is measured again.
+func Growth(parts int, limit float64, part, whole func()) float64 {
+	return again(limit, func() float64 { return growth(processorTime, 3, parts, part, whole) })
+}
+
+// again measures up to five times, until a result holds the limit, and returns
+// the least. Work that grows too much is over the limit each time, a pause isn't.
+func again(limit float64, measure func() float64) float64 {
+	least := measure()
+	for n := 1; n < 5 && least > limit; n++ {
+		least = min(least, measure())
+	}
+	return least
 }
 
 // SerialGrowth measures Growth for work of the calling goroutine alone. It
@@ -24,11 +37,11 @@ func Growth(parts int, part, whole func()) float64 {
 // own. Time also has in it how long memory takes to answer: a small text stays
 // in the processor's cache and a big one doesn't, and while other programs use
 // the memory too, each character of the big one can take over twice as long.
-// Elsewhere it is processor time.
+// Elsewhere it is processor time, measured again when it is over the limit.
 //
 // The garbage collector rests meanwhile: it goes through all that is in use,
 // again and again, which is more within the whole than within a part.
-func SerialGrowth(rounds, parts int, part, whole func()) float64 {
+func SerialGrowth(rounds, parts int, limit float64, part, whole func()) float64 {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	runtime.LockOSThread() // the counter is this thread's
@@ -40,7 +53,7 @@ func SerialGrowth(rounds, parts int, part, whole func()) float64 {
 			return g
 		}
 	}
-	return growth(processorTime, rounds, parts, part, whole)
+	return again(limit, func() float64 { return growth(processorTime, rounds, parts, part, whole) })
 }
 
 // meter is what work is measured with. long is how much one side has to take

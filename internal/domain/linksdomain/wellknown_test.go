@@ -2,6 +2,7 @@ package linksdomain
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 )
 
@@ -25,4 +26,14 @@ func TestSharedOriginalOpensInIOSApp(t *testing.T) {
 		}
 	}
 	t.Fatalf("missing /l/* in Universal Links: %v", association.AppLinks.Details)
+}
+
+// The reporter of content reads a counter-notice in the browser: the app has no
+// such page.
+func TestNoAppOpensACounterNotice(t *testing.T) {
+	for _, path := range appPaths {
+		if ok, err := filepath.Match(path, "/notice/secret"); ok || err != nil {
+			t.Errorf("%s opens /notice/secret in the app (%v)", path, err)
+		}
+	}
 }

@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { AppState } from "react-native";
 import { pickFiles, readFiles } from "../../native/files";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
 import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
@@ -283,17 +283,25 @@ describe("Discard canvas draft", () => {
     expect(shell.nav).not.toHaveBeenCalled();
   });
 
-  it("says that a file wasn't added when there was no connection", async () => {
+  it.each([
+    ["live", /^The server didn't respond\. Add it again\.$/],
+    ["offline", /^The file wasn't added: there was no connection to the server/],
+  ])("says why a file wasn't added while the connection is %s", async (connection, why) => {
     jest.mocked(pickFiles).mockResolvedValueOnce([]);
     jest.mocked(readFiles).mockResolvedValueOnce([{ data: new Blob(["note"]), name: "note.pdf", type: "application/pdf" }]);
     const client = fakeClient({
       draft: () => ({ id: "d1", title: "Plan", body: "saved draft", files: [], revision: 1 }),
       upload: () => Promise.reject(new ApiError("offline", "The server didn't answer, so this may have gone through.", 0)),
     });
-    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    const sync = fakeSync();
+    const state = sync.getState();
+    await renderInApp(<CanvasScreen draftId="d1" />, {
+      client,
+      sync: { ...sync, getState: () => ({ ...state, connection }) as typeof state },
+    });
     await screen.findByDisplayValue("saved draft");
     await fireEvent.press(screen.getByTestId("canvas-attach"));
-    expect(await screen.findByText(/^The file wasn't added: there was no connection to the server/)).toBeTruthy();
+    expect(await screen.findByText(why)).toBeTruthy();
     expect(screen.queryByText(/may have gone through/)).toBeNull();
   });
 

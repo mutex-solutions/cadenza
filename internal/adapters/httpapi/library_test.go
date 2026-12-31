@@ -95,6 +95,11 @@ func TestLibraryByAgentAndOnlyYouOverHTTP(t *testing.T) {
 		t.Fatalf("by agent: %d of its own, %d of nobody's, agents %q", len(mine.Items), len(others.Items), others.Counts.Agents)
 	}
 	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[1]+"/access", owner, spec.ArtifactAccessInput{Rule: "owner"}, nil)
+	h.mustCall(t, "GET", "/api/v1/library?also=only_you", owner, nil, &others)
+	if len(others.Items) != 0 {
+		t.Fatalf("only you, and the other agents see its title: %+v", others.Items)
+	}
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[1]+"/access", owner, spec.ArtifactAccessInput{Rule: "owner", Hidden: true}, nil)
 	h.mustCall(t, "GET", "/api/v1/library?also=only_you", owner, nil, &mine)
 	if len(mine.Items) != 1 || mine.Items[0].ID != made[1] || mine.Counts.Matching != 1 {
 		t.Fatalf("only you: %+v", mine.Items)

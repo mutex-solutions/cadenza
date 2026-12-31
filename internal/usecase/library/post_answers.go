@@ -104,7 +104,7 @@ func (s *Service) answerFor(ctx context.Context, a Actor, q *Question, item *Pos
 	if rep == nil {
 		return send, nil
 	}
-	out, err := s.toResponse(ctx, a.Owner, rep, q)
+	out, err := s.toResponse(ctx, a.Owner, rep, q, s.diffFiles(ctx, a.Owner))
 	if err != nil {
 		return send, err
 	}

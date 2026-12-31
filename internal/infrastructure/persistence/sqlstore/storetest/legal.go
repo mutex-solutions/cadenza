@@ -52,6 +52,7 @@ func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) 
 		got.Counter == nil || got.Counter.Address != "1 Road" || !got.Counter.RestoreAfter.Equal(restore) {
 		t.Fatalf("stored = %+v (counter %+v), %v", got, got.Counter, err)
 	}
+	checkCounterLink(t, repo, r.ID)
 	if got.Shown != r.Shown || got.SeenVersion != 3 {
 		t.Fatalf("what the page showed = %+v, seen %d; want %+v, seen 3 (a decision keeps it)", got.Shown, got.SeenVersion, r.Shown)
 	}
@@ -60,6 +61,52 @@ func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) 
 	}
 	if open, due, _ := repo.CountReports(ctx, restore.Add(-time.Millisecond)); open != 0 || due != 0 {
 		t.Fatalf("counts before the wait ends = %d, %d", open, due)
+	}
+}
+
+// checkCounterLink stores the links to a report's counter-notice: a new one
+// takes the place of the one before, which still finds its report.
+func checkCounterLink(t *testing.T, repo legal.Repo, id string) {
+	t.Helper()
+	reads := func(sent, shown bool) {
+		t.Helper()
+		one, err := repo.GetReport(ctx, id)
+		must(t, err)
+		page, err := repo.ListReports(ctx, legal.ReportCursor{}, 500)
+		must(t, err)
+		i := slices.IndexFunc(page.Reports, func(r legal.Report) bool { return r.ID == id })
+		is := func(c *legal.Counter) bool { return c.PassedOn == sent && c.SenderShown == shown }
+		if i < 0 || !is(one.Counter) || !is(page.Reports[i].Counter) {
+			t.Fatalf("counter = %+v, in the list %+v; want sent %v, sender shown %v", one.Counter, page.Reports, sent, shown)
+		}
+	}
+	finds := func(hash string, want bool) {
+		t.Helper()
+		if report, current, err := repo.CounterLinkReport(ctx, hash); err != nil || report != id || current != want {
+			t.Fatalf("link %s = %q, %v, %v; want current %v", hash, report, current, err, want)
+		}
+	}
+	save := func(l legal.CounterLink) {
+		t.Helper()
+		must(t, repo.SaveCounterLink(ctx, id, l))
+		reads(l.Sent, l.SenderShown)
+	}
+	reads(false, false) // from before there were links
+	save(legal.CounterLink{Hash: "first"})
+	finds("first", true)
+	save(legal.CounterLink{Hash: "first", Sent: true})
+	finds("first", true)
+	save(legal.CounterLink{Hash: "second", SenderShown: true})
+	finds("first", false)
+	finds("second", true)
+	save(legal.CounterLink{Hash: "second", Sent: true, SenderShown: true})
+	finds("second", true)
+	save(legal.CounterLink{})
+	finds("second", false)
+	for _, wrong := range []string{"", "third", id} {
+		if _, _, err := repo.CounterLinkReport(ctx, wrong); !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("link %q: %v", wrong, err)
+		}
 	}
 }
 

@@ -72,6 +72,9 @@ type CounterInput struct {
 	// policy and service of process from the reporter.
 	ConsentJurisdiction bool   `json:"consent_jurisdiction"`
 	Signature           string `json:"signature"`
+	// SenderShown: the form said that the reporter sees the name, email, postal
+	// address and signature. Without it their page leaves the four out.
+	SenderShown bool `json:"sender_shown,omitempty"`
 	// Turnstile is the human check's token, when the server has a check.
 	Turnstile string `json:"turnstile,omitempty"`
 }
@@ -136,6 +139,7 @@ type Counter struct {
 	Signature    string `json:"signature"`
 	At           int64  `json:"at"`
 	RestoreAfter int64  `json:"restore_after"`
+	PassedOn     bool   `json:"passed_on,omitempty"` // the reporter was emailed the link to it
 }
 
 // ReportsQuery is the query string of GET /api/v1/reports.

@@ -12,7 +12,7 @@ import { loadEditor } from "./loadEditor.ts";
 import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
 import { newNoteHere } from "./newNoteHere.ts";
 import { NoteSession } from "./noteSession.ts";
-import type { NotePaper, NoteView } from "./noteView.ts";
+import { isLocked, type NotePaper, type NoteView } from "./noteView.ts";
 import { startNote, type NoteStart } from "./noteStart.ts";
 
 /** The server's news that may change an open note. */
@@ -38,6 +38,8 @@ export interface Note {
   host: RefObject<HTMLDivElement | null>;
   editor: NoteEditor | undefined;
   session: NoteSession | undefined;
+  /** Whether nothing can be written at this moment. */
+  locked: () => boolean;
   vimMode: VimMode;
   canUndo: boolean;
   canRedo: boolean;
@@ -134,6 +136,7 @@ const isAway = (e: unknown) => e instanceof ApiError && (e.offline || [502, 503,
 interface Live {
   editor: NoteEditor;
   session: NoteSession;
+  locked: () => boolean;
 }
 
 type Sources = Map<string, PictureSource>;
@@ -227,7 +230,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     session.close();
     editor.destroy();
   };
-  return { editor, session, stop };
+  return { editor, session, locked: () => !!shown && isLocked(shown.view), stop };
 }
 
 /**
@@ -453,13 +456,11 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
     };
   }, [client, scope, artifactId, draftId, attempt, urls, onChange, tell, setError, setPhase]);
 
-  // A canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
-  const shown = phase === "ready" ? live?.editor : undefined;
-  useEffect(() => shown?.focus(), [shown]);
   useWaysOut(live?.session);
   const owner = live?.session.hold.owner;
   usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);
 
   const inserts = useInserts(live, urls, upload);
-  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, ...inserts };
+  const locked = () => !!live?.locked();
+  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, locked, ...says, reload, ...inserts };
 }

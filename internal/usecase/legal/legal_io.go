@@ -69,6 +69,9 @@ type CounterInput struct {
 	// policy and service of process from the reporter.
 	ConsentJurisdiction bool   `json:"consent_jurisdiction"`
 	Signature           string `json:"signature"`
+	// SenderShown: the form said that the reporter sees the name, email, postal
+	// address and signature.
+	SenderShown bool `json:"sender_shown,omitempty"`
 }
 
 // CounterOutput says when the content may come back at the earliest.
@@ -130,6 +133,7 @@ type OperatorCounter struct {
 	Signature    string `json:"signature"`
 	At           int64  `json:"at"`
 	RestoreAfter int64  `json:"restore_after"`
+	PassedOn     bool   `json:"passed_on,omitempty"` // the reporter was emailed the link to it
 }
 
 // ReportsQuery asks for one page of the reports.

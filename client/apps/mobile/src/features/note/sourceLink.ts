@@ -72,10 +72,10 @@ export function sourceLink(
       await whose();
       return hold.save(mine);
     },
-    async refresh(mine) {
+    async refresh(mine, send) {
       await needNotes(source);
       await whose();
-      return hold.refresh(mine);
+      return hold.refresh(mine, send);
     },
     async keep() {
       // An older server doesn't know "keep" and publishes instead, so here an earlier yes is not enough.

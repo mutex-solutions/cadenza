@@ -106,9 +106,9 @@ describe("somebody else's artifact", () => {
   });
 
   it("names the agent rule in the menu", async () => {
-    await show({ role: "owner", features, row: libItem("t1", { access: { mode: "owner", grants: 0 } } as Partial<LibraryItem>) });
+    await show({ role: "owner", features, row: libItem("t1", { access: { mode: "only_you", grants: 0, title_only: true } }) });
     await menu();
-    expect(screen.getByRole("menuitem", { name: "Agent access, Only you" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Agent access, Agents see the title" })).toBeTruthy();
   });
 
   it("uses the download icon for export", async () => {

@@ -144,8 +144,12 @@ export const unsavedKept = () => listeners.forEach((f) => f());
 
 /** Whether an artifact's drawing, or one inside a note, has changes that wait here. */
 export function drawingWaits(source: string, artifact: string): boolean {
-  const name = `${placeOf(source)}drawing/${artifact}`;
-  return kept(name).some((k) => (k === name || k[name.length] === "/") && readOwn(source, k) !== null);
+  const all = `${placeOf(source)}drawing/`;
+  const name = all + artifact;
+  if (kept(name).some((k) => (k === name || k[name.length] === "/") && readOwn(source, k) !== null)) return true;
+  // Without tab locks a new drawing's later strokes wait where it was kept, also once it is stored.
+  if (navigator.locks) return false;
+  return [`${all}new`, ...kept(`${all}copy/`)].some((k) => readOwn(source, k)?.includes(`"id":"${artifact}"`));
 }
 
 const waits = (kind: string) =>

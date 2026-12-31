@@ -1,12 +1,13 @@
 package e2e
 
-// The library's filter Only you says "No one else can open it". Its other
+// The library's filter Only you says "No one else can open it or see its title". Its other
 // tests compare it with the sign beside the row, which comes from the same
 // rules. Here everybody asks for every artifact with the calls they usually
 // make, and the filter has to agree with the answers.
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -147,8 +148,21 @@ func (x *thing) wrong(a answer, has bool) string {
 		return "Only you has it, and " + opens
 	case never:
 		return "Only you has it, and it was sent, deleted or isn't Long's, or an invitation or a link to it is open"
-	case a.seen && x.maker == "":
+	case a.seen:
 		return "Only you has it, and agents see its title"
+	}
+	return ""
+}
+
+// titleWrong is what is not as it should be with the row of a thing that lets
+// no agent in: it says whether agents see the title, as they answered.
+func titleWrong(row obj, a answer) string {
+	access, _ := row["access"].(obj)
+	if access == nil || access["mode"] != "only_you" || access["grants"] != 0.0 {
+		return ""
+	}
+	if said, ok := access["title_only"].(bool); !ok || said != a.seen {
+		return fmt.Sprintf("agents see its title: %v, and its row says %v", a.seen, access)
 	}
 	return ""
 }
@@ -166,9 +180,14 @@ func (o *onlyYouWorld) check(level int) {
 	o.t.Helper()
 	all, usual := o.onlyYou("&archived=true"), o.onlyYou("")
 	things := slices.DeleteFunc(slices.Clone(o.things), func(x *thing) bool { return !x.atLevel && level < spec.LevelEverything })
+	rows := o.long.library("&limit=200").rows
+	maps.Copy(rows, o.long.library("&limit=200&archived=true").rows)
 	kept := 0
 	for i, a := range o.askEverybody(things, level) {
 		x := things[i]
+		if wrong := titleWrong(rows[x.id], a); wrong != "" {
+			o.t.Errorf("level %d: %q: %s", level, x.name, wrong)
+		}
 		for _, name := range a.who {
 			o.opened[name] = true
 		}

@@ -2926,7 +2926,8 @@
       "guard": "public",
       "agent": false,
       "summary": "Check that a member invite link still has a place, without taking it.",
-      "input": "InviteTokenInput"
+      "input": "InviteTokenInput",
+      "output": "InviteLinkCheckOutput"
     },
     {
       "name": "invite-link-join",
@@ -4725,7 +4726,7 @@
       },
       {
         "name": "CADENZA_AGENT_KEYS",
-        "description": "`off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on."
+        "description": "`off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on. `0`, `false` and `no` do the same, in any case; a word it doesn't know is refused."
       }
     ],
     "installer": [

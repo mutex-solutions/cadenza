@@ -103,7 +103,7 @@ export function WhoCanReadDialog({
               ? "All my agents can read it."
               : access.hidden
                 ? "Agents that can't read it don't know it exists."
-                : "Agents see its name and ask to open it."}
+                : "Agents see its title and ask to open it."}
           </small>
         </span>
         <button

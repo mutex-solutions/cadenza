@@ -3,6 +3,8 @@
  * and landing focus after a jump. A pressed row is held still from then on too.
  */
 import "./rowPress.ts";
+// And what is typed while a note opens goes into it.
+import "../features/artifact/note/typedAhead.ts";
 import { createMatcher, type KeyId } from "@cadenza/keys";
 import { composing } from "@cadenza/ui-web";
 import { insidePopup } from "./fieldKeys.ts";

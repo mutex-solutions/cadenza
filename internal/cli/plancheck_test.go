@@ -137,7 +137,7 @@ func TestPlanCheckSaysWhichPartToChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, code := w.planCheck("Rewrite everything", "--timeout", "0"); code != spec.ExitPlanBlocked ||
-		!strings.Contains(w.stderr.String(), `(about "steps") Smaller steps`) {
+		!strings.Contains(w.stderr.String(), `(about "steps" of version 1) Smaller steps`) {
 		t.Fatalf("changes: exit %d %s", code, w.stderr.String())
 	}
 }

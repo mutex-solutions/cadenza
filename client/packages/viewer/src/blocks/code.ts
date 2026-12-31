@@ -55,7 +55,10 @@ export function diff(ctx: Ctx, o: Obj): HTMLElement {
     return h(
       d,
       "div",
-      { class: `cz-line cz-diff-${r.kind}`, attrs: { "data-line": String(line), "data-side": side } },
+      {
+        class: `cz-line cz-diff-${r.kind}`,
+        attrs: { "data-line": String(line), "data-side": side, ...(r.file ? { "data-file": r.file } : {}) },
+      },
       h(d, "span", { class: "cz-ln", text: r.old === undefined ? "" : String(r.old), attrs: { "aria-hidden": "true" } }),
       h(d, "span", { class: "cz-ln", text: r.new === undefined ? "" : String(r.new), attrs: { "aria-hidden": "true" } }),
       h(d, "span", {

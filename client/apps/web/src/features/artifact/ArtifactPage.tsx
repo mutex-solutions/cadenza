@@ -9,6 +9,7 @@ import {
   invitedTo,
   leaveWords,
   isOwnArtifact,
+  isYours,
   namedByItsText,
   commenting,
   hasReader,
@@ -39,6 +40,7 @@ import { MemberLine } from "./member/MemberLine.tsx";
 import Mentions from "./mentions/Mentions.tsx";
 import { AccessLines } from "./member/AccessLines.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
+import { useEditorAhead } from "./note/fetchEditor.ts";
 import { KeptInNoteLine } from "./drawing/KeptInNoteLine.tsx";
 import { FilesOf, useMembership } from "./member/useMembership.ts";
 import { placeQuery } from "./post/pagesHost.ts";
@@ -136,8 +138,10 @@ export default function ArtifactPage({ id }: { id: string }) {
   const t = view?.thread;
   const drawing = useDrawingActions(view, round, !pending && (!member || edits), filesOf);
   const writable = !!t && !pending && (!member || edits) && isOwnArtifact(t) && t.kind === "canvas";
+  useEditorAhead(writable);
   const own = !!t && !member && !pending && isOwnArtifact(t);
-  const accessText = access.access && ruleLabel({ ...access.access, unpublished: t?.unpublished }, access.level, access.names, own);
+  const yours = !!t && isYours(t);
+  const accessText = access.access && ruleLabel({ ...access.access, unpublished: t?.unpublished }, access.level, access.names, yours);
   const nothingToShare = !member && holdsOnlyQuestions(view?.posts ?? []);
   const menu = useArtifactCommands(
     {
@@ -232,7 +236,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         <KeptInNoteLine ids={[id, view.draft?.id]} newest={view.posts.at(-1)} />
         {!member && (
           <AccessLines
-            readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
+            readers={access.access && (yours || access.access.rule !== "follow") ? accessText : undefined}
             count={count}
             invited={invitedTo(whose.roster)}
             onReaders={() => setDialog("who")}

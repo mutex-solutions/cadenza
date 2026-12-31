@@ -3,6 +3,40 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.1
+
+Repairs only. The database doesn't change.
+
+This version includes security fixes. If you switched passwords and keys for agents on, update the server and `cadenza` on each agent's computer.
+
+### Passwords and keys for agents
+
+- **Fewer commands are given a key.** Code in the command works for `sh`, `bash`, `python3 -Ic`, `perl`, `ruby`, `node` and `php`, with nothing behind it but for the shells and Python. A Python module needs `python3 -Im NAME`.
+- Other interpreters, such as `fish`, `pwsh`, `lua`, `deno`, `bun` and `Rscript`, are given no key: put the command into a script of your own and start that with `sh`. The message says so.
+- `bash -Eeuo pipefail SCRIPT` works.
+- `CADENZA_AGENT_KEYS` on the agent's computer: `off`, `0`, `false` and `no` switch it off there. Any other word than `on` is an error now.
+
+### What you notice
+
+- **In the browser, what you type right after Edit, New note or a comment button** goes into the note or comment.
+- **In a shared note,** newer versions come in while you write.
+- **In the browser, strokes you draw** while a save is under way or offline are kept, and **Edit** offers them.
+- Words you give beside a drawing stay the text of the post. Search finds them and the words inside the drawing.
+- Text pasted into a note from Windows programs keeps its lines. In the browser, a paste keeps its links and small tables.
+- **On a phone or tablet,** every row of the library in the browser shows its **⋯** menu.
+- An artifact says that agents see its title whenever they do. Such work is no longer under the filter **Only you**; you find it under **All**.
+- **Signing up** goes on after a reload or in a second tab, and an invitation that was used leads to sign-in.
+
+### For agents
+
+- A comment on a line of a diff with several files marks the right file, and the agent reads which file it is.
+- The agent reads which version a comment's line or part belongs to.
+
+### If you run your own server
+
+- Sending an invitation again makes the new link and ends the old one in one step. If no new one can be made, the old one goes on working.
+- Where the server sends email, whoever reported a page gets a short one with a link when a counter-notice arrives. The form says beforehand that they see its sender's name, email, postal address and signature.
+
 ## v0.4.0
 
 Back up your server before you upgrade from v0.3.27 or older: v0.3.28 changed the database, and an earlier version can't open it afterwards.

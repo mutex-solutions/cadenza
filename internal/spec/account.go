@@ -156,6 +156,9 @@ type AccountQuotaInput struct {
 type InviteInput struct {
 	Email string `json:"email"`
 	Role  string `json:"role"` // member (default) or admin
+	// Resends is the pending invite to the same address and role that ends when
+	// the new one is made. When none can be made, it stays as it is.
+	Resends string `json:"resends,omitempty"`
 }
 
 // Invite is a pending invitation.
@@ -218,6 +221,12 @@ type InviteJoinInput struct {
 type InviteJoinOutput struct {
 	SigninOutput
 	RecoveryCodes []string `json:"recovery_codes,omitempty"`
+}
+
+// InviteLinkCheckOutput says that this browser is signed in to the account it
+// made with the link.
+type InviteLinkCheckOutput struct {
+	Joined bool `json:"joined,omitempty"`
 }
 
 // InviteTokenInput names an invite by the token in its link.

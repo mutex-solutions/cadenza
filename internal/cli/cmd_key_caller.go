@@ -184,10 +184,6 @@ const noFolder = "no key: no_folder. The folder %s isn't there, or can't be open
 
 const endedUnheard = "Ended: for two minutes cadenza couldn't hear from the server whether your human stopped this key. Check the connection and this computer's clock, then ask again."
 
-const unsureStart = "no key: unclear. With %s cadenza can't tell which program starts, or in which folder. Your human was not asked. Go to the folder first and name the program by its whole path. This works: env NAME=VALUE PROGRAM [ARG...]."
-
-const unknownOption = "no key: unclear. With %s after %s cadenza can't tell which file runs: that has to be a script that is there, with no options before it but a few such as sh -eu or python3 -u. Your human was not asked. Leave it out, or put the command into a script of its own and start that."
-
 const unread = "no key: unread. The server answered, but couldn't read what this command said. Your human was not asked. One of the two may be older: run cadenza upgrade here, or have your human update the server."
 
 const throughAnother = "no key: unclear. Start the program itself: a key can't be used through %s. Your human was not asked."
@@ -281,10 +277,7 @@ func whyNotAsked(reply keyReply) string {
 	case keyNoFolder:
 		return fmt.Sprintf(noFolder, reply.Script)
 	case keyUnsure:
-		if reply.By != "" {
-			return fmt.Sprintf(unknownOption, reply.Script, reply.By)
-		}
-		return fmt.Sprintf(unsureStart, reply.Script)
+		return unsureWord(reply)
 	case keyThrough:
 		return fmt.Sprintf(throughAnother, reply.Script)
 	case keyUnfit:

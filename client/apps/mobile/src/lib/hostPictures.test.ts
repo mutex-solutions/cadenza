@@ -154,6 +154,34 @@ describe("a picture in the text of a canvas", () => {
   });
 });
 
+it("puts pictures a filled note names into its text, and not below it again", async () => {
+  const scene = { sha256: "b".repeat(64), name: "map.excalidraw", type: "application/octet-stream" };
+  const photo = { ...file, name: "photo one.webp", type: "image/webp", width: 40, height: 20 };
+  const left = { ...file, sha256: "c".repeat(64), name: "left.webp" };
+  const html =
+    '<p>The station.</p><img src="map.excalidraw" alt="Map"><img src="photo%20one.webp" alt="Photo"><img src="https://a.test/b.png" alt="Far">';
+  const note = { index: 0, template: "note", data: { slots: [{ value: { html } }] } };
+  const opensPicture = vi.fn();
+  const renderPost = vi.fn((box: HTMLElement) => {
+    box.innerHTML = `<div data-template="note">${html}</div>`;
+    return { destroy: () => undefined, openFiles };
+  });
+  const cz = boot({ opensPicture, renderPost });
+  cz.render([{ id: "p1", attachments: [note, ...[scene, photo, left].map((f, i) => ({ index: i + 1, file: f }))] }]);
+  const below = (renderPost.mock.calls as unknown as [unknown, { index: number }[]][])[0]![1];
+  // The phone can't draw a scene: its file stays below, without a broken picture in the text.
+  expect(below.map((a) => a.index)).toEqual([0, 1, 3]);
+  const shown = () => [...document.querySelectorAll("img")].map((img) => [img.alt, img.getAttribute("src")]);
+  expect(shown()).toEqual([
+    ["Photo", null],
+    ["Far", "https://a.test/b.png"],
+  ]);
+  cz.resolved(of("resolve")[0]!.id as number, "https://files.test/p");
+  await vi.waitFor(() => expect(shown()[0]).toEqual(["Photo", "https://files.test/p"]));
+  (opensPicture.mock.calls[0]![2] as () => void)();
+  expect(openFiles.mock.calls[0]![0]).toMatchObject([{ file: photo, caption: "Photo", attachment: 2 }]);
+});
+
 const picture = { index: 1, file: { ...file, size: 20 } };
 const source = {
   index: 2,
@@ -210,6 +238,19 @@ it("shows who changed a drawing without pictures above its words, not on a copy 
   expect(document.body.textContent).toContain("Open it on the web");
   bridge.render(hostPosts(bare, "upload"));
   expect(document.body.textContent).not.toContain("Open it on the web");
+});
+
+it("shows the words given beside a drawing above it, and not those of a copy", () => {
+  const said = { ...map, summary: "How a **parcel** travels.", summary_html: "<p>How a <strong>parcel</strong> travels.</p>" };
+  const bridge = boot({ renderPost: vi.fn(), drawing: vi.fn(() => ({ attachments: [picture], close: vi.fn(), resolveFile: vi.fn() })) });
+  const shown = () => document.querySelector(".cz-host-summary")?.textContent;
+  for (const attachments of [[picture, source], [source]]) {
+    bridge.render(hostPosts({ ...said, attachments }, "drawing", true));
+    expect(shown()).toBe("How a parcel travels.");
+    expect(document.body.textContent).not.toContain("**");
+  }
+  bridge.render(hostPosts({ ...said, summary: "" }, "drawing"));
+  expect(shown()).toBeUndefined();
 });
 
 it("shows a drawing's plain words literally without rendered Markdown", () => {

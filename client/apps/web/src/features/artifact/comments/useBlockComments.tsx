@@ -1,14 +1,13 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { commenting, draftSpot, moveSpotDraft, type CommentPlace } from "@cadenza/app-state";
 import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import type { CommentsHost, PostViewer } from "@cadenza/viewer";
-import { lazy } from "../../../app/lazy.ts";
 import { useAnswers } from "../cards/answers.ts";
 import type { Notify } from "../notify.ts";
 import { barBottom } from "../post/pagesHost.ts";
 import type { AccessData } from "../useArtifactAccess.ts";
-
-const BlockComments = lazy(() => import("./BlockComments.tsx"));
+// Here with the page: what is typed right after the press goes into its field.
+import BlockComments from "./BlockComments.tsx";
 
 /** The part whose comments are open, on the version it was pressed on. */
 export type OpenPlace = CommentPlace & { postId: string };
@@ -74,22 +73,20 @@ export function useBlockComments({
     onPlace({ ...place, spot });
   };
   const dialog = place && !gone && !pointing && (
-    <Suspense fallback={null}>
-      <BlockComments
-        key={JSON.stringify(place)}
-        place={place}
-        post={post}
-        posts={view.posts}
-        replies={view.replies.filter((r) => r.post === post.id)}
-        drawing={view.thread.kind === "drawing"}
-        readOnly={may === "read"}
-        access={access}
-        agent={agent}
-        notify={notify}
-        onPoint={() => void point()}
-        onClose={() => onPlace(null)}
-      />
-    </Suspense>
+    <BlockComments
+      key={JSON.stringify(place)}
+      place={place}
+      post={post}
+      posts={view.posts}
+      replies={view.replies.filter((r) => r.post === post.id)}
+      drawing={view.thread.kind === "drawing"}
+      readOnly={may === "read"}
+      access={access}
+      agent={agent}
+      notify={notify}
+      onPoint={() => void point()}
+      onClose={() => onPlace(null)}
+    />
   );
   return { buttons, dialog };
 }

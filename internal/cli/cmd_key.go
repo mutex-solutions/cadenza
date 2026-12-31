@@ -75,10 +75,10 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.
   To run a script directly, use #!/absolute/interpreter, with one option at most, or #!/usr/bin/env name on its first
   line. The name has to be in the program's PATH, see above, and has to be one that runs the file it is given: a shell,
-  python, node, perl, ruby, php and the like. Otherwise use -- INTERPRETER SCRIPT, for awk, sed and make with -f before SCRIPT.
+  python, node, perl, ruby or php. Otherwise use -- INTERPRETER SCRIPT, for awk, sed and make with -f before SCRIPT.
   Before a script that an interpreter is given only a few options are known, such as sh -eu, python3 -u or perl -w; the
-  script has to be there. Code in the command itself works: sh -c, python3 -c, node -e. A module of python: python3 -Im NAME,
-  so that it isn't taken from the folder or the home.
+  script has to be there. Code in the command itself works: sh -c, python3 -Ic, node -e. A module of python: python3 -Im NAME,
+  so that nothing is taken from the folder or the home. -I hides the packages of pip --user: use one of those in a script.
   When it asks, it refuses a program or script to run that can't be read, unless only the system can change it, and any
   word before the program that it doesn't know, for that could change what starts or where: env with an option or PATH=.
   Go to the folder first. Start the program itself, or through env, nice, nohup or timeout: a key can't be used through

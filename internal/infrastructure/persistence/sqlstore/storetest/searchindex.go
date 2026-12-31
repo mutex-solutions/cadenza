@@ -125,13 +125,16 @@ func equalsBuildingAgain(t *testing.T, s Store, x sqlstore.Execer, d sqlstore.Di
 	must(t, s.Library().SetAgentReply(ctx, owner, rep, "second reply", t0))
 	c.version("second", `{"$pages": [{"id": "p1", "title": "Page one", "blocks": [{"value": "text one"}]}, {"id": "p2", "title": "Page two", "blocks": [{"value": "text two"}]}]}`)
 	c.post(library.Post{Attachments: []library.Attachment{{File: &media.FileRef{SHA256: sha('c'), Size: 1, Type: media.TypePNG, Name: "shot.png"}}}})
+	drawn := newContent(t, s, owner, "Drawn")
+	drawn.post(library.Post{Summary: "how a parcel travels", Attachments: []library.Attachment{{Data: []byte(`{"drawing_words": "station"}`),
+		File: &media.FileRef{SHA256: sha('d'), Size: 1, Type: media.TypeOctetStream, Name: "way.excalidraw"}}}})
 	two := newContent(t, s, owner, "Two")
 	two.reply(librarydomain.ReplySketch, "", "")
 	before := indexRows(t, x, d)
 	if len(before) == 0 {
 		t.Fatal("nothing was indexed")
 	}
-	for _, id := range []string{c.th.ID, two.th.ID} {
+	for _, id := range []string{c.th.ID, drawn.th.ID, two.th.ID} {
 		must(t, sqlstore.IndexThread(ctx, x, d, owner, id))
 	}
 	if after := indexRows(t, x, d); !slices.Equal(before, after) {

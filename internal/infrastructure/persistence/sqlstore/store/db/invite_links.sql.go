@@ -9,6 +9,24 @@ import (
 	"context"
 )
 
+const countInviteJoins = `-- name: CountInviteJoins :one
+SELECT COUNT(*) FROM invite_joins j JOIN invite_links l ON l.id = j.link_id
+WHERE l.token_hash = ?1 AND j.member_id = ?2
+`
+
+type CountInviteJoinsParams struct {
+	TokenHash string
+	MemberID  string
+}
+
+// Whether member joined by the link.
+func (q *Queries) CountInviteJoins(ctx context.Context, arg CountInviteJoinsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInviteJoins, arg.TokenHash, arg.MemberID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInvitePlaces = `-- name: CountInvitePlaces :one
 SELECT CAST(COALESCE(SUM(people), 0) AS BIGINT) FROM invite_links
 WHERE invited_by = ?1 AND created_at >= ?2
@@ -27,22 +45,29 @@ func (q *Queries) CountInvitePlaces(ctx context.Context, arg CountInvitePlacesPa
 }
 
 const countOpenInviteLinks = `-- name: CountOpenInviteLinks :one
-SELECT COUNT(*) FROM invite_links
-WHERE token_hash = ?1 AND used < people AND ended = 0 AND expires_at > ?2
-  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
+SELECT COUNT(CASE WHEN used < people AND ended = 0 AND expires_at > ?1
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) THEN 1 END) AS still_open,
+  COUNT(CASE WHEN used >= people THEN 1 END) AS used_up
+FROM invite_links WHERE token_hash = ?2
 `
 
 type CountOpenInviteLinksParams struct {
-	TokenHash string
 	Now       int64
+	TokenHash string
 }
 
-// A link works while whoever made it is an admin who isn't suspended.
-func (q *Queries) CountOpenInviteLinks(ctx context.Context, arg CountOpenInviteLinksParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countOpenInviteLinks, arg.TokenHash, arg.Now)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountOpenInviteLinksRow struct {
+	StillOpen int64
+	UsedUp    int64
+}
+
+// A link works while whoever made it is an admin who isn't suspended. used_up
+// is 1 when every place was taken.
+func (q *Queries) CountOpenInviteLinks(ctx context.Context, arg CountOpenInviteLinksParams) (CountOpenInviteLinksRow, error) {
+	row := q.db.QueryRowContext(ctx, countOpenInviteLinks, arg.Now, arg.TokenHash)
+	var i CountOpenInviteLinksRow
+	err := row.Scan(&i.StillOpen, &i.UsedUp)
+	return i, err
 }
 
 const createInviteLink = `-- name: CreateInviteLink :exec
