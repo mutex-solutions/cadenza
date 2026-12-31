@@ -101,6 +101,7 @@ export const JOINED = {
       "artifact/attachArtifacts.ts",
       "artifact/attachWords.ts",
       "artifact/commenting.ts",
+      "artifact/drawingPlaces.ts",
       "artifact/heading.ts",
       "artifact/noteTitle.ts",
       "artifact/origin.ts",
