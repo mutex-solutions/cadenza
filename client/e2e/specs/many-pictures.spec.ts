@@ -6,6 +6,9 @@ import { canvasText, expectSaved, makeCanvas, notSaved, replaceCanvas, writeCanv
 import { emptyTest as test, expect } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
 
+// Draft saves must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 const picture = (n: number) => ({ name: `p${n}.png`, mimeType: "image/png", buffer: greyPng(8 + n, 8) });
 const pictures = (count: number, from = 1) => Array.from({ length: count }, (_, i) => picture(from + i));
 

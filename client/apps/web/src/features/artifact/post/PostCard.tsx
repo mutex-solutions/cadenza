@@ -103,7 +103,7 @@ export function PostCard({
   const dark = (scene || hasInline) && mode === "dark";
   const paper = usePaper(dark);
   const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
-  const editInline = hasInline && actions?.edit && actions.note;
+  const editInline = hasInline && actions?.note && (actions.pending ? "pending" : actions.edit);
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   const { inline, shown } = visibleAttachments(post, hasInline, !!actions?.opened && !!convert);

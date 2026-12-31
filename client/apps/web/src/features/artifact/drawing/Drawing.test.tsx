@@ -252,6 +252,28 @@ it("opens a second tab only after asking to edit here", async () => {
   }
 });
 
+it("leaves no Edit row once an inline drawing is known to be read-only", async () => {
+  const view = ownView("canvas");
+  const post = view.posts[0]!;
+  post.summary_html = '<p><img src="cadenza-file:j" alt="Map"></p>';
+  post.attachments = [{ index: 0, file: { ...file, drawing: undefined } }];
+  let release!: () => void;
+  const ready = new Promise<void>((done) => (release = done));
+  const owner = { id: "o_1", name: "Sam", handle: "sam", server: "" };
+  openArtifact(view, {
+    "GET /api/v1/version": () => ({ body: { features: ["share", "drawings"] } }),
+    "GET /api/v1/artifacts/t1/sharing": async () => {
+      await ready;
+      return { body: { role: "view", owner, people: [], links: [], copies: [] } };
+    },
+  });
+  await screen.findByAltText("Map");
+  expect.soft(document.querySelector(".post-summary .draw-inline")).not.toBeNull();
+  release();
+  await screen.findByRole("button", { name: /^Sam's · you can view/ });
+  expect(document.querySelector(".post-summary .draw-inline")).toBeNull();
+});
+
 it("edits an inline drawing as a new note version without replacing the words", async () => {
   const view = ownView("canvas");
   const post = view.posts[0]!;

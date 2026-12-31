@@ -73,6 +73,32 @@ const drawn = (page: Page) =>
 const frames = (page: Page) =>
   page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 
+for (const size of [16, 32])
+  test(`the first paint leaves room for Edit while membership is unknown, text ${size} px`, async ({ page, cadenza }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { id } = await noteWith(cadenza, "Map", 260, 130);
+    const places = await watch(page, size);
+    const picture = await hold(page);
+    let release!: () => void;
+    const membership = new Promise<void>((done) => (release = done));
+    await page.route(/\/api\/v1\/(library\?|artifacts\/[^/]+\/sharing)/, async (route) => {
+      await membership;
+      await route.fallback();
+    });
+    await page.goto(`/a/${id}`);
+    const edit = page.getByRole("button", { name: "Edit drawing: Map" });
+    await expect(page.getByText("Meet at the entrance.")).toBeVisible();
+    await frames(page);
+    await expect(edit).toHaveCount(0);
+    const first = (await places())[0];
+    release();
+    await expect(edit).toBeVisible();
+    await frames(page);
+    const seen = await places();
+    picture.go();
+    expect(seen).toEqual([first]);
+  });
+
 for (const width of [390, 1280]) {
   test(`a press on Edit drawing that the picture comes into opens the editor, ${width} px wide`, async ({ page, cadenza }) => {
     await page.setViewportSize({ width, height: 844 });

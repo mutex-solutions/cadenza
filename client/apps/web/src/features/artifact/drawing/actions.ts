@@ -11,6 +11,7 @@ export const DrawingActions = createContext<{
   version: number;
   title: string;
   edit: boolean;
+  pending?: boolean;
   drawing: boolean;
   note: boolean;
   convert: boolean;
