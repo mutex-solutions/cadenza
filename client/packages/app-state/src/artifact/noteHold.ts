@@ -19,8 +19,8 @@ import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, t
 import { metDraft, metNote } from "./noteMeet.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { atLimit, keepLiveDraft, saveLiveDraft, storedTries, trying, wasTried, withoutMarks, type Tries } from "./noteSave.ts";
-import { findChange, findDraft, isUnkept, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
-import { showAhead, withOwed, type NoteEditorText } from "./noteShow.ts";
+import { findChange, findDraft, isAt, isUnkept, names, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
+import { aheadOf, showAhead, withOwed, type NoteEditorText } from "./noteShow.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
@@ -42,7 +42,7 @@ export class NoteHold {
   /** While the base is a text this editor saved and not one it read: the latest version then. */
   private savedOn: number | undefined;
   private ahead: Ahead | undefined;
-  private own: number | undefined;
+  ownVersion: number | undefined; // The last version the server made of this editor's own text.
   unseen = false; // Nobody looks at the note. Then no file is left out of a text that has too many: it waits to be opened.
 
   constructor(
@@ -64,8 +64,7 @@ export class NoteHold {
     hold.revision = state.revision;
     hold.baseVersion = state.baseVersion;
     hold.base = state.base;
-    const { unanswered, unansweredFirst, tried } = state;
-    hold.tries = { unanswered, unansweredFirst, tried };
+    hold.tries = { unanswered: state.unanswered, unansweredFirst: state.unansweredFirst, tried: state.tried };
     hold.ahead = state.ahead;
     return hold;
   }
@@ -112,11 +111,6 @@ export class NoteHold {
   /** The version the text counts as made from. */
   get version(): number {
     return this.baseVersion;
-  }
-
-  /** The last version the server made of this editor's own text. */
-  get ownVersion(): number | undefined {
-    return this.own;
   }
 
   /** The earlier draft that waits for a choice, if any. */
@@ -204,12 +198,13 @@ export class NoteHold {
 
   /**
    * Something changed on the server: brings it in, and writes only when mine holds more than it. When the server's
-   * text is the one this editor last saved, mine comes back, unsent letters and all: save those first.
+   * text is the one this editor last saved, mine comes back, unsent letters and all: save those first. send: false while
+   * somebody else's note is written in: what is new comes in at once, and mine goes out after its pause.
    */
-  async refresh(mine: DraftText): Promise<NoteSaved> {
+  async refresh(mine: DraftText, send = true): Promise<NoteSaved> {
     if (this.waiting) return { text: mine };
     let full = this.full(mine);
-    if (this.ahead && (this.tries.unanswered || !sameText(full.text, this.base))) return this.save(mine);
+    if (send && this.ahead && (this.tries.unanswered || !sameText(full.text, this.base))) return this.save(mine);
     const d = !this.canvas && this.id ? await this.client.call("draft", { params: { id: this.id } }) : undefined;
     if (d?.artifact_id) this.canvas = d.artifact_id;
     let met: Met;
@@ -226,7 +221,7 @@ export class NoteHold {
     full = this.fit(both(full, met));
     const out = this.owe(mine, full);
     if (this.waiting) throw new NoteWaits(full.text);
-    return met.same ? out : this.save(mine);
+    return met.same || !send ? out : this.save(mine);
   }
 
   /**
@@ -253,8 +248,7 @@ export class NoteHold {
 
   /** The editor shows `mine`, and this hold goes on from the full text: the difference is kept until it is shown. */
   private owe(from: DraftText, { text, strip, other, unkept }: Full): NoteSaved {
-    if (sameText(from, text)) this.ahead = undefined;
-    else this.ahead = { from, text, ...(strip && { strip }), ...(other && { other }), ...(unkept && { unkept }) };
+    this.ahead = aheadOf(from, { text, strip, other, unkept });
     return { text, ...(strip && { strip }) };
   }
 
@@ -263,9 +257,8 @@ export class NoteHold {
    * save that made the draft got no answer yet. When an older app's Publish ends a draft, its event alone names the canvas.
    */
   isAbout(e: { thread?: string; ref?: string }): boolean {
-    if (this.canvas) return e.thread === this.canvas || (!!this.member && e.ref === this.canvas);
-    const mine = !!e.ref && e.ref === (this.id ?? this.newId);
-    if (mine) this.canvas = e.thread || undefined;
+    const mine = names(e, this.canvas, this.id ?? this.newId, !!this.member);
+    if (mine) this.canvas ??= e.thread || undefined;
     return mine;
   }
 
@@ -280,7 +273,7 @@ export class NoteHold {
     if (after) await after;
     if (first && (this.canvas || this.id !== id || this.revision !== revision)) return;
     if (out?.artifact_id) this.canvas = out.artifact_id;
-    if (out?.version) this.own = this.baseVersion = out.version;
+    if (out?.version) this.ownVersion = this.baseVersion = out.version;
   }
 
   /** A new note starts Hidden and Only you, or not. Too late once its first save is on the way. */
@@ -401,7 +394,7 @@ export class NoteHold {
     };
     if (this.member) {
       this.baseVersion = await saveAsMember(this.client, this.canvas ?? "", text, this.baseVersion, this.newId).catch(notArrived);
-      this.own = this.baseVersion;
+      this.ownVersion = this.baseVersion;
       this.newId = madeUpId(this.random);
       return this.confirmed(text);
     }
@@ -464,10 +457,7 @@ export class NoteHold {
   }
 
   /** Whether the server's text is the one this editor last saved or read. */
-  private isHere({ draft, version }: NoteNow): boolean {
-    if (draft) return draft.id === this.id && draft.revision === this.revision;
-    return !this.id && version === this.baseVersion;
-  }
+  private isHere = (now: NoteNow): boolean => isAt(now, this.id, this.revision, this.baseVersion);
 
   /**
    * The server's text is the base now. A save without an answer is in it, or is refused by its revision: a later text
@@ -495,6 +485,6 @@ export class NoteHold {
   }
 
   private readNow(): Promise<NoteNow> {
-    return readNote(this.client, this.canvas ?? "", this.base, (n) => this.isHere(n), this.member);
+    return readNote(this.client, this.canvas ?? "", this.base, this.isHere, this.member);
   }
 }

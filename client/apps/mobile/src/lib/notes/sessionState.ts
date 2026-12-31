@@ -17,7 +17,8 @@ export interface NoteLink {
   /** mine: the text the editor's was made from, when it shows one already. */
   open(mine?: DraftText): Promise<{ text: DraftText; version: number; old?: OldDraft }>;
   save(mine: DraftText): Promise<NoteSaved>;
-  refresh(mine: DraftText): Promise<NoteSaved>;
+  /** send: false brings in what is new and sends nothing. */
+  refresh(mine: DraftText, send?: boolean): Promise<NoteSaved>;
   /** Brings what these gave into the editor. Until it is shown, the snapshot has it and every save brings it along. */
   show(editor: NoteEditorText): Promise<{ shown: boolean; strip?: NoteStrip }>;
   keep(): Promise<void>;

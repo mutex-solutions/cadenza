@@ -6,9 +6,10 @@ import { keepVersion } from "./localVersions";
 import { fileFrom } from "./noteFile";
 import { sameNote } from "./sameNote";
 import { SendAgain } from "./sendAgain";
-import { afterApply, CLOSED, DELETED, EMPTY, isEmpty, NOT_WRITTEN, restsAt, within } from "./sessionText";
+import { afterApply, CLOSED, DELETED, EMPTY, isEmpty, NOT_WRITTEN, restsAt, stateOf, within } from "./sessionText";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
 import type { Claim } from "./store";
+import { Timer } from "./timer";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS } from "./timing";
 
 export class NoteSession {
@@ -17,11 +18,11 @@ export class NoteSession {
   private hasFile: boolean;
   /** The text the server last confirmed: what is typed differs from it until it is sent. */
   private confirmed: DraftText | undefined;
-  private pause: unknown;
+  private readonly pause: Timer;
   /** The first edit sets the disk deadline. Later edits postpone only the send. */
-  private filing: unknown;
+  private readonly filing: Timer;
   /** Keeps a version of a phone-only note, or reads one of a source again. */
-  private idle: unknown;
+  private readonly idle: Timer;
   private closed = false;
   private moved = false;
   private deleted = false; // Gone from the source, and nothing typed since.
@@ -36,6 +37,7 @@ export class NoteSession {
 
   constructor(private readonly d: SessionDeps) {
     this.claim = d.store.claim(d.key);
+    [this.pause, this.filing, this.idle] = [new Timer(d), new Timer(d), new Timer(d)];
     this.again = new SendAgain(d, () => this.retry(true));
     this.slow = new SlowSend(() => this.rest(), d);
     this.hasFile = !!d.record;
@@ -76,15 +78,7 @@ export class NoteSession {
     const { record } = this.d;
     if (record) {
       if (!record.unsent) this.confirmed = record.text;
-      this.set({
-        loaded: true,
-        text: record.text,
-        status: "saved",
-        ...((this.local || record.unsent) && this.here(undefined, record.text)),
-        artifactId: record.artifactId,
-        owner: this.d.link?.owner,
-        closed: record.closed,
-      });
+      this.set({ ...stateOf(record, this.d.link?.owner), ...((this.local || record.unsent) && this.here(undefined, record.text)) });
     } else if (this.local) {
       this.set({ loaded: true, status: "onPhone" });
     }
@@ -134,24 +128,12 @@ export class NoteSession {
     // Not saved stays until one copy worked: another letter saves nothing.
     const stuck = this.refusal !== undefined && this.state.status === "failed";
     this.set(stuck ? { text } : { text, status: "saving", error: undefined });
-    this.d.clearTimer(this.pause);
     // Each save of somebody else's note is a version others see, so it waits longer; the phone has the text all the same.
     const theirs = !!this.d.link?.owner;
     const pause = this.again.pause(theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS);
-    this.pause = this.d.setTimer(() => void this.flush(true).catch(() => undefined), pause);
-    if (this.filing === undefined) {
-      this.filing = this.d.setTimer(
-        () => {
-          this.filing = undefined;
-          void this.write().catch(() => undefined);
-        },
-        theirs ? NOTE_PAUSE_MS : 1000,
-      );
-    }
-    if (this.local) {
-      this.d.clearTimer(this.idle);
-      this.idle = this.d.setTimer(() => void this.keepLocal(), NOTE_IDLE_MS);
-    }
+    this.pause.set(() => void this.flush(true).catch(() => undefined), pause);
+    this.filing.once(() => void this.write().catch(() => undefined), theirs ? NOTE_PAUSE_MS : 1000);
+    if (this.local) this.idle.set(() => void this.keepLocal(), NOTE_IDLE_MS);
   }
 
   /** Writes what is typed to the phone now and sends it. Resolves when the file is written; rejects when it can't be. */
@@ -171,7 +153,7 @@ export class NoteSession {
     // By its turn an earlier read may have shown the note, and somebody types in it.
     if (!loaded) this.later(() => (this.state.loaded ? this.look() : this.read()));
     // In somebody else's note the end of the pause sends what is being typed.
-    else if (this.d.link?.owner && this.pause !== undefined) return;
+    else if (this.d.link?.owner && this.pause.on) return;
     else if (this.waiting || status === "failed") void this.flush(automatic).catch(() => undefined);
   }
 
@@ -190,7 +172,7 @@ export class NoteSession {
 
   /**
    * Reads what is new. What is typed and not sent goes first: its save meets the change, a read would call it sent.
-   * While somebody types, the end of the pause does either.
+   * While somebody types, the end of the pause does either; that is long in somebody else's note, so it comes in before.
    */
   private async look(explicit = false): Promise<void> {
     if (this.d.link?.owner && this.d.link.checkAccess) {
@@ -206,7 +188,21 @@ export class NoteSession {
         // A transient lookup failure is not a revocation. The server also checks every read and save.
       }
     }
-    if (this.pause === undefined || !this.dirty) await this.send();
+    if (!this.pause.on || !this.dirty) await this.send();
+    else if (this.d.link?.owner) await this.meet(this.d.link);
+  }
+
+  /** Another version comes in around what is being typed, and nothing goes out. */
+  private async meet(link: NoteLink): Promise<void> {
+    this.news = false;
+    this.confirmed = undefined; // An earlier text is one to send from here on, too.
+    try {
+      await this.show(link, (await link.refresh(this.state.text, false)).strip);
+    } catch (e) {
+      if (this.d.closed?.(e)) return this.shut(e); // Else the save meets it.
+    }
+    await this.write().catch(() => undefined);
+    this.set({ version: link.version });
   }
 
   /** Opening a refused note is for review. Only Save asks to resume sending. */
@@ -235,7 +231,7 @@ export class NoteSession {
    */
   async leave(): Promise<void> {
     if (this.moved) return;
-    this.d.clearTimer(this.idle);
+    this.idle.stop();
     await this.flush();
     this.closed = true;
     this.again.over();
@@ -248,7 +244,7 @@ export class NoteSession {
    * source, once that is known. A phone or a source that doesn't answer is not waited for.
    */
   safe(): Promise<boolean> | undefined {
-    if (this.closed || (this.pause === undefined && this.filing === undefined && this.refusal === undefined)) return undefined;
+    if (this.closed || (!this.pause.on && !this.filing.on && this.refusal === undefined)) return undefined;
     const kept = this.flush().then(
       () => true,
       // It is on its way to the source all the same.
@@ -260,7 +256,7 @@ export class NoteSession {
   /** The note's file went elsewhere (it was moved): nothing more is written here, also not on leaving. */
   gone(): void {
     this.stopPause();
-    this.d.clearTimer(this.idle);
+    this.idle.stop();
     this.again.over();
     this.closed = true;
     this.moved = true;
@@ -311,11 +307,8 @@ export class NoteSession {
   }
 
   private stopPause(stopFiling = true): void {
-    this.d.clearTimer(this.pause);
-    this.pause = undefined;
-    if (!stopFiling) return;
-    this.d.clearTimer(this.filing);
-    this.filing = undefined;
+    this.pause.stop();
+    if (stopFiling) this.filing.stop();
   }
 
   /** For work nobody waits for: what goes wrong in it is on the screen, not lost. */
@@ -361,7 +354,7 @@ export class NoteSession {
     if (!held) return this.set({ status: "failed", error: CLOSED });
     this.hasFile = true;
     this.filed = text;
-    const waits = !!this.d.link?.owner && this.pause !== undefined;
+    const waits = !!this.d.link?.owner && this.pause.on;
     // Lines of somebody else that came in tell of themselves as typing does, and the source has them.
     const rests = waits && !this.dirty ? "saved" : "onPhone";
     if (this.local || waits) this.set({ status: sameNote(this.state.text, text) ? rests : "saving", error: undefined });
@@ -409,8 +402,7 @@ export class NoteSession {
     this.deleted = false;
     if (this.state.closed) this.set({ closed: undefined });
     this.confirmed = out.text;
-    if (out.strip) this.set({ strip: out.strip });
-    await this.show(link);
+    await this.show(link, out.strip);
     await this.settle(link);
   }
 
@@ -437,8 +429,7 @@ export class NoteSession {
       this.set({ error: DELETED, artifactId: undefined });
     } else {
       // Any other read that failed changes nothing about what is saved.
-      this.d.clearTimer(this.idle);
-      this.idle = this.d.setTimer(() => this.changed(), LOOK_AGAIN_MS);
+      this.idle.set(() => this.changed(), LOOK_AGAIN_MS);
     }
   }
 
@@ -476,12 +467,11 @@ export class NoteSession {
   };
 
   /** Brings what the link has and the editor doesn't into the editor. What isn't taken now is offered again soon. */
-  private async show(link: NoteLink): Promise<void> {
-    const { shown, strip } = await link.show(this.editor);
+  private async show(link: NoteLink, said?: NoteSaved["strip"]): Promise<void> {
+    const { shown, strip = said } = await link.show(this.editor);
     if (strip) this.set({ strip });
     if (shown || this.closed) return;
-    this.d.clearTimer(this.idle);
-    this.idle = this.d.setTimer(() => this.changed(), SHOW_AGAIN_MS);
+    this.idle.set(() => this.changed(), SHOW_AGAIN_MS);
   }
 
   private async keepOnSource(): Promise<void> {

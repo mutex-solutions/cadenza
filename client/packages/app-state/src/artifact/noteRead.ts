@@ -60,6 +60,16 @@ export async function readNote(
   }
 }
 
+/** Whether an editor that last saved or read this draft, or without one this version, has the note as it is now. */
+export function isAt({ draft, version }: NoteNow, id: string | undefined, revision: number, at: number): boolean {
+  if (draft) return draft.id === id && draft.revision === revision;
+  return !id && version === at;
+}
+
+/** Whether an event is about the note with this canvas, or without one about this draft. theirs: it is somebody else's note. */
+export const names = (e: { thread?: string; ref?: string }, canvas: string | undefined, draft: string, theirs: boolean): boolean =>
+  canvas ? e.thread === canvas || (theirs && e.ref === canvas) : !!e.ref && e.ref === draft;
+
 /** Whether the live draft's text is in no version yet: then nothing but the draft holds it. */
 export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
 
