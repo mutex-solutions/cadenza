@@ -17,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/pkg/transfer"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // ReadBlob opens a stored object's bytes, for packing a .cadenza file.
@@ -60,30 +61,66 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 	if err != nil || !media.ValidSHA256(sha256) {
 		return kernel.Invalid("s3: sha256 %q is not 64 lowercase hex characters", sha256)
 	}
+	missing, _ := r.(*files.MissingBlob)
+	if missing != nil {
+		r = missing.Reader
+	}
 	in := &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(media.ObjectKey(sha256)), Body: r,
 		ContentLength: aws.Int64(size)}
 	if s.checksum == ChecksumSHA256 {
+		// Direct uploads carry their proof on the object. Never replace
+		// one that finished while the server was preparing its write.
+		if missing != nil {
+			in.IfNoneMatch = aws.String("*")
+		}
 		in.ChecksumSHA256 = aws.String(base64.StdEncoding.EncodeToString(raw))
 	}
 	// The SDK hashes HTTP request bodies before sending them and must rewind them.
 	if _, seekable := r.(io.Seeker); s.checksum == ChecksumNone || s.plainHTTP && !seekable {
-		return s.writeStreamBlob(ctx, in, size, sha256)
+		err = s.writeStreamBlob(ctx, in, size, sha256)
+		return s.writeResult(ctx, sha256, size, missing, true, err)
 	}
-	whole := &wholeReader{r: r, size: size, left: size}
-	damage := &damageReader{r: whole}
-	if _, seekable := r.(io.Seeker); !seekable {
-		if size == 0 { // nobody reads a body that is empty
-			if _, err := whole.last(); err != nil {
-				return err
-			}
+	complete, err := s.putChecked(ctx, in, size)
+	return s.writeResult(ctx, sha256, size, missing, complete, err)
+}
+
+// putChecked reports whether the request consumed the archive entry.
+// A seekable file has already been read and hashed by the caller.
+func (s *Store) putChecked(ctx context.Context, in *s3.PutObjectInput, size int64) (bool, error) {
+	if _, seekable := in.Body.(io.Seeker); seekable {
+		return true, s.putBlob(ctx, in, transfer.Idle)
+	}
+	whole := &wholeReader{r: in.Body, size: size, left: size}
+	if size == 0 { // nobody reads a body that is empty
+		if _, err := whole.last(); err != nil {
+			return false, err
 		}
-		in.Body = damage
 	}
-	err = s.putBlob(ctx, in, transfer.Idle)
+	damage := &damageReader{r: whole}
+	in.Body = damage
+	err := s.putBlob(ctx, in, transfer.Idle)
 	if invalid := damage.found.Load(); err != nil && invalid != nil {
-		return invalid
+		return false, invalid
 	}
-	return err
+	return whole.checked.Load(), err
+}
+
+func (s *Store) writeResult(ctx context.Context, sha string, size int64, src *files.MissingBlob, complete bool, err error) error {
+	var status interface{ HTTPStatusCode() int }
+	if src == nil || !s.VerifiesHash() || !errors.As(err, &status) || status.HTTPStatusCode() != http.StatusPreconditionFailed {
+		return err
+	}
+	src.Reused = true
+	// An early response must not stand in for validation of an archive.
+	if !complete {
+		return err
+	}
+	if got, exists, checkErr := s.Stat(ctx, sha); checkErr != nil {
+		return checkErr
+	} else if !exists || got != size {
+		return err
+	}
+	return nil
 }
 
 // wholeReader passes the last of r's bytes on only once r ended right there
@@ -91,9 +128,10 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 // declared bytes have arrived, and r says only at its end whether they are the
 // right ones.
 type wholeReader struct {
-	r    io.Reader
-	size int64 // declared
-	left int64 // of it
+	r       io.Reader
+	size    int64 // declared
+	left    int64 // of it
+	checked atomic.Bool
 }
 
 func (w *wholeReader) Read(p []byte) (int, error) {
@@ -124,6 +162,9 @@ func (w *wholeReader) last() ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(w.r, w.left+1))
 	if err == nil && int64(len(b)) != w.left {
 		err = errBlobSize(w.size)
+	}
+	if err == nil {
+		w.checked.Store(true)
 	}
 	return b, err
 }

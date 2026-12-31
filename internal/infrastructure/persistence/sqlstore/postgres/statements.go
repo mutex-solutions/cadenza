@@ -2590,6 +2590,10 @@ SELECT id, owner_id, thread_id, post_id, session_id, text, text_html, choices, w
 		return `-- name: OpenShareInviteTo :one
 SELECT COUNT(*) FROM share_invites WHERE email = $1 AND claimed_at IS NULL AND expires_at > $2
 `
+	case "OpenUploads":
+		return `-- name: OpenUploads :one
+SELECT CAST(COUNT(*) AS BIGINT) FROM upload_grants WHERE sha256 = $1 AND created_at >= $2
+`
 	case "OwnerPrompts":
 		return `-- name: OwnerPrompts :many
 SELECT a.seq, a.owner_id, a.artifact_id, a.first_place, a.by_kind, a.by_id, a.handle_text, a.excerpt, a.name_seq, a.level_at_save, a.created_at, a.pending, a.already_in, p.owner_id AS person_id FROM mention_asks a

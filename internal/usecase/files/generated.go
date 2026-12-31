@@ -62,7 +62,7 @@ func (s *Service) WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref 
 	}
 	err = store(func(ctx context.Context, r Recorder) error { return r.SaveFile(ctx, s.newRecord(owner, ref, ref.Size)) })
 	if err != nil && created {
-		if cleanup := s.dropper.dropUnheld(context.WithoutCancel(ctx), ref.SHA256); cleanup != nil {
+		if cleanup := s.dropper.dropUnheld(context.WithoutCancel(ctx), ref.SHA256, true); cleanup != nil {
 			return errors.Join(err, cleanup)
 		}
 	}
@@ -85,8 +85,9 @@ func (s *Service) writeGenerated(ctx context.Context, ref media.FileRef, b []byt
 	if !ok {
 		return false, kernel.Unavailable("cannot store drawing")
 	}
-	err = w.WriteBlob(ctx, ref.SHA256, ref.Size, bytes.NewReader(b))
-	return err == nil, err
+	src := &MissingBlob{Reader: bytes.NewReader(b)}
+	err = w.WriteBlob(ctx, ref.SHA256, ref.Size, src)
+	return !src.Reused && err == nil, err
 }
 
 // ReadAgentUpload checks the grant on bytes not yet recorded. For known files

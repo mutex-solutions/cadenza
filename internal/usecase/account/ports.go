@@ -262,6 +262,9 @@ type BlobSweeper interface {
 	Settled(ctx context.Context, sha256s ...string) error
 	// DropUnused deletes the bytes of each file nothing uses any more.
 	DropUnused(ctx context.Context, sha256s []string) error
+	// DropWritten is DropUnused for bytes a failed import wrote: a file
+	// somebody is uploading stays too.
+	DropWritten(ctx context.Context, sha256s []string) error
 }
 
 // Remover shows and takes down what a report was about (a copy on a share

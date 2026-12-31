@@ -19,6 +19,9 @@ type Dropper struct {
 	locks shaLocks
 	// rooms has a lock per owner, see LockRoom.
 	rooms ownerLocks
+	// Grant issuance and deletion meet here, after any stripe and room locks.
+	// Neither takes another lock while holding this one.
+	grants ownerLocks
 	// Each pin count is guarded by the corresponding stripe.
 	pins [shaStripeCount]int
 	// imports counts the imports that held LockFiles and ended.
@@ -76,6 +79,11 @@ func (d *Dropper) DropUnused(ctx context.Context, sha256s []string) error {
 		return !errors.Is(err, context.DeadlineExceeded)
 	})
 	return errors.Join(append(errs, err)...)
+}
+
+// DropWritten also leaves deferred deletions for the sweep.
+func (d *Dropper) DropWritten(ctx context.Context, sha256s []string) error {
+	return d.DropUnused(ctx, sha256s)
 }
 
 // DropEach deletes the bytes of each file that no account has on record and
@@ -143,6 +151,11 @@ func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
 // a leftover like any other (Leftovers).
 func (d *Dropper) keepNamed(ctx context.Context, sha string) error {
 	defer d.locks.lock(sha)()
+	return d.takeBackMark(ctx, sha)
+}
+
+// takeBackMark is keepNamed under sha's lock.
+func (d *Dropper) takeBackMark(ctx context.Context, sha string) error {
 	if until, err := d.lateUntil(ctx, sha); err != nil || d.clock.Now().Before(until) {
 		return err
 	}
@@ -165,27 +178,38 @@ func (d *Dropper) dropIfUnused(ctx context.Context, sha string, imports uint64) 
 	if d.imports.Load() != imports {
 		return nil
 	}
-	return d.dropUnheld(ctx, sha)
+	return d.dropUnheld(ctx, sha, true)
 }
 
 // dropUnheld runs under the stripe lock, including for a write being rolled back.
-func (d *Dropper) dropUnheld(ctx context.Context, sha string) error {
-	if d.pins[d.locks.stripe(sha)] != 0 {
-		return nil
-	}
+func (d *Dropper) dropUnheld(ctx context.Context, sha string, keepUpload bool) error {
 	n, err := d.repo.FileHolders(ctx, sha)
 	if err != nil || n > 0 {
 		return err
 	}
-	return d.delete(ctx, sha)
-}
-
-// delete deletes the file's bytes, marked as pending until storage confirms
-// it and no delete sent before can be carried out any more. The caller holds
-// sha's lock.
-func (d *Dropper) delete(ctx context.Context, sha string) error {
 	if err := d.mark(ctx, sha); err != nil {
 		return err
+	}
+	// A generated file can reach here without a prior mark. A pin
+	// delays its deletion, not the mark the sweep needs to find it.
+	if d.pins[d.locks.stripe(sha)] != 0 {
+		return nil
+	}
+	if keepUpload {
+		defer d.grants.lock(sha)()
+		open, err := d.repo.UploadOpen(ctx, sha, d.clock.Now().Add(-UploadGrantTTL))
+		if err != nil {
+			return err
+		}
+		if open {
+			// An unused link doesn't own bytes we wrote. Leave the mark
+			// until the upload arrives or its grant expires.
+			_, proof, _, err := d.blobs.UploadProof(ctx, sha)
+			if err != nil || proof == "" {
+				return err
+			}
+			return d.takeBackMark(ctx, sha)
+		}
 	}
 	if err := d.blobs.Delete(ctx, sha); err != nil {
 		if after := d.mayLand(err); after > 0 {
@@ -288,6 +312,12 @@ func (s *Service) hasBytes(ctx context.Context, sha256 string) (bool, error) {
 // still has, or anything stored still names, stays.
 func (s *Service) DropUnused(ctx context.Context, sha256s []string) error {
 	return s.dropper.DropUnused(ctx, sha256s)
+}
+
+// DropWritten is DropUnused for bytes the server wrote for something that then
+// failed: a file somebody has an open upload of stays too.
+func (s *Service) DropWritten(ctx context.Context, sha256s []string) error {
+	return s.dropper.DropWritten(ctx, sha256s)
 }
 
 // DropEach is DropUnused that reports each file to tried and stops when it
