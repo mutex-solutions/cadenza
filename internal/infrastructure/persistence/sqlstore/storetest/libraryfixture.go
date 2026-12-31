@@ -3,7 +3,6 @@ package storetest
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -98,7 +97,7 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		ref.readable = addFixtureAccess(t, s, th, i)
 		ref.blocks = addFixturePosts(t, s, th, i)
 		ref.public = addFixtureCopies(t, s, th, i)
-		ref.onlyYou = slices.Contains([]int{4, 7}, i)
+		ref.onlyYou = i == 4
 		if ref.blocks != "" {
 			ref.posts = 2
 		} else if th.Author == permissiondomain.AuthorOwner { // yours always has a version

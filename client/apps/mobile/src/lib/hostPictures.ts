@@ -54,4 +54,47 @@ export const PICTURES_SCRIPT = `
     if (!V.opensPicture || img.closest("a")) return;
     var nth = pictures.push({ file: a.file, el: img, caption: img.alt, attachment: a.index }) - 1;
     V.opensPicture(img, img.alt || a.file.name, function () { viewers[postId].openFiles(pictures, nth); });
+  }
+  function placePicture(pictures, postId, img, a) {
+    var sha = a.file.sha256;
+    if (a.file.width && a.file.height) {
+      img.setAttribute("width", a.file.width);
+      img.setAttribute("height", a.file.height);
+      // WebKit keeps no height for a picture without an address.
+      img.style.aspectRatio = a.file.width + "/" + a.file.height;
+    }
+    opensIn(pictures, postId, img, a);
+    // Once it is there its own size counts; without a link it keeps no place.
+    var drop = function () {
+      img.removeAttribute("width");
+      img.removeAttribute("height");
+      img.style.aspectRatio = "";
+    };
+    img.addEventListener("load", drop);
+    opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, drop);
+  }
+  // A filled note names its files by name, where a space is "%20".
+  function fileOf(img, attachments) {
+    var name = img.getAttribute("data-file") || img.getAttribute("src") || "";
+    try { name = decodeURIComponent(name); } catch (e) {}
+    return attachments.find(function (a) { return a.file && (a.file.name === name || "cadenza-file:" + a.file.sha256 === name); });
+  }
+  function namedInNotes(attachments) {
+    var note = document.createElement("template");
+    attachments.forEach(function (a) {
+      if (a.template === "note") ((a.data && a.data.slots) || []).forEach(function (slot) { note.innerHTML += (slot.value && slot.value.html) || ""; });
+    });
+    return Array.from(note.content.querySelectorAll("img"), function (img) { return fileOf(img, attachments); })
+      .filter(function (a) { return a && a.file.type.indexOf("image/") === 0; });
+  }
+  function placeInNotes(box, post, named) {
+    var pictures = [];
+    box.querySelectorAll('[data-template="note"] img').forEach(function (img) {
+      var a = fileOf(img, post.attachments);
+      if (!a) return;
+      img.removeAttribute("src");
+      // No picture of a drawing is here: its file stays below.
+      if (named.indexOf(a) < 0) img.remove();
+      else placePicture(pictures, post.id, img, a);
+    });
   }`;

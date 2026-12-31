@@ -102,6 +102,13 @@ export function dropUnsentNote(scope: string, editor: string, stored: string | u
   tell();
 }
 
+/** Forgets an editor's kept text. Gives how to keep it again. */
+export function takeUnsentNote(scope: string, editor: string, mark: string): () => void {
+  const was = unsentNote(scope, editor);
+  dropUnsentNote(scope, editor, was?.stored);
+  return () => void (was && keepUnsentNote(editor, was.entry, mark));
+}
+
 function read<T>(stored: string | undefined): UnsentNote<T> | undefined {
   try {
     const entry = JSON.parse(stored ?? "null") as UnsentNote<T> | null;

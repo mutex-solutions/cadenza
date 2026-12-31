@@ -5,6 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/drawing"
@@ -33,8 +36,76 @@ func (s *Service) agentScene(ctx context.Context, use *fileUse, p *Post) error {
 	if err = scene.CheckSavable(len(b)); err != nil {
 		return err
 	}
-	p.Summary, p.SummaryHTML = scene.Words(), ""
+	if strings.TrimSpace(p.Summary) == "" {
+		p.Summary, p.SummaryHTML = "", ""
+	} else {
+		p.SummaryHTML = withoutPicture(RenderWithFiles(s.render, p.Summary, []media.FileRef{*f}), f.SHA256)
+	}
+	p.saysOfDrawing(p.Summary, p.SummaryHTML, scene.Words())
 	return nil
+}
+
+// withoutPicture is a text without the drawing it names: that stands below it.
+func withoutPicture(html, sha256 string) string {
+	img := regexp.MustCompile(`<img src="` + FileScheme + regexp.QuoteMeta(sha256) + `"[^>]*>`)
+	return strings.TrimSpace(strings.ReplaceAll(img.ReplaceAllString(html, ""), "<p></p>", ""))
+}
+
+// saysOfDrawing sets the text of a version of a drawing: what somebody wrote
+// beside it, or else the words inside it. Beside a text those stay with the
+// first file, also when there are none: that is what says the text was given.
+func (p *Post) saysOfDrawing(text, html, inside string) {
+	p.Summary, p.SummaryHTML = text, html
+	if text == "" {
+		p.Summary = inside
+	} else if data, err := json.Marshal(insideDrawing{Words: &inside}); err == nil {
+		p.Attachments[0].Data = data
+	}
+}
+
+// insideDrawing is the Data of a drawing with a text beside it.
+type insideDrawing struct {
+	Words *string `json:"drawing_words"`
+}
+
+func (a Attachment) insideDrawing() (words string, given bool) {
+	var in insideDrawing
+	if a.Template != "" || len(a.Data) == 0 || json.Unmarshal(a.Data, &in) != nil || in.Words == nil {
+		return "", false
+	}
+	return *in.Words, true
+}
+
+// WordsInside are the words inside a drawing that has a text beside it; ""
+// for any other file and for a filled template.
+func (a Attachment) WordsInside() string {
+	words, _ := a.insideDrawing()
+	return words
+}
+
+// besideDrawing is what somebody wrote beside this version of a drawing, and
+// its HTML without the drawing's own picture; a change of its shapes keeps
+// both. The HTML alone doesn't say that a text was given: an account from
+// another server has it for the words inside too.
+func (p *Post) besideDrawing() (text, html string) {
+	files := attachedFiles(*p)
+	if len(files) == 0 {
+		return "", ""
+	}
+	if _, given := p.Attachments[0].insideDrawing(); !given {
+		return "", ""
+	}
+	return p.Summary, withoutPicture(p.SummaryHTML, files[len(files)-1].SHA256)
+}
+
+// showDrawingWords leaves the versions of a drawing only the HTML of a text
+// given beside it.
+func showDrawingWords(posts []Post) {
+	for i := range posts {
+		if slices.ContainsFunc(attachedFiles(posts[i]), sceneFile) {
+			_, posts[i].SummaryHTML = posts[i].besideDrawing()
+		}
+	}
 }
 
 func drawingVersion(t *Thread, pl *postPlan) error {
@@ -162,7 +233,9 @@ func (s *Service) draw(ctx context.Context, a Actor, id, retry string, in DrawIn
 		f.Drawing = &media.DrawingPictures{Inside: inside, Shapes: scene.Count()}
 	}
 	refs := withPreviews([]media.FileRef{f})
-	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, SessionID: a.SessionID, ByAgent: a.Agent, ByMachine: a.MachineName, RetryID: retry, BaseSeq: in.BaseVersion, Title: title, Summary: scene.Words(), Files: hashes(refs), Attachments: []Attachment{{File: &f}}, CreatedAt: s.clock.Now()}
+	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, SessionID: a.SessionID, ByAgent: a.Agent, ByMachine: a.MachineName, RetryID: retry, BaseSeq: in.BaseVersion, Title: title, Files: hashes(refs), Attachments: []Attachment{{File: &f}}, CreatedAt: s.clock.Now()}
+	text, html := prev.besideDrawing()
+	post.saysOfDrawing(text, html, scene.Words())
 	err = s.files.WriteGenerated(ctx, a.Owner, f, b, func(record files.RecordFiles) error {
 		return s.checked(ctx, a, func(g *gate) error {
 			return s.tx(ctx, func(r Repo, rec *recorder) error {

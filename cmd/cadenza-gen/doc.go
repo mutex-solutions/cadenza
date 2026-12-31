@@ -2,6 +2,7 @@
 //
 //	client/packages/app-transport/src/api.gen.ts  TypeScript types, and the calls of the web app's first screen
 //	client/packages/app-transport/src/api.later.gen.ts  every other call
+//	client/packages/app-state/src/keys/quoteSigns.gen.ts  what looks like the end of a quote, from internal/kernel
 //	internal/guide/cadenza.md         the agent guide (embedded in the CLI)
 //	internal/guide/SKILL.md           the same guide as a Claude Code and Codex skill
 //	skills/cadenza/SKILL.md           the same skill, as a Claude Code plugin marketplace

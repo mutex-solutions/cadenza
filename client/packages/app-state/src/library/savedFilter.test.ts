@@ -8,7 +8,7 @@ const items = [
   libItem("other", { title: "Checkout", machine: "build-box", machine_id: "m2", agent: "codex", repo: "https://x/acme/api.git" }),
   libItem("ok", { title: "Done", status: "approved", public: true, access: { mode: "level", grants: 0 } }),
   yourItem("mine", { title: "My notes", access: { mode: "creator", grants: 1 } }),
-  libItem("alone", { title: "Alone", access: { mode: "only_you", grants: 0 } }),
+  libItem("alone", { title: "Alone", access: { mode: "only_you", grants: 0, title_only: false } }),
   libItem("sent", { title: "From Ana", author: "shared", groups: { client: "shared", author: "shared" } }),
 ];
 
@@ -104,7 +104,7 @@ describe("filterSaved", () => {
 });
 
 it("keeps under Only you no row with an open invitation or link, as its sign says", () => {
-  const access = { mode: "only_you", grants: 0 };
+  const access = { mode: "only_you", grants: 0, title_only: false };
   const saved = [
     libItem("alone", { access }),
     libItem("closed", { access, invited: 0, links: 0 }),

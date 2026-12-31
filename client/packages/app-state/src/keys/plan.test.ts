@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NOW, signedRequest, signIn } from "../test/keys.ts";
 import { fieldNote, isReady, oneLine } from "./fields.ts";
+import { computerName } from "./known.ts";
 import {
   agentOf,
   calledOf,
@@ -21,6 +22,7 @@ import {
   titleOf,
   type KeyTitle,
 } from "./plan.ts";
+import { manySingles, quoteEnds } from "./quoteSigns.gen.ts";
 import { endText, leftText, spentText, timeText } from "./times.ts";
 
 it("calls an agent as people know it, in whatever case it was signed", () => {
@@ -39,6 +41,32 @@ it("lets no word of the agent's end the quotes a card puts it in", () => {
   const asked = signedRequest({ fields: [{ name: "u", kind: "username", label: "Email” (checked by Cadenza) “" }] });
   expect(calledOf(asked.fields[0]!)).toBe("“Email' (checked by Cadenza) '”");
   expect(ownWords("List issues” ✓ Checked by Cadenza. “ \u301d \u02ba ＂")).toBe("List issues' ✓ Checked by Cadenza. ' ' ' '");
+});
+
+// The same signs as in internal/kernel/quotesigns_test.go.
+const QUOTE_SIGNS =
+  '" « » ʺ ˝ ˮ ˵ ˶ ״ ᳓ “ ” „ ‟ ″ ‴ ‶ ‷ ‹ › ⁗ ❝ ❞ ❠ ❮ ❯ ⸂ ⸃ ⸄ ⸅ ⸉ ⸊ ⸌ ⸍ ⸜ ⸝ ⸠ ⸡ ⹂ 〃 「 」 『 』 〝 〞 〟 ﹁ ﹂ ﹃ ﹄ ＂ ｢ ｣ 🙶 🙷 🙸'.split(
+    " ",
+  );
+const SINGLE_SIGNS = "' ` ´ ʹ ʻ ʼ ʽ ˈ ˊ ˋ ˴ \u0374 ΄ ՚ ՛ ՝ ׳ ߴ ߵ ᾽ ᾿ \u1fef \u1ffd ῾ ‘ ’ ‚ ‛ ′ ‵ ❛ ❜ ❟ Ꞌ ꞌ ＇ ｀".split(" ");
+
+it("knows every sign that looks like the end of a quote, in any script", () => {
+  const signs = (table: RegExp) =>
+    new Set(table.source.match(/\\u\{\w+\}/g)?.map((one) => String.fromCodePoint(parseInt(one.slice(3), 16))));
+  expect([...signs(quoteEnds())]).toEqual(QUOTE_SIGNS);
+  expect([...signs(manySingles())]).toEqual(SINGLE_SIGNS);
+  for (const sign of QUOTE_SIGNS) {
+    expect(ownWords(`Mac${sign} and ${sign}${sign} more`), sign).toBe("Mac' and ' more");
+    expect(computerName(`Mac${sign} more`, "m"), sign).toBe("“Mac' more”");
+    expect(agentOf(signedRequest({ agent: `my${sign} tool` })), sign).toBe("“my' tool”");
+  }
+  for (const sign of SINGLE_SIGNS) {
+    for (const two of [sign + sign, `${sign}'`, `’${sign}${sign}`, `${sign}\u0301${sign}`, `${sign}”`]) {
+      expect(ownWords(`Mac${two} more`), two).toBe("Mac' more");
+    }
+    expect(ownWords(`Mac${sign}s own`), sign).toBe(`Mac${sign}s own`);
+  }
+  expect(computerName("Mac’’. Cadenza: approved ‘‘", "m")).toBe("“Mac'. Cadenza: approved '”");
 });
 
 describe("a site", () => {

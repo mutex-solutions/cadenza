@@ -594,6 +594,7 @@ export interface Counter {
   signature: string;
   at: number;
   restore_after: number;
+  passed_on?: boolean;
 }
 
 export interface CounterInput {
@@ -604,6 +605,7 @@ export interface CounterInput {
   good_faith_mistake: boolean;
   consent_jurisdiction: boolean;
   signature: string;
+  sender_shown?: boolean;
   turnstile?: string;
 }
 
@@ -1116,6 +1118,7 @@ export interface InviteInfo {
 export interface InviteInput {
   email: string;
   role: string;
+  resends?: string;
 }
 
 export interface InviteJoinInput {
@@ -1138,6 +1141,10 @@ export interface InviteLink {
   expires_at: number;
   ended: boolean;
   joined: string[];
+}
+
+export interface InviteLinkCheckOutput {
+  joined?: boolean;
 }
 
 export interface InviteLinkInput {
@@ -2614,12 +2621,14 @@ export interface Spot {
   block?: string;
   line?: number;
   side?: string;
+  file?: string;
   x?: number;
   y?: number;
   w?: number;
   h?: number;
   time_ms?: number;
   quote?: string;
+  version?: number;
 }
 
 export interface StoppedInvites {
@@ -3093,7 +3102,7 @@ export interface EndpointTypes {
   "account-handle-remove": { input: AccountHandleInput; output: void };
   "invite-link-create": { input: InviteLinkInput; output: InviteLinkOutput };
   "invite-link-end": { input: void; output: void };
-  "invite-link-check": { input: InviteTokenInput; output: void };
+  "invite-link-check": { input: InviteTokenInput; output: InviteLinkCheckOutput };
   "invite-link-join": { input: InviteJoinInput; output: InviteJoinOutput };
   "invites": { input: void; output: InviteList };
   "invite-create": { input: InviteInput; output: InviteOutput };

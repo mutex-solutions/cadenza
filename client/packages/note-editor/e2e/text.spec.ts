@@ -220,6 +220,54 @@ test("pasted text goes in as text, with its lines", async ({ page }) => {
   await expect(page.getByRole("checkbox")).toHaveCount(1);
 });
 
+for (const how of ["paste", "drop", "keyboard", "insert"] as const) {
+  test(`text with line ends of other systems goes in as lines, and one undo takes it back: ${how}`, async ({ page }) => {
+    await open(page);
+    for (const [given, want] of [
+      ["one\r\n\r\ntwo\r\n", "one\n\ntwo\n"],
+      ["one\r\rtwo", "one\n\ntwo"],
+    ] as const) {
+      await load(page, "ab");
+      await focus(page);
+      await select(page, 1);
+      if (how === "keyboard") await page.keyboard.insertText(given);
+      else if (how === "insert") await page.evaluate((words) => window.noteTest!.insert(words), given);
+      else
+        await surface(page).evaluate(
+          (el, [kind, words]) => {
+            const data = new DataTransfer();
+            data.setData("text/plain", words);
+            const init = { bubbles: true, cancelable: true };
+            const { left, top } = el.querySelector(".cm-line")!.getBoundingClientRect();
+            const at = { clientX: left + 1, clientY: top + 5 };
+            el.dispatchEvent(
+              kind === "paste"
+                ? new ClipboardEvent("paste", { ...init, clipboardData: data })
+                : new DragEvent("drop", { ...init, ...at, dataTransfer: data }),
+            );
+          },
+          [how, given] as const,
+        );
+      await expect.poll(() => text(page)).toBe(how === "drop" ? `${want}ab` : `a${want}b`);
+      await page.evaluate(() => window.noteTest!.undo());
+      await expect.poll(() => text(page)).toBe("ab");
+    }
+  });
+}
+
+test("a Windows file keeps its line ends when text is pasted into one of its lines", async ({ page }) => {
+  await open(page);
+  await load(page, "top\r\n\r\nend\r\n");
+  await focus(page);
+  await select(page, 3);
+  await surface(page).evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", " words");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(async () => bytes(await text(page))).toBe(bytes("top words\r\n\r\nend\r\n"));
+});
+
 test("bold and italic work from the keyboard", async ({ page }) => {
   await open(page);
   await load(page, "a word b");

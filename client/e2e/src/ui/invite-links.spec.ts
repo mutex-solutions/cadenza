@@ -83,6 +83,24 @@ test("each recovery code fits on one line with large phone text", async ({ page,
       ),
     ).toBe(true);
   }
-  await page.setViewportSize({ width: 1280, height: 850 });
-  expect(await codes.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
+});
+
+test("each recovery code as the server makes them fits on one line", async ({ page, world }) => {
+  const recovery_codes = Array.from({ length: 10 }, (_, i) => `wmqwz-mwqzm-wwmqa-qmwzw-mwqwz${"abcdefghij"[i]}`);
+  await page.route("**/api/v1/invite-links/check", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/v1/invite-links/join", (route) => route.fulfill({ json: { recovery_codes } }));
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto(`${world.url}/signin/email#token=cz_join_example`);
+  await page.getByLabel("Your name").fill("Bo");
+  await page.getByRole("button", { name: "Join as a member" }).click();
+  const code = page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem");
+  await code.first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    const lines = await code.evaluateAll((all) =>
+      all.map((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))),
+    );
+    expect.soft(lines, `lines at ${width}px`).toEqual(recovery_codes.map(() => 1));
+  }
 });

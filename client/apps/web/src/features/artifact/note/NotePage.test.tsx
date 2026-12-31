@@ -396,6 +396,7 @@ describe("the server away", () => {
     const { services } = makeServices({}, { fetch: server.fetch });
     renderWith(<NotePage id="t_1" />, services);
     expect(await screen.findByText(/Couldn't open this note\./)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(screen.queryByRole("textbox")).toBeNull();
     server.state.down = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -473,13 +474,17 @@ describe("the buttons over the text", () => {
     await waitFor(() => expect(editor.box.value).toContain("![Picture](shot-2.png)"));
   });
 
-  it("says that a picture wasn't added when there was no connection, and keeps the words", async () => {
+  it.each([
+    [true, /^The server didn't respond\. Add it again\.$/],
+    [false, /^The picture wasn't added: there was no connection to the server/],
+  ])("says why a picture wasn't added, and keeps the words: online %s", async (online, why) => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
     const lost = new ApiError("offline", "The server didn't answer, so this may have gone through. Check before you try again.", 0);
     const { editor } = await open({}, { upload: () => Promise.reject(lost) });
     await type(editor, "Plan\nwords");
     const file = new File(["x"], "shot.png", { type: "image/png" });
     fireEvent.change(await screen.findByLabelText("Choose pictures"), { target: { files: [file] } });
-    expect((await screen.findByRole("alert")).textContent).toMatch(/^The picture wasn't added: there was no connection to the server/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(why);
     expect(screen.queryByText(/may have gone through/)).toBeNull();
     expect(editor.box.value).toBe("Plan\nwords");
   });

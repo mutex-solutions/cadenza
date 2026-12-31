@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"syscall"
 
@@ -35,6 +36,7 @@ type File struct {
 	Folder  bool   `json:",omitempty"` // the one that the command runs in: only which one it is counts
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
 	Nothing bool   `json:",omitempty"` // of one that is Gone: nothing else was there either, no folder and no link
+	Whole   string `json:",omitempty"` // of a script for node: its path without links, which has to stay that
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
 	By      bool   `json:",omitempty"` // a first line led to it
 
@@ -99,8 +101,11 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 	if !l.add(plan.Program, File{Search: pathEnv, Started: true}) {
 		return errNoProgram
 	}
-	if !l.follow(plan.Program) {
-		return unclear(plan.Program)
+	if err := notGiven(plan.Program, slices.Concat(plan.Argv, []string{plan.Program})[0]); err != nil {
+		return err
+	}
+	if err := l.runner(plan.Program); err != nil {
+		return err
 	}
 	if err := l.inFolder(); err != nil {
 		return err
@@ -176,6 +181,17 @@ func (r *room) fits(info os.FileInfo) bool {
 	return *r <= MostSettings
 }
 
+// runner remembers what runs a program, where that is a script.
+func (l *looking) runner(path string) error {
+	if !l.follow(path) {
+		return unclear(path)
+	}
+	if line, is, _ := firstLine(path); is && l.namesNode(line) && !l.oneFile(path) {
+		return &UnsureStartError{Word: path, Why: OddPath}
+	}
+	return nil
+}
+
 // follow remembers what a first line names, by the search that the command gets.
 // It is false where that can't be told.
 func (l *looking) follow(path string) bool {
@@ -194,11 +210,20 @@ func (l *looking) followLine(line string) bool {
 	return name == "" || l.interpreter(lookup(name, l.search, runs), name)
 }
 
+// namesNode reports whether a first line that is clear names node.
+func (l *looking) namesNode(line string) bool {
+	by, name, _ := parseLine(line)
+	if name != "" {
+		by = lookup(name, l.search, runs)
+	}
+	return isNode(kind(by))
+}
+
 func (l *looking) interpreter(path, name string) bool {
 	if path == "" || !l.add(path, File{Started: true, By: true, Name: name, Search: l.search}) {
 		return false
 	}
-	if path != "/usr/bin/env" && !isInterpreter(path) { // of that one parseLine knows the form
+	if notGiven(path, name) != nil || path != "/usr/bin/env" && !isInterpreter(path) { // of that one parseLine knows the form
 		return false
 	}
 	_, script, ok := firstLine(path)
@@ -256,6 +281,9 @@ func nothingAt(path string) bool {
 }
 
 func (f File) sameContents() bool {
+	if whole, err := filepath.EvalSymlinks(f.Path); f.Whole != "" && (err != nil || whole != f.Whole) {
+		return false
+	}
 	info, err := os.Stat(f.Path)
 	if err != nil {
 		return false

@@ -121,8 +121,9 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 	}
 	usual := a.Grants == 0 && (a.Mode == mode && a.Machine == machine || own && a.Mode == AccessOnlyYou)
 	a.Usual = &usual
-	if own && a.Mode == AccessOnlyYou && a.Grants == 0 {
-		listed := !f.Hidden && r.Posts > r.QuestionPosts
+	if a.Mode == AccessOnlyYou && a.Grants == 0 {
+		// An agent's work is listed to the others from its first question on.
+		listed := !f.Hidden && (!own || r.Posts > r.QuestionPosts)
 		a.TitleOnly = &listed
 	}
 	return a

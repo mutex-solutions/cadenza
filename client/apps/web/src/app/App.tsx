@@ -23,7 +23,7 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 import { countLostDrops } from "../features/artifact/upload/earlyFiles.ts";
 import { enterAccount } from "./account.ts";
-import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, forgetWayIn, keptJoin, LINK_PATH, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
 import { onKeysPage } from "./keysPage.ts";
@@ -115,6 +115,7 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
+  forgetWayIn();
   await enterAccount(services, me.owner_id, me.server_id, me);
   setMe(me);
   noteSession(me);
@@ -251,7 +252,7 @@ function SignedIn() {
       if (v.setup_needed) return setAuth("setup");
       if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, cookieValue()))) return await resetSession();
       // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
-      if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
+      if ((location.pathname === LINK_PATH && location.hash.includes("token=")) || keptJoin()) return setAuth("login");
       const now = await enter(true);
       // An app opened this sign-in in a browser that is signed in already:
       // ask first, since any link can carry an app's challenge.

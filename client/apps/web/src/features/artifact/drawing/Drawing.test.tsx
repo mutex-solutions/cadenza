@@ -630,7 +630,7 @@ it("goes on in a note after a save that was stored but not answered", async () =
   const { f } = await editInNote(() => (++calls === 1 ? { status: 503, body: {} } : { body: { artifact_id: "t1", version: 3 } }));
   fireEvent.click(screen.getByText("Draw"));
   fireEvent.click(screen.getByText("Save"));
-  await screen.findByText("Offline · kept on this device");
+  await screen.findByText("Not saved yet · trying again");
   fireEvent.click(screen.getByText("Draw more"));
   fireEvent.click(screen.getByText("Save"));
   await screen.findByText("Saved · version 3");

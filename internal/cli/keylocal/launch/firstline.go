@@ -47,19 +47,26 @@ var named = regexp.MustCompile(`^\s*(?:/usr/bin/env\s+(?:-S\s*)?)?(\S+)`)
 // takesAFile are programs that run a script too, but only one that stands behind -f.
 var takesAFile = regexp.MustCompile(`^(?:[gmn]?awk|g?sed|g?make)[-0-9.]*$`)
 
+// withFile are options that end with the f before that file.
+var withFile = regexp.MustCompile(`^(?:-[A-Za-z]+ )*-[A-Za-z]*f$`)
+
 // meant is the interpreter of a line that is refused, as a person can name it
-// before the script instead, "" if it isn't known how.
+// before the script instead, "" if it isn't known how. sed -nf prints less than sed
+// -f, so the options of such a line stay, or none is named.
 func meant(line string) string {
 	m := named.FindStringSubmatch(line)
 	if m == nil {
 		return ""
 	}
-	name := filepath.Base(m[1])
+	name, options := filepath.Base(m[1]), strings.Join(strings.Fields(line[len(m[0]):]), " ")
 	switch {
 	case interpreters.MatchString(name), name == "expect":
 		return name
-	case takesAFile.MatchString(name):
+	case !takesAFile.MatchString(name):
+	case options == "":
 		return name + " -f"
+	case withFile.MatchString(options):
+		return name + " " + options
 	}
 	return ""
 }
@@ -90,7 +97,7 @@ var interpreter = regexp.MustCompile(`^(/[A-Za-z0-9_+@./-]+)(?:[ \t]+(-[A-Za-z]+
 
 // harmless are the options that a first line may carry, by the interpreter's
 // name: with each of them it runs the script itself. With another one it might not.
-var harmless = regexp.MustCompile(`^(?:(?:sh|dash|ash|ksh|zsh) -[eux]+|bash -[euxp]+|python(?:\d+(?:\.\d+)*)? -[uEIBOsP]+|perl(?:\d+(?:\.\d+)*)? -[wT]+)$`)
+var harmless = regexp.MustCompile(`^(?:(?:sh|dash|ash|ksh|zsh) -[eux]+|bash -[Eeuxp]+|pythonw?(?:\d+(?:\.\d+)*)? -[uEIBOsP]+|perl(?:\d+(?:\.\d+)*)? -[wT]+)$`)
 
 // takes reports whether the interpreter may have this option, by its own name
 // and by that of the file a link leads to.

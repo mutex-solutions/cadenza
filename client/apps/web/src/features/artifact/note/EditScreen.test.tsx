@@ -2,12 +2,14 @@ import { noteServer } from "@cadenza/app-state/test/notes";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { keepUnsentNote } from "../../../app/keptNotes.ts";
+import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import EditScreen from "./EditScreen.tsx";
 // Both editors, loaded with the file: their first load is not what a test here waits for.
 import "./NotePage.tsx";
 import "../editor/CanvasEditor.tsx";
 import { made } from "./test/fakeEditor.ts";
+import { noTyping } from "./typedAhead.ts";
 
 vi.mock("./loadEditor.ts", () => ({ loadEditor: () => import("./test/fakeEditor.ts") }));
 
@@ -144,4 +146,28 @@ it("opens somebody else's note to read, where its writing address was opened", a
   await waitFor(() => expect(location.pathname).toBe("/a/t1"));
   expect(made.length).toBe(before);
   history.replaceState(null, "", "/");
+});
+
+it("gives the page's keys back when that source can't be reached, unless something was typed", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/version": () => {
+      throw new TypeError("network");
+    },
+  });
+  const field = () => document.querySelector<HTMLTextAreaElement>("body > textarea");
+  const at = (id: string) => {
+    navigate(`/sources/other.example/a/${id}/edit`);
+    expect(document.activeElement).toBe(field());
+  };
+  at("t_1");
+  const first = renderWith(<EditScreen id="t_1" />, { ...services, source: other });
+  expect(await screen.findByText(/Couldn't reach Other\./)).toBeTruthy();
+  expect(field()).toBeNull();
+  first.unmount();
+  at("t_2");
+  field()!.value = "words";
+  renderWith(<EditScreen id="t_2" />, { ...services, source: other });
+  expect(await screen.findByText(/Couldn't reach Other\./)).toBeTruthy();
+  expect(field()?.value).toBe("words");
+  noTyping();
 });

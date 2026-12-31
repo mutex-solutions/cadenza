@@ -35,6 +35,7 @@ func (p *Pages) render(w http.ResponseWriter, status int, v view) {
 	if v.Copy != nil {
 		w.Header().Set("Content-Security-Policy", p.copyCSP)
 	}
+	w.Header().Set("Referrer-Policy", v.referrer())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	p.written(w, func() error {

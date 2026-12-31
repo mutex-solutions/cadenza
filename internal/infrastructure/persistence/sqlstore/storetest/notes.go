@@ -21,6 +21,7 @@ func noteTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"NoteKeptAfterAPause":  testNoteKeptAfterAPause,
 		"NoteLateSave":         testNoteLateSave,
+		"NoteFirstSaveAgain":   testNoteFirstSaveAgain,
 		"NoteDeletedAndBack":   testNoteDeletedAndBack,
 		"NoteExportedImported": testNoteExportedAndImported,
 		"NoteDraftsToKeep":     testNoteDraftsToKeep,
@@ -124,6 +125,43 @@ func testNoteLateSave(t *testing.T, s Store) {
 	}
 	if v := w.versions(got.ArtifactID); len(v) != 1 || v[0] != bodies[won] {
 		t.Fatalf("versions %q, want the text the late save would have covered", v)
+	}
+}
+
+// A first save of a note that arrived without its answer comes again, twice at
+// once: its text stays in the draft, and the note gets no version of it.
+func testNoteFirstSaveAgain(t *testing.T, s Store) {
+	w := newDraftWorld(t, s)
+	d, err := w.typed("", "one", 0)
+	must(t, err)
+	w.rest(library.KeepAfter)
+	kept, err := s.Library().GetDraft(ctx, owner, d.ID)
+	must(t, err)
+	must(t, discarded(w.lib.DiscardDraft(ctx, owner, d.ID, 0)))
+	in := library.DraftInput{NewID: kernel.NewID("d"), ArtifactID: kept.ArtifactID, Title: "Plan", Body: "one two", Revision: new(int64(0)), Live: true, BaseVersion: 1}
+	w.clock.Advance(time.Second)
+	made, err := w.lib.SaveDraft(ctx, owner, in)
+	must(t, err)
+	w.clock.Advance(time.Second)
+	in.Body = "one two three"
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = w.lib.SaveDraft(ctx, owner, in) })
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("the first save again: %v, want a conflict", err)
+		}
+	}
+	got, err := s.Library().GetDraft(ctx, owner, in.NewID)
+	must(t, err)
+	if got.Body != "one two" || got.Revision != made.Revision || !got.Dirty() {
+		t.Fatalf("the draft is as the first save left it: %+v", got)
+	}
+	if v := w.versions(kept.ArtifactID); len(v) != 1 || v[0] != "one" {
+		t.Fatalf("versions %q, want only the first", v)
 	}
 }
 

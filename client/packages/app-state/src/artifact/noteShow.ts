@@ -17,6 +17,12 @@ function withAhead(now: DraftText, ahead: Ahead): { text: DraftText; strip?: Not
   return { text, strip: ahead.strip ?? (clashes && !ahead.unkept ? ahead.other : undefined) };
 }
 
+/** What is owed to an editor that shows `from`; nothing when it has it all. */
+export function aheadOf(from: DraftText, { text, strip, other, unkept }: Full): Ahead | undefined {
+  if (sameText(from, text)) return undefined;
+  return { from, text, ...(strip && { strip }), ...(other && { other }), ...(unkept && { unkept }) };
+}
+
 /** mine with what the editor doesn't show yet, if anything. */
 export function withOwed(mine: DraftText, ahead?: Ahead): Full {
   return ahead ? { ...withAhead(mine, ahead), other: ahead.other, unkept: ahead.unkept } : { text: mine };

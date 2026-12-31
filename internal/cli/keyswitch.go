@@ -62,14 +62,27 @@ func (a *App) keyCommand(ctx context.Context, args []string) (code int, done boo
 	return a.exitCode(run(ctx, args)), true
 }
 
+// keysOffHere reads this computer's switch. Unset it leaves the word to the
+// server. A word that isn't known is an error: whoever wrote it may have meant off.
+func keysOffHere(set string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(set)) {
+	case "off", "0", "false", "no":
+		return true, nil
+	case "", "on", "1", "true", "yes":
+		return false, nil
+	}
+	return false, kernel.Invalid("CADENZA_AGENT_KEYS is %q on this computer, which is neither on nor off", set).
+		WithFix("set it to on or off, or leave it unset; until then no key is asked for here")
+}
+
 // agentKeysOn reports whether the server the arguments mean has keys for agents
 // on. It asks the server afresh, and only when they aren't off here and the
 // server is reached over HTTPS. A server that gives no answer,
 // or whose certificate isn't trusted, is an error: nobody can say then.
 func (a *App) agentKeysOn(ctx context.Context, args []string) (bool, error) {
 	a.keys.on = false // an earlier yes was for another command, and maybe another server
-	if a.Getenv("CADENZA_AGENT_KEYS") == "off" {
-		return false, nil
+	if off, err := keysOffHere(a.Getenv("CADENZA_AGENT_KEYS")); off || err != nil {
+		return false, err
 	}
 	// Before anything secret is read, also in the helper, which starts here
 	// too. Where it isn't possible, the command itself says so and refuses.

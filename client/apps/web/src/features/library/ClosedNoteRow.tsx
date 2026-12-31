@@ -10,12 +10,14 @@ import { useClosedNotes, type ClosedNote } from "../../app/keptNotes.ts";
 import { Link } from "../../app/router.tsx";
 import { NewDrawingRow, useNewDrawings } from "./NewDrawingRow.tsx";
 import { TitleLine } from "./RowText.tsx";
+import { useUnansweredDrawings } from "./useUnansweredDrawings.ts";
 
 /** Keep the note store out of the first load. When the list is otherwise empty, these rows replace the first-use prompt. */
 export function ClosedNoteRows({ now, children }: { now: number; children?: ReactNode }) {
   const { source } = useServices();
   const notes = useClosedNotes(source?.id ?? "home");
   const drawings = useNewDrawings();
+  useUnansweredDrawings();
   if (!notes.length && !drawings.length) return children ?? null;
   return (
     <ul className="group">

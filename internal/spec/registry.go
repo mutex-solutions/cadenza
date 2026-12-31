@@ -351,7 +351,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "invite-link-end", Method: "DELETE", Path: "/api/v1/invite-links/{id}", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "End a member invite link immediately."},
 	{Name: "invite-link-check", Method: "POST", Path: "/api/v1/invite-links/check", Auth: AuthNone, Guard: GuardPublic,
-		Summary: "Check that a member invite link still has a place, without taking it.", Input: InviteTokenInput{}},
+		Summary: "Check that a member invite link still has a place, without taking it.", Input: InviteTokenInput{}, Output: InviteLinkCheckOutput{}},
 	{Name: "invite-link-join", Method: "POST", Path: "/api/v1/invite-links/join", Auth: AuthNone, Guard: GuardPublic,
 		Summary: "Make a new member account and sign in with an invite link.", Input: InviteJoinInput{}, Output: InviteJoinOutput{}},
 	{Name: "invites", Method: "GET", Path: "/api/v1/invites", Auth: AuthOwner, Guard: GuardAdmin,

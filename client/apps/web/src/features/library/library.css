@@ -625,8 +625,10 @@
   opacity: 1;
 }
 /* On the full page the ⋯ button takes the thumbnail's place while it shows. */
-.lib-list:not(.compact) .lrow:is(:hover, :focus-within, :has([aria-expanded="true"])) .thumb {
-  opacity: 0;
+@media (hover: hover) {
+  .lib-list:not(.compact) .lrow:is(:hover, :focus-within, :has([aria-expanded="true"])) .thumb {
+    opacity: 0;
+  }
 }
 .lrow .menu-wrap {
   position: absolute;
@@ -793,8 +795,10 @@
   height: 1.75rem;
   background: var(--sheet3);
 }
-.compact .lrow:has(.row-more):is(:hover, :focus-within, :has([aria-expanded="true"])) .top .when {
-  visibility: hidden;
+@media (hover: hover) {
+  .compact .lrow:has(.row-more):is(:hover, :focus-within, :has([aria-expanded="true"])) .top .when {
+    visibility: hidden;
+  }
 }
 .star-mark {
   margin-left: 0.375rem;
@@ -1009,6 +1013,42 @@
 .lrow .menu-wrap .row-more {
   background: var(--sheet);
   border-radius: 0.375rem;
+}
+/* Where nothing hovers the ⋯ button always shows, in room of its own at the row's end: the time and the star stay beside
+   the title. Where the title would get too little room the thumbnail goes; in large text the button has a line
+   of its own at the row's foot. */
+@media (hover: none) {
+  .lrow > .menu-wrap .row-more,
+  .compact .lrow > .menu-wrap .row-more {
+    height: 2.5rem;
+    background: none;
+    opacity: 1;
+  }
+  .lib-list:not(.compact, .recent) .lrow > .row {
+    grid-template-columns: minmax(0, 1fr) clamp(0rem, (100% - 18.5rem) * 99, 4.375rem);
+    padding-right: clamp(0.875rem, (100vw - 17.75rem) * 99, 2.75rem);
+    padding-bottom: clamp(0.75rem, (17.75rem - 100vw) * 99, 2.75rem);
+  }
+  .lib-list:not(.compact) .lrow > .menu-wrap {
+    right: 0.125rem;
+    width: 2.5rem;
+  }
+  .lib-list .archby {
+    padding-right: 2.75rem;
+  }
+  /* The sidebar is as wide as the window lets it. */
+  .compact:not(.recent) .lrow > .row {
+    padding-right: clamp(0.5rem, (100vw - 40rem) * 99, 2.125rem);
+    padding-bottom: clamp(0.4375rem, (40rem - 100vw) * 99, 2.5rem);
+  }
+  .compact .lrow > .menu-wrap {
+    top: auto;
+    bottom: clamp(0rem, (100vw - 40rem) * 99, 50% - 1.25rem);
+    right: 0;
+  }
+  .compact .lrow > .menu-wrap .row-more {
+    min-width: 2rem;
+  }
 }
 /* The room the line takes after the last row, and the line itself: over the rows at the foot of the window. With text so
    large that the button for news stands at the foot too, the line stands above that button. */

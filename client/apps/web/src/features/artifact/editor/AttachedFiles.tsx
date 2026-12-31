@@ -24,7 +24,7 @@ export function AttachedFiles({
       picked.filter((f) => !uploadProblem(f)),
     );
     const refs = await upload(good).catch((e: unknown) => {
-      throw notAdded(e, good);
+      throw notAdded(e, good, !navigator.onLine);
     });
     onChange(attachFiles(files, refs));
     if (bad || over) throw new PlainError([bad, over].filter(Boolean).join(" "));

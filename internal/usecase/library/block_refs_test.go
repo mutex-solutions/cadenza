@@ -36,13 +36,13 @@ func TestABlocksFilesAreListedOnceInStep(t *testing.T) {
 		t.Errorf("%d files, want 6", len(refs))
 	}
 
-	const many, parts = 30_000, 8
+	const many, parts, limit = 30_000, 8, 3
 	data, view = block(many)
 	if refs := blockRefs(data, view); len(refs) != many/2*3 {
 		t.Errorf("%d files listed, want %d", len(refs), many/2*3)
 	}
 	partData, partView := block(many / parts)
-	if g := pace.Growth(parts, func() { blockRefs(partData, partView) }, func() { blockRefs(data, view) }); g > 3 {
+	if g := pace.Growth(parts, limit, func() { blockRefs(partData, partView) }, func() { blockRefs(data, view) }); g > limit {
 		t.Errorf("listing %d files costs %.1f times as much as in %d parts", many/2*3, g, parts)
 	}
 }

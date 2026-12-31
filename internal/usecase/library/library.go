@@ -72,7 +72,7 @@ type Attachment struct {
 	Index    int
 	Template string
 	Version  int
-	Data     json.RawMessage // template data as sent (with file refs)
+	Data     json.RawMessage // template data as sent (with file refs); of a drawing with a text beside it, the words inside
 	View     json.RawMessage // template data with markdown rendered, for the apps
 	File     *media.FileRef
 }

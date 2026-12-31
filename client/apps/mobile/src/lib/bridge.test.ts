@@ -139,6 +139,11 @@ describe("parseSpot", () => {
     expect(parseSpot({ attachment: 0, time_ms: 1500 })).toEqual({ attachment: 0, time_ms: 1500 });
     expect(parseSpot({ attachment: 0, quote: "q".repeat(5000) })!.quote).toHaveLength(1000);
   });
+  it("keeps the file of a line in a diff, and refuses one that is no name", () => {
+    const spot = { attachment: 0, block: "diff", line: 1, side: "new", file: "web/index.ts", quote: "a" };
+    expect(parseSpot(spot)).toEqual(spot);
+    expect(parseSpot({ ...spot, file: 1 })).toBeNull();
+  });
   it("rejects out-of-range values", () => {
     expect(parseSpot({ attachment: 0, x: 1.5 })).toBeNull();
     expect(parseSpot({ attachment: 0, line: 0 })).toBeNull();

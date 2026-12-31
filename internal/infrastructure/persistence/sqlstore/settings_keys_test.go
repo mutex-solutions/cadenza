@@ -25,8 +25,12 @@ const (
 
 var ownerKey = regexp.MustCompile(`^[a-z_]+:\{owner\}(:.*)?$`)
 
+// reportKeys belong to a report, not to an account: reports are the server's and
+// stay when an account goes. The rows hold a link's hash and a report's id.
+var reportKeys = map[string]bool{"counter_link:{?}": true, "counter_notice:{?}": true}
+
 func keyCovered(shape string) bool {
-	return !strings.Contains(shape, "{") || (ownerKey.MatchString(shape) && settingAccount(shape) == ownerPart)
+	return reportKeys[shape] || !strings.Contains(shape, "{") || (ownerKey.MatchString(shape) && settingAccount(shape) == ownerPart)
 }
 
 func TestEverySettingOfAnAccountIsDeletedWithIt(t *testing.T) {

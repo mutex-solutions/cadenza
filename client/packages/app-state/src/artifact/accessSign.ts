@@ -6,6 +6,15 @@ export const NO_AGENT = "Hidden from agents";
 export const ONLY_YOU = "Only you";
 export const ALL_AGENTS = "All my agents";
 
+/**
+ * The words for what nobody chose an agent to read: whether agents see its title. An older server doesn't say it of every
+ * row. The page, the library and a note all take them from here.
+ */
+export function unreadWords(titleSeen: boolean | undefined): string {
+  if (titleSeen === undefined) return "No agent can read the text";
+  return titleSeen ? TITLE_ONLY : ONLY_YOU;
+}
+
 /** The sign beside who can read it, told apart by its shape: a person for only you, a person with an agent once agents are allowed. */
 export interface AccessSign {
   icon: "me" | "agents";

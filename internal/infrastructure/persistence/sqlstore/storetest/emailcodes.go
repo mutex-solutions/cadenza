@@ -42,9 +42,40 @@ func testEmailCodes(t *testing.T, s Store) {
 	wantNotFound(t, err) // the cap
 	_, err = a.TakeEmailLink(ctx, "l1", access.CodeSignin, "b1", t0, 2)
 	wantNotFound(t, err) // a locked attempt's link is dead too
+	testEmailCodeAsked(t, a)
 	testEmailCodeEnds(t, a)
 	testEmailCodeGuards(t, a)
 	testEmailCodeRaces(t, s)
+}
+
+// testEmailCodeAsked: only the same client asking for the same finds its
+// live attempt, and only one from after the time given.
+func testEmailCodeAsked(t *testing.T, a access.Store) {
+	t.Helper()
+	c := emailCode("asked", "asked-link", "asked@example.com", "b1")
+	must(t, a.CreateEmailCode(ctx, c))
+	asked := func(want bool, change func(*access.EmailCode), since time.Time) {
+		t.Helper()
+		like := *c
+		change(&like)
+		if got, err := a.EmailCodeAsked(ctx, &like, since); err != nil || got != want {
+			t.Fatalf("asked for = %v %v, want %v", got, err, want)
+		}
+	}
+	same, before := func(*access.EmailCode) {}, c.CreatedAt.Add(-time.Second)
+	asked(true, same, before)
+	asked(false, same, c.CreatedAt)
+	asked(false, func(c *access.EmailCode) { c.Email = "else@example.com" }, before)
+	asked(false, func(c *access.EmailCode) { c.Purpose = access.CodeInvite }, before)
+	asked(false, func(c *access.EmailCode) { c.BindingHash = "b2" }, before)
+	asked(false, func(c *access.EmailCode) { c.Data = []byte(`{"other":1}`) }, before)
+	// Ending older attempts leaves the one that is found.
+	must(t, a.RetireEmailCodes(ctx, c, before, t0))
+	asked(true, same, before)
+	if ok, err := a.UseEmailCode(ctx, "asked", t0); err != nil || !ok {
+		t.Fatalf("use = %v %v", ok, err)
+	}
+	asked(false, same, before)
 }
 
 // testEmailCodeEnds: the code ends the link and the link the code; the link
@@ -52,7 +83,7 @@ func testEmailCodes(t *testing.T, s Store) {
 // client's; the sweep deletes the rest.
 func testEmailCodeEnds(t *testing.T, a access.Store) {
 	t.Helper()
-	must(t, a.RetireEmailCodes(ctx, "me@example.com", access.CodeSignin, "b1", t0))
+	must(t, a.RetireEmailCodes(ctx, emailCode("", "", "me@example.com", "b1"), t0, t0))
 	must(t, a.CreateEmailCode(ctx, emailCode("a2", "l2", "me@example.com", "b1")))
 	_, err := a.TryEmailCode(ctx, "a2", access.CodeSignin, t0.Add(10*time.Minute), 5)
 	wantNotFound(t, err) // expired
@@ -82,15 +113,15 @@ func testEmailCodeEnds(t *testing.T, a access.Store) {
 
 	must(t, a.CreateEmailCode(ctx, emailCode("a4", "l4", "me@example.com", "b1")))
 	must(t, a.CreateEmailCode(ctx, emailCode("a5", "l5", "me@example.com", "b2")))
-	must(t, a.RetireEmailCodes(ctx, "me@example.com", access.CodeSignin, "b1", t0))
+	must(t, a.RetireEmailCodes(ctx, emailCode("", "", "me@example.com", "b1"), t0, t0))
 	_, err = a.TryEmailCode(ctx, "a4", access.CodeSignin, t0, 5)
 	wantNotFound(t, err)
 	if _, err := a.TryEmailCode(ctx, "a5", access.CodeSignin, t0, 5); err != nil {
 		t.Fatalf("another client's attempt was retired: %v", err)
 	}
 	n, err := a.DeleteOldEmailCodes(ctx, t0)
-	if err != nil || n != 6 {
-		t.Fatalf("deleted %d ended attempts, %v; want 6", n, err)
+	if err != nil || n != 7 {
+		t.Fatalf("deleted %d ended attempts, %v; want 7", n, err)
 	}
 	if n, err := a.DeleteOldEmailCodes(ctx, t0.Add(10*time.Minute)); err != nil || n != 1 {
 		t.Fatalf("deleted %d expired attempts, %v; want 1", n, err)
@@ -245,7 +276,7 @@ func testIssueRace(t *testing.T, s Store) {
 	errs := make([]error, raceCalls)
 	parallel(func(i int) {
 		errs[i] = a.InTx(ctx, func(r access.Repo) error {
-			if err := r.RetireEmailCodes(ctx, "race@example.com", access.CodeSignin, "race", t0); err != nil {
+			if err := r.RetireEmailCodes(ctx, emailCode("", "", "race@example.com", "race"), t0, t0); err != nil {
 				return err
 			}
 			return r.CreateEmailCode(ctx, emailCode(fmt.Sprintf("ra%d", i), fmt.Sprintf("rl%d", i), "race@example.com", "race"))

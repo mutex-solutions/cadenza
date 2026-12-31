@@ -23,29 +23,24 @@ func TestTheWordTakenForTheScriptIsTheOneThatRuns(t *testing.T) {
 		lines []string
 	}{
 		"sh":      {shell, []string{"s", "-e|s", "-eu|s", "-e|-u|s", "s|-c|x", "-eo|errexit|s"}},
-		"bash":    {shell, []string{"s", "-euo|pipefail|s", "-e|-o|pipefail|s", "-p|s", "s|x"}},
+		"bash":    {shell, []string{"s", "-euo|pipefail|s", "-e|-o|pipefail|s", "-p|s", "s|x", "-E|s", "-Eeuo|pipefail|s", "-eEuo|pipefail|s"}},
 		"zsh":     {shell, []string{"s", "-eu|s", "-o|pipefail|s"}},
 		"dash":    {shell, []string{"s", "-eu|s", "-o|errexit|s"}},
 		"python3": {"print('NAME')\n", []string{"s", "-u|s", "-B|-u|s", "-Es|s", "s|-c|x"}},
 		"perl":    {"print \"NAME\\n\";\n", []string{"s", "-w|s", "-T|s", "s|-e|1"}},
 		"ruby":    {"puts 'NAME'\n", []string{"s", "s|-e|1"}},
 		"node":    {"console.log('NAME')\n", []string{"./s", "./s|-e|1"}},
-		"lua":     {"print('NAME')\n", []string{"s"}},
-		"tclsh":   {"puts NAME\n", []string{"s"}},
 		"php":     {"NAME", []string{"s", "s|-r|1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			installed, err := exec.LookPath(name)
-			if err != nil {
-				t.Skipf("no %s in the PATH here: it wasn't tried", name)
-			}
+			installed := realOne(t, name)
 			dir := wholeDir(t)
 			for _, own := range []string{"s", "x"} {
 				file(t, dir, own, strings.ReplaceAll(c.body, "NAME", own))
 			}
 			for _, line := range c.lines {
 				words := strings.Split(line, "|")
-				at, sure := scriptAt(kind(installed), words)
+				at, sure := scriptAt(kind(installed), words, onlyBash(installed))
 				if !sure || at < 0 {
 					t.Errorf("%s: the script is word %d, known: %t", line, at, sure)
 					continue
@@ -69,23 +64,16 @@ func TestWhatIsNoScriptAndWhatIsNotKnown(t *testing.T) {
 	}
 	folder(t, dir, "d")
 	for name, c := range map[string]struct{ clear, refused string }{
-		"bash":       {"-c x s;-lc x;-ec x;-euc x;-euo pipefail -c x;-o pipefail s;s;--version;", "-s s;-s +s s;+e s;-- s;- s;-O extglob s;--norc s;--rcfile x s;-o x s;-o;-ce x;gone;d;--such s;--such;-Z s;"},
+		"bash":       {"-c x s;-c true;-c x s -i;-c x -- -i;--version;--help;-lc x;-ec x;-euc x;-euo pipefail -c x;-o pipefail s;s", "-c;-lc;-euo pipefail -c;-c -i x;-c -l x;-c +x x;-c -- x;-c x -i;-c x +x;-lc -i x;-euo pipefail -c -i x;--version -i;--help x -i;-s s;-s +s s;+e s;-- s;- s;-O extglob s;--norc s;--rcfile x s;-o x s;-o;-ce x;gone;d;--such s;--such;-Z s;"},
 		"dash":       {"-c x;s;-eu s", "-s +s s;-- s;- s"},
 		"zsh":        {"-c x;-euo pipefail s", "-f s;-s +s s"},
-		"python3.14": {"-c x s;-uc x;-Im x s;-PIm x;-uIm x;-u s;s;--version;--help", "-m x s;-um x;-Pm x;-I -m x;-- s;-W ignore s;-X dev s;-mx;--check-hash-based-pycs s s;d;gone;--such s;-;-J x s"},
-		"perl5.42.0": {"-e x;-lane x;-ne x s;-w s;-T s;s", "-S s;-- s;-I x s;-Mx s;-x s;-s s;-E x;-ex;-d s;gone;d;--such"},
-		"ruby3.4":    {"-e x;-ne x s;s", "-w s;-S s;-C d s;-E utf-8 s;-rset s;-- s;-x s"},
-		"node-22":    {"-e x;-p x;-pe x;--eval x;--print x;./s;s.js", "s;run s;inspect s;--no-warnings ./s;--experimental-policy s ./s;-r fs ./s;--import x ./s;-- ./s;--eval=x;-c ./s"},
-		"php8.3":     {"-r x;s", "-f s;-fs;-f -n s;-B x -F s;-S x;-n s;-- s"},
-		"deno":       {"./s;s.js", "s;run s;eval x;run --ext=js test s;-A s"},
-		"bun":        {"./s;s.js", "s;run s;--cwd d s;--cwd=d s;x s"},
-		"pwsh":       {"-c x;s", "-File s;-File -NoProfile s;-wd d s;-Command x"},
-		"tclsh8.6":   {"s", "-- s;-encoding utf-8 s;--version;--help"},
-		"lua5.4":     {"s", "-e x s;-l x s;-- s;-i s"},
+		"python3.14": {"-Ic x s;-Ic x -x;-Ic -x;-uIc x;-IBc x;-Im x -x;-Im x s;-PIm x;-uIm x;-u s;s;--version;--help", "-Ic;-Im;-c x;-uc x;-c x s;-Pc x;-Ec x;-I -c x;-m x s;-um x;-Pm x;-I -m x;--version s;--help s;-- s;-W ignore s;-X dev s;-mx;--check-hash-based-pycs s s;d;gone;--such s;-;-J x s"},
+		"perl5.42.0": {"-e x;-lane x;-ne x;-w s;-T s;s", "-e;-ne;-e x -I. -Mx;-e -Mx x;-ne x -i s;-ne x s;-e x a;-e x --;-e x -- -Mx;-pe x ./s|;-lane x |./s;-ne x -- ./s|;-ne x a ./s|;-S s;-- s;-I x s;-Mx s;-x s;-s s;-E x;-ex;-d s;gone;d;--such"},
+		"ruby3.4":    {"-e x;-ne x;s;--version", "-e;-ne x s;-e x a;-e x --;-e x -- -r;--version s;-e x -r ./s;-e -r x;-e x -e x;-w s;-S s;-C d s;-E utf-8 s;-rset s;-- s;-x s"},
+		"node-22":    {"-e x;-p x;-pe x;--eval x;--print x;./s;s.js;--version;--help", "-p;-e;-pe;--eval;--print;-p --run x;-p x --run x;-p x -r ./s;-e x a;-e x ./s;-e x --;-e x -- -r ./s;-e x -- a;-p x a;-pe x a;--eval x a;--print x a;-e x a inspect ./s;-p -- ./s;-p - ./s;-pe x --test;-e x --run x;-e --run x;--eval x --import ./s;--print --test;--print x --test;--version --run x;--help --run x;-e x inspect;-e x inspect ./s;-p x inspect --run x;-pe x -- inspect ./s;--eval x -- inspect ./s;--help inspect ./s;--version inspect ./s;s;run s;inspect s;--no-warnings ./s;--experimental-policy s ./s;-r fs ./s;--import x ./s;-- ./s;--eval=x;-c ./s"},
+		"nodejs":     {"-e x;-p x;./s", "-e;-e x a;-p x inspect ./s;--version inspect;run;s"},
+		"php8.3":     {"-r x;s;--version", "-r;-r x a;-r x --;-r x -- -x;--version s;-r x -d extension=./s;-r -d x;-f s;-fs;-f -n s;-B x -F s;-S x;-n s;-- s"},
 		"mksh":       {"-c x;s", "-s +s s;-eu s"},
-		"fish":       {"-c x;s", "-C x s;--command=x"},
-		"osascript":  {"-e x;s", "-l JavaScript s"},
-		"csh":        {"-c x;s", "-b s;-f s"},
 	} {
 		interpreter := file(t, dir, name, "fixture")
 		look := func(line string) error {
@@ -113,6 +101,140 @@ func TestWhatIsNoScriptAndWhatIsNotKnown(t *testing.T) {
 	}
 }
 
+// Real interpreters, those that this computer has: an option behind the code
+// loads another file, so it is refused. Words that are none are the code's own.
+func TestNoOptionStandsBehindTheCode(t *testing.T) {
+	shell := struct{ loads, works []string }{
+		[]string{"-c|-l|true", "-ec|-l|true"}, []string{"-c|echo code", "-c|echo code|name|arg", "-c|echo code|name|-l", "-c|echo code|--|-l"},
+	}
+	bash := shell
+	bash.loads = append([]string{"-c|-i|true", "-c|-x|-l|true", "-euo|pipefail|-c|-i|true"}, shell.loads...)
+	bash.works = append([]string{"-lc|echo code", "-euo|pipefail|-c|echo code"}, shell.works...)
+	for name, c := range map[string]struct{ loads, works []string }{
+		"bash": bash, "sh": shell, "dash": shell, "mksh": shell, "zsh": {[]string{"-c|-i|true"}, shell.works},
+		"perl":    {[]string{"-e|1|-I.|-Mx", "-ne|1|-I.|-Mx", "-e|1|-Mlib=.|-Mx"}, []string{"-e|print q(code)", "-we|print q(code)"}},
+		"ruby":    {[]string{"-e|1|-r|./x.rb", "-ne|1|-r./x.rb"}, []string{"-e|puts :code"}},
+		"php":     {[]string{"-r|1;|-d|extension=./other.so"}, []string{"-r|echo 'code';"}},
+		"node":    {[]string{"-e|1|-r|./x.js", "-p|1|--import|./x.js"}, []string{"-e|console.log('code')", "-p|'code'"}},
+		"python3": {[]string{"-c|import x"}, []string{"-Ic|print('code')|-x", "-Ic|print('code')|-m|x"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			installed, dir := realOne(t, name), wholeDir(t)
+			for own, body := range map[string]string{
+				"text": "code\n", ".bashrc": "echo other\n", ".profile": "echo other\n", ".zshrc": "echo other\n", "profile": "echo other\n",
+				"x.pm": "print qq(other\\n); 1;\n", "x.rb": "puts :other\n", "x.js": "console.log('other')\n", "x.py": "print('other')\n",
+			} {
+				file(t, dir, own, body)
+			}
+			ran := func(words []string) string {
+				cmd := exec.CommandContext(t.Context(), installed, words...)
+				cmd.Env, cmd.Dir = []string{"PATH=/usr/bin:/bin", "HOME=" + dir}, dir
+				out, _ := cmd.Output()
+				return string(out)
+			}
+			look := func(words []string) error {
+				files, err := Look(keywire.Request{Program: installed, Argv: append([]string{name}, words...), Folder: dir})
+				files.Close()
+				return err
+			}
+			for _, line := range c.loads {
+				words := strings.Split(line, "|")
+				if out := ran(words); !strings.Contains(out, "other") {
+					t.Logf("%s here loads nothing with %s: %q", name, line, out)
+				}
+				var unsure *UnsureStartError
+				if err := look(words); !errors.As(err, &unsure) || unsure.By == "" {
+					t.Errorf("%s: %v, want it refused", line, err)
+				}
+			}
+			for _, line := range c.works {
+				words := strings.Split(line, "|")
+				if out, err := ran(words), look(words); err != nil || !strings.Contains(out, "code") {
+					t.Errorf("%s: %v, and it says %q", line, err, out)
+				}
+			}
+		})
+	}
+}
+
+// An interpreter goes by its name whatever stands behind its version, and on a Mac
+// without upper and lower case. A first line still names only what it always could.
+func TestNoInterpreterSlipsOutByItsName(t *testing.T) {
+	dir := wholeDir(t)
+	refused := func(name string) bool {
+		t.Helper()
+		files, err := Look(keywire.Request{Program: file(t, dir, name, "fixture"), Argv: []string{name, "--such", "s"}, Folder: dir})
+		files.Close()
+		var unsure *UnsureStartError
+		return errors.As(err, &unsure)
+	}
+	for _, name := range []string{"python3.13t", "python3.14.0rc1", "luajit-2.1.0-beta3", "luajit-2.1.ROLLING", "ruby3.5-preview1", "node22.1.0-nightly", "php8.4RC1", "bash5.3-rc2", "perl5.43.1-RC", "pypy3.11-v7", "bun-1.5.0-canary.1", "Rscript-4.5.0-beta", "bunx1.5-canary"} {
+		if !refused(name) {
+			t.Errorf("%s isn't known", name)
+		}
+	}
+	for _, name := range []string{"shellcheck", "bashate", "node_exporter", "python-config", "phpunit", "luarocks", "shfmt", "k3s", "gh"} {
+		if refused(name) {
+			t.Errorf("%s is taken for an interpreter", name)
+		}
+	}
+	script := file(t, dir, "script", "#!"+file(t, dir, "bash5.real", "fixture")+"\n")
+	var unclear *UnclearError
+	if err := lookedAt(t, script, dir); !errors.As(err, &unclear) {
+		t.Errorf("a first line names bash5.real: %v, want it refused", err)
+	}
+	for _, name := range []string{"BASH", "Python3", "NODE", "RSCRIPT", "Bunx"} {
+		before := foldNames
+		foldNames = true
+		if !refused(name) || !readsSettings(filepath.Join(dir, name)) {
+			t.Errorf("%s isn't known on a Mac", name)
+		}
+		foldNames = before
+	}
+}
+
+// A file may be called like an option: with +e a shell takes the next word for
+// the script, not that file.
+func TestAFileCalledLikeAnOptionIsNotTheScript(t *testing.T) {
+	for _, name := range []string{"bash", "sh", "zsh"} {
+		t.Run(name, func(t *testing.T) {
+			shell, dir := realOne(t, name), wholeDir(t)
+			for _, own := range []string{"+e", "-e", "s"} {
+				file(t, dir, own, "echo "+own+"\n")
+			}
+			cmd := exec.CommandContext(t.Context(), shell, "+e", "s")
+			cmd.Env, cmd.Dir = []string{"PATH=/usr/bin:/bin", "HOME=" + dir}, dir
+			if out, err := cmd.Output(); err != nil || string(out) != "s\n" {
+				t.Fatalf("%s +e s runs another file: %q, %v", name, out, err)
+			}
+			var unsure *UnsureStartError
+			files, err := Look(keywire.Request{Program: shell, Argv: []string{name, "+e", "s"}, Folder: dir})
+			files.Close()
+			if !errors.As(err, &unsure) || unsure.Word != "+e" {
+				t.Errorf("%s +e s: %v, want +e refused", name, err)
+			}
+			if at, sure := scriptAt(name, []string{"-e", "s"}, false); at != 1 || !sure {
+				t.Errorf("%s -e s: the script is word %d, %t", name, at, sure)
+			}
+		})
+	}
+}
+
+// An interpreter that is only a script which looks for one isn't tried.
+func TestAScriptThatLooksForAnInterpreterIsSkipped(t *testing.T) {
+	dir := wholeDir(t)
+	file(t, dir, "python3", "#!/bin/sh\nexit 9\n")
+	t.Setenv("PATH", dir)
+	tried := false
+	t.Run("one", func(t *testing.T) {
+		realOne(t, "python3")
+		tried = true
+	})
+	if tried {
+		t.Error("it was tried")
+	}
+}
+
 // A script that perl is given is judged by its first line: one that names
 // something else than an interpreter is refused.
 func TestTheScriptOfPerlIsJudged(t *testing.T) {
@@ -123,7 +245,7 @@ func TestTheScriptOfPerlIsJudged(t *testing.T) {
 	file(t, dir, "plain", "print 1;\n")
 	file(t, dir, "picture", "\xff\xd8\xff\xe0\x00\x10JFIF\x00")
 	for line, refused := range map[string]bool{
-		"./s": true, "s": true, "-w|./s": true, "plain|./s": false, "plain": false, "plain|picture": false, "-e|1|./s": false, "-ne|1|picture": false,
+		"./s": true, "s": true, "-w|./s": true, "plain|./s": false, "plain": false, "plain|picture": false, "-e|1|./s": true, "-ne|1|picture": true, "-ne|1": false,
 	} {
 		files, err := Look(keywire.Request{Program: perl, Argv: append([]string{"perl"}, strings.Split(line, "|")...), Folder: dir})
 		files.Close()
@@ -174,8 +296,8 @@ func TestAFirstLineNamesOneOfTheKnownInterpreters(t *testing.T) {
 		}
 		return name
 	}
-	known := []string{"sh", "bash", "dash", "zsh", "ksh93", "python3", "python3.14", "perl", "perl5.42.0", "ruby", "ruby3.4", "node", "deno", "bun", "php", "lua5.4", "Rscript", "tclsh8.6", "osascript", "fish"}
-	others := []string{"sed", "gsed", "make", "gmake", "awk", "gawk", "mawk", "watch", "expect", "jq", "nft", "own-tool", "find", "ssh", "git", "tsx", "nix-shell", "env2"}
+	known := []string{"sh", "bash", "dash", "zsh", "ksh93", "python3", "python3.14", "perl", "perl5.42.0", "ruby", "ruby3.4", "node", "php"}
+	others := []string{"Rscript", "bun", "bunx", "deno", "lua5.4", "luajit", "tclsh8.6", "osascript", "fish", "nu", "pwsh", "csh", "tcsh", "sed", "gsed", "make", "gmake", "awk", "gawk", "mawk", "watch", "expect", "jq", "nft", "own-tool", "find", "ssh", "git", "tsx", "nix-shell", "env2"}
 	for _, name := range slices.Concat(known, others) {
 		file(t, bin, name, "fixture")
 	}
@@ -200,10 +322,7 @@ func TestAFirstLineNamesOneOfTheKnownInterpreters(t *testing.T) {
 // The real python takes a module from the folder, but not with the options that
 // are asked for here.
 func TestAModuleIsNotTakenFromTheFolder(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("no python3 in the PATH here: it wasn't tried")
-	}
+	python := realOne(t, "python3")
 	dir := wholeDir(t)
 	file(t, dir, "platform.py", "print('of the folder')\n")
 	for option, own := range map[string]bool{"-m": true, "-um": true, "-Im": false, "-uIm": false} {
@@ -215,7 +334,7 @@ func TestAModuleIsNotTakenFromTheFolder(t *testing.T) {
 		if strings.Contains(string(out), "of the folder") != own {
 			t.Errorf("%s: %s", option, out)
 		}
-		if _, sure := scriptAt("python3", []string{option, "platform"}); sure == own {
+		if _, sure := scriptAt("python3", []string{option, "platform"}, false); sure == own {
 			t.Errorf("%s is known: %t", option, sure)
 		}
 	}
@@ -225,7 +344,7 @@ func TestAModuleIsNotTakenFromTheFolder(t *testing.T) {
 func TestEnvSetsNothingThatIsLoaded(t *testing.T) {
 	dir := wholeDir(t)
 	env, tool := "/usr/bin/env", file(t, dir, "tool", "#!/bin/sh\n")
-	for variable, clear := range map[string]bool{"A=1": true, "TZ=UTC": true, "BASH_FUNC_gh%%=() { true; }": false, "a.b=1": false, "PATH=/tmp": false, "LD_PRELOAD=./x.so": false, "BASH_ENV=x": false, "NODE_OPTIONS=x": false, "PYTHONPATH=x": false, "PERL5OPT=x": false, "RUBYOPT=x": false} {
+	for variable, clear := range map[string]bool{"A=1": true, "TZ=UTC": true, "BASH_FUNC_gh%%=() { true; }": false, "a.b=1": false, "PATH=/tmp": false, "LD_PRELOAD=./x.so": false, "BASH_ENV=x": false, "NODE_OPTIONS=x": false, "PYTHONPATH=x": false, "PERL5OPT=x": false, "RUBYOPT=x": false, "BUN_OPTIONS=x": false} {
 		files, err := Look(keywire.Request{Program: env, Argv: []string{"env", variable, tool}, Folder: dir})
 		files.Close()
 		if (err == nil) != clear {

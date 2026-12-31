@@ -2,8 +2,10 @@ import { ApiError, PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import { AuthPage, ErrorText } from "@cadenza/ui-web";
+import { keepJoin, keptJoin } from "../../app/kept.ts";
 import { useServices } from "../../app/services.tsx";
 import { JoinMember } from "./JoinMember.tsx";
+import { onNewLink } from "./newLink.ts";
 import { takeReturn } from "./returnPath.ts";
 import { cookieDropped } from "./twoAddresses.ts";
 
@@ -18,7 +20,7 @@ function said(error: unknown, invited: boolean): unknown {
 
 /**
  * /signin/email#token=…: finishes an emailed link. The token is in the fragment, so it never reaches a server
- * log; it is used once.
+ * log; it is used once. An invite link's token stays with this tab until somebody joined.
  */
 export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDone: () => void; go?: (url: string) => void }) {
   const { client } = useServices();
@@ -30,9 +32,9 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
     if (started.current) return;
     started.current = true;
     const params = new URLSearchParams(location.hash.replace(/^#/, ""));
-    const token = linkToken(location.hash);
+    const token = linkToken(location.hash) ?? keptJoin();
     const inviteToken = params.get("invite");
-    history.replaceState(null, "", "/");
+    keepJoin(token?.startsWith("cz_join_") ? token : null);
     if (inviteToken && /^[A-Za-z0-9_-]+$/.test(inviteToken)) setInvite(inviteToken);
     if (!token) {
       setError(new PlainError("This link has no sign-in code. Ask for a new link."));
@@ -48,21 +50,22 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
       else onDone();
     }, setError);
   }, [client, go, onDone]);
+  useEffect(() => onNewLink(keptJoin), []);
   if (join) return <JoinMember token={join} onDone={onDone} />;
   const newLink = invite ? `${client.baseUrl}/invite/${encodeURIComponent(invite)}` : null;
   return (
     <AuthPage title={error !== null ? "Couldn't sign you in" : "Signing you in…"}>
       <ErrorText error={said(error, invite !== null)} />
-      {error !== null &&
-        (newLink ? (
-          <a className="btn pri block auth-act" href={newLink}>
-            Request a new link
-          </a>
-        ) : (
-          <a className="btn pri block auth-act" href="/signin">
-            Back to sign in
-          </a>
-        ))}
+      {error !== null && newLink && (
+        <a className="btn pri block auth-act" href={newLink}>
+          Request a new link
+        </a>
+      )}
+      {error !== null && (
+        <a className={newLink ? "btn block auth-act" : "btn pri block auth-act"} href="/signin">
+          Back to sign in
+        </a>
+      )}
     </AuthPage>
   );
 }

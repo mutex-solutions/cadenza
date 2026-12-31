@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="same-origin">
+<meta name="referrer" content="{{.Referrer}}">
 <title>{{.Title}} · Cadenza</title>
 <style>{{.Style}}</style>
 </head>
@@ -53,6 +53,13 @@
 <p class="meta">{{.Meta}}</p>
 {{- end}}
 <p>{{.Message}}</p>
+{{- if .Quote}}
+<blockquote class="callout">
+{{- range .Quote}}
+<p>{{.}}</p>
+{{- end}}
+</blockquote>
+{{- end}}
 {{- if .Link}}
 <p><a{{if .Link.Button}} class="go" rel="noreferrer"{{end}} href="{{.Link.Href}}">{{.Link.Text}}</a></p>
 {{- end}}

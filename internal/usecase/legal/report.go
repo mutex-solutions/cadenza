@@ -135,6 +135,11 @@ type Counter struct {
 	At                                       time.Time
 	// RestoreAfter is the earliest the content may come back.
 	RestoreAfter time.Time
+	// PassedOn is whether the email with its link went out to the reporter.
+	PassedOn bool
+	// SenderShown is whether its form said that the reporter sees who sent it;
+	// kept with the link.
+	SenderShown bool
 }
 
 // NewReport validates a report from the public form. hosts are the host
@@ -212,7 +217,7 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 			WithFix("confirm the good-faith statement and your consent to jurisdiction")
 	}
 	r.Counter = &Counter{Name: in.Name, Email: in.Email, Address: in.Address, Details: in.Details, Signature: in.Signature,
-		At: now, RestoreAfter: AddBusinessDays(now, WaitBusinessDays)}
+		At: now, RestoreAfter: AddBusinessDays(now, WaitBusinessDays), SenderShown: in.SenderShown}
 	r.Status = ReportCountered
 	return nil
 }
@@ -274,6 +279,11 @@ func (r *Report) restore(now time.Time) (string, error) {
 
 // DateText is a day as every email writes it: 5 January 2027 UTC.
 func DateText(t time.Time) string { return t.UTC().Format("2 January 2006 UTC") }
+
+// CourtText tells the reporter how long a counter-noticed takedown stays down.
+func CourtText(restoreAfter time.Time) string {
+	return "Unless you tell us you went to court over it, the content can come back on or after " + DateText(restoreAfter) + "."
+}
 
 // AddBusinessDays is t plus n days, counting only Monday to Friday.
 func AddBusinessDays(t time.Time, n int) time.Time {

@@ -214,6 +214,12 @@ func TestKeyWorksWhereTheInterpreterIsNamed(t *testing.T) {
 		"#!/no/such/python3 -m":         "Name the interpreter yourself: python3 SCRIPT.",
 		"#!/usr/bin/awk -f":             "Name the interpreter yourself: awk -f SCRIPT.",
 		"#!/usr/bin/make":               "Name the interpreter yourself: make -f SCRIPT.",
+		"#!/usr/bin/sed -nf":            "Name the interpreter yourself: sed -nf SCRIPT.",
+		"#!/usr/bin/sed -n -E -f":       "Name the interpreter yourself: sed -n -E -f SCRIPT.",
+		"#!/usr/bin/env -S gawk -bf":    "Name the interpreter yourself: gawk -bf SCRIPT.",
+		"#!/usr/bin/sed -n":             "Name the interpreter yourself: INTERPRETER SCRIPT.",
+		"#!/usr/bin/awk -F: -f":         "Name the interpreter yourself: INTERPRETER SCRIPT.",
+		"#!/usr/bin/sed --posix -f":     "Name the interpreter yourself: INTERPRETER SCRIPT.",
 		"#!/usr/bin/expect":             "Name the interpreter yourself: expect SCRIPT.",
 		"#!/usr/bin/env no-such":        "Name the interpreter yourself: INTERPRETER SCRIPT.",
 		"#!/usr/bin/nice":               "Name the interpreter yourself: INTERPRETER SCRIPT.",
@@ -235,6 +241,26 @@ func TestKeyWorksWhereTheInterpreterIsNamed(t *testing.T) {
 		}
 		f.plan = w.Request{}
 		f.Unlock()
+	}
+}
+
+// The advice for a script of sed prints what the script itself would: with -n only
+// the lines that it names.
+func TestKeyAdviceKeepsTheOptionsOfAFirstLine(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.env = []string{"PATH=/usr/bin:/bin"} // where the word sed is looked for
+	dir := t.TempDir()
+	script, text := filepath.Join(dir, "tool"), filepath.Join(dir, "text")
+	must(t, os.WriteFile(text, []byte("line one\nline two\n"), 0o600))
+	for first, argv := range map[string][]string{"#!/usr/bin/sed -nf": {"sed", "-nf"}, "#!/usr/bin/sed -n -f": {"sed", "-n", "-f"}} {
+		must(t, os.WriteFile(script, []byte(first+"\n/two/p\n"), 0o700)) //nolint:gosec // a program in the test's own folder
+		if got := run(3, "use", "TOKEN", "--why", "read", "--", script, text); !strings.Contains(got, "yourself: "+strings.Join(argv, " ")+" SCRIPT.") {
+			t.Errorf("%s: %q", first, got)
+		}
+		got := run(0, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--"}, argv, []string{script, text})...)
+		if !strings.Contains(got, "line two") || strings.Contains(got, "line one") || strings.Count(got, "line two") != 1 {
+			t.Errorf("%q: %q", argv, got)
+		}
 	}
 }
 
@@ -280,7 +306,7 @@ func TestKeyAsksNothingForTooMuchToRead(t *testing.T) {
 // what works instead.
 func TestKeyAsksNothingForAnUnsureStart(t *testing.T) {
 	f, run, _ := newKeyRunner(t)
-	for word, argv := range map[string][]string{"-C": {"-C", "/", "/bin/sh"}, "PATH=/tmp": {"PATH=/tmp", "sh"}, "-S": {"-S", "sh x"}} {
+	for word, argv := range map[string][]string{"-C": {"-C", "/", "/bin/sh"}, "-S": {"-S", "sh x"}} {
 		got := run(3, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--", "/usr/bin/env"}, argv)...)
 		if !strings.Contains(got, "no key: unclear. With "+word+" ") || !strings.Contains(got, "env NAME=VALUE PROGRAM") {
 			t.Errorf("%s: %q", word, got)

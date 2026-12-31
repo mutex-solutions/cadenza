@@ -1,7 +1,8 @@
 // The settings table holds the server's own settings and, under keys of the
 // form "name:<account id>" or "name:<account id>:more", what an account keeps
 // there: synced settings, its sender name, the senders it accepted, which
-// files it opened and where they came from.
+// files it opened and where they came from. The links to counter-notices are
+// under "name:<hash>" and "name:<report id>" (store/legal.go).
 
 package sqlstore
 

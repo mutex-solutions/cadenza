@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"net/mail"
 	"net/url"
 	"strings"
@@ -142,7 +143,7 @@ func (s *Signin) CanAcceptInvites(ctx context.Context) (bool, error) {
 // the click proves the address, so the account is verified when it is made.
 // The invite page has no place to type a code, so its email has the link
 // only, and invites have their own purpose: asking to sign in never ends an
-// invite's link.
+// invite's link. Asked twice at once, it emails one link, which keeps working.
 func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) error {
 	if s.d.Invites == nil {
 		return kernel.Unavailable("invites are not available on this server")
@@ -161,13 +162,14 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) er
 		return err
 	}
 	inviteToken := strings.TrimSpace(token)
-	a := emailAttempt{purpose: CodeInvite, email: email, bindingHash: bindingHash(c.Binding), data: emailLinkData{InviteToken: inviteToken}, deliver: true}
+	a := emailAttempt{purpose: CodeInvite, email: email, bindingHash: bindingHash(c.Binding), data: emailLinkData{InviteToken: inviteToken}, deliver: true,
+		once: emailCodeResend}
 	_, err = s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
 		link := s.d.WebURL + EmailLinkPath + "#token=" + is.link + "&invite=" + url.QueryEscape(inviteToken)
 		return Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.WebURL)}
 	})
-	if kernel.Is(err, kernel.KindForbidden) {
-		return nil // over the address's allowance: the page says to check the inbox either way
+	if kernel.Is(err, kernel.KindForbidden) || errors.Is(err, errEmailedAlready) {
+		return nil // over the address's allowance, or just sent: the page says to check the inbox either way
 	}
 	return err
 }

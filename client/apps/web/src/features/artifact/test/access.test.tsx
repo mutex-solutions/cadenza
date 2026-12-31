@@ -1,10 +1,24 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { access, key, machines, openArtifact, ownView, request } from "./setup.tsx";
+import { thread } from "../../../app/test/helpers.tsx";
+import { access, key, machines, openArtifact, ownView, request, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
 const ok = () => ({ body: {} });
+
+describe("the line under the title", () => {
+  const page = (agent: string) => threadView("t1", { thread: thread("t1", { title: "Plan", kind: "page", agent }) });
+  it.each([
+    ["an agent's post", threadView("t1"), "owner"],
+    ["a page you made from a template", page(""), "owner"],
+    ["a page you made that follows the level", page(""), "follow"],
+    ["an upload", ownView("upload"), "follow"],
+  ])("says what agents see of %s", async (_, view, rule) => {
+    openArtifact(view, {}, { access: access({ rule }) });
+    expect(await screen.findByRole("button", { name: "Agents see the title" })).toBeTruthy();
+  });
+});
 
 describe("access requests", () => {
   it("shows who asks, their unchecked reason, and allows on the machine with a; Undo brings the request back", async () => {

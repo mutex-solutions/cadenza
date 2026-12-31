@@ -310,7 +310,7 @@ describe("sign-in page", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "owner@example.com" } });
     const send = screen.getByRole("button", { name: "Email me a sign-in code" }) as HTMLButtonElement;
     fireEvent.click(send);
-    expect(await screen.findByText("Accept the terms to set up this server.")).toBeTruthy();
+    expect(await screen.findByText("Accept the terms to continue.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email")).toHaveLength(0);
     fireEvent.click(terms);
     fireEvent.click(send);

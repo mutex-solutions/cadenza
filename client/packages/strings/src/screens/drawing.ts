@@ -28,6 +28,9 @@ export const drawing = {
   waitsInNote: "Your drawing waits on this device. This note was being edited somewhere else.",
   stillEdited: "This note is still being edited somewhere else. Try again in a few minutes.",
   offline: "Offline · kept on this device",
+  /** The save got no answer, and goes out again by itself. */
+  again: "Not saved yet · trying again",
+  noAnswer: "The server didn't respond. Try again.",
   lost: "Not saved",
   download: "Download your drawing",
   discard: "Discard",

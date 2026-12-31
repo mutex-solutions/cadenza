@@ -43,6 +43,12 @@ describe("spots", () => {
   });
   it("describes spots in plain words", () => {
     expect(describeSpot({ attachment: 0, block: "fix", line: 12, side: "old" }, post)).toBe("line 12 (old) of Fix");
+    expect(describeSpot({ attachment: 0, block: "fix", line: 1, side: "new", file: "web/index.ts" }, post)).toBe(
+      "line 1 of web/index.ts in Fix",
+    );
+    expect(describeSpot({ attachment: 0, block: "fix", line: 1, side: "old", file: "gone.txt" }, post)).toBe(
+      "line 1 (old) of gone.txt in Fix",
+    );
     expect(describeSpot({ attachment: 0, block: "demo", time_ms: 12_000 }, post)).toBe("0:12 in Demo");
     expect(describeSpot({ attachment: 1, x: 0.25, y: 0.5 }, post)).toBe("a spot in shot.webp");
     expect(describeSpot({ attachment: 1, x: 0.25, y: 0.5, w: 0.1, h: 0.1 }, post)).toBe("an area in shot.webp");

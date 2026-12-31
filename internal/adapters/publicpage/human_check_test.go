@@ -53,7 +53,7 @@ func TestInviteFormHasTheHumanCheck(t *testing.T) {
 	if w := c.post(c.e.BaseURL, c.csrf); w.Code != http.StatusForbidden || len(c.e.SigninMail.Sent()) != 0 {
 		t.Fatalf("accept without the token: %d", w.Code)
 	}
-	if w := c.postWith(c.e.BaseURL, c.csrf, "person"); w.Code != http.StatusOK || len(c.e.SigninMail.Sent()) != 1 {
+	if w := c.postWith(c.e.BaseURL, c.csrf, "person"); w.Code != http.StatusSeeOther || len(c.e.SigninMail.Sent()) != 1 {
 		t.Fatalf("accept with the token: %d %s", w.Code, w.Body.String())
 	}
 }

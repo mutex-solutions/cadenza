@@ -113,7 +113,7 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
         n.setFiles(files);
         for (const r of files.slice(existing.length)) if (r.type.startsWith("image/")) editor.current?.picture(r.name);
       } catch (e) {
-        throw notAdded(e, ok);
+        throw notAdded(e, ok, place.sync.getState().connection === "offline");
       } finally {
         setAttaching((c) => c - ok.length);
       }

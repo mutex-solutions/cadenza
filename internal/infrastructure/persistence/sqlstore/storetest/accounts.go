@@ -414,4 +414,37 @@ func testInviteLinks(t *testing.T, s Store) {
 	if len(links) != 0 {
 		t.Fatal("deleted admin still has links")
 	}
+	testUsedInviteLinks(t, s)
+}
+
+// testUsedInviteLinks: a link whose places are all taken leads those who
+// joined to sign-in; one that ended with places left asks for a new one.
+func testUsedInviteLinks(t *testing.T, s Store) {
+	t.Helper()
+	r := s.Account()
+	says := func(what, hash string, at time.Time, fix string) {
+		t.Helper()
+		for how, err := range map[string]error{"looked at": r.CheckInviteLink(ctx, hash, at), "used": s.Access().UseInviteLink(ctx, hash, "nobody", at)} {
+			var e *kernel.Error
+			if !errors.As(err, &e) || e.Kind != kernel.KindNotFound || e.Fix != fix {
+				t.Errorf("%s, %s: %v, want the advice %q", what, how, err, fix)
+			}
+		}
+	}
+	const maker = kernel.OwnerID("link maker")
+	must(t, r.CreateAccount(ctx, &account.Account{ID: maker, Role: account.RoleAdmin, CreatedAt: t0}))
+	const signIn, ask = "if you already joined, sign in", "ask for a new invite link"
+	end := t0.Add(time.Hour)
+	for id, people := range map[string]int64{"il_full": 1, "il_open": 2} {
+		must(t, r.CreateInviteLink(ctx, account.InviteLink{ID: id, InvitedBy: string(maker), People: people, ExpiresAt: end.UnixMilli()}, id, t0))
+		member := kernel.OwnerID("joined " + id)
+		must(t, r.CreateAccount(ctx, &account.Account{ID: member, Role: account.RoleMember, CreatedAt: t0}))
+		must(t, s.Access().UseInviteLink(ctx, id, member, t0))
+	}
+	says("no place left", "il_full", t0, signIn)
+	says("no place left, and later", "il_full", end, signIn)
+	says("ran out", "il_open", end, ask)
+	must(t, r.EndInviteLink(ctx, "il_open"))
+	says("withdrawn", "il_open", t0, ask)
+	says("never made", "il_none", t0, ask)
 }

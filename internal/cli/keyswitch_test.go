@@ -101,7 +101,15 @@ func TestKeyIsACommandOnlyWhereTheServerHasItOn(t *testing.T) {
 		{"on only here", "on", true, spec.ServerFeatures(), false},
 		{"on only there", "", true, has, true},
 		{"off here", "off", true, has, false},
-		{"another word here", "1", true, has, true},
+		{"on in other words", " Yes\n", true, has, true},
+		{"a number for on", "1", true, has, true},
+		{"a true here", "TRUE", true, has, true},
+		{"only blanks here", " \t", true, has, true},
+		{"off in large letters", "OFF", true, has, false},
+		{"off with blanks", " Off\n", true, has, false},
+		{"a number for off", "0", true, has, false},
+		{"a false here", "False", true, has, false},
+		{"a no here", "no", true, has, false},
 		{"both off", "", true, spec.ServerFeatures(), false},
 		{"a server without features", "on", true, []string{}, false},
 		{"a server that answers 404", "on", true, nil, false},
@@ -122,11 +130,28 @@ func TestKeyIsACommandOnlyWhereTheServerHasItOn(t *testing.T) {
 				if len(got.reached) != 0 || got.found || got.code != want.code || got.code == 0 || got.out != want.out || got.errOut != want.errOut {
 					t.Errorf("%q: exit %d, reached %q, said %q %q, want %q %q", args, got.code, got.reached, got.out, got.errOut, want.out, want.errOut)
 				}
-				if c.set == "off" && len(got.calls) != 0 {
+				if strings.HasPrefix(c.name, "off") && len(got.calls) != 0 {
 					t.Errorf("%q asked the server: %v", args, got.calls)
 				}
 			}
 		})
+	}
+}
+
+// A word for the switch that nobody knows is no yes and no silent no: the command
+// is refused, the server isn't asked, and the sentence names the words there are.
+func TestKeyRefusesAnUnknownWordForItsSwitch(t *testing.T) {
+	has := append(spec.ServerFeatures(), spec.FeatureAgentKeys)
+	for _, set := range []string{"offf", "of", "disabled", "2", "none", "o ff", "-", "on off", "оff", "\x1b[2Joff"} {
+		for _, args := range [][]string{{"key"}, {"key", "--help"}, {"help", "key"}, {"key", "use", "TOKEN", "--why", "read", "--", "tool"}} {
+			got := runKey(t, set, true, has, args...)
+			if got.code == 0 || got.found || len(got.reached)+len(got.calls) != 0 || !strings.Contains(got.errOut, "CADENZA_AGENT_KEYS") || !strings.Contains(got.errOut, "on or off") || strings.Contains(got.errOut, "\x1b") {
+				t.Errorf("%q, %q: exit %d, reached %q, called %q, %q", set, args, got.code, got.reached, got.calls, got.errOut)
+			}
+		}
+		if other := runKey(t, set, true, has, "--version"); other.code != 0 || other.errOut != "" {
+			t.Errorf("%q: another command says %q", set, other.errOut)
+		}
 	}
 }
 

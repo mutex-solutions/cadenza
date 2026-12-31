@@ -14,6 +14,8 @@ export function hostPosts(
   const { id, title, lang, summary_html, attachments } = post;
   if (kind !== "drawing")
     return [{ id, title, lang, summary_html, attachments, ...(staticBlocks && attachments.length ? { staticBlocks } : {}) }];
+  // What somebody wrote beside a drawing has both; the words inside it have no HTML, and in a copy no source.
+  const words = post.summary && summary_html ? { summary_html } : { summary: post.summary };
   const first = attachments[0]?.file;
   if (first?.type.startsWith("image/")) {
     return [
@@ -23,12 +25,12 @@ export function hostPosts(
         lang,
         seq: post.seq,
         attachments,
-        summary: post.summary,
+        ...words,
         drawing: true,
         notice: canEdit ? "Edit on the web" : undefined,
       },
     ];
   }
   const notice = drawingNotice(canEdit === undefined ? undefined : post.made_by?.agent);
-  return [{ id, title, lang, attachments: [], summary_html, summary: post.summary, notice }];
+  return [{ id, title, lang, attachments: [], summary_html, ...words, notice }];
 }

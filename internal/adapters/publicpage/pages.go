@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -42,7 +44,7 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`.summary{color:var(--text2);margin:0 0 1.5rem}` +
 	`img{max-width:100%;height:auto;outline:1px solid var(--line);outline-offset:-1px;border-radius:.5rem}video{display:block;max-width:100%;max-height:70vh;border-radius:.5rem}a{color:var(--link)}` +
 	`pre,code{font:.85rem/1.5 var(--mono)}pre{background:var(--surface);border:1px solid var(--line);border-radius:.6rem;` +
-	`padding:.75rem;overflow:auto;white-space:pre}.part,.slot{margin:0 0 1.75rem}` +
+	`padding:.75rem;overflow:auto;white-space:pre}blockquote{margin:1rem 0}.part,.slot{margin:0 0 1.75rem}` +
 	`.page{border-top:1px solid var(--line);margin-top:2rem}.page>h2{font-size:1.25rem;margin:1.25rem 0 1rem}summary{cursor:pointer;font-weight:600;margin:0 0 .6rem}` +
 	`.callout{background:var(--surface);border-radius:.6rem;padding:.75rem .9rem}.tone-success{color:var(--good)}` +
 	`.tone-warning{color:var(--warn)}.tone-danger{color:var(--bad)}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}` +
@@ -75,8 +77,16 @@ const style = `:root{color-scheme:light dark;--bg:#f4f4f5;--sheet:#fff;--ink:#0c
 	`border:1px solid var(--line);border-radius:.6rem;background:var(--sheet);font-size:.9375rem}` +
 	`.app .open{font-weight:600}.app .get{color:var(--muted);font-size:.875rem}`
 
-// referrerPolicy must match the page's meta tag (page.go).
+// referrerPolicy is for every page here but one with NoReferrer.
 const referrerPolicy = "same-origin"
+
+// referrer is the policy of the page's meta tag and header.
+func (v view) referrer() string {
+	if v.NoReferrer {
+		return "no-referrer"
+	}
+	return referrerPolicy
+}
 
 // Deps are what the pages need.
 type Deps struct {
@@ -84,6 +94,7 @@ type Deps struct {
 	Access   *access.Service
 	Accounts *account.Service
 	Signin   *access.Signin
+	Legal    *legal.Service
 	Log      *slog.Logger
 	// LastChange is the number of the last change every reader can have heard
 	// of; nil leaves out where a copy's page listens from.
@@ -163,11 +174,13 @@ func New(d Deps) *Pages {
 	p.mux.HandleFunc("POST /s/{slug}/accept", p.accept)
 	p.mux.HandleFunc("GET /l/{token}", p.shareLink)
 	p.mux.HandleFunc("POST /l/accept", p.acceptShareLink)
+	p.mux.HandleFunc("GET /notice/{token}", p.counterNotice)
 	p.mux.HandleFunc("GET /invites/stop", p.stopForm)
 	p.mux.HandleFunc("POST /invites/stop", p.stop)
 	p.mux.HandleFunc("POST /invites/claim", p.claim)
 	p.mux.HandleFunc("GET /invites/{token}", p.inviteForm)
 	p.mux.HandleFunc("GET /invite/{token}", p.accountInviteForm)
+	p.mux.HandleFunc("GET /invite/sent", p.accountInviteSent)
 	p.mux.HandleFunc("POST /invite/accept", p.accountInviteAccept)
 	return p
 }
@@ -183,7 +196,7 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The forms here must post with their Origin: no-referrer makes browsers
 	// send "Origin: null". same-origin still sends nothing to other sites.
 	h.Set("Referrer-Policy", referrerPolicy)
-	if strings.HasPrefix(r.URL.Path, "/p/") || strings.HasPrefix(r.URL.Path, "/s/") || strings.HasPrefix(r.URL.Path, "/l/") {
+	if slices.ContainsFunc([]string{"/p/", "/s/", "/l/", "/notice/"}, func(prefix string) bool { return strings.HasPrefix(r.URL.Path, prefix) }) {
 		h.Set("Vary", "User-Agent") // phones get Open in Cadenza
 		if wait := p.views.wait(p.clientIP(r), p.now()); wait > 0 {
 			p.tooMany(w, wait, "Try again in %d s.")

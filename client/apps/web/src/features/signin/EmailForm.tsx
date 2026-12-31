@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { looksLikeEmail } from "@cadenza/app-state";
 import type { Output } from "@cadenza/app-transport";
 import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
+import { SENT_KEY } from "../../app/kept.ts";
 import { useServices } from "../../app/services.tsx";
 import { CodeEntry } from "./CodeEntry.tsx";
 import { rememberReturn } from "./returnPath.ts";
@@ -13,6 +14,35 @@ interface Sent {
   email: string;
   attempt: string;
   resendIn: number;
+  /** When Resend comes and when the code ends, in this browser's time. */
+  resendAt: number;
+  until: number;
+  /** The terms were accepted for it: Resend says so again. */
+  accepted: boolean;
+}
+
+/** As long as a code works. */
+const SENT_TTL = 10 * 60_000;
+
+/** The code this tab waited for when it was reloaded, while it still works. */
+function keptSent(): Sent | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(SENT_KEY) ?? "null") as Sent | null;
+    const now = Date.now();
+    return v && now < v.until ? { ...v, resendIn: Math.max(0, Math.ceil((v.resendAt - now) / 1000)) } : null;
+  } catch {
+    return null; // storage blocked: nothing is kept
+  }
+}
+
+/** Keeps it for this tab only; null forgets it. */
+function keepSent(sent: Sent | null): void {
+  try {
+    if (sent) sessionStorage.setItem(SENT_KEY, JSON.stringify(sent));
+    else sessionStorage.removeItem(SENT_KEY);
+  } catch {
+    /* storage blocked: a reload starts again */
+  }
 }
 
 /**
@@ -33,8 +63,13 @@ export function EmailForm({
   const { client } = useServices();
   const [email, setEmail] = useState("");
   const [bad, setBad] = useState(false);
-  const [sent, setSent] = useState<Sent | null>(null);
-  const [accepted, setAccepted] = useState(false);
+  const [sent, setSent] = useState(keptSent);
+  const [accepted, setAccepted] = useState(sent?.accepted ?? false);
+  // Kept while the screen shows: only a reload finds it again.
+  useEffect(() => {
+    keepSent(sent);
+    return () => keepSent(null);
+  }, [sent]);
   // Counts the presses without them, so each one says so again.
   const [needTerms, setNeedTerms] = useState(0);
   const terms = legal?.terms_version;
@@ -46,7 +81,9 @@ export function EmailForm({
         body: { email: addr, turnstile, accept_terms: terms && accepted ? terms : undefined },
       });
       rememberReturn(returnTo);
-      setSent({ email: addr, attempt: out.attempt, resendIn: out.resend_in });
+      const now = Date.now();
+      const times = { resendIn: out.resend_in, resendAt: now + out.resend_in * 1000, until: now + SENT_TTL };
+      setSent({ email: addr, attempt: out.attempt, ...times, accepted });
     } finally {
       human.reset();
     }
@@ -68,6 +105,7 @@ export function EmailForm({
           submitLabel="Sign in"
           onSubmit={async (code) => {
             await client.call("email-code", { body: { attempt: sent.attempt, code } });
+            keepSent(null);
             onDone();
           }}
           onResend={() => ask(sent.email)}
@@ -89,7 +127,7 @@ export function EmailForm({
           {terms && <TermsCheck legal={legal} checked={accepted} onChange={setAccepted} />}
           {needTerms > 0 && !accepted && (
             <p key={needTerms} className="error" role="alert">
-              Accept the terms to set up this server.
+              Accept the terms to continue.
             </p>
           )}
           <ErrorText error={human.formError(send.error)} />

@@ -3,7 +3,7 @@
 import { serverNow } from "@cadenza/app-transport";
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "./accessSign.ts";
+import { ALL_AGENTS, NO_AGENT, ONLY_YOU, unreadWords } from "./accessSign.ts";
 import { isAnothers } from "./authors.ts";
 import { agentOn } from "./editing.ts";
 
@@ -21,8 +21,8 @@ export const noteWords = {
   everything: "Your agents can read notes while you write them.",
   makeOnlyYou: "Make new notes Only you",
   newNotes: "New notes",
-  onlyYou: "Only you",
-  seeTitle: TITLE_ONLY,
+  onlyYou: ONLY_YOU,
+  seeTitle: unreadWords(true),
   onlyYouHint: "Agents don't know a new note exists until you allow it.",
   seeTitleHint: "At the access level Everything, agents can read it too.",
   useOld: "Use this text",
@@ -89,7 +89,7 @@ export function accessLine(access: Access | undefined, o: { publicLink?: boolean
   const followsAll = access.rule === "follow" && !access.hidden && access.readers > 0 && !access.grants?.length;
   if (access.all_agents || access.rule === "agents" || followsAll) return ALL_AGENTS;
   if (access.rule === "machine" || access.grants?.length || access.readers > 0) return "Some agents can read this";
-  return access.hidden ? noteWords.onlyYou : TITLE_ONLY;
+  return unreadWords(!access.hidden);
 }
 
 /**

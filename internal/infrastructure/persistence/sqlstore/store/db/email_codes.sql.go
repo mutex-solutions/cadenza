@@ -63,6 +63,34 @@ func (q *Queries) CountEmailCodeFailure(ctx context.Context, arg CountEmailCodeF
 	return i, err
 }
 
+const countEmailCodesAsked = `-- name: CountEmailCodesAsked :one
+SELECT COUNT(*) FROM email_codes
+WHERE email = ?1 AND purpose = ?2 AND binding_hash = ?3 AND used_at IS NULL
+  AND data = ?4 AND created_at > ?5
+`
+
+type CountEmailCodesAskedParams struct {
+	Email       string
+	Purpose     string
+	BindingHash string
+	Data        string
+	Since       int64
+}
+
+// Whether one client asked for the same thing after a time, and that attempt is live.
+func (q *Queries) CountEmailCodesAsked(ctx context.Context, arg CountEmailCodesAskedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countEmailCodesAsked,
+		arg.Email,
+		arg.Purpose,
+		arg.BindingHash,
+		arg.Data,
+		arg.Since,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countEmailSent = `-- name: CountEmailSent :one
 UPDATE email_code_guards SET
   sent = CASE WHEN sent_since <= ?1 THEN 1 ELSE sent + 1 END,
@@ -255,6 +283,7 @@ func (q *Queries) LockEmailCodes(ctx context.Context, arg LockEmailCodesParams) 
 const retireEmailCodes = `-- name: RetireEmailCodes :exec
 UPDATE email_codes SET used_at = ?1
 WHERE email = ?2 AND purpose = ?3 AND binding_hash = ?4 AND used_at IS NULL
+  AND (data <> ?5 OR created_at <= ?6)
 `
 
 type RetireEmailCodesParams struct {
@@ -262,16 +291,21 @@ type RetireEmailCodesParams struct {
 	Email       string
 	Purpose     string
 	BindingHash string
+	Data        string
+	Since       int64
 }
 
 // Ends the live attempt of one client for this address and purpose; other
-// clients' attempts are left alone.
+// clients' attempts are left alone, and so is one for the same data from
+// after since, which CountEmailCodesAsked finds.
 func (q *Queries) RetireEmailCodes(ctx context.Context, arg RetireEmailCodesParams) error {
 	_, err := q.db.ExecContext(ctx, retireEmailCodes,
 		arg.UsedAt,
 		arg.Email,
 		arg.Purpose,
 		arg.BindingHash,
+		arg.Data,
+		arg.Since,
 	)
 	return err
 }

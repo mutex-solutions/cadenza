@@ -26,7 +26,7 @@ func pageHTML(v view) string {
 func writeStart(b *strings.Builder, v view) {
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
-		"<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"referrer\" content=\"same-origin\">\n" +
+		"<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"referrer\" content=\"" + v.referrer() + "\">\n" +
 		"<title>" + escText(v.Title) + " · Cadenza</title>\n<style>" + style + "</style>\n</head>\n<body>\n<main")
 	if v.Copy == nil {
 		b.WriteString(` class="door"`)
@@ -133,6 +133,13 @@ func writeMessage(b *strings.Builder, v view) {
 		b.WriteString("\n<p class=\"meta\">" + escText(v.Meta) + "</p>")
 	}
 	b.WriteString("\n<p>" + escText(v.Message) + "</p>")
+	if len(v.Quote) > 0 {
+		b.WriteString("\n<blockquote class=\"callout\">")
+		for _, line := range v.Quote {
+			b.WriteString("\n<p>" + escText(line) + "</p>")
+		}
+		b.WriteString("\n</blockquote>")
+	}
 	if v.Link != nil {
 		b.WriteString("\n<p><a")
 		if v.Link.Button {

@@ -118,7 +118,7 @@ func TestVariablesOfSettingsThatRunSomething(t *testing.T) {
 func TestNamesThatRunProgramsHaveNoCase(t *testing.T) {
 	for _, name := range []string{
 		"ld_preload", "Git_Ssh", "less_key", "python_token", "XDG_CONFIG_DIRS", "AWKPATH", "AWKLIBPATH", "GRADLE_USER_HOME", "ANSIBLE_CONFIG", "TF_CLI_CONFIG_FILE",
-		"RCLONE_CONFIG", "GLAB_CONFIG_DIR", "BUNDLE_APP_CONFIG", "COMPOSER", "CGO_CFLAGS_ALLOW", "CGO_LDFLAGS_ALLOW", "RCLONE_SFTP_SSH", "GOAUTH",
+		"RCLONE_CONFIG", "GLAB_CONFIG_DIR", "BUNDLE_APP_CONFIG", "COMPOSER", "CGO_CFLAGS_ALLOW", "CGO_LDFLAGS_ALLOW", "RCLONE_SFTP_SSH", "GOAUTH", "BUN_OPTIONS",
 	} {
 		if !keywire.NamesProgram(name) || keywire.VariableFits(name+"=x") {
 			t.Errorf("%s is taken", name)
