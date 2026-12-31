@@ -17,7 +17,6 @@ import {
   onSettingsSaved,
   parseSyncChoice,
   serverHas,
-  sourceId,
   stampChanges,
   syncCategory,
   syncNotifications,
@@ -45,9 +44,8 @@ import {
   stamps,
 } from "./settingsHere.ts";
 import { showsSending } from "./notificationShows.ts";
-import { ACCOUNT_KEY, SIGNED_IN } from "./kept.ts";
-import { personAt } from "./unsentStore.ts";
-import { HOME, markOf, signInAt } from "./unsentWords.ts";
+import { SIGNED_IN } from "./kept.ts";
+import { compareOwner, isNamed, ownerOf, syncSourceId, type SyncSources } from "./syncOwner.ts";
 import { followSetting, readingOtherTab } from "./otherTabs.ts";
 import { textSizePref } from "./prefs.ts";
 
@@ -71,36 +69,40 @@ interface Session {
   completed?: symbol;
   joining?: boolean;
 }
-/** The account here, the sign-in, and who that is at another source: null until somebody signs in there. */
-function owner(): string {
-  const source = choice.through && sourceId(choice.through);
-  return JSON.stringify([load(ACCOUNT_KEY), signInAt(markOf(source || HOME)), ...(source ? [personAt(source)] : [])]);
-}
+const owner = () => ownerOf(choice.through);
 /** Whether an answer hasn't been carried out everywhere yet. */
 const waits = ({ prepare, answers }: Session) => !!prepare || Object.keys(answers ?? {}).length > 0;
-/** Whether an answer waits for its person at the other source, and this browser doesn't know who is signed in there. */
-const unnamed = () => waits(session) && session.owner !== owner() && (JSON.parse(owner()) as unknown[])[2] === null;
+/** Whether sync waits for its person at the other source, and this browser doesn't know who is signed in there. */
+const unnamed = () => !!session.owner && compareOwner(session.owner, owner()) === "nobody";
 const current = (start: Session) => session === start && start.signed === load(SIGNED_IN) && (!start.owner || start.owner === owner());
+type Stored = Pick<Session, "answers" | "prepare" | "owner" | "later">;
 function resume(): Session {
-  const stored = loadJSON<{ pending?: Pick<Session, "answers" | "prepare" | "owner" | "later"> }>(CHOICE)?.pending;
+  const kept = loadJSON<{ owner?: string; pending?: Stored }>(CHOICE);
+  const stored: Stored = { ...kept?.pending, owner: kept?.owner ?? kept?.pending?.owner };
+  // Another tab may have changed it, and this one not have heard yet.
+  if (kept) choice = parseSyncChoice(load(CHOICE));
   const signed = load(SIGNED_IN);
+  const here = owner();
   let moved = false;
-  if (stored?.owner && stored.owner !== owner()) {
-    const [account, , person] = JSON.parse(stored.owner) as unknown[];
-    const [accountNow, , personNow] = JSON.parse(owner()) as unknown[];
-    if (account !== accountNow) return { signed, owner: stored.owner };
-    // Nobody is signed in at the source yet: the answer waits, and nothing syncs.
-    if (personNow === null) return waits(stored) ? { ...stored, signed } : { later: stored.later, signed };
-    if (person !== personNow) {
+  if (stored.owner && stored.owner !== here) {
+    const now = compareOwner(stored.owner, here);
+    if (now === "other account") return { signed, owner: stored.owner };
+    // Nobody is signed in at the source yet: nothing syncs, and an answer waits.
+    if (now === "nobody") return { ...stored, signed };
+    if (now === "someone else") {
       // Someone else's settings are there: whose to use is asked again.
       choice = { ...choice, joined: false };
       remember({});
       return { signed };
     }
-    stored.owner = owner();
+    stored.owner = here;
+    moved = true;
+  } else if (!stored.owner && choice.joined && isNamed(here)) {
+    // Kept by a version that didn't say whose it is: it is taken for the person's who is there.
+    stored.owner = here;
     moved = true;
   }
-  if (stored?.answers && "sources" in stored.answers) {
+  if (stored.answers && "sources" in stored.answers) {
     delete stored.answers.sources;
     moved = true;
   }
@@ -110,7 +112,7 @@ function resume(): Session {
 function remember(start = session) {
   const { answers, prepare, owner, later } = start;
   const pending = waits(start) || later?.length ? { answers, prepare, owner, later } : undefined;
-  save(CHOICE, JSON.stringify({ ...choice, pending }));
+  save(CHOICE, JSON.stringify({ ...choice, owner, pending }));
 }
 let session: Session = resume();
 let last = Number(load(LAST) ?? 0);
@@ -157,18 +159,11 @@ async function hasCategory(c: Category, via: Client, start?: Session) {
   return false;
 }
 
-/** The other sources this browser is signed in to, as sync needs them. */
-export interface SyncSources {
-  subscribe(f: () => void): () => void;
-  getState(): { sources: { source: { id: string; url: string } }[] };
-  scope(id: string): { client: Client } | undefined;
-}
-
 /** The client of the source synced through: this server's own, or none while this browser isn't signed in to it. */
 export function syncClient(home: Client, sources: SyncSources, through = choice.through): Client | null {
   if (!through) return home;
-  const v = sources.getState().sources.find((s) => s.source.url === through);
-  return (v && sources.scope(v.source.id)?.client) ?? null;
+  const id = syncSourceId(through, sources);
+  return (id && sources.scope(id)?.client) || null;
 }
 
 const CATEGORIES: Category[] = ["appearance", "notifications", "notes"];
@@ -262,15 +257,18 @@ function sendPrefs(via: Client | null) {
  * it joins at once.
  */
 export async function turnOn(home: Client, via: Client, through = choice.through): Promise<boolean> {
-  const first = !choice.joined || choice.through !== through;
   const start = session;
+  const who = ownerOf(through);
+  const first = !choice.joined || choice.through !== through || (!!start.owner && start.owner !== who);
+  // Whose settings synced until now doesn't matter: this starts anew, for the person who is there.
+  const still = () => session === start && start.signed === load(SIGNED_IN) && who === ownerOf(through);
   for (const [category, local] of await localValues(home, via)) {
-    if (!current(start)) return false;
+    if (!still()) return false;
     const remote = await fetchSynced(via, category);
-    if (!current(start)) return false;
+    if (!still()) return false;
     if (asksWhose(first, local, remote)) return true;
   }
-  if (current(start)) await join(home, via, undefined, undefined, undefined, through);
+  if (still()) await join(home, via, undefined, undefined, undefined, through);
   return false;
 }
 
@@ -281,12 +279,13 @@ export async function turnOn(home: Client, via: Client, through = choice.through
  */
 export async function addCategory(home: Client, via: Client | null, added: Category): Promise<boolean> {
   // An earlier answer that still waits comes first: joining prepares only the added category.
-  if (waits(session) || !via || (session.later?.length && session.later[0] !== added)) {
+  if (waits(session) || unnamed() || !via || (session.later?.length && session.later[0] !== added)) {
     if (!session.later?.includes(added)) askLater([...(session.later ?? []), added]);
     if (!via || !(await syncNow(home, via)) || session.later?.[0] !== added) return false;
   }
   dropLater(added);
   const start = session;
+  if (!current(start)) return false;
   for (const [category, local] of await localValues(home, via, [added])) {
     if (asksWhose(false, local, await fetchSynced(via, category))) return session === start;
   }
@@ -377,7 +376,9 @@ async function localValues(client: Client, via: Client, of = CATEGORIES.filter(w
  * synced through is signed in again.
  */
 export function startSettingsSync(client: Client, sources: SyncSources): () => void {
+  let reachable = syncClient(client, sources);
   if (!current(session) || (!session.answers && !session.prepare)) session = resume();
+  let person = owner();
   before = appearanceValues();
   notesBefore = noteValues();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -386,15 +387,15 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
     clearTimeout(timer);
     timer = setTimeout(() => void now(), 1500);
   };
-  let reachable = syncClient(client, sources);
   const followChoice = () => {
     reachable = syncClient(client, sources);
+    person = owner();
   };
   listeners.add(followChoice);
   const offSources = sources.subscribe(() => {
-    const was = reachable;
-    reachable = syncClient(client, sources);
-    if (reachable !== was) {
+    const [was, before] = [reachable, person];
+    followChoice();
+    if (reachable !== was || person !== before) {
       session = resume();
       changed();
       if (reachable) soon();
@@ -443,9 +444,11 @@ export function setSyncChoice(next: SyncChoice) {
       ? Object.fromEntries(Object.entries(session.answers).filter(([k]) => next.categories.includes(k as Category)))
       : undefined;
   const { prepare, later } = session;
+  // Still the same choice, so still the same person's.
+  const same = next.joined && choice.through === next.through;
   session = stays
     ? { later, answers, owner: session.owner, prepare: prepare?.added && !next.categories.includes(prepare.added) ? undefined : prepare }
-    : {};
+    : { owner: same ? session.owner : undefined };
   session.signed = load(SIGNED_IN);
   choice = next;
   remember();

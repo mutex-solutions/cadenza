@@ -126,7 +126,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   });
   // Chosen while an earlier answer waited: its question comes now, one at a time.
   const { run: runAdd, busy: addBusy } = add;
-  const next = settled && via && !asking && !adding && !addBusy ? later[0] : undefined;
+  const next = settled && via && !unnamed && !asking && !adding && !addBusy ? later[0] : undefined;
   useEffect(() => {
     if (next) void runAdd(next);
   }, [next, runAdd]);
