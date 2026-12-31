@@ -141,7 +141,7 @@ export const LIBRARY_ROWS: readonly LibraryItem[] = [
     access: { mode: "machine", machine: "macbook", grants: 2, first_grant: "codex", usual: false },
   }),
   made("Incident review: slow checkout on 9 December", "incident", "codex 1b9e shop-api", day(12, 10, 11), {
-    access: { mode: "only_you", grants: 0, usual: false },
+    access: { mode: "only_you", grants: 0, title_only: false, usual: false },
   }),
   own("Contract with the agency", day(12, 9, 9), { ...note(2), invited: 1 }),
   made("Design review: empty states across the app", "design-review", "claude-code d05b shop-web", day(12, 8, 14), {

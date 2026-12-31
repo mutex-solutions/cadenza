@@ -109,6 +109,11 @@ describe("access words", () => {
     expect(ruleLabel({ ...listed, hidden: true }, 4, names, true)).toBe("Only you");
     expect(ruleLabel({ ...listed, rule: "owner" }, 4, names, true)).toBe("Agents see the title");
   });
+  it("says that the others see the title of what an agent made and only you read", () => {
+    expect(ruleLabel({ rule: "owner", hidden: false }, 2, names)).toBe("Agents see the title");
+    expect(ruleLabel({ rule: "owner", hidden: true }, 2, names)).toBe("Only you");
+    expect(ruleLabel({ rule: "follow", hidden: true }, 4, names)).toBe("Only you");
+  });
   it("says no agent sees an unpublished artifact, whatever its rule allows", () => {
     for (const rule of ["follow", "owner", "agents"])
       expect(ruleLabel({ rule, hidden: false, unpublished: true }, 4, names, true)).toBe("Hidden from agents");

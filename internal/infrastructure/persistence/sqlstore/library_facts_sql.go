@@ -115,8 +115,9 @@ AND (l.ends_at = 0 OR l.ends_at > ` + now + `) AND l.id NOT IN (` + slugsDownSQL
 // onlyYou is whether nobody but the owner can open the artifact or let
 // themselves in, which is what its sign of one person says (rowAccess in
 // usecase/library and seeOf in the apps): no agent, nobody it is opened to or
-// who is invited, no open link, no copy that stands, no open page. The owner's own work whose title agents see is not it. No subquery
-// names a column of t: SQLite would run it once a row.
+// who is invited, no open link, no copy that stands, no open page. Work whose
+// title agents see is not it. No subquery names a column of t: SQLite would
+// run it once a row.
 func (b *sqlBuilder) onlyYou(owner string, now int64) string {
 	of := func(alias string) string { return alias + ".owner_id = " + b.same(owner) }
 	return "(" + factAuthor + " <> '" + permissiondomain.AuthorShared + "'" +
@@ -126,9 +127,7 @@ func (b *sqlBuilder) onlyYou(owner string, now int64) string {
 		" AND t.id NOT IN (SELECT sp.artifact_id FROM share_people sp WHERE " + of("sp") + " AND " + InvitedSQL(b.same(now)) + ")" +
 		" AND t.id NOT IN (SELECT l.artifact_id FROM share_links l WHERE " + of("l") +
 		" AND (" + InvitedLinkSQL(b.same(now)) + " OR " + OpenLinkSQL(b.same(now)) + "))" +
-		" AND (t.unpublished OR (t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
+		" AND (t.unpublished OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
 		" AND aa.hidden <> 0 AND aa.rule NOT IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "'))" +
-		" OR " + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
-		" AND aa.rule = '" + permissiondomain.RuleOwnerOnly + "'))" +
 		" AND t.id NOT IN (SELECT g.artifact_id FROM grants g WHERE " + of("g") + ")))"
 }

@@ -67,7 +67,7 @@ describe("FilterSheet", () => {
   it("offers no names with one agent, and neither filter where no server knows them", async () => {
     await setup(EMPTY_FILTER, servers(["codex"]));
     expect(screen.queryByRole("radio", { name: /, agent$/ })).toBeNull();
-    expect(names("switch")[0]).toBe("Only you, No one else can open it");
+    expect(names("switch")[0]).toBe("Only you, No one else can open it or see its title");
     await screen.unmount();
     await setup(EMPTY_FILTER, servers(undefined));
     expect(screen.queryByRole("switch", { name: /^Only you/ })).toBeNull();

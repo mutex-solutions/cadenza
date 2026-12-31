@@ -260,7 +260,7 @@ describe("reading an artifact", () => {
   });
 
   it("shows who can read it when that isn't the level", async () => {
-    openArtifact(undefined, {}, { access: access({ rule: "owner" }) });
+    openArtifact(undefined, {}, { access: access({ rule: "owner", hidden: true }) });
     expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
   });
 
