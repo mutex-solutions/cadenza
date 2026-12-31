@@ -6,6 +6,7 @@ import { NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
 import { fileSaid } from "./keptFiles.ts";
 import { lostLines } from "./noteEdits.ts";
+import { bothChanged } from "./noteMerge.ts";
 import { mergeStrip } from "./noteWords.ts";
 import { triedBody, wasTried } from "./noteSave.ts";
 import type { NoteHoldState, OldDraft } from "./noteHoldState.ts";
@@ -108,22 +109,28 @@ export function begunBody({ draft }: NoteNow, { draftId, newId, unanswered, unan
   return !draftId && draft?.live && draft.id === newId && !unansweredFirst ? unanswered?.body : undefined;
 }
 
-/** The text of a version. */
-const bodyOf = (view: ThreadView, version: number): string => view.posts.find((p) => p.seq === version)?.summary ?? "";
+/** The text and the files of a version. */
+const versionOf = (view: ThreadView, version: number): DraftText =>
+  latestOf({ ...view, posts: view.posts.filter((p) => p.seq === version) }).text;
+
+const inBoth = (a: DraftText, b: DraftText) => a.files.filter((f) => b.files.some((x) => fileSaid(x) === fileSaid(f)));
 
 /** A refused save reads and goes out again at once. A change long after the version is somebody who saw these words. */
 const AT_ONCE_MS = 60_000;
 
 /**
- * Whether lines of `mine`, the last text saved here, are now only in the version that was kept when the other side's
- * save met it: `after` doesn't have them. before: the version mine was saved on.
+ * Whether lines or a file of `mine`, the last text saved here, are now only in the version that was kept when the other
+ * side's save met it: `after` doesn't have them. before: the version mine was saved on.
  */
 function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: DraftText): boolean {
   const { view, version, draft } = now;
-  if (version <= before || !draft || !isUnkept(now) || bodyOf(view, version) !== mine.body) return false;
+  const saved = versionOf(view, version);
+  if (version <= before || !draft || !isUnkept(now) || saved.body !== mine.body) return false;
   const kept = view.posts.find((p) => p.seq === version)?.created_at ?? 0;
   if (draft.updated_at - kept > AT_ONCE_MS) return false;
-  const still = new Set([...bodyOf(view, before).split("\n"), ...after.body.split("\n")]);
+  const old = versionOf(view, before);
+  if (bothChanged(old.files, inBoth(saved, mine), after.files)) return true;
+  const still = new Set([...old.body.split("\n"), ...after.body.split("\n")]);
   return mine.body.split("\n").some((line) => line.trim() && !still.has(line));
 }
 
@@ -131,6 +138,7 @@ function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: Draf
 function lostEdit(base: DraftText, arrived: DraftText, mine: DraftText, after: DraftText): boolean {
   const title = arrived.title.normalize();
   if (title && title !== base.title.normalize() && title === mine.title.normalize() && title !== after.title.normalize()) return true;
+  if (bothChanged(base.files, inBoth(arrived, mine), after.files)) return true;
   if (arrived.body === base.body || arrived.body === after.body || mine.body === after.body) return false;
   return lostLines(base.body, arrived.body, mine.body, after.body);
 }

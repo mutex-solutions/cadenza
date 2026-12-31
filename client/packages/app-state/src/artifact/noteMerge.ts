@@ -156,9 +156,17 @@ function putBack(out: number[], mine: number[], texts: string[], addedPics: File
 /**
  * The same for a whole note: the title as one value, the text by line, the files by name. keepTheirs is for a text
  * of theirs that is in no version: nothing else would hold the lines mine replace, so they stay, a title as a line.
- * arrived: the body of a save of mine that got no answer, when a version shows that it arrived.
+ * arrived: the body of a save of mine that got no answer, when a version shows that it arrived. own: the files of such
+ * saves; theirs with one of them did not change it.
  */
-export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false, arrived?: string): NoteMerge {
+export function mergeNote(
+  base: DraftText,
+  mine: DraftText,
+  theirs: DraftText,
+  keepTheirs = false,
+  arrived?: string,
+  own: FileRef[] = [],
+): NoteMerge {
   const local = nameAdditions(base, mine, theirs);
   const added = theirs.files.filter((f) => !base.files.some((b) => b.name === f.name));
   const body = mergeLines(base.body, local.body, theirs.body, keepTheirs, arrived, added);
@@ -171,8 +179,19 @@ export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, k
       body: theirTitle + body.text,
       files: mergeFiles(base.files, local.files, theirs.files),
     },
-    clashes: body.clashes + (titleClash ? 1 : 0),
+    clashes: body.clashes + (titleClash ? 1 : 0) + (bothChanged(base.files, mine.files, theirs.files, own) ? 1 : 0),
   };
+}
+
+/** Whether a file of the base has other bytes in both, and not the same. Under its name there is room for only one. */
+export function bothChanged(base: FileRef[], mine: FileRef[], theirs: FileRef[], own: FileRef[] = []): boolean {
+  const hash = (files: FileRef[], name: string) => files.find((f) => f.name === name)?.sha256;
+  return mine.some(({ name, sha256 }) => {
+    const was = hash(base, name);
+    const other = hash(theirs, name);
+    if (!was || !other || was === sha256 || was === other || sha256 === other) return false;
+    return !own.some((f) => f.name === name && f.sha256 === other);
+  });
 }
 
 function mergeFiles(base: FileRef[], mine: FileRef[], theirs: FileRef[]): FileRef[] {
