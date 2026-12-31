@@ -73,6 +73,9 @@ func TestTheScriptThatIsLookedAtIsTheOneThatRuns(t *testing.T) {
 			if err != nil {
 				t.Skipf("no %s in the PATH here: it wasn't tried", c.name)
 			}
+			if head, _ := os.ReadFile(installed); strings.HasPrefix(string(head), "#!") {
+				t.Skipf("%s is a script that looks for %s, as pyenv and rbenv put there: it wasn't tried", installed, c.name)
+			}
 			runsItself(t, installed, c.letters, c.body)
 		})
 	}
