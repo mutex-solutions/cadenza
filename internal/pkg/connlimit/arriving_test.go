@@ -51,6 +51,8 @@ func uploads(t *testing.T, test func(send func(size int) net.Conn, read <-chan g
 				t.Fatal(err)
 			}
 			made++
+			// The server has to have the request: of too many connections without one it ends the first.
+			synctest.Wait()
 			return c
 		}, read)
 		synctest.Wait()
