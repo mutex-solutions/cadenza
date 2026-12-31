@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { titleFits } from "@cadenza/app-transport";
 import type { AccessRequest, QuestionView, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import { decisionMessage, expiresIn, grantLabel, openRequestsFor, ruleLabel, type Names } from "./access.ts";
 import { answerSummary, artifactCards } from "./cards.ts";
@@ -272,6 +273,20 @@ describe("uploads", () => {
     expect(uploadTitle(["a.pdf"])).toBe("a.pdf");
     expect(uploadTitle(["a.pdf", "b.png", "c.png"])).toBe("a.pdf and 2 more");
     expect(uploadTitle([])).toBe("Upload");
+  });
+  it("cuts a title that is too long, keeping its ending and whole letters", () => {
+    expect(uploadTitle([`${"a".repeat(196)}.txt`])).toBe(`${"a".repeat(196)}.txt`);
+    expect(uploadTitle([`${"a".repeat(200)}.txt`])).toBe(`${"a".repeat(196)}.txt`);
+    expect(uploadTitle([`${"a".repeat(300)}.jpg`])).toBe("a".repeat(200));
+    expect(uploadTitle(["b".repeat(300)])).toBe("b".repeat(200));
+    expect(uploadTitle([`${"a".repeat(200)}.txt`, "b", "c"])).toBe(`${"a".repeat(185)}.txt and 2 more`);
+    const family = "👨\u200d👩\u200d👧\u200d👦";
+    for (const one of ["e\u0323\u0302", "x\u0301", family]) {
+      const title = uploadTitle([`${one.repeat(250)}.txt`]);
+      expect(title.endsWith(".txt")).toBe(true);
+      expect(title.slice(0, -4).replaceAll(one.normalize(), "")).toBe("");
+      expect(titleFits(title, 200)).toBe(true);
+    }
   });
   it("titles a picture without its ending, which is often the old one", () => {
     expect(uploadTitle(["IMG_0005.JPG"])).toBe("IMG_0005");

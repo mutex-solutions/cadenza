@@ -1,4 +1,4 @@
-import { PlainError } from "@cadenza/app-transport";
+import { clipNameTitle, PlainError } from "@cadenza/app-transport";
 /**
  * Upload checks before sending: the secret file names the server refuses (internal/media/secretname.go, the same
  * rule, tested with the same names) and its size limits (internal/media). The server checks again.
@@ -123,11 +123,16 @@ export function fileKind(file: { name: string; type: string }): string {
 
 const PICTURE_ENDING = /(\S\s*)\.(?:png|jpe?g|webp|heic|heif|avif|gif|bmp|tiff?|svg|excalidraw)$/i;
 
+/** The longest title the server takes, in characters (internal/usecase/library). */
+const MAX_TITLE = 200;
+
 /**
  * The default name of an upload: its file, or "a.pdf and 2 more". Pictures and drawings go without their last
  * extension. A picture may still have the extension it had before conversion.
+ * A name that is too long for a title is cut before its ending.
  */
 export function uploadTitle(names: string[]): string {
   const first = names[0]?.normalize().replace(PICTURE_ENDING, "$1") ?? "Upload";
-  return names.length > 1 ? `${first} and ${names.length - 1} more` : first;
+  const more = names.length > 1 ? ` and ${names.length - 1} more` : "";
+  return clipNameTitle(first, MAX_TITLE - more.length) + more;
 }

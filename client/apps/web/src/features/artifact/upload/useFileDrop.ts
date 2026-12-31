@@ -4,11 +4,19 @@ function filesOf(list: FileList | null | undefined): File[] {
   return list ? [...list] : [];
 }
 
+/** Of what is dropped the files, without the folders: a browser lists a folder as a file that can't be read. */
+function withoutFolders({ items, files }: DataTransfer): File[] {
+  const dropped = [...(items ?? [])].filter((i) => i.kind === "file");
+  if (!dropped.some((i) => i.webkitGetAsEntry?.()?.isDirectory)) return filesOf(files);
+  return dropped.flatMap((i) => (i.webkitGetAsEntry()?.isDirectory ? [] : (i.getAsFile() ?? [])));
+}
+
 /**
  * Drop or paste files anywhere to upload them; pasting into a field still pastes text. Returns whether files are
  * being dragged over the window. With pastes off, what is pasted stays with the field it is pasted into.
+ * onFolder hears that a folder was dropped, which is then not among the files.
  */
-export function useFileDrop(onFiles: (files: File[]) => void, pastes = true): boolean {
+export function useFileDrop(onFiles: (files: File[]) => void, pastes = true, onFolder?: () => void): boolean {
   const [over, setOver] = useState(false);
   useEffect(() => {
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
@@ -28,7 +36,9 @@ export function useFileDrop(onFiles: (files: File[]) => void, pastes = true): bo
       // The page took them, as a canvas does with a picture.
       if (e.defaultPrevented) return;
       e.preventDefault();
-      const files = filesOf(e.dataTransfer?.files);
+      const all = filesOf(e.dataTransfer?.files);
+      const files = onFolder && e.dataTransfer ? withoutFolders(e.dataTransfer) : all;
+      if (files.length < all.length) onFolder?.();
       if (files.length) onFiles(files);
     };
     const paste = (e: ClipboardEvent) => {
@@ -48,6 +58,6 @@ export function useFileDrop(onFiles: (files: File[]) => void, pastes = true): bo
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [onFiles, pastes]);
+  }, [onFiles, pastes, onFolder]);
   return over;
 }

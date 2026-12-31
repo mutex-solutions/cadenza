@@ -68,6 +68,12 @@ type UncheckedStore interface {
 	DeleteStaged(ctx context.Context, uploadID string) error
 }
 
+// ProofKeeper is a BlobStore that knows every upload that brought a file's
+// bytes, not only the latest, for as long as one can be confirmed.
+type ProofKeeper interface {
+	HasUpload(ctx context.Context, sha256, uploadID string) (bool, error)
+}
+
 // Quota refuses new files over an account's storage limit (package account).
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
