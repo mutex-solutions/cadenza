@@ -346,6 +346,20 @@ describe("SettingsSyncSection: the source to sync through", () => {
     made.services.sources.stop();
   });
 
+  it("stores the settings also when the page asks before settings sync has started", async () => {
+    syncThrough("", true);
+    const { services, f } = server();
+    const view = renderWith(<SettingsSyncSection say={() => {}} />, services);
+    const stop = startSettingsSync(services.client, services.sources);
+    try {
+      await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/notifications")).toHaveLength(1));
+      expect(await screen.findByText(/Synced through .* just now/)).toBeTruthy();
+    } finally {
+      stop();
+      view.unmount();
+    }
+  });
+
   it("pauses, and says how to go on, while this browser is signed out of the source", () => {
     setSyncChoice({ ...SYNC_OFF, on: true, joined: true, through: WORK });
     const made = withWork(false);

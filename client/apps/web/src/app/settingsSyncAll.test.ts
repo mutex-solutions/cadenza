@@ -789,3 +789,48 @@ describe("a category turned on while an answer waits", () => {
     expect(pending()).toBeUndefined();
   });
 });
+
+it("takes No names from the source over Everything it only finds on this server, and never sends that", async () => {
+  vi.useFakeTimers({ now: 10_000 });
+  const { at, services } = server({ notifications: {} });
+  const { client, sources } = services;
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(client, sources);
+  await vi.advanceTimersByTimeAsync(0);
+  // A second look, as the page gets the focus again.
+  const look = async (now: number) => {
+    vi.setSystemTime(now);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  await look(11_000);
+  at.kept.notifications = { shows: { v: "nothing", t: 20_000 }, private_titles: { v: true, t: 20_000 } };
+  at.prefs = { ...at.prefs, shows: "everything", private_titles: false };
+  await look(30_000);
+  expect(at.prefs).toMatchObject({ shows: "nothing", private_titles: true });
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing", t: 20_000 }, private_titles: { v: true, t: 20_000 } });
+});
+
+it("keeps No names it only finds on this server when an older Everything reaches the source afterwards", async () => {
+  vi.useFakeTimers({ now: 10_000 });
+  const { at, services } = server({ notifications: {} });
+  setSyncChoice({ ...only("notifications"), joined: true });
+  stop = startSettingsSync(services.client, services.sources);
+  await vi.advanceTimersByTimeAsync(0);
+  const look = async (now: number) => {
+    vi.setSystemTime(now);
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  await look(11_000);
+  // Another app of this server, which doesn't sync, shows less.
+  at.prefs = { ...at.prefs, shows: "nothing", private_titles: true };
+  await look(30_000);
+  // Chosen on another device before that, and only now it gets through. The source keeps the newer one.
+  const kept = at.kept.notifications;
+  for (const [k, v] of Object.entries({ shows: "everything", private_titles: false }))
+    if ((kept[k]?.t ?? -1) < 20_000) kept[k] = { v, t: 20_000 };
+  await look(40_000);
+  expect(at.prefs).toMatchObject({ shows: "nothing", private_titles: true });
+  expect(at.kept.notifications).toMatchObject({ shows: { v: "nothing" }, private_titles: { v: true } });
+});

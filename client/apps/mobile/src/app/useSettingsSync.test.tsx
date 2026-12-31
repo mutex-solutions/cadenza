@@ -50,7 +50,8 @@ function fakeServer(held: Record<string, Doc> = {}, features: string[] = []) {
     if (name === "notification-settings-set") return (prefs = opts?.body as typeof prefs);
     return undefined;
   });
-  return { call, docs, sent, who, prefs: () => prefs };
+  const set = (change: Partial<typeof PREFS>) => void (prefs = { ...prefs, ...change });
+  return { call, docs, sent, who, set, prefs: () => prefs };
 }
 
 const home: Source = { id: "home:7380", name: "Home", url: "http://home:7380", addedAt: 0 };
@@ -447,6 +448,42 @@ describe("useSettingsSync", () => {
     });
     await act(() => ref.current!.syncNow());
     expect(server.docs.appearance!.appearance?.v).toBe("dark");
+    await view.unmount();
+  });
+
+  it("never sends Everything it only finds on the server over No names", async () => {
+    const server = fakeServer();
+    const { ref, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["notifications"])));
+    await act(() => ref.current!.syncNow());
+    const t = Date.now() - 1000;
+    server.docs.notifications!.private_titles = { v: true, t, by: "laptop" };
+    // Another app of this server, which doesn't sync, shows more.
+    server.set({ private_titles: false });
+    await act(() => ref.current!.syncNow());
+    expect(server.docs.notifications!.private_titles).toEqual({ v: true, t, by: "laptop" });
+    expect(server.prefs().private_titles).toBe(true);
+    await view.unmount();
+  });
+
+  it("keeps No names it only finds on the server when an older Everything reaches the source afterwards", async () => {
+    const server = fakeServer();
+    server.set({ private_titles: false });
+    const { ref, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["notifications"])));
+    await act(() => ref.current!.syncNow());
+    const older = Date.now() - 1000;
+    // Another app of this server, which doesn't sync, shows less.
+    server.set({ private_titles: true });
+    await act(() => ref.current!.syncNow());
+    // Chosen on another device before that, and only now it gets through. The source keeps the newer one.
+    const kept = server.docs.notifications!;
+    if (kept.private_titles!.t < older) kept.private_titles = { v: false, t: older, by: "laptop" };
+    await act(() => ref.current!.syncNow());
+    expect(server.prefs().private_titles).toBe(true);
+    expect(kept.private_titles!.v).toBe(true);
     await view.unmount();
   });
 

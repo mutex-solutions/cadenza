@@ -162,6 +162,34 @@ test("a choice made while the source answers stays, on the page and on the serve
   await expect(page.getByRole("radio", { name: /^Everything/ })).toBeChecked();
 });
 
+test("No names from another device stays when this browser finds Everything on its server", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await firstBrowser(browser);
+  await openNotifications(page);
+  await page.goto("about:blank");
+  // While this browser is away: No names on the device that syncs, and Everything on one that doesn't.
+  const t = Date.now();
+  const settings = { shows: { v: "nothing", t }, private_titles: { v: true, t } };
+  await owner.client.call("synced-settings-merge", { params: { category: "notifications" }, body: { settings } });
+  const { shows_rev } = await prefs();
+  await owner.client.call("notification-settings-change", { body: { shows: "everything", shows_rev } });
+  await openNotifications(page);
+  await expect(page.getByRole("radio", { name: /^No names/ })).toBeChecked();
+  expect((await prefs()).shows).toBe("nothing");
+  expect(await synced("notifications")).toMatchObject({ shows: { v: "nothing" }, private_titles: { v: true } });
+});
+
+test("sync asked for on the way back to the page stores this browser's settings, also after a reload", async ({ browser }) => {
+  const page = await openBrowser(browser, "/");
+  // What ticking "Settings sync" while adding a server leaves for the page that opens next.
+  await page.evaluate(() => localStorage.setItem("cadenza.settings-sync", JSON.stringify({ on: true, through: "", joined: false })));
+  await page.goto("/settings/sync");
+  await expect(page.getByText(/Synced through .* just now/)).toBeVisible(slow);
+  expect(await synced("appearance")).toHaveProperty("appearance");
+  await page.reload();
+  await expect(syncSwitch(page)).toBeChecked();
+});
+
 for (const [name, leave] of [
   ["stays open", async () => undefined],
   ["is closed right after", (page: Page) => page.close()],
