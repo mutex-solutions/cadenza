@@ -1,5 +1,5 @@
 // The app owns Save and navigation. Only the canvas and export know about the editor package.
-import { useRef, useLayoutEffect, useEffect, useReducer, useState, useCallback } from "react";
+import { useRef, useLayoutEffect, useEffect, useEffectEvent, useReducer, useState, useCallback } from "react";
 import { LinkDialog } from "./LinkDialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import { composing, Icon } from "@cadenza/ui-web";
@@ -22,9 +22,10 @@ const text = S.drawing;
 function saveStatus(s: Session) {
   if (s.lost) return text.lost;
   if (s.conflict) return text.dirty;
-  if (s.busy) return s.slow ? text.slow : text.saving;
+  if (s.busy && !s.again) return s.slow ? text.slow : text.saving;
   if (s.draft.waits) return text.waits;
   if (s.offline) return text.offline;
+  if (s.again) return text.again;
   if (!s.draft.id && !s.start.insert) return text.dirtyNew;
   if (s.dirty || !s.draft.version) return text.dirty;
   return `${text.saved} ${s.draft.version}`;
@@ -62,7 +63,7 @@ export default function DrawingEditor({
     // One for a note goes in on Done: the person may be drawing on.
     if (!s.resume && !s.start.insert) void s.save();
   }, [s]);
-  useRetryWhenBack(s.offline, sendAgain);
+  useRetryWhenBack(s.offline || s.again, sendAgain);
   const [held, setHeld] = useState(false);
   useEffect(
     () =>
@@ -74,8 +75,20 @@ export default function DrawingEditor({
       }),
     [s, slot, claim],
   );
+  const gone = useLeaving(s, notify);
+  // Done pressed again while a save hangs closes the editor: the first press must not close, and go somewhere, once more.
+  const leave: typeof close = (...to) => {
+    if (gone.current) return;
+    gone.current = true;
+    close(...to);
+  };
+  const toStored = useEffectEvent((id: string) => leave(id));
   useEffect(() => {
     if (!held || engine) return;
+    if (s.became) {
+      toStored(s.became);
+      return;
+    }
     const request = new AbortController();
     Promise.all([loadDrawing(request.signal), s.open(request.signal)]).then(
       ([e]) => {
@@ -90,13 +103,6 @@ export default function DrawingEditor({
     );
     return () => request.abort();
   }, [s, held, attempt, engine]);
-  const gone = useLeaving(s, notify);
-  // Done pressed again while a save hangs closes the editor: the first press must not close, and go somewhere, once more.
-  const leave: typeof close = (...to) => {
-    if (gone.current) return;
-    gone.current = true;
-    close(...to);
-  };
   const { draft: d, conflict: c } = s;
   const leaving = useAskLeaving({
     loses: () => s.loses(),
@@ -127,7 +133,7 @@ export default function DrawingEditor({
       return;
     }
     if ((await s.save(true)) && !s.dirty) leave(s.draft.id, share);
-    else if (!share && (s.offline || s.draft.waits) && !s.error && s.safe) leave(s.draft.id);
+    else if (!share && (s.offline || s.again || s.draft.waits) && !s.error && s.safe) leave(s.draft.id);
     else await orAsk();
   };
   // The board has Escape for itself. Only while the note can't take the drawing does it leave, like Done.
@@ -144,8 +150,7 @@ export default function DrawingEditor({
     return () => window.removeEventListener("keydown", escape, true);
   });
   const discard = () => {
-    s.dirty = false;
-    s.store.clear();
+    s.discard();
     leave(d.id);
   };
   const rejectPhoto = () => {

@@ -161,7 +161,7 @@ it("says in the one line that files are uploading, and that one was not added", 
   expect(line()).toBe("Uploading 1… · 4 files");
   await act(async () => fail(new ApiError("offline", "No answer", 0)));
   expect(line()).toBe("Not added · 4 files");
-  expect(screen.getByText(/^The file wasn't added/)).toBeTruthy();
+  expect(screen.getByText("The server didn't respond. Add it again.")).toBeTruthy();
   expect(StyleSheet.flatten(screen.getByTestId("note-messages").props.style)).toEqual({ flexGrow: 0, flexShrink: 0 });
 });
 

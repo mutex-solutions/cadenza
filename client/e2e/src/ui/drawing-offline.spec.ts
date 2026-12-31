@@ -38,15 +38,25 @@ async function box(page: Page, x: number) {
   await expect(status(page)).toHaveText(/Not saved yet|Offline/);
 }
 
-/** The server stores the next save and its answer doesn't arrive. */
+/**
+ * The server stores the next save and its answer doesn't arrive. The same save sent again waits on the line until the
+ * returned function lets it, and what follows, through.
+ */
 async function loseAnswer(page: Page) {
   let lost = false;
+  let through = () => {};
+  const open = new Promise<void>((go) => (through = go));
   await page.route(/\/api\/v1\/artifacts\/(drawings|[^/]+\/drawing)$/, async (route) => {
-    if (lost) return route.fallback();
+    if (lost) {
+      await open;
+      // Its page may be gone by now.
+      return route.fallback().catch(() => undefined);
+    }
     lost = true;
     expect((await route.fetch()).ok()).toBe(true);
     await route.abort();
   });
+  return through;
 }
 
 /** Each drawing by its title, with how many shapes each version has. */
@@ -86,12 +96,14 @@ test("a new drawing whose first save was not answered stays one drawing", async 
   await newDrawing(page);
   await editor(page).getByLabel("Title").fill("Train map");
   await box(page, 250);
-  await loseAnswer(page);
+  const through = await loseAnswer(page);
   await press(page, "Save");
-  await expect(status(page)).toHaveText(/Offline/);
+  await expect(status(page)).toHaveText("Not saved yet · trying again");
   await editor(page).getByLabel("Title").fill("Tram map");
   await box(page, 450);
-  await press(page, "Save");
+  await expect(status(page)).toHaveText("Not saved yet · trying again");
+  through();
+  // By itself: nobody presses Save again.
   await expect(status(page)).toHaveText("Saved · version 2");
   await expect.poll(() => stored(empty)).toEqual([{ title: "Tram map", shapes: [1, 2] }]);
 });
@@ -104,12 +116,13 @@ test("a save that was not answered is no conflict with yourself, also after a re
   await press(page, "Save");
   await expect(status(page)).toHaveText("Saved · version 1");
   await box(page, 450);
-  await loseAnswer(page);
+  const through = await loseAnswer(page);
   await press(page, "Save");
-  await expect(status(page)).toHaveText(/Offline/);
+  await expect(status(page)).toHaveText("Not saved yet · trying again");
   await box(page, 650);
   const [drawing] = (await api(empty).call("library", {})).items.filter((i) => i.kind === "drawing");
   await goAway(page);
+  through();
   await page.goto(`${empty.url}/a/${drawing!.id}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await press(page, "Save them");
@@ -134,9 +147,9 @@ test("a newer version after a save that was not answered is a question, and no s
   await press(page, "Save");
   await expect(status(page)).toHaveText("Saved · version 1");
   await box(page, 450);
-  await loseAnswer(page);
+  const through = await loseAnswer(page);
   await press(page, "Save");
-  await expect(status(page)).toHaveText(/Offline/);
+  await expect(status(page)).toHaveText("Not saved yet · trying again");
   await box(page, 650);
   const [drawing] = (await api(empty).call("library", {})).items.filter((i) => i.kind === "drawing");
   await goAway(page);
@@ -156,6 +169,7 @@ test("a newer version after a save that was not answered is a question, and no s
     await other.close();
   }
 
+  through();
   await page.goto(address);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await press(page, "Save them");
@@ -169,9 +183,9 @@ test("a new drawing whose first save was not answered is saved from its row, onc
   await newDrawing(page);
   await editor(page).getByLabel("Title").fill("Train map");
   await box(page, 250);
-  await loseAnswer(page);
+  const through = await loseAnswer(page);
   await press(page, "Save");
-  await expect(status(page)).toHaveText(/Offline/);
+  await expect(status(page)).toHaveText("Not saved yet · trying again");
   await editor(page).getByLabel("Title").fill("Tram map");
   await box(page, 450);
   await goAway(page);
@@ -187,6 +201,8 @@ test("a new drawing whose first save was not answered is saved from its row, onc
   await expect(row).toBeVisible();
   await page.screenshot({ path: info.outputPath("row.png") });
   await row.click();
+  await expect(editor(page)).toContainText("You have changes that aren't saved.");
+  through();
   await press(page, "Save them");
   await expect(status(page)).toHaveText("Saved · version 2");
   expect(await stored(empty)).toEqual([{ title: "Tram map", shapes: [1, 2] }]);

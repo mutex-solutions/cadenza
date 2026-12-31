@@ -9,6 +9,7 @@ import { onKeptDrawing } from "../artifact/drawing/keptRequests.ts";
 import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
+import { withTabLocks } from "../artifact/test/tabLocks.ts";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
@@ -78,6 +79,31 @@ describe("full-page library", () => {
     });
     expect(screen.queryByRole("button", { name: "Harbour, not saved" })).toBeNull();
   });
+
+  it.each([
+    ["without tab locks", (run: () => Promise<void>) => run(), 0],
+    ["with them", withTabLocks, 1],
+  ] as const)(
+    "lists later strokes of a stored drawing in its own row, or by themselves while it isn't in the list, %s",
+    (_, locks, extra) =>
+      locks(async () => {
+        const kept = (id: string, title: string) =>
+          JSON.stringify({ id, title, version: 1, retry: "r", changed: Date.now(), scene: { elements: [], files: {} } });
+        onTestFinished(() => forgetWords());
+        const list = [libItem("t1", { title: "Harbour", kind: "drawing" }), libItem("t2", { title: "Plan", kind: "drawing" })];
+        const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage(list) });
+        renderWith(<LibraryPage />, services);
+        const row = await screen.findByRole("link", { name: /^Harbour/ });
+        // Another tab keeps it: this one hears of it from the browser.
+        words.keep("home", "drawing", "copy/t1", kept("t1", "Harbour"));
+        words.keep("home", "drawing", "copy/t9", kept("t9", "Archived"));
+        act(() => void window.dispatchEvent(new StorageEvent("storage", { key: words.nameOf("home", "drawing", "copy/t1") })));
+        expect(await screen.findByRole("button", { name: "Archived, not saved" })).toBeTruthy();
+        expect(screen.queryAllByRole("button", { name: "Harbour, not saved" })).toHaveLength(extra);
+        expect(row.textContent?.includes("Not saved")).toBe(!extra);
+        expect(screen.getByRole("link", { name: /^Plan/ }).textContent).not.toContain("Not saved");
+      }),
+  );
 
   it("says beside the sign that somebody was invited, once, and has the sign of people as soon as somebody can let themselves in", async () => {
     const access = { mode: "only_you" as const, grants: 0 };

@@ -1,18 +1,22 @@
 // A save that was stored but not answered, and what happened elsewhere before this browser came back.
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { KeyProvider } from "../../../app/keys.tsx";
 import { navigate } from "../../../app/router.tsx";
 import { fullStorage, libItem, libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
+import { unsavedKept } from "../../../app/unsentWords.ts";
 import { lostHere } from "../../../app/useAskSignOut.tsx";
 import { loadLate } from "../../library/lazy.tsx";
 import LibraryPage from "../../library/LibraryPage.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 import { access, ownView } from "../test/setup.tsx";
+import { withTabLocks } from "../test/tabLocks.ts";
 import { UploadHost } from "../upload/UploadHost.tsx";
 import { EditorWindow } from "./EditorWindow.tsx";
+import { openKeptDrawing } from "./keptRequests.ts";
 // Loaded with the file: their first load is not what a test here waits for.
 import "./DrawingEditor.tsx";
 import "./KeptDrawing.tsx";
@@ -135,7 +139,7 @@ async function backAfterTheirs() {
   await edit();
   draw("old", "a");
   press("Save");
-  await screen.findByText("Offline · kept on this device");
+  await screen.findByText("Not saved yet · trying again");
   draw("old", "a", "b");
   cleanup();
   expect(versions).toEqual(["old", "old,a"]);
@@ -169,20 +173,22 @@ it("begins the next Edit from their version once it was chosen over the kept str
   expect(versions).toHaveLength(3);
 });
 
-it("lists a new drawing whose first save was not answered, counts it at sign-out, and saves it as one drawing", async () => {
-  const { versions, open } = server([]);
-  const before = open();
-  renderWith(<EditorWindow start={{ title: "", resolve: async () => "" }} close={() => {}} />, before.services);
+/** Draws a and saves without an answer, draws b when `newer`, and closes the page. */
+async function newWithoutAnswer(made: ReturnType<ReturnType<typeof server>["open"]>, newer: boolean) {
+  renderWith(<EditorWindow start={{ title: "", resolve: async () => "" }} close={() => {}} />, made.services);
   await screen.findByRole("button", { name: "Draw" });
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Train map" } });
   draw("a");
   press("Save");
-  await screen.findByText("Offline · kept on this device");
-  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Tram map" } });
-  draw("a", "b");
+  await screen.findByText("Not saved yet · trying again");
+  if (newer) {
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Tram map" } });
+    draw("a", "b");
+  }
   cleanup();
-
-  const { services, f } = open();
+  expect(words.read("home", "drawing", "new")).not.toBeNull();
+}
+const showLibrary = (services: ReturnType<typeof makeServices>["services"]) =>
   renderWith(
     <KeyProvider>
       <LibraryPage />
@@ -190,18 +196,142 @@ it("lists a new drawing whose first save was not answered, counts it at sign-out
     </KeyProvider>,
     services,
   );
-  const row = await screen.findByRole("button", { name: "Tram map, not saved" });
-  expect(lostHere("Signing out")).toContain("1 drawing");
-  fireEvent.click(row);
-  expect((await screen.findByRole("button", { name: "Draw" })).dataset.shapes).toBe("a,b");
+
+it.each([
+  ["had", false],
+  ["never got", true],
+])("shows a new drawing that the server %s once, when its first save got no answer", async (_, lost) => {
+  const { versions, open } = server([]);
+  const before = open();
+  if (lost) {
+    const call = before.services.client.call;
+    before.services.client.call = ((name: string, ...args: never[]) =>
+      name === "drawing-new"
+        ? Promise.reject(new ApiError("offline", "The server didn't respond", 0))
+        : (call as (...all: unknown[]) => unknown)(name, ...args)) as typeof call;
+  }
+  await newWithoutAnswer(before, false);
+  expect(versions).toEqual(lost ? [] : ["a"]);
+  showLibrary(open().services);
+  expect(await screen.findByRole("link", { name: /^Train map/ })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Train map, not saved" })).toBeNull());
+  expect(screen.getAllByRole("link", { name: /^Train map/ })).toHaveLength(1);
+  expect(versions).toEqual(["a"]);
+  expect(lostHere("Signing out")).toBe("");
+});
+
+it("keeps what was drawn after a first save without an answer, in the one row of that drawing", () =>
+  withTabLocks(async () => {
+    const { versions, open } = server([]);
+    const before = open();
+    await newWithoutAnswer(before, true);
+    const { services, f } = open();
+    showLibrary(services);
+    expect(await screen.findByRole("link", { name: /^Tram map/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Tram map, not saved" })).toBeNull());
+    const [lost] = before.f.of("POST", "/api/v1/artifacts/drawings");
+    expect(f.of("POST", "/api/v1/artifacts/drawings").map((r) => r.body)).toEqual([lost?.body]);
+    expect(versions, "b waits for the person").toEqual(["a"]);
+    expect(lostHere("Signing out")).toContain("1 drawing");
+    cleanup();
+
+    showPage(services);
+    expect((await edit()).dataset.shapes).toBe("a,b");
+    press("Save them");
+    await screen.findByText("Saved · version 2");
+    expect(versions).toEqual(["a", "a,b"]);
+    expect(lostHere("Signing out")).toBe("");
+  }));
+
+/** One row for the drawing, which says that something waits, and its Edit offers it. */
+async function oneRowThenEdit(services: ReturnType<typeof makeServices>["services"], versions: string[]) {
+  showLibrary(services);
+  const stored = await screen.findByRole("link", { name: /^Tram map/ });
+  await waitFor(() => expect(stored.textContent).toContain("Not saved"));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Tram map, not saved" })).toBeNull());
+  expect(screen.getAllByRole("link", { name: /^Tram map/ })).toHaveLength(1);
+  expect(versions, "b waits for the person").toEqual(["a"]);
+  cleanup();
+  showPage(services);
+  expect((await edit()).dataset.shapes).toBe("a,b");
+  expect(screen.getByText(/You have changes that aren't saved\./)).toBeTruthy();
+}
+
+it("keeps what was drawn after it in the one row of that drawing without tab locks too", async () => {
+  const { versions, open } = server([]);
+  await newWithoutAnswer(open(), true);
+  await oneRowThenEdit(open().services, versions);
   press("Save them");
   await screen.findByText("Saved · version 2");
-  const [lost] = before.f.of("POST", "/api/v1/artifacts/drawings");
-  expect(f.of("POST", "/api/v1/artifacts/drawings").map((r) => r.body)).toEqual([lost?.body]);
   expect(versions).toEqual(["a", "a,b"]);
-  expect(screen.queryByRole("button", { name: "Tram map, not saved", hidden: true })).toBeNull();
-  expect(await screen.findByRole("link", { name: /^Tram map/, hidden: true })).toBeTruthy();
   expect(lostHere("Signing out")).toBe("");
+});
+
+it.each([
+  ["Save them", ["a", "a,b"]],
+  ["Discard", ["a"]],
+])("shows one row for a saved new drawing that was drawn on without tab locks, until the choice: %s", async (choice, after) => {
+  const { versions, open } = server([], false);
+  renderWith(<EditorWindow start={{ title: "", resolve: async () => "" }} close={() => {}} />, open().services);
+  await screen.findByRole("button", { name: "Draw" });
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Tram map" } });
+  draw("a");
+  press("Save");
+  await screen.findByText("Saved · version 1");
+  // The page goes away without a word: leaving would send what waits.
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  draw("a", "b");
+  cleanup();
+  vi.restoreAllMocks();
+  expect(words.all("home", "drawing").map(([key]) => key)).toEqual(["copy/t1"]);
+  const { services } = open();
+  await oneRowThenEdit(services, versions);
+  press(choice);
+  await waitFor(() => expect(lostHere("Signing out")).toBe(""));
+  await waitFor(() => expect(versions).toEqual(after));
+  cleanup();
+  showLibrary(services);
+  expect((await screen.findByRole("link", { name: /^Tram map/ })).textContent).not.toContain("Not saved");
+});
+
+it.each([
+  ["all of it is stored", false],
+  ["later strokes went to the stored one", true],
+])("opens the stored drawing when the answer came after its row was pressed: %s", (_, newer) =>
+  withTabLocks(async () => {
+    const { versions, open } = server([]);
+    await newWithoutAnswer(open(), newer);
+    const { services } = open();
+    history.replaceState(null, "", "/");
+    showLibrary(services);
+    await waitFor(() => expect(words.read("home", "drawing", "new")).toBeNull());
+    // The row was pressed before that, and the editor only opens now.
+    act(() => openKeptDrawing({ name: "new", app: services, base: "" }));
+    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull();
+    expect(versions).toEqual(["a"]);
+  }),
+);
+
+it("leaves a closed drawing's save alone after the server refused it", async () => {
+  const { versions, open } = server(["old"]);
+  const before = open();
+  showPage(before.services);
+  await edit();
+  draw("old", "a");
+  press("Save");
+  await screen.findByText("Not saved yet · trying again");
+  cleanup();
+  versions.push("theirs");
+  const { services, f } = open();
+  showLibrary(services);
+  await waitFor(() => expect(words.read("home", "drawing", "t1")).not.toContain('"sent"'));
+  words.keep("home", "drawing", "copy/other", "{}");
+  unsavedKept();
+  await screen.findByRole("link", { name: /^Plan/ });
+  expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1);
+  expect(versions).toEqual(["old", "old,a", "theirs"]);
+  expect(words.read("home", "drawing", "t1")).toContain('"a"');
 });
 
 it("keeps a drawing open that neither the server nor this browser has, until the person chooses", async () => {

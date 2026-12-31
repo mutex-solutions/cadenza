@@ -105,7 +105,7 @@ it("makes no second version when the answer to the press was lost", async () => 
   await waitFor(() => expect(putIn()).toBeTruthy());
   Object.assign(at, { writing: false, lose: true });
   press("Put it in");
-  await screen.findByText("Offline · kept on this device.");
+  await screen.findByText("The server didn't respond. Try again.");
   expect(note.version).toBe(2);
   expect(kept()).toContain('"mine"');
   at.lose = false;
