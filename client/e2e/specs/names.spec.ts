@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test, type Cadenza } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 import { startServer } from "../src/server.ts";
 import { signUp } from "../src/signup.ts";
@@ -171,14 +172,14 @@ peopleTest("with a @name chosen in another tab meanwhile, Continue goes on witho
 peopleTest("the screen works with the keyboard alone", async ({ page, cadenza }) => {
   await signUp(page, sink(cadenza), "linh.vu@acme.dev");
   await expect(title(page)).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(field(page)).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(go(page)).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   await expect(page.getByRole("button", { name: "Not now", exact: true })).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
+  await page.keyboard.press(`Shift+${tabKey(page)}`);
   await page.keyboard.press("Enter");
   await expect(library(page)).toBeVisible();
   expect(await me(page)).toMatchObject({ live: "linh.vu" });

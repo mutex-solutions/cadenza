@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { openPost, postAsking } from "../src/ask.ts";
 import { expect, test } from "../src/fixtures.ts";
+import { tabKey } from "../src/keyboard.ts";
 
 // Notices that come by themselves lie over the page: it stays where it was when they come and when they go.
 // The notice is held back until the library is drawn, which is when they used to push it down.
@@ -169,7 +170,7 @@ test("the passkey notice is reached with Tab, and a dialog lies over it", async 
   const later = passkey(page).getByRole("button", { name: "Not now", exact: true });
   await expect(later).toBeVisible();
   await expect(async () => {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     await expect(later).toBeFocused({ timeout: 50 });
   }).toPass({ intervals: [0] });
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());

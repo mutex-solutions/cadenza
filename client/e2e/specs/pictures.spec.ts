@@ -4,6 +4,9 @@ import { test, expect } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
 import { sessions } from "../src/scenario.ts";
 
+// Let page.route see the requests it holds back.
+test.use({ serviceWorkers: "block" });
+
 /** A PNG 60 wide and 20 high whose EXIF says to show it turned by 90 degrees, as tools that convert a phone photo write it. */
 function turnedPng(): Buffer {
   const raw = greyPng(60, 20);
@@ -18,24 +21,20 @@ function turnedPng(): Buffer {
 }
 
 for (const keep_sharp of [false, true]) {
-  test(`a turned PNG is shown upright when pictures are ${keep_sharp ? "kept sharp" : "made smaller"}`, async ({
-    app,
-    page,
-    cadenza,
-    browserName,
-  }) => {
+  test(`a turned PNG is shown upright when pictures are ${keep_sharp ? "kept sharp" : "made smaller"}`, async ({ app, page, cadenza }) => {
     const { client } = cadenza.owner;
     await client.call("pictures-set", { body: { keep_sharp } });
     try {
       await page.setContent(`<img src="data:image/png;base64,${turnedPng().toString("base64")}">`);
-      const shown = () =>
-        page
-          .locator("img")
-          .last()
-          .evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight]);
-      // What the browser shows before the upload. WebKit on Linux doesn't turn a PNG by its EXIF: it lies, before and after.
-      const upright = browserName === "webkit" ? [60, 20] : [20, 60];
-      await expect.poll(shown).toEqual(upright);
+      // Some systems honour PNG orientation and others don't. Uploading must preserve what this browser shows.
+      const upright = await page.locator("img").evaluate(async (i: HTMLImageElement) => {
+        await i.decode();
+        return [i.naturalWidth, i.naturalHeight];
+      });
+      expect([
+        [20, 60],
+        [60, 20],
+      ]).toContainEqual(upright);
       await app.gotoLibrary();
       await app.add("New note");
       await writeCanvas(page, "Turned picture\n");
