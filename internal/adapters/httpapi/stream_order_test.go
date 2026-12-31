@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -240,7 +241,7 @@ func TestStreamStressExactlyOnceInOrder(t *testing.T) {
 	for w, id := range machines {
 		wg.Go(func() {
 			for i := range writes {
-				if err := h.Access.RenameMachine(ctx, owner, id, "vm-"+strconv.Itoa(w)+"-"+strconv.Itoa(i)); err != nil {
+				if err := h.Access.RenameMachine(ctx, &accessdomain.Principal{Owner: owner}, id, "vm-"+strconv.Itoa(w)+"-"+strconv.Itoa(i)); err != nil {
 					t.Error(err)
 				}
 			}
@@ -276,7 +277,7 @@ func pairMachines(t *testing.T, h *harness, owner kernel.OwnerID, n int) []strin
 	for i := range n {
 		h.Machine(t, "vm-"+strconv.Itoa(i))
 	}
-	list, err := h.Access.Machines(ctx, owner)
+	list, err := h.Access.Machines(ctx, &accessdomain.Principal{Owner: owner})
 	if err != nil || len(list.Machines) != n {
 		t.Fatalf("machines %+v, %v", list, err)
 	}

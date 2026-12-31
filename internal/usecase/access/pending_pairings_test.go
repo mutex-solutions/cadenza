@@ -73,10 +73,10 @@ func TestAMachinesNameHidesNothing(t *testing.T) {
 	if err != nil || got.Name != "desk all good" {
 		t.Errorf("it is called %+v, %v", got, err)
 	}
-	if err := e.Access.RenameMachine(ctx, owner, got.MachineID, "\u200b\u3164"); !kernel.Is(err, kernel.KindInvalid) {
+	if err := e.Access.RenameMachine(ctx, person(owner), got.MachineID, "\u200b\u3164"); !kernel.Is(err, kernel.KindInvalid) {
 		t.Errorf("a name nobody sees: %v", err)
 	}
-	if err := e.Access.RenameMachine(ctx, owner, got.MachineID, "رایانه\u200cی من 👩\u200d💻"); err != nil {
+	if err := e.Access.RenameMachine(ctx, person(owner), got.MachineID, "رایانه\u200cی من 👩\u200d💻"); err != nil {
 		t.Error(err)
 	}
 	if name, err := e.Access.MachineName(ctx, owner, got.MachineID); err != nil || name != "رایانه\u200cی من 👩\u200d💻" {

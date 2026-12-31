@@ -34,7 +34,7 @@ func (s *Service) RemoveDevice(ctx context.Context, p *accessdomain.Principal, i
 		if err != nil {
 			return err
 		}
-		if err := mayEnd(ctx, r, p, by, s.isLocal(), now); err != nil {
+		if err := mayEnd(ctx, r, p, by, errOnlyItsOwn(s.isLocal()), now); err != nil {
 			return err
 		}
 		if err := r.RetireTrustedDevice(ctx, owner, id, now); err != nil {

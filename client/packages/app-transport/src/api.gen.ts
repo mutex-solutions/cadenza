@@ -1344,6 +1344,7 @@ export interface Machine {
   created_at: number;
   last_seen_at: number;
   sessions: number;
+  end_refused?: boolean;
 }
 
 export interface MachineList {
@@ -2273,6 +2274,7 @@ export interface Session {
   repo?: string;
   created_at: number;
   last_used_at: number;
+  end_refused?: boolean;
 }
 
 export interface SessionKeyInput {

@@ -23,9 +23,11 @@ export function SessionRow({ session: s, store, say }: { session: Session; store
         </span>
         <small>{[sessionWhere(s), sessionLine(s)].filter(Boolean).join(" · ")}</small>
       </span>
-      <button type="button" className="set-link bad" onClick={() => setConfirming(true)} aria-label={`Revoke ${name}`}>
-        Revoke
-      </button>
+      {!s.end_refused && (
+        <button type="button" className="set-link bad" onClick={() => setConfirming(true)} aria-label={`Revoke ${name}`}>
+          Revoke
+        </button>
+      )}
       {confirming && (
         <Dialog title={`Revoke ${name}?`} onClose={() => setConfirming(false)}>
           <p>

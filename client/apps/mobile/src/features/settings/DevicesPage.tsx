@@ -54,6 +54,10 @@ export function DevicesPage() {
     />
   );
   const close = () => setDoing(undefined);
+  // Why some can't be ended stands once, under the first list with one.
+  const refusedIn = [data.others, data.clis, data.sessions].find((list) => list.some((t) => t.endRefused));
+  const onlyOwn = (list: Thing[]) =>
+    list === refusedIn ? <Note testID="only-own">{data.local ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn}</Note> : null;
   return (
     <>
       <SettingLabel first>{W.phonesAndBrowsers}</SettingLabel>
@@ -85,18 +89,18 @@ export function DevicesPage() {
           />
         ) : null}
       </CellGroup>
-      {data.others.some((t) => t.endRefused) ? (
-        <Note testID="only-own">{data.local ? S.settings.removesOnlyOwn : S.settings.signsOutOnlyOwn}</Note>
-      ) : null}
+      {onlyOwn(data.others)}
       <SettingLabel>{W.clis}</SettingLabel>
       <CellGroup testID="machines">
         {data.clis.map(row)}
         <SettingRow title={W.pairCli} tone="add" onPress={() => setDoing("pair")} testID="pair-machine" />
       </CellGroup>
+      {onlyOwn(data.clis)}
       {data.sessions.length ? (
         <>
           <SettingLabel>{W.sessions}</SettingLabel>
           <CellGroup testID="sessions">{data.sessions.map(row)}</CellGroup>
+          {onlyOwn(data.sessions)}
         </>
       ) : null}
       {data.notifiesHere || data.notified.length ? (

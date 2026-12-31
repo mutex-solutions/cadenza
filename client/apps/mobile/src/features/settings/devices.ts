@@ -138,6 +138,7 @@ export async function readDevices(client: Client, me: string | undefined, pushId
     ...notifies,
     clis: machines.map((m) => ({
       id: m.id,
+      endRefused: m.end_refused,
       name: m.name,
       ...seen(m.last_seen_at),
       verb: W.remove,
@@ -150,6 +151,7 @@ export async function readDevices(client: Client, me: string | undefined, pushId
       const name = x.machine ? `${agentLabel(x.agent)} · ${x.machine}` : called;
       return {
         id: x.id,
+        endRefused: x.end_refused,
         name,
         at: x.created_at,
         fact: W.started,

@@ -115,7 +115,7 @@ func TestPairingFlow(t *testing.T) {
 	if err != nil || p.Role != accessdomain.RoleMachine || p.MachineName != "vm-03" {
 		t.Fatalf("machine auth: %+v %v", p, err)
 	}
-	list, _ := e.Access.Machines(ctx, owner)
+	list, _ := e.Access.Machines(ctx, person(owner))
 	if len(list.Machines) != 1 || list.Machines[0].Name != "vm-03" {
 		t.Fatalf("machines: %+v", list)
 	}
@@ -199,14 +199,14 @@ func TestSessionsList(t *testing.T) {
 	e.Session(t, mk, "a")
 	e.Clock.Advance(time.Minute)
 	_, b := e.Session(t, mk, "b")
-	list, err := e.Access.Sessions(ctx, owner)
+	list, err := e.Access.Sessions(ctx, person(owner))
 	if err != nil || len(list.Sessions) != 2 || list.Sessions[0].ID != b.SessionID || list.Sessions[0].Machine != "vm-03" {
 		t.Fatalf("sessions: %+v %v", list, err)
 	}
 	if err := e.Access.RevokeSession(ctx, owner, b.SessionID); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ = e.Access.Sessions(ctx, owner); len(list.Sessions) != 1 {
+	if list, _ = e.Access.Sessions(ctx, person(owner)); len(list.Sessions) != 1 {
 		t.Fatal("revoked sessions are not listed")
 	}
 }
@@ -245,16 +245,16 @@ func TestRenameMachineRefusesATakenName(t *testing.T) {
 	owner, _ := e.Owner(t)
 	m, _ := e.Access.Authenticate(ctx, e.Machine(t, "build-box"))
 	other, _ := e.Access.Authenticate(ctx, e.Machine(t, "old-laptop"))
-	if err := e.Access.RenameMachine(ctx, owner, other.MachineID, "Build-Box"); !kernel.Is(err, kernel.KindConflict) {
+	if err := e.Access.RenameMachine(ctx, person(owner), other.MachineID, "Build-Box"); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatal("a name another computer has was accepted")
 	}
-	if err := e.Access.RenameMachine(ctx, owner, m.MachineID, "build-box"); err != nil {
+	if err := e.Access.RenameMachine(ctx, person(owner), m.MachineID, "build-box"); err != nil {
 		t.Fatal("a computer keeps its own name: ", err)
 	}
 	if err := e.Access.RemoveMachine(ctx, owner, m.MachineID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Access.RenameMachine(ctx, owner, other.MachineID, "build-box"); err != nil {
+	if err := e.Access.RenameMachine(ctx, person(owner), other.MachineID, "build-box"); err != nil {
 		t.Fatal("the name of a removed computer is free: ", err)
 	}
 }
@@ -265,10 +265,10 @@ func TestRenameAndRemoveMachine(t *testing.T) {
 	mk := e.Machine(t, "vm-03")
 	m, _ := e.Access.Authenticate(ctx, mk)
 	sk, _ := e.Session(t, mk, "abc")
-	if err := e.Access.RenameMachine(ctx, owner, m.MachineID, " "); !kernel.Is(err, kernel.KindInvalid) {
+	if err := e.Access.RenameMachine(ctx, person(owner), m.MachineID, " "); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatal("empty name accepted")
 	}
-	if err := e.Access.RenameMachine(ctx, owner, m.MachineID, "build-box"); err != nil {
+	if err := e.Access.RenameMachine(ctx, person(owner), m.MachineID, "build-box"); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ := e.Access.Authenticate(ctx, mk); p.MachineName != "build-box" {
@@ -285,7 +285,7 @@ func TestRenameAndRemoveMachine(t *testing.T) {
 	if err := e.Access.RemoveMachine(ctx, owner, m.MachineID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatal("removing twice")
 	}
-	if list, _ := e.Access.Machines(ctx, owner); len(list.Machines) != 0 {
+	if list, _ := e.Access.Machines(ctx, person(owner)); len(list.Machines) != 0 {
 		t.Fatal("removed machine listed")
 	}
 }
@@ -298,13 +298,13 @@ func TestLastSeenIsThrottled(t *testing.T) {
 	if _, err := e.Access.Authenticate(ctx, mk); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := e.Access.Machines(ctx, owner)
+	list, _ := e.Access.Machines(ctx, person(owner))
 	first := list.Machines[0].LastSeenAt
 	e.Clock.Advance(2 * time.Minute)
 	if _, err := e.Access.Authenticate(ctx, mk); err != nil {
 		t.Fatal(err)
 	}
-	list, _ = e.Access.Machines(ctx, owner)
+	list, _ = e.Access.Machines(ctx, person(owner))
 	if list.Machines[0].LastSeenAt <= first {
 		t.Fatal("last seen not updated after a minute")
 	}
@@ -320,7 +320,7 @@ func TestAMachinesNameIsCutByCharacters(t *testing.T) {
 	if err != nil || p.MachineName != name {
 		t.Fatalf("paired as %q: %v", p.MachineName, err)
 	}
-	if err := e.Access.RenameMachine(ctx, owner, p.MachineID, "ộ"+name); err != nil {
+	if err := e.Access.RenameMachine(ctx, person(owner), p.MachineID, "ộ"+name); err != nil {
 		t.Fatal(err)
 	}
 	if p, err = e.Access.Authenticate(ctx, mk); err != nil || p.MachineName != "ộ"+strings.Repeat("ế", 63) {

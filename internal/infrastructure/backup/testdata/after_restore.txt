@@ -47,7 +47,7 @@ key_helpers | closed: blocked or removed pairings; by hand: Check agent permissi
 key_removed_helpers | closed: removed identities cannot pair again | owner_id removed_at verify_key
 key_requests | runs out: a restore closes the open ones itself | answered_by asked_at closed_at deadline_at duration expires_at fields given_at helper_id id machine_id method name owner_id picked_at polled_at request result sealed session_id signature site state submit verify_key
 key_runs | nothing: a record of attempts, not permission to start | attempt authorized_at code command kind launched owner_id page reason reported_at request_id result submitted
-machines | closed: removed or ended | created_at id key_hash last_seen_at name owner_id removed_at
+machines | closed: removed or ended | approved_by created_at id key_hash last_seen_at name owner_id removed_at
 member_marks | nothing: somebody's own content or order, and a restore undoes their later changes | artifact_id owner_id person_id read_at starred_at
 member_usage | nothing: the counters of a limit | bytes day owner_id person_id versions
 mention_asks | runs out: it only asks, and a person says yes or no again | already_in artifact_id by_id by_kind created_at excerpt first_place handle_text level_at_save name_seq owner_id pending seq
