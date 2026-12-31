@@ -35,6 +35,11 @@ func looked(t *testing.T, plan keywire.Request) Files {
 	return files
 }
 
+// settings reports whether settings of the folder or the home are among them.
+func (all Files) settings() bool {
+	return slices.ContainsFunc(all, func(f File) bool { return f.Above != "" })
+}
+
 // paths are those of the files that were there, without the settings.
 func (all Files) paths() []string {
 	var paths []string
@@ -288,8 +293,8 @@ func TestTheSettingsOfTheFolderAreRemembered(t *testing.T) {
 			}
 			reads := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh"}, Folder: below})
 			other := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat"}, Folder: below})
-			if !reads.Settings() || other.Settings() || !reads.Same() || !other.Same() {
-				t.Fatalf("%s: read by sh %t, by cat %t", name, reads.Settings(), other.Settings())
+			if !reads.settings() || other.settings() || !reads.Same() || !other.Same() {
+				t.Fatalf("%s: read by sh %t, by cat %t", name, reads.settings(), other.settings())
 			}
 			file(t, filepath.Join(top, "a"), name, "two")
 			if reads.Same() || !other.Same() {
@@ -306,7 +311,7 @@ func TestWhoReadsSettings(t *testing.T) {
 		}
 	}
 	// A script does, whatever it is called.
-	if files := looked(t, keywire.Request{Program: file(t, t.TempDir(), "deploy", "#!/bin/sh\n"), Argv: []string{"deploy"}, Folder: "/"}); !files.Settings() {
+	if files := looked(t, keywire.Request{Program: file(t, t.TempDir(), "deploy", "#!/bin/sh\n"), Argv: []string{"deploy"}, Folder: "/"}); !files.settings() {
 		t.Error("a script reads none")
 	}
 }

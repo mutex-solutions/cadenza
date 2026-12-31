@@ -99,7 +99,7 @@ func (r Request) destinationFits() bool {
 }
 
 func (r Request) noProgram() bool {
-	return len(r.Argv) == 0 && r.Program == "" && r.Folder == "" && len(r.Vars) == 0 && !r.System && !r.Settings && !r.Input
+	return len(r.Argv) == 0 && r.Program == "" && r.Folder == "" && len(r.Vars) == 0 && !r.System && !r.Input
 }
 
 // IsPasskey reports whether the person signs in themselves, so that there is

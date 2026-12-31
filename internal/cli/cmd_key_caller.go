@@ -129,7 +129,8 @@ func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo
 	}
 	if g.ID != "" && g.State != w.Closed {
 		k.end(ctx, g.ID, w.EndLost)
-		return nil, k.refuse(w.Lost)
+		k.sayAll(ctx, brieflyLate)
+		return nil, k.lastEnd(args.Op, w.Lost)
 	}
 	if args.Op == "run" {
 		if g.Result == "" || g.Result == w.Ended && g.Until == 0 { // nothing was ever given that could have been stopped
@@ -166,12 +167,18 @@ func (k *keyAgent) lastEnd(op, result string) error {
 
 const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name a program that is in the PATH the command gets. Your human was not asked. Give the interpreter and the script as the command instead."
 
-const unsureStart = "no key: unclear. With %s cadenza can't tell which program starts, or in which folder. Your human was not asked. Go to the folder first and name the program by its whole path. These work: env NAME=VALUE PROGRAM [ARG...], sudo -uUSER PROGRAM [ARG...]."
+const shutScript = "no key: unclear. %s can't be read, so cadenza can't tell what it runs. Your human was not asked. Make it readable first."
+
+const endedUnheard = "Ended: for two minutes cadenza couldn't hear from the server whether your human stopped this key. Check the connection and this computer's clock, then ask again."
+
+const unsureStart = "no key: unclear. With %s cadenza can't tell which program starts, or in which folder. Your human was not asked. Go to the folder first and name the program by its whole path. This works: env NAME=VALUE PROGRAM [ARG...]."
+
+const throughAnother = "no key: unclear. Start the program itself: a key can't be used through %s. Your human was not asked."
 
 // notAsked is what the agent hears where the helper saw by itself that it
 // couldn't give or keep the key.
 var notAsked = map[string]string{
-	keyTooLarge: fmt.Sprintf("no key: too_large. The files this command is given are together more than %d MB, and cadenza reads them all before it asks. Your human was not asked. Give it fewer or smaller files, or the folder they are in.", launch.MostGiven>>20),
+	keyTooLarge: fmt.Sprintf("no key: too_large. cadenza reads the program and the files this command is given before it asks, %d MB at most, and %d MB of settings and git hooks. Here it is more. Your human was not asked. Give it fewer or smaller files, or the folder they are in.", launch.MostGiven>>20, launch.MostSettings>>20),
 	keyNoTree:   "no key: sandbox. The helper can't tell which agent will run later commands. Your human was not asked: use cadenza key use here, or keep the shell that started this open until it ends.",
 	keyNoSocket: "no key: sandbox. The helper can't take later commands here. Your human was not asked: use cadenza key use here.",
 	keyNoClock:  "no key: clock. The helper can't read here how long this computer has been on, so it couldn't end a key in time. Your human was not asked. Run this outside the sandbox.",
@@ -189,7 +196,7 @@ func (k *keyAgent) refuse(reason string) error {
 	case keyChanged:
 		return k.a.keyError("no key: changed. The program, what runs it, its folder, a file it is given or a settings file is another one now than when your human was asked. Ask again.")
 	case keyGone:
-		return k.a.keyError("no key: lost. The program that asked, or the helper that kept the key, has ended. Ask again, with ask as a command of its own.")
+		return k.a.keyError("no key: lost. The program that asked, or the helper that kept the key, has ended, or cadenza couldn't check the key for two minutes. Ask again, with ask as a command of its own.")
 	case keyUnfit:
 		return k.a.keyError(checkCommand)
 	case keySandbox:
@@ -199,7 +206,7 @@ func (k *keyAgent) refuse(reason string) error {
 	case kernel.ReasonBlocked:
 		return k.a.keyError("no key: blocked. Your human stopped requests from this computer. Carry on without it.")
 	case kernel.ReasonStale:
-		return k.a.keyError("no key: stale. This computer's clock is wrong.")
+		return k.a.keyError("no key: stale. The request is too old, or the clocks disagree. Check this computer's time, then ask again.")
 	case kernel.ReasonStartLimit:
 		return k.a.keyError("no key: limit. This key has started as many commands as one key may. Ask again for what you want to run.")
 	case kernel.ReasonNeedsUpdate:
@@ -207,7 +214,7 @@ func (k *keyAgent) refuse(reason string) error {
 	case w.Over:
 		reason = w.Expired
 	default:
-		reason = w.Stopped
+		return k.a.keyError("no key: used, or ended. Ask again.")
 	}
 	return k.a.keyError("no key: " + reason)
 }
@@ -255,8 +262,14 @@ func (k *keyAgent) deliver(ctx context.Context, c *net.UnixConn, args keyArgs, r
 		if reply.Error == keyUnclear {
 			return a.keyError(fmt.Sprintf(unclearScript, reply.Script))
 		}
+		if reply.Error == keyShut {
+			return a.keyError(fmt.Sprintf(shutScript, reply.Script))
+		}
 		if reply.Error == keyUnsure {
 			return a.keyError(fmt.Sprintf(unsureStart, reply.Script))
+		}
+		if reply.Error == keyThrough {
+			return a.keyError(fmt.Sprintf(throughAnother, reply.Script))
 		}
 		if reply.Error == kernel.ReasonTooMany {
 			return a.keyWait(reply.Wait)

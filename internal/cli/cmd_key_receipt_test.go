@@ -44,8 +44,7 @@ func testKeySocket(t *testing.T) (*net.UnixConn, *net.UnixConn) {
 func testKeeper(t *testing.T) (*keeper, *keyFixture) {
 	t.Helper()
 	f := &keyFixture{t: t, plan: w.Request{ID: "kr_local", Method: w.Fill, Name: "shop", Site: "https://example.test", Fields: []w.Field{{Kind: w.Username, Label: "User"}}}}
-	srv := httptest.NewTLSServer(f)
-	t.Cleanup(srv.Close)
+	srv := ownKeyServer(t, f)
 	a, _, _, _ := newHelpApp(t)
 	a.HTTP = srv.Client()
 	must(t, a.saveConfig(&Config{Server: srv.URL, MachineID: "computer"}, "machine-key"))
@@ -97,14 +96,17 @@ func TestKeyForOnceEndsWithItsCaller(t *testing.T) {
 	h.page = movedTab{}
 	sender, _ := testKeySocket(t)
 	h.only(t.Context(), sender)
+	if h.over != "" {
+		t.Errorf("a used one ends as %q", h.over)
+	}
 	h.attempt = 0
 	sender, caller := testKeySocket(t)
 	must(t, caller.Close())
 	h.only(t.Context(), sender)
 	f.Lock()
 	defer f.Unlock()
-	if len(f.starts) != 1 || !slices.Equal(f.ends, []string{w.EndLost}) {
-		t.Errorf("%d uses, ends %q", len(f.starts), f.ends)
+	if len(f.starts) != 1 || h.over != w.EndLost {
+		t.Errorf("%d uses, ends %q", len(f.starts), h.over)
 	}
 }
 
@@ -258,15 +260,13 @@ func (f fillTab) Fill([][]byte, func() bool) keyfill.Result { return f.result }
 func TestKeyForATimeEndsWithItsPage(t *testing.T) {
 	for want, result := range map[string]keyfill.Result{
 		w.EndCancel: {Reason: w.PageChanged}, w.EndLost: {Unknown: true}, "": {Filled: true, Wrote: 1}} {
-		h, f := testKeeper(t)
+		h, _ := testKeeper(t)
 		h.once, h.page = false, fillTab{result}
 		sender, _ := testKeySocket(t)
-		h.first(t.Context(), sender)
-		f.Lock()
-		if got := strings.Join(f.ends, ","); got != want {
-			t.Errorf("%+v: ended %q, want %q", result, got, want)
+		h.start(t.Context(), sender, h.plan, true)
+		if h.over != want {
+			t.Errorf("%+v: ended %q, want %q", result, h.over, want)
 		}
-		f.Unlock()
 	}
 }
 

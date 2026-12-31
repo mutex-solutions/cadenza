@@ -21,9 +21,20 @@ const maxLine, maxNamed = 512, 250
 
 // UnclearError is a script of which nobody can say what would run it: a first
 // line that names nothing, something that isn't there, or a search of its own.
-type UnclearError struct{ Script string }
+type UnclearError struct {
+	Script string
+	Shut   bool // it can't be read
+}
 
 func (e *UnclearError) Error() string { return "unclear what runs " + e.Script }
+
+func unclear(script string) error {
+	f, err := os.OpenFile(script, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err == nil {
+		_ = f.Close()
+	}
+	return &UnclearError{Script: script, Shut: errors.Is(err, os.ErrPermission)}
+}
 
 // firstLine reads the interpreter of a script. Only the system may supply
 // a program whose first line cannot be read.

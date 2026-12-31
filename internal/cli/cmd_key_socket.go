@@ -42,9 +42,16 @@ const keyChanged = "changed"
 // would run it, so nobody could say either that it is still the same.
 const keyUnclear = "unclear"
 
+// keyShut is a program or script of which that can't be told for it can't be read.
+const keyShut = "shut"
+
 // keyUnsure refuses a command before anybody is asked where a word of it could
 // change which program starts, or in which folder.
 const keyUnsure = "unsure"
+
+// keyThrough refuses, before anybody is asked, a program that nothing is given
+// through.
+const keyThrough = "through"
 
 // keyTooLarge refuses a command before anybody is asked: its files are more
 // than is read to tell whether they are still the same.
@@ -52,7 +59,7 @@ const keyTooLarge = "too_large"
 
 type keyReply struct {
 	ID, Error string
-	Script    string // with unclear; with unsure the word
+	Script    string // with unclear and shut; with unsure the word, with through the program
 	Execute   bool
 	Got       []string // with Execute: names of variables the program gets by the question
 	Notes     []string // what the agent should know before anybody is asked

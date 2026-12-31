@@ -157,8 +157,8 @@ func TestAnyWordMayNameWhoReadsSettings(t *testing.T) {
 		}
 		files := looked(t, keywire.Request{Program: "/bin/cat", Argv: c.argv, Folder: dir})
 		file(t, filepath.Dir(config), "config", "two")
-		if files.Settings() != c.want || files.Same() == c.want {
-			t.Errorf("%q: settings %t, the same %t", c.argv, files.Settings(), files.Same())
+		if files.settings() != c.want || files.Same() == c.want {
+			t.Errorf("%q: settings %t, the same %t", c.argv, files.settings(), files.Same())
 		}
 	}
 }

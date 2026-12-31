@@ -160,7 +160,7 @@ func (l *looking) completed(name string) {
 }
 
 // ownStreams are other files for each process.
-var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/[^/]+/fd/)`)
+var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/(?:self|thread-self)/|proc/[^/]+/fd/)`)
 
 // compared remembers the file at path by its contents, or that there is none.
 // It is true if there is one.

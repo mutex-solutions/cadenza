@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -28,7 +29,7 @@ type keyPage interface {
 type keeper struct {
 	tree *caller.Tree // of a key for a time
 	*keyAgent
-	jobs                sync.WaitGroup
+	jobs, reports       sync.WaitGroup // what works with the values, and what is said of it afterwards
 	slots               chan struct{}
 	plan                w.Request
 	files               launch.Files // of the plan, as they were when the person was asked
@@ -39,11 +40,11 @@ type keeper struct {
 	until, attempt      int64
 	started             int // starts the server allowed; attempt also counts the others
 	once                bool
-	why                 endedBy       // what ended the runs that still went on
-	over                string        // why a key for a time is put away before its time, if it is
-	wait                time.Duration // until the server takes another request
-	notes               []string      // for the agent, before anybody is asked
-	late                lateWords
+	why                 endedBy                     // what ended the runs that still went on
+	over                string                      // why a key for a time is put away before its time, if it is
+	wait                time.Duration               // until the server takes another request
+	notes               []string                    // for the agent, before anybody is asked
+	silent              time.Duration               // since when the server hasn't said whether the key may still be used, 0 if it has
 	filled              atomic.Pointer[w.Statement] // what was last reported of a page that something was written on
 }
 
@@ -66,7 +67,7 @@ func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tid
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer h.jobs.Wait()
-	defer func() { cancel(h.why) }()
+	defer func() { cancel(h.why); h.sayOver(ctx) }()
 	var port string
 	h.plan.Keeps = false
 	if h.plan.Method == w.Fill { // first of all: whatever fails from here on, its folder goes
@@ -85,14 +86,14 @@ func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tid
 		defer page.Close()
 		h.page = page
 	}
-	if h.plan.System, h.plan.Settings = false, false; h.plan.Method != w.Fill {
+	if h.plan.System = false; h.plan.Method != w.Fill {
 		files, err := launch.Look(h.plan)
 		if err != nil {
 			keyWrite(c, unknownProgram(err))
 			return tidy
 		}
 		defer files.Close()
-		h.files, h.plan.System, h.plan.Settings = files, launch.OnlySystem(h.plan.Program), files.Settings()
+		h.files, h.plan.System = files, launch.OnlySystem(h.plan.Program)
 	}
 	if len(h.notes) > 0 {
 		keyWrite(c, keyReply{Notes: h.notes}) // whether the caller is gone shows while it waits
@@ -117,19 +118,19 @@ func (k *keyAgent) keep(ctx context.Context, args keyArgs, c *net.UnixConn) (tid
 func (h *keeper) later(ctx context.Context, c *net.UnixConn) {
 	listener, e := net.ListenUnix("unix", &net.UnixAddr{Name: h.path, Net: "unix"})
 	if e != nil {
-		h.end(ctx, h.plan.ID, w.EndLost)
+		h.over = w.EndLost
 		return
 	}
 	listener.SetUnlinkOnClose(false)
 	info, e := os.Lstat(h.path)
 	if e != nil {
 		_ = listener.Close()
-		h.end(ctx, h.plan.ID, w.EndLost)
+		h.over = w.EndLost
 		return
 	}
 	defer removeSocket(h.path, info)
 	defer listener.Close()
-	if h.first(ctx, c) {
+	if h.start(ctx, c, h.plan, true) {
 		return
 	}
 	_ = c.Close()
@@ -140,10 +141,16 @@ func (h *keeper) later(ctx context.Context, c *net.UnixConn) {
 func unknownProgram(err error) keyReply {
 	var unclear *launch.UnclearError
 	if errors.As(err, &unclear) {
+		if unclear.Shut {
+			return keyReply{Error: keyShut, Script: unclear.Script}
+		}
 		return keyReply{Error: keyUnclear, Script: unclear.Script}
 	}
 	var unsure *launch.UnsureStartError
 	if errors.As(err, &unsure) {
+		if unsure.Through {
+			return keyReply{Error: keyThrough, Script: unsure.Word}
+		}
 		return keyReply{Error: keyUnsure, Script: unsure.Word}
 	}
 	if errors.Is(err, launch.ErrTooLarge) {
@@ -286,9 +293,9 @@ func (h *keeper) poll(ctx context.Context, c *net.UnixConn, start time.Duration,
 			said := h.say(ctx, w.Statement{ID: r.ID, Op: w.OpCheck})
 			if said.ok {
 				state = said.state
-			} else if said.wait == 0 {
+			} else if said.final() {
 				h.end(ctx, r.ID, w.EndLost)
-				return w.Lost
+				return cmp.Or(said.reason, w.Lost)
 			}
 			again = h.clock.Awake() + said.wait // from the answer on
 		}
@@ -336,27 +343,8 @@ func (h *keeper) open(ctx context.Context, key *opening, body []byte, state w.St
 // not used, and doesn't hold its name for the rest of its minute.
 func (h *keeper) only(ctx context.Context, c *net.UnixConn) {
 	h.start(ctx, c, h.plan, true)
-	if h.over != "" {
-		h.putAway(ctx)
-	} else if h.attempt == 0 {
-		h.end(ctx, h.plan.ID, w.EndLost)
-	}
-}
-
-// first uses a key for a time at once. It reports whether it is over with that.
-func (h *keeper) first(ctx context.Context, c *net.UnixConn) bool {
-	end := h.start(ctx, c, h.plan, true)
-	if end {
-		h.putAway(ctx)
-	}
-	return end
-}
-
-// putAway tells the server that a key is gone before its time, for the page or
-// the program it was for is. Its name would stay taken otherwise.
-func (h *keeper) putAway(ctx context.Context) {
-	if h.over != "" {
-		h.end(ctx, h.plan.ID, h.over)
+	if h.over == "" && h.attempt == 0 {
+		h.over = w.EndLost
 	}
 }
 
@@ -395,23 +383,20 @@ func (h *keeper) serve(ctx context.Context, l *net.UnixListener) {
 			end := h.start(ctx, call.c, call.r, false)
 			_ = call.c.Close()
 			if end {
-				h.putAway(ctx)
 				return
 			}
 		case <-tick.C:
 			now := h.clock.Awake()
 			if now >= h.deadline || now < last {
-				h.why = w.Expired
-				h.end(ctx, h.plan.ID, w.EndDeadline)
+				h.why, h.over = w.Expired, w.EndDeadline
 				return
 			}
 			if !h.loggedIn() {
-				h.end(ctx, h.plan.ID, w.EndLogout)
+				h.over = w.EndLogout
 				return
 			}
 			if h.tree.Gone() {
-				h.why = w.Lost
-				h.end(ctx, h.plan.ID, w.EndLost)
+				h.why, h.over = w.Lost, w.EndLost
 				return
 			}
 			h.sendLate(ctx)
@@ -427,10 +412,30 @@ func (h *keeper) serve(ctx context.Context, l *net.UnixListener) {
 	}
 }
 
-// live asks the server whether the key may still be used. No answer changes
-// nothing, but the server may say how long it takes no other question.
+// longestSilence is how long a key stays in use without the server's word: Stop
+// is only heard by asking.
+const longestSilence = 2 * time.Minute
+
+// unheard reports whether that is over. It counts from the first question that
+// got no answer, for a computer that slept asked none.
+func (h *keeper) unheard(said keyAnswer) bool {
+	now := h.clock.Awake()
+	if said.ok {
+		h.silent = 0
+	} else if h.silent == 0 {
+		h.silent = now
+	}
+	return !said.ok && now-h.silent >= longestSilence
+}
+
+// live asks the server whether the key may still be used. It may also say how
+// long it takes no other question.
 func (h *keeper) live(ctx context.Context) (alive bool, wait time.Duration) {
 	said := h.inUse(ctx, h.plan.ID)
+	if h.unheard(said) {
+		h.why, h.over = unheard, w.EndLost
+		return false, 0
+	}
 	if !said.ok || said.state.State == w.Live {
 		return true, said.wait
 	}

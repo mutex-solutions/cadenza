@@ -65,20 +65,24 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   ask --for also works for a site. Repeat the same plan in that tab with cadenza key run NAME.
   A sign-in that runs out by itself does not end a key it gave.
   After Stop, or when the time is over, nothing new starts. Running commands end too.
+  They also end when cadenza can't hear from the server for two minutes whether the key was stopped.
   So does what they started, also in the background; after use it ends with the command.
   On a Mac a process that cut every tie to its command can be missed.
   On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.
   To run a script directly, use #!/absolute/interpreter, with one option at most, or #!/usr/bin/env name on its first
   line. The name has to be in the program's PATH, see above. Otherwise use -- INTERPRETER SCRIPT.
-  It refuses a program or script to run that can't be read, unless only the system can change it, and words before the
-  program that could change what starts or where: env with an option or PATH=, sudo -D. Go to the folder first.
-  A key goes to the command and to every file it uses, and you can change files it uses: a yes to "make" is a yes to
-  whatever the Makefile says. Your human sees that on the card. As a help against mistakes the helper compares some files
-  just before the first command starts, and refuses if one is another than when your human was asked: the program and
-  what runs it, its folder, files named in the command and well-known settings of the folder and the home. It can't know
-  every file. Later runs aren't compared.
-  It reads 512 MB at most, the program too. A file larger than 256 MB is compared by its size and times only.
-  For something important, fill a page or use a key once: a key for a time serves any command.
+  When it asks, it refuses a program or script to run that can't be read, unless only the system can change it, and any
+  word before the program that it doesn't know, for that could change what starts or where: env with an option or PATH=.
+  Go to the folder first. Start the program itself, or through env, nice, nohup or timeout: a key can't be used through
+  sudo, xargs, time and the like. Commands of a later run aren't looked at.
+  A key goes to the command and to every file it uses, and you can change files it uses, and get the key that way: a yes
+  to "make" is a yes to whatever the Makefile says. Your human sees that on the card. As a help against mistakes the
+  helper compares some files just before the first command starts, and refuses if one is another than when your human
+  was asked: the program and what runs it, its folder, files named in the command and well-known settings of the folder
+  and the home. It can't know every file. Later runs aren't compared.
+  It reads 512 MB at most, the program too, and 64 MB of settings and git hooks. Where there is more, nothing is asked.
+  A file larger than 256 MB is compared by its size and times only.
+  For a key that matters, fill a page or use it once: a key for a time serves any command.
   Copied keys and signed-in sessions go on.
 `
 

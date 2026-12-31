@@ -163,11 +163,12 @@ func TestKeyStartAtTheLimitSaysHowLong(t *testing.T) {
 	f.mode = ""
 	f.Unlock()
 	run(0, "run", "JOB", "--", emptyProgram)
+}
 
-	// A key for once is gone with its command, and its name is free again.
-	f.Lock()
-	f.mode, f.duration, f.reports = "start limit", w.Once, nil
-	f.Unlock()
+// A key for once is gone with its command, and its name is free again.
+func TestKeyForOnceAtTheLimitEnds(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.mode = "start limit"
 	if got := run(3, "use", "ONE", "--why", "read", "--", emptyProgram); !strings.Contains(got, "no key: "+kernel.ReasonTooMany) {
 		t.Errorf("once: %q", got)
 	}

@@ -78,7 +78,7 @@ var passFor = 30 * time.Second
 // Run returns once everything that came from the program has ended, as far as
 // it can be found.
 func (a Action) Run() Ending {
-	cmd := &exec.Cmd{Dir: a.Plan.Folder, SysProcAttr: &syscall.SysProcAttr{Setpgid: true}}
+	cmd := &exec.Cmd{SysProcAttr: &syscall.SysProcAttr{Setpgid: true}}
 	if a.Plan.Input { // or what the agent writes there could be more to do than its human saw
 		cmd.Stdin = a.In
 	}

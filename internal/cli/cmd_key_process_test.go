@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -195,11 +194,12 @@ type keyFixture struct {
 	ends     []string
 	swap     string // memory can't be locked; whether its swap is safe
 	env      []string
-	called   func()       // when anything is called, before it is answered
-	asked    func()       // when a request arrives, before anybody answers
-	wrap     []string     // what the next commands run in
-	heard    bytes.Buffer // everything that was sent here
-	reached  bool         // something was
+	instead  func(op string, out http.ResponseWriter) bool // answers a signed call itself, or doesn't
+	called   func()                                        // when anything is called, before it is answered
+	asked    func()                                        // when a request arrives, before anybody answers
+	wrap     []string                                      // what the next commands run in
+	heard    bytes.Buffer                                  // everything that was sent here
+	reached  bool                                          // something was
 }
 
 func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
@@ -268,10 +268,11 @@ func (f *keyFixture) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// refusesStart answers a start as the mode says.
+// refusesStart answers a start as the mode says, and any call as the test does.
 func (f *keyFixture) refusesStart(out http.ResponseWriter, path string) bool {
 	reason, conflict := strings.CutPrefix(f.mode, "conflict ")
 	switch {
+	case f.instead != nil && f.instead(path[strings.LastIndexByte(path, '/')+1:], out):
 	case !strings.HasSuffix(path, "/"+w.OpStart):
 		return false
 	case f.mode == "start limit":
@@ -387,8 +388,7 @@ var asAnAgent = func() {}
 func keyRunnerWithInput(t *testing.T, input *os.File) (*keyFixture, keyRunner, string) {
 	asAnAgent()
 	f := &keyFixture{t: t}
-	srv := httptest.NewTLSServer(f)
-	t.Cleanup(srv.Close)
+	srv := ownKeyServer(t, f)
 	// The path of a key's socket is 49 bytes longer than this folder's, and may
 	// have 103. The temporary folder of a Mac leaves too little of that.
 	base := os.TempDir()
@@ -643,12 +643,12 @@ func TestKeyRunSaysHowTheLastRequestEnded(t *testing.T) {
 	}
 }
 
-func TestKeyRunAfterAGivenKeyWasPutAwaySaysStopped(t *testing.T) {
+func TestKeyRunAfterAGivenKeyWasUsedSaysSo(t *testing.T) {
 	f, run, _ := newKeyRunner(t)
 	f.Lock()
 	f.mode = "given, ended"
 	f.Unlock()
-	if got := run(3, "run", "JOB", "--", "/bin/sh"); !strings.Contains(got, "no key: stopped") {
+	if got := run(3, "run", "JOB", "--", "/bin/sh"); !strings.Contains(got, "no key: used, or ended. Ask again.") {
 		t.Errorf("the person gave it, and the agent hears %s", got)
 	}
 }

@@ -5,6 +5,7 @@ import { screenReaderProblems } from "../../test/a11y";
 import { textAt } from "../../test/textSize";
 import { CommandText } from "./CommandText";
 import { EightWords } from "./EightWords";
+import { KeyClock } from "./KeyClock";
 import { KeyHead } from "./KeyHead";
 import { TimeChoice } from "./TimeChoice";
 
@@ -32,6 +33,12 @@ it("a long address is drawn smaller and never cut, and is read as a whole", asyn
   expect(name.props.numberOfLines).toBeUndefined();
   expect(screen.getByText("This address has unusual letters.")).toBeTruthy();
   expect(screen.getByText("Check the end of this address.")).toBeTruthy();
+});
+
+it("the advice for a key that matters is as dark as the time above it", async () => {
+  await render(<KeyClock big="And any command" small="until 14:20" note="For a key that matters, choose Once." />);
+  const ink = (text: RegExp) => (StyleSheet.flatten(screen.getByText(text).props.style) as { color: string }).color;
+  expect(ink(/choose Once/)).toBe(ink(/until/));
 });
 
 it("a command is shown whole with its own lines, and marks a line that only goes on below", async () => {

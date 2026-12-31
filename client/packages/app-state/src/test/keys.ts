@@ -27,7 +27,6 @@ export const signedRequest = (change: Partial<SignedRequest> = {}): SignedReques
   swap: false,
   unlocked: false,
   keeps: false,
-  settings: false,
   input: false,
   ...change,
 });
