@@ -26,9 +26,13 @@ async function signedIn(browser: Browser, server: RunningServer, token: string, 
   return ctx;
 }
 
-async function openSettings(ctx: BrowserContext, server: RunningServer): Promise<Page> {
+async function openSettings(ctx: BrowserContext, server: RunningServer, configStatus?: number): Promise<Page> {
   const page = await ctx.newPage();
-  await page.goto(`${server.url}/settings/notifications`);
+  const [config] = await Promise.all([
+    configStatus === undefined ? undefined : page.waitForResponse(`${server.url}/api/v1/push/config`),
+    page.goto(`${server.url}/settings/notifications`),
+  ]);
+  if (configStatus !== undefined) expect(config?.status()).toBe(configStatus);
   await expect(choice(page, "No names")).toBeVisible();
   return page;
 }
@@ -72,7 +76,7 @@ for (const s of setups) {
     try {
       const owner = await signInOwner(server.url);
       const ctx = await signedIn(browser, server, owner.token);
-      const page = await openSettings(ctx, server);
+      const page = await openSettings(ctx, server, 200);
       const named = () =>
         s.carriers
           ? expect(readers(page)).toHaveText(`${s.carriers} can read what a notification shows.`)
@@ -238,9 +242,10 @@ test.describe("doing it wrong", () => {
   });
 
   test("the server doesn't say who can read them: the choice still works and names our relay", async ({ browser }) => {
-    const ctx = await signedIn(browser, server, owner.token);
+    // In WebKit the service worker can bypass the route and the real 200 names the same relay.
+    const ctx = await signedIn(browser, server, owner.token, { serviceWorkers: "block" });
     await ctx.route("**/api/v1/push/config", (r) => r.fulfill({ status: 500, body: "{}" }));
-    const page = await openSettings(ctx, server);
+    const page = await openSettings(ctx, server, 500);
     await expect(readers(page)).toContainText("Our relay and Apple or Google");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await choice(page, "Everything").click();
