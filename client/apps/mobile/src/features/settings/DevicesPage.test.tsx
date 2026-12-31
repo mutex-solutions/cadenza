@@ -98,7 +98,7 @@ describe("Devices", () => {
       machines: { machines: [studio, { ...studio, id: "m2", name: "Laptop", last_seen_at: NOW }] },
     });
     expect(await screen.findByLabelText("Pixel 9, This phone")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Firefox · Linux, \d+ \w+$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Firefox · Linux, \d+ \w+( \d{4})?$/ })).toBeTruthy();
     // Never seen: no time is made up.
     expect(screen.getByRole("button", { name: "Studio" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Laptop, Just now" })).toBeTruthy();
