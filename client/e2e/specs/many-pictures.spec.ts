@@ -1,4 +1,4 @@
-// More pictures at once than a note can have: the first go in, the others are named in one sentence, and the note is
+// More pictures at once than a note or an upload can have: the first go in, the others are named in one sentence, and the note is
 // saved, however they come.
 import { uploadFiles, type Client } from "@cadenza/app-transport";
 import type { Page } from "@playwright/test";
@@ -59,6 +59,24 @@ for (const [count, says] of [
   [21, "p21.png wasn't added: you can attach up to 20 files."],
   [45, "p21.png, p22.png, p23.png, p24.png, p25.png and 20 more weren't added: you can attach up to 20 files."],
 ] as const) {
+  test(`${count} pictures chosen for a library upload`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Not now", exact: true }).click();
+    await page.getByRole("button", { name: "Add a note or files" }).first().click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: "Upload files" }).click();
+    await (await chooser).setFiles(pictures(count));
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("listitem")).toHaveCount(Math.min(count, 20));
+    if (says) await expect(dialog.getByRole("alert")).toHaveText(says);
+    else await expect(dialog.getByRole("alert")).toHaveCount(0);
+    const sent = page.waitForRequest((r) => r.url().endsWith("/artifacts/uploads"));
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page).toHaveURL(/\/a\/t_/);
+    const { files } = (await sent).postDataJSON() as { files: { name: string }[] };
+    expect(stems(files.map((f) => f.name))).toEqual(upTo(Math.min(count, 20)));
+  });
+
   test(`${count} pictures chosen for a new note`, async ({ cadenza, page }) => {
     const draft = await start(page, cadenza.owner.client);
     await page.getByLabel("Choose pictures").setInputFiles(pictures(count));

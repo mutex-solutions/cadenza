@@ -89,6 +89,45 @@ describe("UploadSheet", () => {
   });
   const REFS = [{ sha256: "s", size: 1, type: "application/pdf", name: "spec.pdf" }];
 
+  const batch = (n: number) => ({
+    files: Array.from({ length: n }, (_, i) => ({ uri: `file:///p${i + 1}.png`, name: `p${i + 1}.png`, type: "image/png" })),
+  });
+
+  it.each([19, 20, 21, 45])("only reads and sends the first twenty of %i pictures", async (n) => {
+    const { shell } = shellWith(ONE);
+    read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
+    upload.mockResolvedValue(REFS);
+    publish.mockResolvedValue({ artifact_id: "new0", rule: "owner", hidden: true });
+    const pending = batch(n);
+    await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    expect(read.mock.calls.flatMap(([files]) => files)).toEqual(pending.files.slice(0, 20));
+    expect(upload).toHaveBeenCalledTimes(Math.min(n, 20));
+    if (n <= 20) expect(screen.queryByText(/you can attach up to/)).toBeNull();
+    else
+      expect(
+        screen.getByText(
+          n === 21
+            ? "p21.png wasn't added: you can attach up to 20 files."
+            : "p21.png, p22.png, p23.png, p24.png, p25.png and 20 more weren't added: you can attach up to 20 files.",
+        ),
+      ).toBeTruthy();
+  });
+
+  it("cancels a large pick without reading it or counting it against the next one", async () => {
+    const { shell } = shellWith(ONE);
+    const sheet = (pending: PendingUpload | null) => <UploadSheet pending={pending} {...props()} />;
+    const view = await renderInApp(sheet(batch(21)), { shell });
+    expect(screen.queryByText(/p21.png wasn't added/)).toBeTruthy();
+    await view.rerender(inApp(sheet(null), { shell }));
+    await view.rerender(inApp(sheet(batch(20)), { shell }));
+    expect(screen.queryByText(/p21.png/)).toBeNull();
+    expect(screen.getByText("Upload 20 files")).toBeTruthy();
+    expect(read).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
   it("sends nothing while the sheet is open; Done uploads, with a progress bar on the file going up", async () => {
     const { shell, client } = shellWith(ONE);
     read.mockImplementation(async (files) => files.map((f) => ({ data: new Blob(["x"]), name: f.name, type: f.type })));
