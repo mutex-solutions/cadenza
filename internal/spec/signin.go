@@ -239,12 +239,28 @@ type SigninSettings struct {
 // left out stay as they are on the server.
 type SigninSettingsChange struct {
 	// Change HomePassword separately, confirming with the owner's current password.
-	HomePassword    *bool        `json:"home_password,omitempty"`
-	CurrentPassword string       `json:"current_password,omitempty"`
-	Passkey         *bool        `json:"passkey,omitempty"`
-	EmailLink       *bool        `json:"email_link,omitempty"`
-	Password        *bool        `json:"password,omitempty"`
-	SSO             *SSOSettings `json:"sso,omitempty"`
+	HomePassword    *bool  `json:"home_password,omitempty"`
+	CurrentPassword string `json:"current_password,omitempty"`
+	Passkey         *bool  `json:"passkey,omitempty"`
+	EmailLink       *bool  `json:"email_link,omitempty"`
+	Password        *bool  `json:"password,omitempty"`
+	// SSO replaces all of company SSO; SSOChange changes only what it names.
+	SSO       *SSOSettings       `json:"sso,omitempty"`
+	SSOChange *SSOSettingsChange `json:"sso_change,omitempty"`
+}
+
+// SSOSettingsChange changes only the parts of company SSO it names. ClientID
+// and ClientSecret belong to their Issuer: another issuer needs both.
+type SSOSettingsChange struct {
+	On           *bool     `json:"on,omitempty"`
+	Name         *string   `json:"name,omitempty"`
+	Issuer       *string   `json:"issuer,omitempty"`
+	ClientID     *string   `json:"client_id,omitempty"`
+	ClientSecret *string   `json:"client_secret,omitempty"` // an empty one keeps the stored secret
+	Domains      *[]string `json:"domains,omitempty"`
+	Group        *string   `json:"group,omitempty"`
+	AdminGroup   *string   `json:"admin_group,omitempty"`
+	Only         *bool     `json:"only,omitempty"`
 }
 
 // SSOSettings configure company SSO. ClientSecret is write-only: it is never

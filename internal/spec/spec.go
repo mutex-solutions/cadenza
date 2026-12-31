@@ -258,6 +258,8 @@ const (
 	// FeatureOneSetting: signin-settings-change and
 	// notification-settings-change.
 	FeatureOneSetting = "one-setting"
+	// FeatureOneSSOSetting: sso_change in signin-settings-change.
+	FeatureOneSSOSetting = "one-sso-setting"
 	// FeatureArtifactLang: posts keep the language used by screen readers.
 	FeatureArtifactLang = "artifact-lang"
 	// FeaturePages: a post can have pages ($pages, the @pages template).
@@ -310,7 +312,7 @@ const (
 // ServerFeatures is what this server names in Version.Features.
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
-		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
+		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureOneSSOSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt, FeatureInviteLinkCheck,
 		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureAgentNotes, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
 }

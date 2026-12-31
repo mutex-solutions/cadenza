@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { issuerProblem, needsFreshSignIn, parseDomains, signInAgain } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
-import type { SigninSettings } from "@cadenza/app-transport/api";
+import type { SigninSettings, SSOSettings, SSOSettingsChange } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Dialog, ErrorText, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -18,36 +18,50 @@ interface Props {
   go?: (url: string) => void;
 }
 
+const issuer = (s = "") => s.trim().replace(/\/+$/, "");
+
+/** What the form shows of the settings it was opened with. */
+const formOf = (sso?: SSOSettings) => ({
+  name: sso?.name || "",
+  issuer: sso?.issuer || "",
+  client: sso?.client_id || "",
+  secret: "",
+  domains: (sso?.domains ?? []).join(", "),
+  admins: sso?.admin_group || "",
+  only: !!sso?.only,
+});
+
+/**
+ * Only what differs from the settings the form was opened with, so that it undoes nobody else's change. The client ID and
+ * the secret go with the issuer they were typed for, and another issuer goes with its client ID.
+ */
+function edited(was: SSOSettings | undefined, f: ReturnType<typeof formOf>): SSOSettingsChange {
+  const old = formOf(was);
+  const change: SSOSettingsChange = {};
+  const moved = issuer(f.issuer) !== issuer(old.issuer);
+  const newClient = f.client.trim() !== old.client.trim();
+  if (!was?.on) change.on = true;
+  if (f.name.trim() !== old.name.trim()) change.name = f.name.trim();
+  if (moved || newClient || f.secret) change.issuer = issuer(f.issuer);
+  if (moved || newClient) change.client_id = f.client.trim();
+  if (f.secret) change.client_secret = f.secret;
+  if (parseDomains(f.domains).join() !== parseDomains(old.domains).join()) change.domains = parseDomains(f.domains);
+  if (f.admins.trim() !== old.admins.trim()) change.admin_group = f.admins.trim();
+  if (f.only !== old.only) change.only = f.only;
+  return change;
+}
+
 /** Company SSO through OpenID Connect: provider, who may join, admins, SSO only. */
 export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assign(u) }: Props) {
   const { client } = useServices();
   const cur = settings.sso;
-  const [f, setF] = useState({
-    name: cur?.name || "",
-    issuer: cur?.issuer || "",
-    client: cur?.client_id || "",
-    secret: "",
-    domains: (cur?.domains ?? []).join(", "),
-    admins: cur?.admin_group || "",
-    only: !!cur?.only,
-  });
+  const [f, setF] = useState(() => formOf(cur));
   const [problem, setProblem] = useState<string>();
   const [stale, setStale] = useState(false);
   const [presses, setPresses] = useState(0);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const save = useAction(async () => {
-    const sso = {
-      on: true,
-      name: f.name,
-      issuer: f.issuer.trim(),
-      client_id: f.client.trim(),
-      client_secret: f.secret || undefined,
-      domains: parseDomains(f.domains),
-      group: cur?.group,
-      admin_group: f.admins.trim(),
-      only: f.only,
-    };
-    onSaved(await changeSigninSettings(client, { sso }));
+    onSaved(await changeSigninSettings(client, { sso_change: edited(cur, f) }));
   });
   const actions = useRef<HTMLDivElement>(null);
   const stood = useRef<number>(undefined);
@@ -80,7 +94,6 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     const left = moved();
     sheet.scrollTop += distance < 0 ? -Math.round(-left) : Math.round(left);
   }, [stale, test.error, test.busy]);
-  const issuer = (s = "") => s.trim().replace(/\/+$/, "");
   const google = issuer(f.issuer) === "https://accounts.google.com";
   const newIssuer = !!cur?.issuer && issuer(f.issuer) !== issuer(cur.issuer);
   const submit = (e: FormEvent) => {

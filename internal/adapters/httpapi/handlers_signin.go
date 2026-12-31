@@ -187,7 +187,7 @@ func (a *API) changeSigninSettings(w http.ResponseWriter, r *http.Request, p *ac
 		return err
 	}
 	if in.HomePassword != nil {
-		if in.Passkey != nil || in.Password != nil || in.EmailLink != nil || in.SSO != nil {
+		if in.Passkey != nil || in.Password != nil || in.EmailLink != nil || in.SSO != nil || in.SSOChange != nil {
 			return kernel.Invalid("change home network sign-in separately").WithFix("send only home_password and current_password")
 		}
 		return respond(w)(specmap.Result(specmap.SigninSettingsToSpec)(a.d.Signin.SetHomePassword(r.Context(), p, a.client(w, r, false), *in.HomePassword, in.CurrentPassword)))

@@ -197,7 +197,22 @@ type SigninSettingsChange struct {
 	Passkey   *bool
 	EmailLink *bool
 	Password  *bool
-	SSO       *SSOSettingsView
+	SSO       *SSOSettingsView // all of company SSO
+	SSOChange *SSOSettingsChange
+}
+
+// SSOSettingsChange changes only the parts of company SSO it names. ClientID
+// and ClientSecret belong to their Issuer: another issuer needs both.
+type SSOSettingsChange struct {
+	On           *bool
+	Name         *string
+	Issuer       *string
+	ClientID     *string
+	ClientSecret *string // an empty one keeps the stored secret
+	Domains      *[]string
+	Group        *string
+	AdminGroup   *string
+	Only         *bool
 }
 
 // SSOSettingsView configures company SSO. ClientSecret is write-only: it is never
