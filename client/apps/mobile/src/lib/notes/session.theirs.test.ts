@@ -45,6 +45,22 @@ describe("somebody else's note", () => {
     expect(link.saved).toEqual([]);
   });
 
+  it("another's version comes in while you write, and what is said of it is on the screen", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Plan", "one two"));
+    await n.pause();
+    link.answer = async () => ({ text: T("Plan", "one two\nLea"), strip: { text: "Lea changed lines", version: 2 } });
+    n.session.changed();
+    await settle();
+    expect(n.session.state).toMatchObject({ text: T("Plan", "one two\nLea"), status: "onPhone", strip: { version: 2 } });
+    expect(await n.file()).toMatchObject({ text: T("Plan", "one two\nLea"), unsent: true });
+    expect(link.saved).toEqual([]);
+    await n.pause(MEMBER_SAVE_AFTER_MS);
+    expect(link.saved).toEqual([T("Plan", "one two\nLea")]);
+  });
+
   it("that is closed to you keeps on this phone what was not sent, and says so", async () => {
     const link = theirs();
     link.answer = async () => {

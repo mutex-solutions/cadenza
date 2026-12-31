@@ -16,10 +16,11 @@ import {
 } from "@cadenza/app-state";
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
+import { forgottenMark, noteLeft } from "../../../app/keptNotes.ts";
+import { KeptText } from "./keptText.ts";
 import { DeletedElsewhere, isWriting, noteKey, tabLocks, type KeptNote } from "./noteSending.ts";
-import { editorId, type NoteStart } from "./noteStart.ts";
-import type { NotePaper, NoteView } from "./noteView.ts";
+import type { NoteStart } from "./noteStart.ts";
+import { heldFiles, type NotePaper, type NoteView } from "./noteView.ts";
 import type { GoneNote } from "./undoDelete.ts";
 
 /** @internal Exported for its tests. */
@@ -53,12 +54,7 @@ export class NoteSession {
   private kept = true;
   /** News came that nothing has looked at yet. */
   private news = false;
-  /** The editor's name in this browser's storage, and what this page last read or wrote there. */
-  private editor: string;
-  private stored: string | undefined;
-  /** Without locks: how many writes this editor has named, and what their names start with. */
-  private writes = 0;
-  private readonly own: string;
+  private readonly here: KeptText;
   /** Closed with its last text stored, which is from then on whoever's goes on from it. Without locks nothing else says so. */
   private handedOver = false;
 
@@ -67,10 +63,7 @@ export class NoteSession {
     private readonly start: NoteStart,
   ) {
     this.files = start.text.files;
-    this.editor = start.editor;
-    this.stored = start.stored;
-    // A text taken up here may still be another page's too, which goes on under that name.
-    this.own = start.stored === undefined ? start.editor : editorId();
+    this.here = new KeptText(start);
     this.going.of(this.files, start.text.body);
     this.dirty = start.unsent;
     if (start.closed) {
@@ -173,10 +166,26 @@ export class NoteSession {
     if (sharing && this.hold.owner) void this.inTurn(() => this.lookAccess());
     // The words wait for the owner, and this may be the version they waited for.
     if (this.dirty && isWriting(this.failed)) void this.flush(true).catch(() => undefined);
-    // Something of mine waits: its save meets the change. What is under way may have been answered before it.
-    if (this.dirty || this.news) return;
+    // Something of mine waits, and its save soon meets the change. What is under way may have been answered before it.
+    if ((this.dirty && !this.hold.owner) || this.news) return;
     this.news = true;
-    void this.inTurn(() => this.once(false)).catch(() => undefined);
+    void this.inTurn(() => (this.dirty ? this.meet() : this.once(false))).catch(() => undefined);
+  }
+
+  /** What is typed in somebody else's note goes out later than one's own: another version comes in around it meanwhile. */
+  private async meet(): Promise<void> {
+    this.news = false;
+    if (this.needsSave || this.failed instanceof NoteClosed || this.over) return;
+    try {
+      const { text, strip } = await this.hold.refresh(this.current(), false);
+      if (strip) this.strip = strip;
+      await this.takeIn(text);
+    } catch (e) {
+      // Else the save meets it.
+      if (e instanceof NoteClosed) this.requireSave(e);
+    }
+    this.store();
+    this.render();
   }
 
   /** Whether somebody else's note still takes words from here: said at once, not when the next save is refused. */
@@ -282,11 +291,8 @@ export class NoteSession {
   throwAway(): () => void {
     clearTimeout(this.retryTimer);
     this.store();
-    const scope = this.start.place;
-    const was = unsentNote<KeptNote>(scope, this.editor);
-    dropUnsentNote(scope, this.editor, was?.stored);
     this.dirty = false;
-    return () => void (was && keepUnsentNote(this.editor, was.entry, this.start.mark));
+    return this.here.take();
   }
 
   hideStrip(): void {
@@ -299,38 +305,15 @@ export class NoteSession {
     clearTimeout(this.storeTimer);
     this.storeTimer = undefined;
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
-    // Without locks the outbox of another tab can close the very text this page is about to replace.
-    if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
-      const now = unsentNote<KeptNote>(this.start.place, this.editor);
-      if (now?.entry.kept.closed && now.stored !== this.stored) {
-        this.stored = now.stored;
-        this.requireSave();
-        this.render();
-      }
+    if (this.hold.owner && !this.needsSave && this.here.closedElsewhere()) {
+      this.requireSave();
+      this.render();
     }
     const text = this.current();
     const kept: KeptNote = { text, state: this.hold.snapshot(text), ...(this.needsSave && { closed: true }) };
     const { owner } = this.start;
     const { scope } = this.o;
-    const entry = { scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) };
-    const stored = tabLocks() ? keepUnsentNote(this.editor, entry, this.start.mark) : this.keepApart(entry);
-    this.kept = stored !== undefined;
-    this.stored = stored ?? this.stored;
-  }
-
-  /**
-   * Without locks another page may go on from the same stored text, or be about to remove it as sent. So a name is
-   * written once: what is removed under it is never newer than what was read. The one before goes after this one is
-   * there. No room for both is not kept: in the place of the one before, it could go as that one is sent.
-   */
-  private keepApart(entry: UnsentNote<KeptNote>): string | undefined {
-    const scope = this.start.place;
-    const name = `${this.own}.${++this.writes}`;
-    const stored = keepUnsentNote(name, entry, this.start.mark);
-    if (stored === undefined) return undefined;
-    dropUnsentNote(scope, this.editor, this.stored);
-    this.editor = name;
-    return stored;
+    this.kept = this.here.keep({ scope, note: noteKey(kept.state), kept, at: Date.now(), ...(owner && { owner }) });
   }
 
   /** Signed out, or somebody else is signed in: what is typed here is not theirs to keep or to send. */
@@ -429,7 +412,7 @@ export class NoteSession {
     else {
       clearTimeout(this.storeTimer);
       this.storeTimer = undefined;
-      dropUnsentNote(this.start.place, this.editor, this.stored);
+      this.here.drop();
     }
     this.render();
   }
@@ -441,7 +424,7 @@ export class NoteSession {
       apply: async (next, from) => {
         const sameWords = next.title === from.title && next.body === from.body;
         if (!sameWords && !(await this.o.paper.apply(next, from))) return false;
-        this.takeFiles(next.files, from.files);
+        this.files = heldFiles(this.files, next.files, from.files);
         return true;
       },
     });
@@ -454,12 +437,6 @@ export class NoteSession {
       return;
     }
     if (!sameText(this.current(), target) && !this.dirty) this.changed();
-  }
-
-  /** The files after a merge, with those Undo may still ask for. */
-  private takeFiles(next: FileRef[], shown: FileRef[]): void {
-    const has = (files: FileRef[], f: FileRef) => files.some((x) => x.name === f.name);
-    this.files = [...next, ...this.files.filter((f) => !has(next, f) && !has(shown, f))];
   }
 
   private retrySoon(e?: unknown): void {
