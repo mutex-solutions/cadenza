@@ -190,7 +190,7 @@ func badSignature() error {
 }
 
 func stale() error {
-	return kernel.Conflict("this message is too old, or the computer's clock is wrong").WithReason(kernel.ReasonStale).
+	return kernel.Conflict("this message is too old, or the clocks disagree").WithReason(kernel.ReasonStale).
 		WithFix("set the computer's clock, then ask again")
 }
 

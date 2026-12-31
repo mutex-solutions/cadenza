@@ -322,10 +322,13 @@ func TestKeyHelpPromisesOnlyWhatIsSo(t *testing.T) {
 	for _, line := range []string{
 		"If your agent is a script, keep it running while it uses the key.",
 		"later runs get it too, and your human sees it on the card. Only names of a secret or a login are taken,",
-		"A key goes to the command and to every file it uses, and you can change files it uses:",
+		"A key goes to the command and to every file it uses, and you can change files it uses, and get the key that way:",
 		"As a help against mistakes the helper compares some files",
 		"It can't know every file. Later runs aren't compared.",
-		"For something important, fill a page or use a key once",
+		"For a key that matters, fill a page or use it once",
+		"They also end when cadenza can't hear from the server for two minutes whether the key was stopped.",
+		"When it asks, it refuses",
+		"512 MB at most, the program too, and 64 MB of settings and git hooks.",
 		"On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.",
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(keyHelp), " "), line) {

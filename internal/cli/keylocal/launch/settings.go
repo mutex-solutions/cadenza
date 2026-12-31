@@ -24,27 +24,23 @@ var readers = regexp.MustCompile(`^(?:` + strings.Join([]string{
 	`psql|pg_dump|pg_restore|mysql|mysqldump|mariadb|sqlite3|redis-cli|mongosh|aws|az|gcloud|gsutil|kubectl|helm|docker|podman|buildah|skopeo|terraform|tofu|ansible|ansible-playbook|rclone|gpg|openssl`,
 }, "|") + `)[-0-9.]*$`)
 
-// Settings reports whether what the plan starts reads settings of the folder
-// or the home. They are remembered then, also those that aren't there.
-func (all Files) Settings() bool {
-	return slices.ContainsFunc(all, func(f File) bool { return f.Above != "" })
-}
-
+// readSettings reports whether what the plan starts reads such settings. They
+// are remembered then, also those that aren't there.
 func (all Files) readSettings() bool {
 	return slices.ContainsFunc(all, func(f File) bool { return f.By || f.Started && readsSettings(f.Path) })
 }
 
-// settings are always read, whatever the guesses before them left: they are few,
-// and small.
+// settings have room of their own, whatever the guesses before them left. They
+// are small: where they aren't, nothing is asked.
 func (l *looking) settings() {
-	l.always = true
+	l.settling = true
 	for _, name := range folderSettings {
 		l.setting(name, l.folder)
 	}
 	for _, name := range homeSettings {
 		l.setting(name, homeFolder())
 	}
-	l.files = append(l.files, File{Name: gitHooks, Above: l.folder, Sum: sumOfHooks(l.folder)})
+	l.files = append(l.files, File{Name: gitHooks, Above: l.folder, Sum: sumOfHooks(l.folder, l.fits)})
 }
 
 func (l *looking) setting(name, above string) {
@@ -109,13 +105,12 @@ func gitFolder(folder string, common bool) string {
 	return path
 }
 
-// mostHooks is how much of a folder's hooks is read. Of what is longer the size
-// and the times count.
-const mostHooks = 1 << 20
+// tooMany stands for the sum of hooks that don't fit.
+const tooMany = "too many"
 
 // sumOfHooks is of the names and contents of what git starts by itself, "" if
 // there is nothing.
-func sumOfHooks(folder string) string {
+func sumOfHooks(folder string, fits func(os.FileInfo) bool) string {
 	git := gitFolder(folder, true)
 	if git == "" {
 		return ""
@@ -131,7 +126,10 @@ func sumOfHooks(folder string) string {
 			continue
 		}
 		contents := ""
-		if info.Mode().IsRegular() && info.Size() <= mostHooks {
+		if info.Mode().IsRegular() {
+			if !fits(info) {
+				return tooMany
+			}
 			contents = sumOf(git+"/hooks/"+e.Name(), info)
 		}
 		if contents == "" {

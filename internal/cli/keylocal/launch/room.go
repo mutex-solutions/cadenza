@@ -35,7 +35,7 @@ type Limit struct {
 // make it one.
 const EnterArg = "--enter"
 
-const enterPlan, enterFailed, enterControl = 3, 4, 5
+const enterPlan, enterFailed, enterControl, enterFolder = 3, 4, 5, 6
 
 // What the copy says when it can't become the program.
 const wordFailed, wordChanged = "failed", "changed"
@@ -103,6 +103,11 @@ func (a Action) startWith(cmd *exec.Cmd, theirs *os.File) How {
 		return NotStarted
 	}
 	cmd.Args, cmd.Env, cmd.ExtraFiles = []string{"cadenza", "key", EnterArg}, []string{}, []*os.File{in, failed, theirs}
+	if folder := a.Files.folder(); folder != nil { // this very one, whatever its path leads to by now
+		cmd.ExtraFiles = append(cmd.ExtraFiles, folder)
+	} else {
+		cmd.Dir = a.Plan.Folder
+	}
 	if startWatcher(cmd) != nil {
 		return NotStarted
 	}
@@ -160,7 +165,14 @@ func Enter() {
 		}
 	}
 	if isKind(enterControl, unix.S_IFSOCK) {
-		watch(os.NewFile(enterControl, "control"))
+		entered := true
+		if isKind(enterFolder, unix.S_IFDIR) {
+			entered = unix.Fchdir(enterFolder) == nil
+			_ = unix.Close(enterFolder)
+		}
+		if entered {
+			watch(os.NewFile(enterControl, "control"))
+		}
 		_, _ = unix.Write(enterFailed, []byte(wordFailed))
 		os.Exit(1)
 	}
@@ -223,7 +235,7 @@ func enter(from io.Reader) error {
 		if !e.Files.Same() || held == nil {
 			return errChanged
 		}
-		if info, err := held.Stat(); err != nil || !e.Files[0].is(info) {
+		if info, err := held.Stat(); err != nil || !e.Files[0].stays(info) {
 			return errChanged
 		}
 	}

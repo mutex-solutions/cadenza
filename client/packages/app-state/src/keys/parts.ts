@@ -34,7 +34,6 @@ export interface SignedRequest {
   swap: boolean;
   unlocked: boolean;
   keeps: boolean;
-  settings: boolean;
   input: boolean;
 }
 

@@ -15,7 +15,7 @@ export function KeyClock({ big, small, note, share }: { big: string; small?: str
         <View style={!large && styles.fill}>
           <Text style={[styles.big, { color: colors.text }]}>{big}</Text>
           {small ? <Text style={[styles.small, { color: colors.text }]}>{small}</Text> : null}
-          {note ? <Text style={[styles.small, { color: colors.text2 }]}>{note}</Text> : null}
+          {note ? <Text style={[styles.small, { color: colors.text }]}>{note}</Text> : null}
         </View>
       </View>
       {share === undefined ? null : <Meter share={share} />}

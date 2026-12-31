@@ -32,6 +32,7 @@ import (
 type keyAgent struct {
 	a                 *App
 	server, dir, path string
+	late              lateWords
 	machine           [32]byte
 	identity          keylocal.Identity
 	clock             keylocal.Clock
@@ -64,16 +65,20 @@ type keyAnswer struct {
 	ok      bool          // state is an answer
 	unknown bool          // the server's own word that it knows no such request of this computer
 	wait    time.Duration // it took no call, and takes the next one after this
-	away    bool          // it can't be reached, or is in trouble: later it may be there
+	away    bool          // no word of the server's own: later it may be there
 	reason  string        // why it refused, where that helps the agent
 }
+
+// final reports whether asking on is of no use. A server that is away may only
+// be starting again.
+func (a keyAnswer) final() bool { return !a.ok && !a.away && a.wait == 0 }
 
 // longestQuiet is how long the helper asks nothing at the most, whatever the
 // server says: Stop is only heard by asking.
 const longestQuiet = 2 * time.Minute
 
-// say makes a signed call. Whatever else isn't an answer is none: a proxy's
-// page, an outage, any other error.
+// say makes a signed call. What the server didn't say itself is no answer: an
+// outage, one that was cut, a proxy's page.
 func (k *keyAgent) say(ctx context.Context, s w.Statement) keyAnswer {
 	s.Helper = k.identity.ID()
 	s.At = k.clock.Now().Unix()
@@ -118,15 +123,15 @@ func readKeyAnswer(resp *http.Response, id string) keyAnswer {
 	case resp.StatusCode == http.StatusOK:
 		var state w.State
 		if body.Decode(&state) != nil || state.ID != id {
-			return keyAnswer{}
+			return keyAnswer{away: true}
 		}
 		return keyAnswer{state: state, ok: true}
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return keyAnswer{wait: min(max(retryAfter(resp.Header.Get("Retry-After")), time.Second), longestQuiet)}
 	case resp.StatusCode >= http.StatusInternalServerError:
 		return keyAnswer{away: true}
-	case body.Decode(&said) != nil:
-		return keyAnswer{}
+	case body.Decode(&said) != nil || said.Error.Kind == "":
+		return keyAnswer{away: true}
 	case resp.StatusCode == http.StatusForbidden:
 		return keyAnswer{unknown: said.Error.Kind == string(kernel.KindForbidden) && said.Error.Reason == kernel.ReasonBadSignature}
 	case resp.StatusCode == http.StatusConflict && slices.Contains([]string{kernel.ReasonStartLimit, kernel.ReasonStale}, said.Error.Reason):
@@ -138,9 +143,6 @@ func readKeyAnswer(resp *http.Response, id string) keyAnswer {
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 func validKeyID(s string) bool { return idPattern.MatchString(s) }
-func (k *keyAgent) end(ctx context.Context, id, reason string) {
-	k.statement(context.WithoutCancel(ctx), w.Statement{Op: w.OpEnd, ID: id, Reason: reason})
-}
 
 func (k *keyAgent) loggedIn() bool {
 	cfg, m, e := k.a.loadConfig(k.server)

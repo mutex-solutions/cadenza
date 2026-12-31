@@ -38,6 +38,12 @@ type endedBy string
 
 func (e endedBy) Error() string { return string(e) }
 
+// unheard ends a run whose key can't be checked.
+const unheard endedBy = w.Unheard
+
+// notHeard is what a caller reads instead of an exit code then.
+const notHeard = -3
+
 func jobSignals() []os.Signal {
 	return append(keyCancelSignals(), syscall.SIGQUIT, syscall.SIGWINCH, syscall.SIGUSR1, syscall.SIGUSR2)
 }
@@ -57,11 +63,15 @@ func (k *keyAgent) follow(ctx context.Context, c *net.UnixConn, args keyArgs, re
 	defer cancel()
 	go passSignals(ctx, c, events)
 	var status int
-	if !keyRead(c, &status) || status != notSame && (status < 0 || status > 255) {
+	if !keyRead(c, &status) || status < notHeard || status == -1 || status > 255 {
 		return k.refuse(w.Lost)
 	}
-	if status == notSame {
+	switch status {
+	case notSame:
 		return k.refuse(keyChanged)
+	case notHeard:
+		k.a.tell("%s\n", endedUnheard)
+		return &exitError{code: 137}
 	}
 	if status != 0 {
 		if says := ranWithout(status, args.Plan.Program, reply.Got, args.Op == "run"); says != "" {
@@ -157,14 +167,16 @@ func (h *keeper) execute(ctx context.Context, c *net.UnixConn, start keyStart) b
 	}
 	started := h.started // the next start may count on while this one runs
 	if h.once {
-		h.runJob(ctx, conn, start, started)
+		say := h.runJob(ctx, conn, start, started)
+		h.buffers.wipe() // before anything waits for the server
+		say()
 		return true
 	}
 	select {
 	case h.slots <- struct{}{}:
 		h.jobs.Go(func() {
 			defer func() { <-h.slots }()
-			h.runJob(ctx, conn, start, started)
+			h.reports.Go(h.runJob(ctx, conn, start, started))
 		})
 		return true
 	default:
@@ -191,17 +203,20 @@ func (h *keeper) running(ctx context.Context, s w.Statement, started int) func()
 	}
 }
 
-func (h *keeper) runJob(ctx context.Context, c *net.UnixConn, start keyStart, started int) {
+// runJob gives back what says how the run ended, to the server and then to the
+// caller. That needs no value any more.
+func (h *keeper) runJob(ctx context.Context, c *net.UnixConn, start keyStart, started int) (say func()) {
 	s := start.statement
-	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 	files := jobStreams(c)
-	defer closeJob(files)
 	env, ok := jobEnvironment(c)
 	defer clear(env)
 	if !ok || len(files) != 3 {
-		h.reportEnd(ctx, s, launch.Ending{How: launch.NotStarted}, "")
-		return
+		return func() {
+			defer c.Close()
+			defer closeJob(files)
+			h.reportEnd(ctx, s, launch.Ending{How: launch.NotStarted}, "")
+		}
 	}
 	_ = c.SetDeadline(time.Time{})
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -236,12 +251,18 @@ func (h *keeper) runJob(ctx context.Context, c *net.UnixConn, start keyStart, st
 	end := action.Run()
 	var why endedBy
 	_ = errors.As(context.Cause(ctx), &why)
-	h.reportEnd(ctx, s, end, string(why))
-	if end.How == launch.Changed {
-		end.Code = notSame
-	}
-	if !told.Load() {
-		keyWrite(c, end.Code)
+	return func() {
+		defer c.Close()
+		defer closeJob(files) // whoever reads the output to its end finds the report made
+		h.reportEnd(ctx, s, end, why)
+		if end.How == launch.Changed {
+			end.Code = notSame
+		} else if end.How == launch.Cut && why == unheard {
+			end.Code = notHeard
+		}
+		if !told.Load() {
+			keyWrite(c, end.Code)
+		}
 	}
 }
 
@@ -256,7 +277,7 @@ func jobEnvironment(c *net.UnixConn) (env []byte, ok bool) {
 }
 
 // reportEnd tells the server how a run ended, and why it was cut if it was.
-func (h *keeper) reportEnd(ctx context.Context, s w.Statement, end launch.Ending, why string) {
+func (h *keeper) reportEnd(ctx context.Context, s w.Statement, end launch.Ending, why endedBy) {
 	r := w.Statement{Op: w.OpReport, ID: s.ID, Attempt: s.Attempt, Result: w.Failed, Status: end.Code}
 	switch {
 	case end.How == launch.Changed, end.How == launch.NotStarted:
@@ -264,15 +285,11 @@ func (h *keeper) reportEnd(ctx context.Context, s w.Statement, end launch.Ending
 	case end.How == launch.Lost:
 		r.Reason = w.Lost
 	case end.How == launch.Cut:
-		r.Reason = why
+		r.Reason = string(why)
 	case end.Code == 0:
 		r.Result = w.Worked
 	}
-	ctx = context.WithoutCancel(ctx)
-	if !h.tell(ctx, r) && r.Reason != "" {
-		r.Reason = "" // a server that doesn't know the reasons
-		h.tell(ctx, r)
-	}
+	h.tell(context.WithoutCancel(ctx), r)
 }
 
 // mark names the runs of this key's name, so that one that outlived its helper
@@ -320,16 +337,22 @@ func (h *keeper) watchJob(ctx context.Context, cancel context.CancelCauseFunc) {
 	}
 }
 
-// stopped reports whether the server says that the one use of a key was stopped,
-// or how long it takes no other question.
-func (h *keeper) stopped(ctx context.Context, id string) (stopped bool, wait time.Duration) {
+// stopped is why the one use of a key has to end, "" if it may go on, and how
+// long the server takes no other question.
+func (h *keeper) stopped(ctx context.Context, id string) (why endedBy, wait time.Duration) {
 	said := h.inUse(ctx, id)
-	return said.ok && said.state.State == w.Closed && said.state.Result == w.Stopped, said.wait
+	switch {
+	case h.unheard(said):
+		why = unheard
+	case said.ok && said.state.State == w.Closed && said.state.Result == w.Stopped:
+		why = w.Stopped
+	}
+	return why, said.wait
 }
 
 // watchStop ends the one run of a key given once as soon as the person stopped
-// it, or blocked or removed the computer. Its request is closed already, so
-// only that word counts, and no answer changes nothing.
+// it, or blocked or removed the computer, or if that can't be heard any more.
+// Its request is closed already, so only the word stopped counts.
 func (h *keeper) watchStop(ctx context.Context, cancel context.CancelCauseFunc, id string) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
@@ -342,9 +365,9 @@ func (h *keeper) watchStop(ctx context.Context, cancel context.CancelCauseFunc, 
 			if h.clock.Awake() < quiet {
 				continue
 			}
-			stopped, wait := h.stopped(ctx, id)
-			if stopped {
-				cancel(endedBy(w.Stopped))
+			why, wait := h.stopped(ctx, id)
+			if why != "" {
+				cancel(why)
 				return
 			}
 			quiet = h.clock.Awake() + wait

@@ -238,9 +238,10 @@ it("says that the agent can change what a command uses, and where a time is offe
   ] as const) {
     const { id, request, sig } = stub.ask(asked);
     const { unmount } = await open(keyServer("token", { id, request, sig }));
-    const seen = [/^Your agent can change files this command uses\.$/, /For something important, choose Once\.$/].map(
-      (line) => !!screen.queryByText(line),
-    );
+    const seen = [
+      /^The agent can change files this command uses, and get the key that way\.$/,
+      /For a key that matters, choose Once\.$/,
+    ].map((line) => !!screen.queryByText(line));
     expect(seen).toEqual(says);
     await unmount();
   }

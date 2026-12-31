@@ -67,8 +67,8 @@ it("says that the agent can send the command more to do, only where the computer
 });
 
 it("says that the agent can change what a command uses, and where a time is offered what is best", async () => {
-  const files = "Your agent can change files this command uses.";
-  const best = "For something important, choose Once.";
+  const files = "The agent can change files this command uses, and get the key that way.";
+  const best = "For a key that matters, choose Once.";
   for (const [asked, says] of [
     [{}, [true, false]],
     [{ duration: 900 }, [true, true]],

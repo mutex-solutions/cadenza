@@ -29,6 +29,9 @@ var joined = regexp.MustCompile(emoji + `(?:\x{200d}` + emoji + `)*`)
 var notText = regexp.MustCompile(`[^ \p{L}\p{Nd}\p{M}\p{P}\p{S}\x{200d}]`)
 var hidden = regexp.MustCompile(`[\x{200d}\x{e0100}-\x{e01ef}\x{034f}\x{115f}\x{1160}\x{17b4}\x{17b5}\x{180b}-\x{180d}\x{180f}\x{2800}\x{3164}\x{fe00}-\x{fe0f}\x{ffa0}\x{1bca0}-\x{1bca3}\x{1d159}\x{1d173}-\x{1d17a}]`)
 
+// shows finds more than spaces and the signs that go onto a letter.
+var shows = regexp.MustCompile(`[^ \p{M}]`)
+
 func freeText(s string, limit int) bool {
 	return len(s) <= limit && utf8.ValidString(s) && !notText.MatchString(s) && (!hidden.MatchString(s) || !hidden.MatchString(joined.ReplaceAllString(s, "*")))
 }
@@ -58,7 +61,7 @@ func helperName(s string) bool { return len(s) == helperSize && strings.Trim(s, 
 
 // words reports whether an agent's text fits and has a letter that shows. It
 // is one rule for everything an agent says: its name, its reason, its labels.
-func words(s string, limit int) bool { return freeText(s, limit) && strings.Trim(s, " ") != "" }
+func words(s string, limit int) bool { return freeText(s, limit) && shows.MatchString(s) }
 
 // argument is the same rule for a part of a command, which may also be empty
 // or plain spaces: a card shows both.
@@ -118,7 +121,7 @@ func (s Statement) reportFits() bool {
 
 func (s Statement) runReportFits() bool {
 	if s.Result == Failed { // by itself, or why its computer ended it
-		return s.Status > 0 && s.Status <= 255 && (s.Reason == "" || s.Reason == Stopped || s.Reason == Expired || s.Reason == Lost)
+		return s.Status > 0 && s.Status <= 255 && (s.Reason == "" || s.Reason == Stopped || s.Reason == Expired || s.Reason == Lost || s.Reason == Unheard)
 	}
 	return s.Reason == "" && s.Status == 0 && (s.Result == Running || s.Result == Worked || s.Result == DidNotRun)
 }

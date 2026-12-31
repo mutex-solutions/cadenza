@@ -136,6 +136,13 @@ func TestStartAndReportAreDistinct(t *testing.T) {
 	accepts(report, false)
 	report.Status = 42
 	accepts(report, true)
+	for reason, known := range map[string]bool{Stopped: true, Expired: true, Lost: true, "unheard": true, "later": false} {
+		report.Reason = reason
+		accepts(report, known)
+	}
+	report.Result, report.Status, report.Reason = Worked, 0, "unheard"
+	accepts(report, false)
+	report.Result, report.Status, report.Reason = Failed, 42, ""
 	report.Argv = start.Argv
 	accepts(report, false)
 }

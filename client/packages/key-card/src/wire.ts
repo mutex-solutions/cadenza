@@ -133,7 +133,6 @@ function parseRequest(raw: Raw, body: string): KeyRequest | undefined {
       swap: yesNo(raw.swap),
       unlocked: yesNo(raw.unlocked),
       keeps: yesNo(raw.keeps),
-      settings: yesNo(raw.settings),
       input: yesNo(raw.input),
       suite,
       key: bytes(raw.key, requestKeySize),

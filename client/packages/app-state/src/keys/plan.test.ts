@@ -160,15 +160,11 @@ it("says how the values get there and who could read them", () => {
 });
 
 it("says for every command that its agent can change what it uses, and the rest only where it is so", () => {
-  const files = "Your agent can change files this command uses.";
+  const files = "The agent can change files this command uses, and get the key that way.";
   expect(staysTexts(signedRequest())).toEqual([files]);
   expect(staysTexts(signedRequest({ method: "stdin", system: true }))).toEqual([files]);
   expect(staysTexts(signIn())).toEqual([]);
-  expect(staysTexts(signedRequest({ input: true, settings: true }))).toEqual([
-    "The agent can send the command more to do while it runs.",
-    "It also uses settings from its folder and your home folder.",
-    files,
-  ]);
+  expect(staysTexts(signedRequest({ input: true }))).toEqual(["The agent can send the command more to do while it runs.", files]);
   // The helper locked its memory: a line that stands on most cards is read by nobody.
   expect(staysTexts(signedRequest({ swap: true }))).toEqual([files]);
   expect(staysTexts(signedRequest({ unlocked: true }))).toEqual([files]);

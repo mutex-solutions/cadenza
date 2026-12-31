@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
@@ -27,7 +28,7 @@ func (l *lateWords) again(said keyAnswer, now time.Duration) bool {
 	switch {
 	case said.wait > 0:
 		l.from = now + said.wait
-	case said.away:
+	case said.away, said.reason == kernel.ReasonStale: // a clock can be put right
 		l.next = min(max(2*l.next, time.Second), longestQuiet)
 		l.from = now + l.next
 	default:
@@ -37,44 +38,68 @@ func (l *lateWords) again(said keyAnswer, now time.Duration) bool {
 	return true
 }
 
-// longestLate is how long a helper that has nothing else to do tries.
-const longestLate = 10 * time.Minute
+// longestLate is how long a helper that has nothing else to do tries, and
+// brieflyLate a command, which its agent waits for: the next one tries again.
+const (
+	longestLate = 10 * time.Minute
+	brieflyLate = 5 * time.Second
+)
 
-// tell reports whether the server took it, or is going to hear it later.
-func (h *keeper) tell(ctx context.Context, s w.Statement) bool {
-	h.late.Lock()
-	defer h.late.Unlock()
-	if len(h.late.all) > 0 { // each in its turn
-		h.late.all = append(h.late.all, s)
-		return true
+// sayPlainly says s. An older server refuses how a run ended when it doesn't know
+// the reason: it hears that again in words that it has, or the run would seem to
+// go on.
+func (k *keyAgent) sayPlainly(ctx context.Context, s w.Statement) keyAnswer {
+	said := k.say(ctx, s)
+	for s.Op == w.OpReport && s.Method == "" && s.Reason != "" && said.final() && said.reason == "" {
+		if s.Reason == w.Unheard {
+			s.Reason = w.Lost
+		} else {
+			s.Reason = ""
+		}
+		said = k.say(ctx, s)
 	}
-	said := h.say(ctx, s)
-	if h.late.again(said, h.clock.Awake()) {
-		h.late.all = append(h.late.all, s)
-		return true
-	}
-	return said.ok
+	return said
 }
 
-func (h *keeper) end(ctx context.Context, id, reason string) {
-	h.tell(context.WithoutCancel(ctx), w.Statement{Op: w.OpEnd, ID: id, Reason: reason})
+// tell says s to the server, now or once it takes calls again.
+func (k *keyAgent) tell(ctx context.Context, s w.Statement) {
+	k.late.Lock()
+	defer k.late.Unlock()
+	// Each in its turn.
+	if len(k.late.all) > 0 || k.late.again(k.sayPlainly(ctx, s), k.clock.Awake()) {
+		k.late.all = append(k.late.all, s)
+	}
+}
+
+func (k *keyAgent) end(ctx context.Context, id, reason string) {
+	k.tell(context.WithoutCancel(ctx), w.Statement{Op: w.OpEnd, ID: id, Reason: reason})
+}
+
+// sayOver says why the key is over, if the server doesn't know yet. It does so
+// at once and beside the rest: a command may take seconds to end, and the
+// values don't wait for the server.
+func (h *keeper) sayOver(ctx context.Context) {
+	if h.over != "" {
+		h.reports.Go(func() { h.end(ctx, h.plan.ID, h.over) })
+	}
 }
 
 // sendLate says what was kept, if it is time.
-func (h *keeper) sendLate(ctx context.Context) {
-	h.late.Lock()
-	defer h.late.Unlock()
-	for len(h.late.all) > 0 && h.clock.Awake() >= h.late.from {
-		if h.late.again(h.say(ctx, h.late.all[0]), h.clock.Awake()) {
+func (k *keyAgent) sendLate(ctx context.Context) {
+	k.late.Lock()
+	defer k.late.Unlock()
+	for len(k.late.all) > 0 && k.clock.Awake() >= k.late.from {
+		if k.late.again(k.sayPlainly(ctx, k.late.all[0]), k.clock.Awake()) {
 			return
 		}
-		h.late.all = h.late.all[1:]
+		k.late.all = k.late.all[1:]
 	}
 }
 
 // afterwards is closed once all is done: tidy, and what is still to be said,
 // also of what tidy found.
 func (h *keeper) afterwards(ctx context.Context, tidy <-chan struct{}) <-chan struct{} {
+	h.reports.Wait()
 	if tidy == nil && h.allSaid() {
 		return nil
 	}
@@ -82,24 +107,25 @@ func (h *keeper) afterwards(ctx context.Context, tidy <-chan struct{}) <-chan st
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.sayAll(ctx)
+		h.sayAll(ctx, longestLate)
 		if tidy != nil {
 			<-tidy
-			h.sayAll(ctx)
+			h.sayAll(ctx, longestLate)
 		}
 	}()
 	return done
 }
 
-func (h *keeper) allSaid() bool {
-	h.late.Lock()
-	defer h.late.Unlock()
-	return len(h.late.all) == 0
+func (k *keyAgent) allSaid() bool {
+	k.late.Lock()
+	defer k.late.Unlock()
+	return len(k.late.all) == 0
 }
 
-func (h *keeper) sayAll(ctx context.Context) {
-	for until := h.clock.Awake() + longestLate; h.clock.Awake() < until; {
-		if h.sendLate(ctx); h.allSaid() || h.a.Sleep(ctx, time.Second) != nil {
+// sayAll says what was kept, and goes on trying for that long.
+func (k *keyAgent) sayAll(ctx context.Context, most time.Duration) {
+	for until := k.clock.Awake() + most; k.clock.Awake() < until; {
+		if k.sendLate(ctx); k.allSaid() || k.a.Sleep(ctx, time.Second) != nil {
 			return
 		}
 	}

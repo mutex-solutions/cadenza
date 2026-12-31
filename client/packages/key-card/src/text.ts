@@ -13,7 +13,7 @@ export const isReadable = (text: string, limit: number): boolean => utf8(text).l
 export const isPathText = (text: string, limit: number): boolean => isReadable(text, limit) && !hidden.test(text);
 
 /** One rule for everything an agent says, its name, its reason and its labels: it fits and has a letter that shows. */
-export const isWords = (text: string, limit: number): boolean => isReadable(text, limit) && text.trim() !== "";
+export const isWords = (text: string, limit: number): boolean => isReadable(text, limit) && /[^ \p{M}]/u.test(text);
 
 /** The same rule for a part of a command, which may also be empty or plain spaces: a card shows both. */
 export const isArgument = (text: string, limit: number): boolean => isReadable(text.replace(/[\t\n]/g, " "), limit);

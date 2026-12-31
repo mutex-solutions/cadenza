@@ -28,6 +28,8 @@ func TestKeyRunsWhatThePersonWasAskedAbout(t *testing.T) {
 		"a file without a first line":        {map[string]string{"plain": "exit 6\n"}, []string{"/bin/sh", "plain"}, map[string]string{"plain": "exit 9\n"}, 3},
 		"a file that wasn't there":           {nil, []string{"/bin/sh", "later"}, map[string]string{"later": "exit 9\n"}, 3},
 		"settings of the folder":             {map[string]string{"package.json": "{}"}, []string{"/bin/sh", "-c", "exit 6"}, map[string]string{"package.json": "{ }"}, 3},
+		"a file written again, the same":     {map[string]string{"plain": "exit 6\n"}, []string{"/bin/sh", "plain"}, map[string]string{"plain": "exit 6\n"}, 6},
+		"a program written again, the same":  {map[string]string{"tool": "#!/bin/sh\nexit 6\n"}, []string{"./tool"}, map[string]string{"tool": "#!/bin/sh\nexit 6\n"}, 6},
 		"settings written again, the same":   {map[string]string{"package.json": "{}"}, []string{"/bin/sh", "-c", "exit 6"}, map[string]string{"package.json": "{}"}, 6},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -46,8 +48,8 @@ func TestKeyRunsWhatThePersonWasAskedAbout(t *testing.T) {
 			got := run(c.code, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--"}, c.argv)...)
 			f.Lock()
 			defer f.Unlock()
-			if refused := c.code == 3; refused != strings.Contains(got, "no key: changed.") || refused != (len(f.starts) == 0) || !f.plan.Settings {
-				t.Errorf("%q, %d starts, settings %t", got, len(f.starts), f.plan.Settings)
+			if refused := c.code == 3; refused != strings.Contains(got, "no key: changed.") || refused != (len(f.starts) == 0) {
+				t.Errorf("%q, %d starts", got, len(f.starts))
 			}
 		})
 	}
@@ -215,6 +217,13 @@ func TestKeyAsksNothingForAnUnsureStart(t *testing.T) {
 			t.Errorf("%s: %q", word, got)
 		}
 	}
+	for _, name := range []string{"sudo", "busybox"} {
+		through := filepath.Join(t.TempDir(), name) // a stand-in
+		must(t, os.Symlink(emptyProgram, through))
+		if got := run(3, "use", "TOKEN", "--why", "read", "--", through, "/bin/sh"); !strings.Contains(got, "Start the program itself: a key can't be used through "+name+".") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 	f.Lock()
 	defer f.Unlock()
 	if f.plan.ID != "" {
@@ -271,17 +280,4 @@ func TestKeyWithExplicitInterpreter(t *testing.T) {
 		t.Fatal("refused an explicit interpreter")
 	}
 	run(k.Plan)
-}
-
-// The person hears of settings only where the program reads some.
-func TestKeyQuestionSaysWhoReadsSettings(t *testing.T) {
-	f, run, _ := newKeyRunner(t)
-	for _, argv := range [][]string{{emptyProgram}, {"/bin/sh", "-c", ":"}} {
-		run(0, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--"}, argv)...)
-		f.Lock()
-		if want := argv[0] != emptyProgram; f.plan.Settings != want || f.plan.Method != w.Env {
-			t.Errorf("%s: settings %t", argv[0], f.plan.Settings)
-		}
-		f.Unlock()
-	}
 }

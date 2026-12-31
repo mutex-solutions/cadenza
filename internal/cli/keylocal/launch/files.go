@@ -20,7 +20,8 @@ import (
 // folder that its programs read.
 type Files []File
 
-// File is one of them. It is another one as soon as anything here differs.
+// File is one of them. It stays the same while its contents do. Where those
+// weren't read, its number, its size and its times count.
 type File struct {
 	Path           string
 	Dev, Ino       uint64
@@ -49,9 +50,13 @@ const mostRead = 256 << 20
 // computer. The person waits for it before they are asked.
 const MostGiven = 512 << 20
 
+// MostSettings is how much is read of the settings and git's hooks together.
+const MostSettings = 64 << 20
+
 var errNoProgram = errors.New("no such program")
 
-// ErrTooLarge is a command whose files are together more than MostGiven.
+// ErrTooLarge is a command whose files are together more than MostGiven,
+// or its settings more than MostSettings.
 var ErrTooLarge = errors.New("too much to read")
 
 // Look remembers the files of a plan. An UnclearError names a script of which
@@ -79,8 +84,9 @@ type looking struct {
 	beside         string // the program's own folder, if it is searched too
 	files          Files
 	guessing       bool // what comes now is only found by its name
-	always         bool // what comes now is read whatever room is left
 	read           int64
+	settling       bool // what comes now is a setting
+	settled        room
 	tooLarge       bool
 }
 
@@ -89,7 +95,7 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 		return errNoProgram
 	}
 	if !l.follow(plan.Program) {
-		return &UnclearError{plan.Program}
+		return unclear(plan.Program)
 	}
 	l.inFolder()
 	if err := l.started(plan); err != nil {
@@ -98,8 +104,8 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 	return l.arguments(given(plan))
 }
 
-// inFolder remembers which folder the command runs in: another one at its place
-// has other files.
+// inFolder remembers which folder the command runs in, and keeps it open: the
+// command starts in this very one. Another one at its place has other files.
 func (l *looking) inFolder() {
 	held, err := hold(l.folder)
 	if err != nil {
@@ -138,7 +144,12 @@ func (l *looking) add(path string, as File) bool {
 
 // fits counts what sumOf will read of a file that isn't known yet.
 func (l *looking) fits(info os.FileInfo) bool {
-	if l.always || info.Size() > mostRead {
+	if l.settling {
+		fits := l.settled.fits(info)
+		l.tooLarge = l.tooLarge || !fits
+		return fits
+	}
+	if info.Size() > mostRead {
 		return true
 	}
 	if l.read+info.Size() > MostGiven {
@@ -147,6 +158,14 @@ func (l *looking) fits(info os.FileInfo) bool {
 	}
 	l.read += info.Size()
 	return true
+}
+
+// room counts what is read of the settings.
+type room int64
+
+func (r *room) fits(info os.FileInfo) bool {
+	*r += room(info.Size())
+	return *r <= MostSettings
 }
 
 // follow remembers what a first line names, by the search that the command gets.
@@ -197,7 +216,7 @@ func (f File) same() bool {
 	case f.Folder:
 		return f.sameFolder()
 	case f.Name == gitHooks:
-		return sumOfHooks(f.Above) == f.Sum
+		return sumOfHooks(f.Above, new(room).fits) == f.Sum
 	case f.Above != "":
 		if settingsAt(f.Name, f.Above) != f.Path {
 			return false
@@ -219,14 +238,27 @@ func (f File) sameContents() bool {
 	if err != nil {
 		return false
 	}
-	if f.Unread {
+	return f.stays(info)
+}
+
+// stays reports whether the file at the path of f, which info is about, is still
+// the same: by what is in it where that was read, for a tool may write it again
+// word for word.
+func (f File) stays(info os.FileInfo) bool {
+	if f.Unread || f.Sum == "" {
 		return f.is(info)
 	}
-	sum := sumOf(f.Path, info)
-	if f.Above != "" && sum != "" {
-		return f.Sum == sum // settings that a tool wrote again, word for word
+	return info.Size() == f.Size && sumOf(f.Path, info) == f.Sum
+}
+
+// folder is the open folder that the command runs in, nil if it isn't known.
+func (all Files) folder() *os.File {
+	for _, f := range all {
+		if f.Folder {
+			return f.held
+		}
 	}
-	return f.is(info) && f.Sum == sum
+	return nil
 }
 
 // sumOf is the sum of what is in the file that info is about, "" where that
