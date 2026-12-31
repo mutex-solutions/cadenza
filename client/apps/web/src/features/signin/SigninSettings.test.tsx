@@ -124,6 +124,23 @@ describe("Settings → Sign-in", () => {
     expect(f.calls.filter((c) => c.method === "POST")).toEqual([]);
   });
 
+  it("says beside the switch why it stays on, and leaves it on", async () => {
+    const message = "Add a passkey or a password first.";
+    const { services } = makeServices({
+      "GET /api/v1/version": () => ({ body: { features: ["one-setting"] } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+      "POST /api/v1/auth/settings/change": () => ({ status: 400, body: { error: { kind: "invalid", message } } }),
+    });
+    renderWith(<SigninMethodsPanel />, services);
+    const email = await screen.findByRole("switch", { name: "Email code" });
+    fireEvent.click(email);
+    const said = await screen.findByText(message);
+    expect(email.getAttribute("aria-checked")).toBe("true");
+    const after = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(email, said)).toBe(true);
+    expect(after(said, screen.getByRole("switch", { name: "Password" }))).toBe(true);
+  });
+
   it("shows what the server has after two switches in a row, also when the first answer comes last", async () => {
     let current = settings;
     const slow = Promise.withResolvers<void>();

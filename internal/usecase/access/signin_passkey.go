@@ -197,12 +197,15 @@ func (s *Signin) Passkeys(ctx context.Context, account kernel.OwnerID) (PasskeyL
 	return out, err
 }
 
-// RemovePasskey deletes one of the account's passkeys.
+// RemovePasskey deletes one of the account's passkeys, but not the one that is
+// the owner's last working way to sign in.
 func (s *Signin) RemovePasskey(ctx context.Context, account kernel.OwnerID, id string) error {
 	raw, err := base64.RawURLEncoding.DecodeString(id)
 	if err != nil {
 		return kernel.NotFound("no passkey %s", id)
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		ok, err := r.DeletePasskey(ctx, account, raw)
 		if err != nil {
@@ -210,6 +213,9 @@ func (s *Signin) RemovePasskey(ctx context.Context, account kernel.OwnerID, id s
 		}
 		if !ok {
 			return kernel.NotFound("no passkey %s", id)
+		}
+		if err := s.checkPasskeyGone(ctx, r, account); err != nil {
+			return err
 		}
 		return s.log(ctx, r, account, LogPasskeyRemoved, nil, "")
 	})

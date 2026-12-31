@@ -232,13 +232,13 @@ func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) 
 // SetSettings replaces the sign-in settings and logs who did it. They are the
 // whole server's, so only the owner or an admin changes them.
 func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
-	return s.saveSettings(ctx, p, func(_ Repo, cur Settings) (Settings, error) { return cur.Apply(in, s.d.AllowHTTPIssuer) })
+	return s.saveSettings(ctx, p, func(r Repo, cur Settings) (Settings, error) { return s.apply(ctx, r, cur, in) })
 }
 
 // ChangeSettings changes only the settings c names, so an admin's old page
 // never undoes what another admin changed since.
 func (s *Signin) ChangeSettings(ctx context.Context, p *accessdomain.Principal, c SigninSettingsChange) (SigninSettings, error) {
-	return s.saveSettings(ctx, p, func(_ Repo, cur Settings) (Settings, error) { return cur.Apply(cur.with(c), s.d.AllowHTTPIssuer) })
+	return s.saveSettings(ctx, p, func(r Repo, cur Settings) (Settings, error) { return s.apply(ctx, r, cur, cur.with(c)) })
 }
 
 func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(Repo, Settings) (Settings, error)) (SigninSettings, error) {
