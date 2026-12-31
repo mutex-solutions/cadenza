@@ -407,7 +407,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		out.SendID = kernel.HashSecret(string(r.Author) + ":" + r.SendID)
 	}
 	var err error
-	if out.Spot, err = files.spot(r); err != nil {
+	if out.Spot, err = files.told(r); err != nil {
 		return out, err
 	}
 	if out.From, err = s.sayersTo(owner).of(ctx, r.Author, r.AuthorAgent); err != nil {

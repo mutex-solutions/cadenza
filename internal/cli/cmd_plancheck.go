@@ -206,15 +206,25 @@ func firstLine(text string, n int) string {
 
 // spotPrefix names the part of the plan a request for changes points at.
 func spotPrefix(s *spec.Spot) string {
-	switch {
-	case s == nil || s.Block == "" && s.Quote == "":
+	if s == nil || s.Block == "" && s.Quote == "" {
 		return ""
-	case s.Quote == "":
-		return fmt.Sprintf("(about %q) ", s.Block)
-	case s.Block == "":
-		return fmt.Sprintf("(about the text %q) ", s.Quote)
 	}
-	return fmt.Sprintf("(about %q, the text %q) ", s.Block, s.Quote)
+	of := ofVersion(s.Version)
+	switch {
+	case s.Quote == "":
+		return fmt.Sprintf("(about %q%s) ", s.Block, of)
+	case s.Block == "":
+		return fmt.Sprintf("(about the text %q%s) ", s.Quote, of)
+	}
+	return fmt.Sprintf("(about %q, the text %q%s) ", s.Block, s.Quote, of)
+}
+
+// ofVersion follows a line or a part; servers before this say no version.
+func ofVersion(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" of version %d", n)
 }
 
 // filesSaid names the files that came with the answer, after sep: where they

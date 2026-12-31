@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -219,6 +220,9 @@ func writeField(w io.Writer, at level, width int, k, name string, v any) {
 			writeFields(w, below, t, asIs)
 			return
 		}
+		if k == "spot" {
+			t = lineOfVersion(t)
+		}
 		writeFields(w, below, t, innerName)
 	case []any:
 		if len(t) == 0 {
@@ -246,6 +250,20 @@ func writeField(w io.Writer, at level, width int, k, name string, v any) {
 		}
 		fmt.Fprintf(w, "%s%-*s  %s\n", at.indent, width, name, text)
 	}
+}
+
+// lineOfVersion is a spot with the version beside its line, "5 of version 1".
+// One without a line keeps the version in a row of its own.
+func lineOfVersion(spot map[string]any) map[string]any {
+	line, _ := spot["line"].(float64)
+	version, _ := spot["version"].(float64)
+	if line == 0 || version == 0 {
+		return spot
+	}
+	spot = maps.Clone(spot)
+	spot["line"] = compact(line) + ofVersion(int(version))
+	delete(spot, "version")
+	return spot
 }
 
 // writeList writes a list: objects of plain values as a table, other objects

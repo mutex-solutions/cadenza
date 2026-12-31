@@ -2628,6 +2628,7 @@ export interface Spot {
   h?: number;
   time_ms?: number;
   quote?: string;
+  version?: number;
 }
 
 export interface StoppedInvites {
