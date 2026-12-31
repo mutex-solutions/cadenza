@@ -52,7 +52,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		fileLossTests, lateS3Tests, uploadKeptTests, exportFileTests, askEndTests, agentArchiveTests, lastWriteTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, importIDTests, importRoomTests, importAgainTests, sharingTests, clientTests,
-		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests, leftBehindTests,
+		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, ssoInviteTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests, leftBehindTests,
 	}
 	for _, tests := range groups {
 		for name, fn := range tests() {
