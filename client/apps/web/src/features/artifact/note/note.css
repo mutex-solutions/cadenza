@@ -87,9 +87,31 @@ button.cz-note-access {
 .cz-note-text .cm-editor .cm-content {
   padding-inline: 0;
 }
+.cz-picture-warning {
+  container: picture-warning / inline-size;
+  flex: 1 0 100%;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  color: var(--bad);
+}
+/* What was not added is named as long as it stands in one line with Show: the words, the gap and Show are 12.85rem wide. */
+@container picture-warning (width < 12.875rem) {
+  .cz-picture-kind {
+    display: none;
+  }
+}
+.cz-picture-details {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-height: 40dvh;
+  overflow: auto;
+}
 /* How far down the sticky bars reach: the caret stops below them (the editor's scroll margins). */
 .cz-note-text .cm-editor {
-  scroll-margin-top: 4rem;
+  scroll-margin-top: var(--note-top, 4rem);
 }
 /* On a phone the tools stay under the bar while one writes, in the two or three rows they need. With the browser's text much
    larger (rem here is its size) they are one row that scrolls sideways, and leave with the page: the words need the room. */
@@ -100,14 +122,14 @@ button.cz-note-access {
   }
   .cz-editor .cz-ed-tools {
     position: sticky;
-    top: 3.75rem;
+    top: var(--note-top, 3.75rem);
     z-index: 19;
     margin-inline: calc(-1 * min(1.25rem, 5vw));
     padding: 0.25rem min(1.25rem, 5vw);
     background: var(--bg);
   }
   .cz-note-text .cm-editor {
-    scroll-margin-top: 13rem;
+    scroll-margin-top: calc(var(--note-top, 3.75rem) + 9.25rem);
   }
 }
 @media not all and (min-width: 22rem) {
