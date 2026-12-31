@@ -26,8 +26,19 @@ export interface PageFont {
 export type PageAction = "undo" | "redo" | "tick" | "checklist" | "table" | "bold" | "italic" | "find" | "focus";
 
 export type ToPage =
-  /** Opens a note. The page answers with "text". Pictures of the note before are forgotten: send this note's along. */
-  | { type: "open"; text: string; titleLine?: boolean; readOnly?: boolean; vim?: boolean; pictures?: Record<string, string> }
+  /**
+   * Opens a note. The page answers with "text". Pictures of the note before are forgotten: send this note's along.
+   * With `caretStays` the page brings the caret's row back in sight when its size changes.
+   */
+  | {
+      type: "open";
+      text: string;
+      titleLine?: boolean;
+      readOnly?: boolean;
+      vim?: boolean;
+      caretStays?: boolean;
+      pictures?: Record<string, string>;
+    }
   /** Another version of the open note, made from the text as it was at `count`. Answered by "applied". */
   | { type: "apply"; id: number; text: string; count: number }
   | { type: "look"; look: PageLook }
@@ -103,7 +114,14 @@ const maybe =
 
 /** What each message must carry. One that carries less would clear or break the open note. */
 const MESSAGES: Record<ToPage["type"], Record<string, Check>> = {
-  open: { text: isText, titleLine: maybe(isSwitch), readOnly: maybe(isSwitch), vim: maybe(isSwitch), pictures: maybe(isUrls) },
+  open: {
+    text: isText,
+    titleLine: maybe(isSwitch),
+    readOnly: maybe(isSwitch),
+    vim: maybe(isSwitch),
+    caretStays: maybe(isSwitch),
+    pictures: maybe(isUrls),
+  },
   apply: { id: isNumber, text: isText, count: isNumber },
   look: { look: isObject },
   fonts: { fonts: Array.isArray },
