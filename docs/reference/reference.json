@@ -3287,7 +3287,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Rename a share host, change its key, or switch agents' publishing and your server's publishing.",
+      "summary": "Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id.",
       "input": "ShareHostSettings",
       "output": "ShareHost"
     },

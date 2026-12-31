@@ -255,9 +255,13 @@ func toPublishRequest(x db.PublishRequest) sharingdomain.PublishRequest {
 }
 
 func (r *repo) CreatePublishRequest(ctx context.Context, p *sharingdomain.PublishRequest) error {
+	var decided int64
+	if !p.DecidedAt.IsZero() {
+		decided = ms(p.DecidedAt)
+	}
 	return wrap(r.q.CreatePublishRequest(ctx, db.CreatePublishRequestParams{ID: p.ID, OwnerID: string(p.Owner), SessionID: p.SessionID,
 		MachineID: p.MachineID, Agent: p.Agent, ArtifactID: p.ArtifactID, Dest: p.Dest, HostID: p.HostID, ToPerson: p.To,
-		Sync: flag(p.Sync), Status: p.Status, CreatedAt: ms(p.CreatedAt), Reason: p.Reason, Version: int64(p.Version)}), "store publish request")
+		Sync: flag(p.Sync), Status: p.Status, CreatedAt: ms(p.CreatedAt), DecidedAt: decided, Reason: p.Reason, Version: int64(p.Version)}), "store publish request")
 }
 
 func (r *repo) GetPublishRequest(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.PublishRequest, error) {
@@ -334,24 +338,23 @@ func (r *repo) ExpirePublishRequest(ctx context.Context, owner kernel.OwnerID, i
 
 func (r *repo) ListOpenPublishRequests(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.PublishRequest, error) {
 	rows, err := r.q.ListOpenPublishRequests(ctx, string(owner))
-	if err != nil {
-		return nil, wrap(err, "list publish requests")
-	}
-	out := make([]sharingdomain.PublishRequest, 0, len(rows))
-	for _, x := range rows {
-		out = append(out, toPublishRequest(x))
-	}
-	return out, nil
+	return toPublishRequests(rows), wrap(err, "list publish requests")
 }
 
 func (r *repo) ListArtifactPublishRequests(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.PublishRequest, error) {
 	rows, err := r.q.ListArtifactPublishRequests(ctx, db.ListArtifactPublishRequestsParams{OwnerID: string(owner), ArtifactID: artifactID})
-	if err != nil {
-		return nil, wrap(err, "list publish requests")
-	}
+	return toPublishRequests(rows), wrap(err, "list publish requests")
+}
+
+func (r *repo) ListRefusedOnHost(ctx context.Context, owner kernel.OwnerID, hostID string) ([]sharingdomain.PublishRequest, error) {
+	rows, err := r.q.ListRefusedOnHost(ctx, db.ListRefusedOnHostParams{OwnerID: string(owner), HostID: hostID})
+	return toPublishRequests(rows), wrap(err, "list refused publish requests")
+}
+
+func toPublishRequests(rows []db.PublishRequest) []sharingdomain.PublishRequest {
 	out := make([]sharingdomain.PublishRequest, 0, len(rows))
 	for _, x := range rows {
 		out = append(out, toPublishRequest(x))
 	}
-	return out, nil
+	return out
 }

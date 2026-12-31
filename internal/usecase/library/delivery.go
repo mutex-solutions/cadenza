@@ -118,6 +118,9 @@ const maxAckReplies = 2000
 // replies (e.g. the answer `wait` returned, which `responses` would otherwise
 // repeat and the apps would show as not yet delivered).
 func (s *Service) AckReplies(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
+	if cursor <= 0 && len(replyIDs) == 0 {
+		return nil
+	}
 	if len(replyIDs) > maxAckReplies {
 		return kernel.Invalid("acknowledge at most %d replies at once", maxAckReplies)
 	}
@@ -133,6 +136,11 @@ func (s *Service) PickUp(ctx context.Context, a Actor, replyIDs []string) error 
 func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []string) error {
 	now := s.clock.Now()
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		// Its place in the inbox is found through the session only: with the
+		// account's lock none is stored once the account and its sessions are gone.
+		if err := holdSession(ctx, r, a, true); err != nil {
+			return err
+		}
 		threads, err := markDelivered(ctx, r, a, replyIDs, now)
 		if err != nil {
 			return err

@@ -31,10 +31,12 @@ func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHos
 	return s.hostView(h, nil), nil
 }
 
-// SetHost changes a host's name, key or switches.
+// SetHost changes a host's name, key or switches. With another key the host
+// gets another id (replaceHost).
 func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, in ShareHostSettings) (ShareHost, error) {
+	defer s.followHosts(owner)()
 	var h *sharingdomain.Host
-	err := s.tx(ctx, func(r Repo, _ *recorder) error {
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		// The lock keeps a publish from starting with the key replaced here.
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
@@ -43,15 +45,13 @@ func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, 
 		if h, err = s.host(ctx, r, owner, id); err != nil {
 			return err
 		}
-		key := h.Key
+		old := h.ID
 		in.Name = textform.Name(in.Name)
 		if err := h.Apply(sharingdomain.HostChange(in)); err != nil {
 			return err
 		}
-		if h.Key != key {
-			if err := settledOn(ctx, r, h); err != nil {
-				return err
-			}
+		if h.ID != old {
+			return s.replaceHost(ctx, r, rec, old, h)
 		}
 		return r.UpdateShareHost(ctx, h)
 	})

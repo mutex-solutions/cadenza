@@ -16,6 +16,10 @@ func TestPostsOfAnEndedSession(t *testing.T) {
 	storetest.PostsOfAnEndedSession(t, openStore, storetest.EndFirst)
 }
 
+func TestAcksOfAnEndedSession(t *testing.T) {
+	storetest.AcksOfAnEndedSession(t, openStore, storetest.EndFirst)
+}
+
 func TestAdminsWhoseRoleEnds(t *testing.T) { storetest.AdminsWhoseRoleEnds(t, openStore, nil) }
 
 func TestAllPairsOfChanges(t *testing.T) { storetest.AllPairs(t, openStore(t), 4, 10) }

@@ -385,7 +385,7 @@ export const laterEndpoints = {
   "share-hosts": { method: "GET", path: "/api/v1/share-hosts", auth: "owner" },
   /** Add a share host with a host key made on it. */
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner" },
-  /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. */
+  /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id. */
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
   /** What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. */
   "share-host-can": { method: "GET", path: "/api/v1/share-hosts/{id}/can", auth: "owner" },

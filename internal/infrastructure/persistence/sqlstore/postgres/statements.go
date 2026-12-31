@@ -2152,6 +2152,11 @@ ORDER BY r.created_at, c.id
 		return `-- name: ListRecipients :many
 SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = $1 ORDER BY person_id
 `
+	case "ListRefusedOnHost":
+		return `-- name: ListRefusedOnHost :many
+SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND host_id = $2 AND status = 'denied'
+ORDER BY decided_at DESC, id DESC
+`
 	case "ListReplies":
 		return `-- name: ListReplies :many
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq, created_at, id
@@ -2536,11 +2541,21 @@ WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path
   AND (created_at > CAST($1 AS BIGINT) OR id > CAST($2 AS TEXT))
 ORDER BY created_at, id LIMIT CAST($3 AS BIGINT)
 `
+	case "MovePublishRequests":
+		return `-- name: MovePublishRequests :exec
+UPDATE publish_requests SET host_id = $1
+WHERE owner_id = $2 AND host_id = $3 AND status NOT IN ('open', 'publishing')
+  AND (status <> 'denied' OR session_id = '')
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
 WHERE path = CAST($2 AS TEXT)
   OR substr(path, 1, length(CAST($2 AS TEXT)) + 1) = CAST($2 AS TEXT) || '/'
+`
+	case "MoveSentCopies":
+		return `-- name: MoveSentCopies :exec
+UPDATE sent_copies SET host_id = $1 WHERE owner_id = $2 AND host_id = $3
 `
 	case "OldHandlesByHash":
 		return `-- name: OldHandlesByHash :many
@@ -2964,6 +2979,12 @@ UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
+`
+	case "ReplaceShareHost":
+		return `-- name: ReplaceShareHost :exec
+UPDATE share_hosts SET id = $1, name = $2, host_key = $3,
+  agents_may_publish = $4, publishes = $5
+WHERE owner_id = $6 AND id = $7
 `
 	case "ReplyGrantsFor":
 		return `-- name: ReplyGrantsFor :many

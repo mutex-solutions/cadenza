@@ -78,6 +78,18 @@ func TestRemovalAndAsksTakeLocksInTheSameOrder(t *testing.T) {
 	storetest.LockOrder(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
 
+// An owner's no and another key for the host it names wait for each other, so
+// the no is never lost between them.
+func TestRefusalAndAnotherHostKeyWaitForEachOther(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s := openForTest(t, url)
+	storetest.RefusalOrder(t, s, func() { waitForLockWait(context.Background(), t, s) })
+}
+
 // Two people who mark each other's artifact at the same moment lock the two
 // accounts in the same order, so neither waits for the other for ever.
 func TestMarksBothWaysTakeLocksInTheSameOrder(t *testing.T) {
