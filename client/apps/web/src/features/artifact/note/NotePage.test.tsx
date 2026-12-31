@@ -516,6 +516,17 @@ describe("the buttons over the text", () => {
     expect(document.activeElement).toBe(editor.box);
   });
 
+  it("puts the caret back in the text after Tick and Untick", async () => {
+    const { editor } = await open();
+    fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
+    for (const name of ["Tick", "Untick"]) {
+      const button = await screen.findByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      expect(document.activeElement).toBe(editor.box);
+    }
+  });
+
   it("switches Vim keys with the setting, shows the mode, and :w keeps a version while :q goes back", async () => {
     notesVimPref.set(true);
     const { editor } = await open();

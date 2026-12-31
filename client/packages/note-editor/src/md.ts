@@ -32,6 +32,8 @@ const ORDERED = /^(\s*)(\d{1,9}[.)])[ \t]+/;
 const QUOTE = /^\s{0,3}>[ \t]?/;
 const RULE = /^\s{0,3}(\*{3,}|-{3,}|_{3,})[ \t\r]*$/;
 const TABLE = /^\s*\|.*\|[ \t\r]*$/;
+/** Quote and list signs, one inside the other, and those of a heading. */
+const SIGNS = /^(?:\s{0,3}>[ \t]?|\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)*(?:\s{0,3}#{1,6}[ \t]+)?/;
 const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)[ \t\r]*$/;
 // Check the opener separately: only a valid opener tells us a closing mark is missing.
 const PAIRS = [
@@ -154,6 +156,11 @@ export function scanLines(lines: readonly string[]): LineInfo[] {
     open = fenceAfter(text, open);
     return info;
   });
+}
+
+/** Where the words of a line begin, after the signs that make it a list, a quote or a heading. */
+export function textStart(text: string): number {
+  return SIGNS.exec(text)?.[0].length ?? 0;
 }
 
 /** The text Return adds after this line so a list goes on, or null to end the list on an empty item. */
