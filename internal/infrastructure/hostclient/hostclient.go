@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -152,7 +153,7 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return kernel.Unavailable("reading a file to copy failed: %s", res.Status)
+		return kernel.Unavailable("reading a file to copy failed: %s", statusOf(res))
 	}
 	method := to.Method
 	if method == "" {
@@ -174,7 +175,7 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	}
 	defer up.Body.Close()
 	if up.StatusCode >= 300 {
-		return kernel.Unavailable("the source refused a file: %s", up.Status)
+		return kernel.Unavailable("the source refused a file: %s", statusOf(up))
 	}
 	return nil
 }
@@ -345,18 +346,24 @@ func (c *Client) call(ctx context.Context, conn sharing.Conn, method, path strin
 	return nil
 }
 
+// statusOf is an answer's status in our words: a server may write its own.
+func statusOf(res *http.Response) string {
+	return strings.TrimSpace(strconv.Itoa(res.StatusCode) + " " + http.StatusText(res.StatusCode))
+}
+
 // hostError turns the host's error answer into a kernel error of the same kind.
 func hostError(res *http.Response) error {
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxErrBody))
 	if err != nil {
-		return kernel.Unavailable("the source answered %s", res.Status)
+		return kernel.Unavailable("the source answered %s", statusOf(res))
 	}
 	var e errorBody
 	if json.Unmarshal(raw, &e) != nil || e.Error.Kind == "" {
-		return kernel.Unavailable("the source answered %s", res.Status)
+		return kernel.Unavailable("the source answered %s", statusOf(res))
 	}
 	msg := fmt.Sprintf("the source says: %s", e.Error.Message)
-	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, Free: e.Error.Free, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second}
+	ke := &kernel.Error{Kind: kernel.Kind(e.Error.Kind), Msg: msg, Fix: e.Error.Fix, Reason: e.Error.Reason, Free: e.Error.Free, RetryAfter: time.Duration(e.Error.RetryAfter) * time.Second,
+		Log: "the source answered " + statusOf(res)}
 	if kernel.DatabaseAway(ke) {
 		ke.Reason = "" // it is about a server's own database, and that isn't this one's
 	}

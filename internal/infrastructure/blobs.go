@@ -44,7 +44,7 @@ func NewBlobs(ctx context.Context, s Settings, st sqlstore.Settings, log *slog.L
 		return Blobs{}, err
 	}
 	key, _ := hex.DecodeString(secret)
-	d, err := diskblob.New(diskblob.Config{Dir: s.BlobDir, BaseURL: s.PublicURL, Secret: key})
+	d, err := diskblob.New(diskblob.Config{Dir: s.BlobDir, BaseURL: s.PublicURL, Secret: key, Log: log})
 	if err != nil {
 		return Blobs{}, fmt.Errorf("local file storage: %w", err)
 	}

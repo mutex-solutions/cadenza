@@ -45,8 +45,7 @@ func (s *Server) announceSetup(svc *access.Service, sg *access.Signin) {
 	if has {
 		_ = os.Remove(filepath.Join(s.cfg.DataDir, SetupTokenFile))
 		if other, err := sg.OwnerEmailDiffers(ctx); err == nil && other != "" {
-			s.log.Info("CADENZA_OWNER_EMAIL has no effect: this server already has an owner with another address",
-				"owner_email", other, "configured", s.cfg.Accounts.OwnerEmail)
+			s.log.Info("CADENZA_OWNER_EMAIL has no effect: this server already has an owner with another address")
 		}
 		return
 	}

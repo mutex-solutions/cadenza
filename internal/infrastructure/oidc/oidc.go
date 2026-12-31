@@ -3,6 +3,7 @@ package oidc
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -149,5 +150,14 @@ func signInFailed(msg string, cause error) error {
 	e := kernel.Unauthorized("SSO sign-in failed: %s", msg).WithFix("try signing in again; if it keeps failing, ask your admin to check the SSO settings").
 		WithReason(kernel.ReasonSSOFailed)
 	e.Err = cause
-	return e
+	return forLog(e)
+}
+
+// answer is where the libraries' errors go on with what the provider wrote:
+// after its status, its error code, or their own word that they can't read it.
+var answer = regexp.MustCompile(`(?s)(\b[1-5]\d\d )\S.*|(oauth2: "[a-z_]{1,64}").*|(oauth2: )".*|(failed to decode ).*`)
+
+// forLog is e, which the log gives without the provider's own words.
+func forLog(e *kernel.Error) error {
+	return e.ForLog("%s", answer.ReplaceAllString(e.Error(), "$1$2$3$4…"))
 }

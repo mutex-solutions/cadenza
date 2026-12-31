@@ -263,6 +263,6 @@ func stopped(step string, err error) error {
 
 func unavailable(msg string, err error) error {
 	e := kernel.Unavailable("smtp: %s", msg)
-	e.Err = err
+	e.Err = &cause{err}
 	return e
 }

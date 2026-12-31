@@ -224,6 +224,6 @@ func (s *Sender) do(req *http.Request) (notify.Result, answer, error) {
 		return notify.Result{}, a, nil
 	}
 	e := kernel.Unavailable("push relay answered %d", resp.StatusCode)
-	e.Err = fmt.Errorf("%s", strings.TrimSpace(string(said)))
+	e.Log, e.Err = e.Msg, fmt.Errorf("%s", strings.TrimSpace(string(said)))
 	return notify.Result{}, a, e
 }

@@ -40,7 +40,7 @@ func New(m account.Mailer, admins Admins, publicURL, webURL string) *Notifier {
 }
 
 // ReportReceived emails every admin; one failed address doesn't stop the
-// others, and the error names each failure.
+// others, and the error has each failure, not whose address it was.
 func (n *Notifier) ReportReceived(ctx context.Context, r legal.Report) error {
 	return n.tellAdmins(ctx, r.ID, n.message(r))
 }
@@ -81,7 +81,7 @@ func (n *Notifier) tellAdmins(ctx context.Context, report string, m account.Mail
 	for _, addr := range to {
 		m.To = addr
 		if err := n.mail.Send(ctx, m); err != nil {
-			errs = append(errs, fmt.Errorf("report %s to %s: %w", report, addr, err))
+			errs = append(errs, fmt.Errorf("report %s to an admin: %w", report, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -147,7 +147,7 @@ func (n *Notifier) CounterReceived(ctx context.Context, r legal.Report) error {
 	}
 	for _, addr := range to {
 		if err := n.mail.Send(ctx, n.counterForAdmin(addr, r)); err != nil {
-			errs = append(errs, fmt.Errorf("counter-notice for report %s to %s: %w", r.ID, addr, err))
+			errs = append(errs, fmt.Errorf("counter-notice for report %s to an admin: %w", r.ID, err))
 		}
 	}
 	return errors.Join(errs...)

@@ -166,6 +166,15 @@ func TestUploadListIsCapped(t *testing.T) {
 
 // The host's errors keep their kind, except a refused key, which is this
 // server's problem to fix, not the person's sign-in.
+func TestTheLogHasNoWordsOfTheHost(t *testing.T) {
+	h := newHost(t)
+	h.failing, h.body = http.StatusNotFound, `{"error":{"kind":"not_found","message":"nobody is @made-up","fix":"ask made-up"}}`
+	err := New(nil, "test").Remove(t.Context(), sharing.Conn{URL: h.URL, Key: "k"}, "c_1")
+	if got := kernel.LogText(err); !strings.Contains(err.Error(), "@made-up") || got != "the source answered 404 Not Found" {
+		t.Fatalf("the log says %q of %v", got, err)
+	}
+}
+
 func TestHostErrors(t *testing.T) {
 	h := newHost(t)
 	h.failing = http.StatusUnauthorized

@@ -47,7 +47,7 @@ func (c *providerCache) get(ctx context.Context, issuer string) (*gooidc.Provide
 			WithFix("check the issuer URL in Settings → Server admin → Sign-up and sign-in → Company SSO, and that the provider is up").
 			WithReason(kernel.ReasonSSOAway)
 		e.Err = err
-		return nil, e
+		return nil, forLog(e)
 	}
 	c.mu.Lock()
 	c.entries[issuer] = cachedProvider{p: p, fetched: c.now()}

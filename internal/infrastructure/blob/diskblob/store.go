@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,8 @@ type Config struct {
 	MaxBytes int64
 	// Clock defaults to kernel.SystemClock.
 	Clock kernel.Clock
+	// Log hears why a file could not be stored or read; nil for nobody.
+	Log *slog.Logger
 }
 
 // Store keeps files on disk and signs links to its own Handler.
@@ -45,6 +48,7 @@ type Store struct {
 	secret   []byte
 	maxBytes int64
 	clock    kernel.Clock
+	log      *slog.Logger
 }
 
 var (
@@ -70,6 +74,9 @@ func New(cfg Config) (*Store, error) {
 	if cfg.Clock == nil {
 		cfg.Clock = kernel.SystemClock{}
 	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
 	dir, err := filepath.Abs(cfg.Dir)
 	if err != nil {
 		return nil, kernel.Invalid("diskblob: folder %q: %v", cfg.Dir, err)
@@ -88,6 +95,7 @@ func New(cfg Config) (*Store, error) {
 		secret:   append([]byte(nil), cfg.Secret...),
 		maxBytes: cfg.MaxBytes,
 		clock:    cfg.Clock,
+		log:      cfg.Log,
 	}, nil
 }
 

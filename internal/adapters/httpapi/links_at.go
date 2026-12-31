@@ -18,7 +18,7 @@ func (a *API) linksAt(ctx context.Context) *spec.LinkPlaces {
 	}
 	files, err := a.d.Files.LinkOrigin(ctx)
 	if err != nil {
-		a.d.Log.Warn("can't tell apps where files are", "err", err)
+		a.d.Log.WarnContext(ctx, "can't tell apps where files are", "err", err)
 		return nil
 	}
 	pages := []string{}

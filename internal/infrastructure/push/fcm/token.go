@@ -132,7 +132,8 @@ func (ts *tokenSource) fetch(ctx context.Context, now time.Time) (string, time.D
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {
-		return "", 0, kernel.Unavailable("google token endpoint returned %d: %s", resp.StatusCode, truncate(body))
+		return "", 0, kernel.Unavailable("google token endpoint returned %d: %s", resp.StatusCode, truncate(body)).
+			ForLog("google token endpoint returned %d", resp.StatusCode)
 	}
 	var out struct {
 		AccessToken string `json:"access_token"`

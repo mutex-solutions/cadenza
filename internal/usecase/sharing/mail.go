@@ -93,7 +93,7 @@ func (s *Service) mailTo(ctx context.Context, d delivered) {
 			// failure without including anything the mailer may have seen.
 			defer func() {
 				if recover() != nil {
-					s.log.Error("sending an email about something shared panicked")
+					s.log.ErrorContext(ctx, "sending an email about something shared panicked")
 				}
 			}()
 			s.sendMail(context.WithoutCancel(ctx), d.mail)

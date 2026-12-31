@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -57,6 +58,8 @@ func TestBadServiceAccounts(t *testing.T) {
 	} {
 		if _, err := New(Config{ServiceAccountJSON: raw}); !kernel.Is(err, kernel.KindInvalid) {
 			t.Errorf("%s: err = %v", name, err)
+		} else if strings.Contains(kernel.LogText(err), "made-up") {
+			t.Errorf("%s: the log says %q", name, kernel.LogText(err))
 		}
 	}
 }
@@ -75,7 +78,7 @@ func TestTokenEndpointErrors(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"401": func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
-			io.WriteString(w, `{"error":"invalid_grant"}`)
+			io.WriteString(w, `{"error":"made-up words"}`)
 		},
 		"no token": func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{}`) },
 		"not json": func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `<html>`) },

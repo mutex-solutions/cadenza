@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -117,22 +118,28 @@ func TestSendGone(t *testing.T) {
 
 func TestSendTicketError(t *testing.T) {
 	_, s, _ := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"data":[{"status":"error","message":"too big","details":{"error":"MessageTooBig"}}]}`)
+		io.WriteString(w, `{"data":[{"status":"error","message":"made-up words","details":{"error":"MessageTooBig"}}]}`)
 	})
 	_, err := s.Send(context.Background(), json.RawMessage(goodToken), notify.Message{})
-	if !kernel.Is(err, kernel.KindUnavailable) {
+	if !kernel.Is(err, kernel.KindUnavailable) || !strings.Contains(err.Error(), "made-up words") {
 		t.Fatalf("err = %v", err)
+	}
+	if got := kernel.LogText(err); got != "expo send failed: MessageTooBig" {
+		t.Fatalf("the log says %q", got)
 	}
 }
 
 func TestSendRequestErrors(t *testing.T) {
 	_, s, _ := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		io.WriteString(w, `{"errors":[{"code":"VALIDATION_ERROR","message":"bad"}]}`)
+		io.WriteString(w, `{"errors":[{"code":"VALIDATION_ERROR","message":"made-up words"}]}`)
 	})
 	_, err := s.Send(context.Background(), json.RawMessage(goodToken), notify.Message{})
 	if !kernel.Is(err, kernel.KindUnavailable) {
 		t.Fatalf("err = %v", err)
+	}
+	if got := kernel.LogText(err); got != "expo rejected the request: VALIDATION_ERROR" {
+		t.Fatalf("the log says %q", got)
 	}
 }
 
@@ -144,7 +151,7 @@ func TestSendBadResponses(t *testing.T) {
 		"empty list":       {200, `{"data":[]}`},
 		"no ticket":        {200, `{"data":"nope"}`},
 		"not json":         {200, `<html>`},
-		"plain 400":        {400, `bad`},
+		"plain 400":        {400, `made-up words`},
 		"unauthorized":     {401, `{"message":"nope"}`},
 		"missing data":     {200, `{}`},
 		"object no status": {200, `{"data":{}}`},
@@ -157,6 +164,9 @@ func TestSendBadResponses(t *testing.T) {
 			_, err := s.Send(context.Background(), json.RawMessage(goodToken), notify.Message{})
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				t.Fatalf("err = %v", err)
+			}
+			if strings.Contains(kernel.LogText(err), "made-up") {
+				t.Fatalf("the log says %q", kernel.LogText(err))
 			}
 			if len(*slept) != 0 {
 				t.Fatalf("should not retry, slept %v", *slept)

@@ -61,7 +61,7 @@ func TestAFullDiskIsNotTakenForASlowConnection(t *testing.T) {
 	}
 	data := []byte("a file for a disk without room")
 	body := &fullDisk{t: t, tmp: filepath.Join(dir, "tmp"), data: bytes.NewReader(data)}
-	status, answer := s.store(body, shaHex(data), int64(len(data)), "u_1")
+	status, answer := s.store(t.Context(), body, shaHex(data), int64(len(data)), "u_1")
 	if status != http.StatusInsufficientStorage || answer != "The server's disk is full." {
 		t.Fatalf("stored with %d %q", status, answer)
 	}
