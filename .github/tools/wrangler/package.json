@@ -3,5 +3,8 @@
   "description": "Wrangler, which deploys the push relay (deploy-relay.yml) and serves the web app in a CI check (ci.yml).",
   "dependencies": {
     "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "ws": "8.23.2"
   }
 }
