@@ -3,6 +3,35 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.0
+
+Back up your server before you upgrade from v0.3.27 or older: v0.3.28 changed the database, and an earlier version can't open it afterwards.
+
+This is the first stable release.
+
+### Passwords and keys for agents
+
+- **An agent can use a password, a key or a one-time code without being given it.** It asks, you enter it on your phone or in your browser, and Cadenza hands it to one command or one sign-in page on the agent's computer. The server passes it on locked and can't read it.
+- You choose **Once**, 15 minutes, an hour or a day. **Stop** ends it.
+- **It is off until whoever runs the server switches it on:** `CADENZA_AGENT_KEYS=on`, and an `https://` address. The agent's computer needs Linux or macOS and `cadenza` v0.4.0. Compare the eight words of `cadenza key pair` once on each phone and browser.
+- A program that gets a key can still reveal it. For a key that matters, choose **Once**, and use one that can do little.
+
+### What you notice
+
+- **Notes and answers written offline** on the phone are sent by themselves once the server is back, also when the first try got no answer.
+- **The note editor:** no button removes the words you selected. **Checklist** makes an item of each line; a table or picture goes below them. Ctrl+Shift+Z redoes on every keyboard.
+- **A picture or drawing changed on two devices** says which version has the other one.
+- **Two equal drawings in one note** each keep their own button and picture.
+- **An answer you take back never reaches the agent, and one you give always does,** also when the connection drops at that moment. An agent that waits hears that a comment came with the answer. The agent's `cadenza` has to be v0.4.0 for it.
+- **Notifications** say **Saving…** until the server has your choice.
+- A folder you drop says which files to choose. Long file names keep their ending.
+
+### If you run your own server
+
+- **Company sign-in:** the form saves only what you changed, so it no longer undoes what another admin changed meanwhile.
+- **Settings sync** turns off when somebody else signs in at the other server in the same browser.
+- A name invites somebody only where the page marks it, also beside broken links.
+
 ## v0.3.28
 
 Back up your server before you upgrade: this version changes the database, and an earlier version can't open it afterwards.
