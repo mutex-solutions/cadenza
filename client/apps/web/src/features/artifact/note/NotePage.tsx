@@ -83,7 +83,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const drawings = useFeature("drawings");
   const pictures = useAction((files: File[]) =>
     note.addPictures(files).catch((e: unknown) => {
-      throw notAdded(e, files);
+      throw notAdded(e, files, !navigator.onLine);
     }),
   );
   // Pictures pasted or dropped onto the page go in at the caret.

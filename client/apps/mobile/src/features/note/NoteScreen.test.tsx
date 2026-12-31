@@ -320,10 +320,15 @@ describe("NoteScreen", () => {
       await later(MEMBER_SAVE_AFTER_MS);
       expect(s.server.memberSaves()[0]).toMatchObject({ body: "mine", files: [ref] });
     });
-    it("says that a picture wasn't added when there was no connection", async () => {
-      await theirs();
+    it.each([
+      ["live", /^The server didn't respond\. Add it again\.$/],
+      ["offline", /^The picture wasn't added: there was no connection to the server/],
+    ] as const)("says why a picture wasn't added while the connection is %s", async (connection, why) => {
+      const s = await theirs();
+      const state = s.place.sync.getState();
+      jest.spyOn(s.place.sync, "getState").mockReturnValue({ ...state, connection });
       await pick(false, new ApiError("offline", "The server didn't answer, so this may have gone through.", 0));
-      expect(screen.getByText(/^The picture wasn't added: there was no connection to the server/)).toBeTruthy();
+      expect(screen.getByText(why)).toBeTruthy();
       expect(screen.queryByText(/may have gone through/)).toBeNull();
     });
     it("shows a fresh picture even when the shared note cannot serve it yet", async () => {

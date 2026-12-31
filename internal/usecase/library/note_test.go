@@ -438,6 +438,51 @@ func TestTheFirstSaveOfANoteMustStartFromItsLatestVersion(t *testing.T) {
 	}
 }
 
+// The first save after a version whose answer got lost comes again, maybe with
+// newer words. Its text is the editor's own and stays in the draft: the note
+// gets no version until somebody else saved in between.
+func TestAFirstSaveThatComesAgainMakesNoVersion(t *testing.T) {
+	n := setupNotes(t)
+	n.art = n.canvas(t, "Plan", "one").ArtifactID
+	first := func(id, body string) (library.DraftOutput, error) {
+		n.Clock.Advance(time.Second)
+		return n.Library.SaveDraft(ctx, n.owner, library.DraftInput{NewID: id, ArtifactID: n.art, Title: "Plan", Body: body, Revision: new(int64(0)), Live: true, BaseVersion: 1})
+	}
+	id := kernel.NewID("d")
+	made, err := first(id, "one two")
+	mustOK(t, err)
+	for _, body := range []string{"one two", "one two three"} {
+		_, err := first(id, body)
+		wantKind(t, "the same save again", err, kernel.KindConflict, "changed somewhere else")
+		n.wantTexts(t, "after it came again with "+body, "one")
+	}
+	d, err := n.Library.Draft(ctx, n.owner, id)
+	mustOK(t, err)
+	if d.Body != "one two" || d.Revision != made.Revision || !d.Dirty {
+		t.Fatalf("the draft is as the first save left it: %+v", d)
+	}
+	n.draft, n.rev = id, d.Revision
+	n.typed(t, "Plan", "one two three")
+	n.wantTexts(t, "the editor goes on", "one")
+
+	_, err = first(id, "one two four")
+	wantKind(t, "the first save once more, after another one", err, kernel.KindConflict, "changed somewhere else")
+	n.wantTexts(t, "a text saved since is kept first", "one", "one two three")
+}
+
+func TestAFirstSaveOfAnotherEditorKeepsTheTextThatIsThere(t *testing.T) {
+	n := setupNotes(t)
+	n.art = n.canvas(t, "Plan", "one").ArtifactID
+	for i, body := range []string{"from the laptop", "from the phone"} {
+		n.Clock.Advance(time.Second)
+		_, err := n.Library.SaveDraft(ctx, n.owner, library.DraftInput{NewID: kernel.NewID("d"), ArtifactID: n.art, Title: "Plan", Body: body, Revision: new(int64(0)), Live: true, BaseVersion: 1})
+		if (err != nil) != (i == 1) {
+			t.Fatalf("save %d: %v", i, err)
+		}
+	}
+	n.wantTexts(t, "the laptop's text is a version before the phone merges", "one", "from the laptop")
+}
+
 // canvasAgain publishes body as the canvas's next version, as an older app does.
 func (f *fixture) canvasAgain(t *testing.T, id, body string) {
 	t.Helper()

@@ -3,14 +3,14 @@
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
 import { errorLine, ApiError } from "@cadenza/app-transport";
-import { agentLabel, nextTryIn, onlyYouAudience, versionOnScreen } from "@cadenza/app-state";
+import { agentLabel, onlyYouAudience, retryDelay, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { mayTry } from "@cadenza/app-state/web";
 import { keepPage } from "../../../app/staleChunks.ts";
-import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
+import { device, hold, laterRow, storedAs, underWay, type Draft, type Sent } from "./unsavedDrawings.ts";
 import { readScene, sceneFile, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
 import { loadDrawing } from "./loadDrawing.ts";
 import { mend } from "./shapes.ts";
@@ -54,12 +54,18 @@ export class Session {
   resume = false;
   lost = false;
   offline = false;
+  /** The last save got no answer. It goes out again by itself. */
+  again = false;
+  /** Why the last save has to go out again. */
+  failed?: ApiError;
   error = "";
   busy = false;
   /** The save has no answer for some seconds, and this device has the drawing. */
   slow = false;
   /** The editor was closed. A save may still be answered. */
   left = false;
+  /** What this one has was kept in its place at some time. */
+  private wasKept = false;
   blocked = false;
   /** The shape to delete before this can be saved: selected on the board each time it is refused. */
   refused?: { id: string };
@@ -67,6 +73,10 @@ export class Session {
   store: ReturnType<typeof device>;
   private timer?: ReturnType<typeof setTimeout>;
   private idle?: ReturnType<typeof setTimeout>;
+  /** Apart from idle, which each stroke starts anew. */
+  private resend?: ReturnType<typeof setTimeout>;
+  /** The saves without an answer since one was stored. */
+  private tries = 0;
   private sending?: Promise<boolean>;
   constructor(
     readonly app: Services,
@@ -92,7 +102,10 @@ export class Session {
     };
   }
   async open(left?: AbortSignal) {
-    const kept = this.store.read();
+    const { id, inline } = this.start;
+    const own = this.store.read();
+    this.wasKept = !!own;
+    const kept = own ?? (id && !inline ? laterRow(this.app.source?.id ?? HOME, id) : undefined);
     if (kept) {
       const mended = (scene: Scene): Scene => ({ ...scene, elements: mend(scene.elements) });
       const { sent } = kept;
@@ -108,6 +121,10 @@ export class Session {
     if (file) this.draft.scene = await readScene(file, this.start.resolve);
     if (this.start.inline && file && "sha256" in file) this.draft.from = file.sha256;
     if (!this.start.id && (this.start.file || this.start.initial || this.start.diagram)) this.change(this.draft.scene);
+  }
+  /** The drawing this one became, when its save was answered between the press on its row and this editor's opening. */
+  get became(): string | undefined {
+    return this.start.kept && !this.draft.id && !this.store.read() ? storedAs.get(this.store.name) : undefined;
   }
   change(scene: Scene, title = this.draft.title) {
     if (this.blocked || this.lost || this.resume) return;
@@ -125,14 +142,32 @@ export class Session {
   keep() {
     clearTimeout(this.timer);
     this.timer = undefined;
-    if (this.dirty && !this.blocked && !this.takenOver && !this.store.keep(this.draft)) {
+    // What a row offers stays there until the person chooses.
+    if (this.resume && this.row?.read()?.retry === this.draft.retry && !this.store.read()) return;
+    if (!this.dirty || this.blocked || this.takenOver) return;
+    if (this.store.keep(this.draft)) this.wasKept = true;
+    else if (!this.safe) {
       this.error = S.drawing.full;
       this.notify();
     }
   }
   /** Whether this device has the drawing as it is now. */
   get safe(): boolean {
-    return this.store.read()?.retry === this.draft.retry;
+    return [this.store, this.row].some((place) => place?.read()?.retry === this.draft.retry);
+  }
+  /** The row the strokes were offered from. */
+  private get row() {
+    return this.draft.row && device(this.app.source?.id ?? HOME, this.draft.row.name);
+  }
+  /** Nothing waits here any more, nor in the row it was offered from, unless more was drawn there since. */
+  private forget() {
+    this.store.clear();
+    if (this.row?.read()?.retry === this.draft.row?.retry) this.row?.clear();
+    this.draft = { ...this.draft, row: undefined };
+  }
+  discard() {
+    this.dirty = false;
+    this.forget();
   }
   /** Whether closing the editor now would lose strokes: not saved, and this device can't keep them. Tries to first. */
   loses(): boolean {
@@ -140,14 +175,33 @@ export class Session {
     this.keep();
     return !this.safe;
   }
-  /** Somebody went on from the kept drawing after this editor closed: what is kept is theirs. */
+  /** Somebody went on from the kept drawing after this editor closed: what is kept is theirs. Without tab locks also what they ended. */
   private get takenOver(): boolean {
-    const kept = this.left && this.store.read();
-    return !!kept && kept.retry !== this.draft.retry;
+    if (!this.left) return false;
+    const kept = this.store.read();
+    return kept ? kept.retry !== this.draft.retry : this.wasKept && !navigator.locks;
   }
   stop() {
     clearTimeout(this.idle);
+    clearTimeout(this.resend);
     this.keep();
+  }
+  private mayTry(explicit = false): boolean {
+    return mayTry(navigator.onLine, explicit, this.app.client.baseUrl, typeof location === "undefined" ? "" : location.href);
+  }
+  /** Sends the save again after a pause that grows, unless the editor is closed or the person has to choose first. */
+  private later(e: ApiError) {
+    this.failed = e;
+    clearTimeout(this.resend);
+    if (this.left) return;
+    this.resend = setTimeout(() => void (this.resume || this.save()), retryDelay(this.tries++, e));
+  }
+  /** Nobody knows whether the save arrived. One for a note goes in on Done, and not by itself. */
+  private unanswered(e: ApiError) {
+    const { insert } = this.start;
+    this.offline = !!insert || !navigator.onLine;
+    this.again = !this.offline;
+    if (!insert && this.mayTry()) this.later(e);
   }
   save(explicit = false): Promise<boolean> {
     if (!this.dirty) return Promise.resolve(true);
@@ -164,12 +218,15 @@ export class Session {
       this.notify();
       return Promise.resolve(false);
     }
-    if (!mayTry(navigator.onLine, explicit, this.app.client.baseUrl, typeof location === "undefined" ? "" : location.href)) {
+    if (!this.mayTry(explicit)) {
       this.offline = true;
+      this.again = false;
       this.notify();
       return Promise.resolve(false);
     }
+    clearTimeout(this.resend);
     this.busy = true;
+    if (explicit) this.again = false;
     this.error = "";
     this.notify();
     const wait = setTimeout(() => {
@@ -186,12 +243,15 @@ export class Session {
     });
     return this.sending;
   }
-  private async sendAll() {
+  /** Sends a save without an answer as it was. It may have arrived and been undone since: over a newer version it asks. */
+  async settle(): Promise<boolean> {
     const { sent, scene } = this.draft;
+    return !sent || this.send({ ...sent, from: undefined, scene: sent.scene ?? scene });
+  }
+  private async sendAll() {
     // What goes into an open note is only here yet: the newest is all of it.
-    if (!sent || this.start.insert) return this.send(snapshot(this.draft));
-    // It may have arrived and been undone since: over a newer version it asks.
-    if (!(await this.send({ ...sent, from: undefined, scene: sent.scene ?? scene }))) return false;
+    if (!this.draft.sent || this.start.insert) return this.send(snapshot(this.draft));
+    if (!(await this.settle())) return false;
     return !this.dirty || this.send(snapshot(this.draft));
   }
   private async saveDrawing(d: Sent, sending: () => void) {
@@ -225,8 +285,32 @@ export class Session {
       this.app.toaster.show(errorLine(e, S.drawing.lost));
     }
   }
+  /** After a save was stored: what is kept goes, or stays for the strokes since, those of a new drawing in the stored one's place. */
+  private async settlePlace(place: string, id: string, isNew: boolean) {
+    // Without tab locks nobody can tell whether the stored drawing is open elsewhere: its place is left alone. An open
+    // editor goes on in a row of its own then, as the next new drawing is kept where this one was.
+    const to = navigator.locks ? id : this.left ? undefined : `copy/${id}`;
+    const own = isNew && to ? device(this.app.source?.id ?? HOME, to) : undefined;
+    const free = own && (await hold(own.name));
+    try {
+      if (!this.blocked && !this.takenOver && this.store.current()) {
+        // The person may have gone on from the stored drawing meanwhile. Its place is theirs then, and this one stays apart.
+        if (own && free && !own.read()) {
+          this.store.clear();
+          this.store = own;
+        }
+        if (this.dirty) this.keep();
+        else this.forget();
+        storedAs.set(place, id);
+      }
+    } finally {
+      free?.();
+    }
+  }
   private async send(d: Sent): Promise<boolean> {
     const { client, library } = this.app;
+    const place = this.store.name;
+    underWay.add(place);
     let asked = false;
     const sending = () => {
       asked = true;
@@ -246,15 +330,9 @@ export class Session {
         this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline, sending) : await this.saveDrawing(d, sending);
       this.dirty = this.draft.retry !== d.retry;
       this.draft = { ...this.draft, id: out.artifact_id, version: out.version, from: out.from, sent: undefined };
-      this.offline = false;
-      if (!this.blocked && !this.takenOver && this.store.current()) {
-        if (!d.id) {
-          this.store.clear();
-          this.store = device(this.app.source?.id ?? HOME, out.artifact_id);
-        }
-        if (this.dirty) this.keep();
-        else this.store.clear();
-      }
+      this.offline = this.again = false;
+      this.tries = 0;
+      await this.settlePlace(place, out.artifact_id, !d.id);
       if (!d.id) await this.rename(out.artifact_id, d.title);
       library.changed(out.artifact_id);
       // A copy of a post's diagram is kept under the post's id, one of a file under its hash.
@@ -271,6 +349,8 @@ export class Session {
         this.draft = { ...this.draft, sent: undefined };
         this.keep();
       }
+      this.offline = this.again = false;
+      this.failed = undefined;
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) this.lost = true;
       else if (e instanceof ApiError && e.reason === "stale" && d.id) {
         try {
@@ -284,18 +364,16 @@ export class Session {
           this.error = S.drawing.lost;
         }
       } else if (e instanceof ApiError && e.reason === "writing") {
-        this.offline = false;
         this.draft = { ...this.draft, waits: true };
         this.keep();
-      } else if (e instanceof ApiError && e.offline) this.offline = true;
+      } else if (e instanceof ApiError && e.offline) this.unanswered(e);
       else {
         this.error = errorLine(e, S.drawing.lost);
-        if (e instanceof ApiError && e.rateLimited && !this.left) {
-          clearTimeout(this.idle);
-          this.idle = setTimeout(() => void this.save(), nextTryIn(e, 5000));
-        }
+        if (e instanceof ApiError && e.rateLimited) this.later(e);
       }
       return false;
+    } finally {
+      underWay.delete(place);
     }
   }
 }

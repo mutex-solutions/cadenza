@@ -1,12 +1,12 @@
 /** New drawings this browser keeps because the server never got them: nothing else lists them, and the row opens them. */
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { isGone, shortAgo } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { words } from "../../app/unsentStore.ts";
-import { HOME } from "../../app/unsentWords.ts";
+import { HOME, unsavedKept } from "../../app/unsentWords.ts";
 import { openKeptDrawing } from "../artifact/drawing/keptRequests.ts";
 import { editPath, NEW_CANVAS_PATH } from "../artifact/paths.ts";
 import { noteOf, onKeptDrawings } from "../artifact/drawing/keptInNote.ts";
@@ -18,8 +18,8 @@ function newDrawings(source: string) {
   return words.all(source, "drawing").flatMap(([name, text]) => {
     if (name !== "new" && !name.startsWith("copy/") && !noteOf(name)) return [];
     try {
-      const { title, changed } = JSON.parse(text) as Draft;
-      return [{ name, title, changed }];
+      const { id, title, changed } = JSON.parse(text) as Draft;
+      return [{ name, id, title, changed }];
     } catch {
       return []; // not ours to read
     }
@@ -27,7 +27,7 @@ function newDrawings(source: string) {
 }
 
 export function useNewDrawings() {
-  const { source } = useServices();
+  const { source, library } = useServices();
   const at = source?.id ?? HOME;
   const [drawings, setDrawings] = useState(() => newDrawings(at));
   useEffect(() => {
@@ -35,7 +35,15 @@ export function useNewDrawings() {
     look();
     return onKeptDrawings(look);
   }, [at]);
-  return drawings;
+  // Without tab locks a stored drawing's later strokes can wait here too: its own row says so, and hears of other tabs.
+  useEffect(() => {
+    if (navigator.locks) return;
+    const elsewhere = (e: StorageEvent) => e.key?.includes("/drawing/") && unsavedKept();
+    window.addEventListener("storage", elsewhere);
+    return () => window.removeEventListener("storage", elsewhere);
+  }, []);
+  const items = useSyncExternalStore(library.subscribe, () => library.getState().items);
+  return navigator.locks ? drawings : drawings.filter(({ id }) => !id || !items.some((item) => item.id === id));
 }
 
 /** Where the note is written that a drawing waits for, by the id it had then. Nothing when the server has no such note. */

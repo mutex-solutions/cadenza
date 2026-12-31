@@ -90,7 +90,14 @@ func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder,
 }
 
 func (in DraftInput) late(d *Draft) bool {
-	return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision)
+	return d.Dirty() && !in.began(d) && (in.ID == "" || d.Revision != *in.Revision)
+}
+
+// began reports whether an earlier try of this first save made the draft, and
+// nothing was saved into it since. Its editor didn't hear of it: the text there
+// is its own, and covering it is no reason for a version.
+func (in DraftInput) began(d *Draft) bool {
+	return in.ID == "" && in.NewID == d.ID && d.UpdatedAt.Equal(d.CreatedAt)
 }
 
 // draftBefore is the draft a save may cover: the one it names, or for a first

@@ -21,7 +21,7 @@ import {
   readersLine,
   uploadTo,
 } from "@cadenza/app-state";
-import type { Client, UploadItem } from "@cadenza/app-transport";
+import type { UploadItem } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { pickFiles, readFiles } from "../../native/files";
@@ -88,7 +88,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState<keyof typeof UNSAVED>();
-  const { attach, attaching, left } = useCanvasAttachments(client, d);
+  const { attach, attaching, left } = useCanvasAttachments(d);
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
   const readOf = d.canvas;
@@ -352,7 +352,8 @@ function CanvasBar({
   );
 }
 
-function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraft>) {
+function useCanvasAttachments(d: ReturnType<typeof useCanvasDraft>) {
+  const { client, sync } = useApp();
   const [attaching, setAttaching] = useState(0);
   /** Why some were left out. Apart from d.error, which ends with the save of the others. */
   const [left, setLeft] = useState("");
@@ -371,7 +372,7 @@ function useCanvasAttachments(client: Client, d: ReturnType<typeof useCanvasDraf
         const refs = await uploadTo(client, ok);
         d.change({ files: attachFiles(d.content.files, refs) });
       } catch (e) {
-        throw notAdded(e, ok);
+        throw notAdded(e, ok, sync.getState().connection === "offline");
       } finally {
         setAttaching((n) => n - ok.length);
       }
