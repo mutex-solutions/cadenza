@@ -25,10 +25,15 @@ func TestOnlyTheSameKeyAndUseOpenAText(t *testing.T) {
 	if got, err := b.Open(hidden, "c_1"); err != nil || got != "secret-token" {
 		t.Fatalf("opened: %q %v", got, err)
 	}
+	other := byte('A')
+	if hidden[len(hidden)/2] == other {
+		other = 'B'
+	}
+	changed := hidden[:len(hidden)/2] + string(other) + hidden[len(hidden)/2+1:]
 	for name, try := range map[string]func() (string, error){
 		"another key": func() (string, error) { return box(t, 2).Open(hidden, "c_1") },
 		"another use": func() (string, error) { return b.Open(hidden, "c_2") },
-		"changed":     func() (string, error) { return b.Open(hidden[:len(hidden)-2]+"AA", "c_1") },
+		"changed":     func() (string, error) { return b.Open(changed, "c_1") },
 		"cut":         func() (string, error) { return b.Open(hidden[:8], "c_1") },
 		"no version":  func() (string, error) { return b.Open("secret-token", "c_1") },
 		"empty":       func() (string, error) { return b.Open("", "c_1") },
