@@ -1,59 +1,12 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NotificationSettings, NotificationSettingsChange } from "@cadenza/app-transport/api";
 import { sendKeptShows, showsSending } from "../../../app/notificationShows.ts";
-import { fullStorage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import { fullStorage, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
-import { settingsRoutes } from "./fixtures.ts";
+import { aServer, radio, services, type Server } from "./showsServer.ts";
 
 const KEPT = "cadenza.notify-shows";
 const MARK = "cadenza-shows-less";
-const ORDER = ["nothing", "who", "everything"];
-
-/** A server with numbered choices, as the real one takes and refuses them. */
-function aServer(shows: string) {
-  const at = {
-    now: {
-      question: true,
-      review: true,
-      request: true,
-      publish: true,
-      shows,
-      shows_rev: 5,
-      private_titles: shows !== "everything",
-      quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
-    } as NotificationSettings,
-    sent: [] as (NotificationSettingsChange & { keepalive?: boolean })[],
-    /** What becomes of the next requests, in turn; without one a request is simply taken. */
-    next: [] as ((take: () => object) => object | Promise<object>)[],
-    take(c: NotificationSettingsChange): { status?: number; body: unknown } {
-      const more = ORDER.indexOf(c.shows ?? "") > ORDER.indexOf(at.now.shows ?? "");
-      if (more && c.shows_rev !== undefined && c.shows_rev !== at.now.shows_rev)
-        return { status: 409, body: { error: { kind: "conflict", message: "changed", reason: "stale", notifications: at.now } } };
-      at.now = { ...at.now, shows: c.shows, private_titles: c.shows !== "everything", shows_rev: (at.now.shows_rev ?? 0) + 1 };
-      return { body: at.now };
-    },
-  };
-  return at;
-}
-type Server = ReturnType<typeof aServer>;
-
-function services(server: Server) {
-  return makeServices(
-    settingsRoutes({
-      "GET /api/v1/push/config": () => ({ body: { providers: ["webpush"], vapid_public_key: "BAEC" } }),
-      "GET /api/v1/notifications/settings": () => ({ body: server.now }),
-      "POST /api/v1/notifications/settings/change": (req) => {
-        const c = req.body as NotificationSettingsChange;
-        server.sent.push(c);
-        const take = () => server.take(c);
-        return (server.next.shift() ?? ((f) => f()))(take) as { body: unknown };
-      },
-    }),
-  ).services;
-}
-
-const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name: new RegExp(`^${name}`) });
 async function open(server: Server, own = services(server)) {
   const page = renderWith(<SettingsPage params={{ "*": "notifications" }} />, own);
   await waitFor(() => expect(radio("Everything").disabled).toBe(false));
@@ -457,14 +410,14 @@ describe("Settings → Notifications: a choice of what shows, on a server that n
     expect(localStorage.getItem(KEPT)).toBeNull();
   });
 
-  it("one at a time: showing more waits for what is on its way, and the page shows less until then", async () => {
+  it("one at a time: showing more waits for what is on its way, and the page shows it at once", async () => {
     const server = aServer("everything");
     const first = held();
     server.next = [first.late];
     await open(server);
     fireEvent.click(radio("No names"));
     fireEvent.click(radio("Who and where"));
-    expect(radio("No names").checked).toBe(true);
+    expect(radio("Who and where").checked).toBe(true);
     await waitFor(() => expect(server.sent.map((c) => c.shows)).toEqual(["nothing"]));
     first.release();
     await waitFor(() => expect(server.now.shows).toBe("who"));

@@ -259,3 +259,31 @@ test("a delayed Everything never reaches another browser after No names", async 
   expect(sent).not.toContain("everything");
   expect((await prefs()).shows).toBe("nothing");
 });
+
+for (const picks of [
+  ["No names", "Everything", "No names"],
+  ["Everything", "No names", "Everything"],
+])
+  test(`${picks.join(", ")} picked before the first answer ends on the last, here and at the source`, async ({ browser }) => {
+    const shows = picks[2] === "No names" ? "nothing" : "everything";
+    const page = await firstBrowser(browser);
+    await openNotifications(page);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/notifications/settings/change", async (route) => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    });
+    for (const name of picks) {
+      const radio = page.getByRole("radio", { name: new RegExp(`^${name}`) });
+      await radio.click();
+      await expect(radio).toBeChecked();
+    }
+    release();
+    await expect.poll(async () => (await synced("notifications")).shows?.v, slow).toBe(shows);
+    await expect(page.getByRole("group", { name: "Preview" })).toHaveAttribute("aria-busy", "false");
+    expect((await prefs()).shows).toBe(shows);
+    await expect(page.getByRole("radio", { name: new RegExp(`^${picks[2]}`) })).toBeChecked();
+    await expect(page.getByText(/^Not saved/)).toHaveCount(0);
+  });
