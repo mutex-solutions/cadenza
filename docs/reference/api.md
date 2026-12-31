@@ -220,7 +220,7 @@ A signed-in person: the web and phone apps.
 | `share-host-here` | `POST /api/v1/share-hosts/here` | owner-only | Publish pages on this server itself (Public mode): adds it as a share host once and returns it. |  | `ShareHost` |
 | `share-hosts` | `GET /api/v1/share-hosts` | owner-only | The share hosts, each with the copies you sent there. |  | `ShareHostList` |
 | `share-host-add` | `POST /api/v1/share-hosts` | owner-only | Add a share host with a host key made on it. | `ShareHostInput` | `ShareHost` |
-| `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. | `ShareHostSettings` | `ShareHost` |
+| `share-host-set` | `POST /api/v1/share-hosts/{id}` | owner-only | Rename a share host, change its key, or switch agents' publishing and your server's publishing. With another key it is another connection and has a new id. | `ShareHostSettings` | `ShareHost` |
 | `share-host-can` | `GET /api/v1/share-hosts/{id}/can` | owner-only | What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. |  | `ShareHostCan` |
 | `share-host-remove` | `DELETE /api/v1/share-hosts/{id}` | owner-only | Forget a share host. The copies on it stay until you remove them there. |  |  |
 | `share-host-handle` | `GET /api/v1/share-hosts/{id}/handle` | owner-only | How the people on a share host see you: your handle there, or the one kept for you. |  | `SourceHandle` |

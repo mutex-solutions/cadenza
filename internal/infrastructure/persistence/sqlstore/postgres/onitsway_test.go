@@ -68,6 +68,12 @@ func TestPostsOfAnEndedSession(t *testing.T) {
 	}
 }
 
+func TestAcksOfAnEndedSession(t *testing.T) {
+	for name, meet := range meets {
+		t.Run(name, func(t *testing.T) { storetest.AcksOfAnEndedSession(t, openStore, meet) })
+	}
+}
+
 // endDuring starts the end inside a change that isn't committed and says
 // whether it waits for it.
 func endDuring(t *testing.T, st storetest.Store, end func() error) (waited bool, ended func() error) {

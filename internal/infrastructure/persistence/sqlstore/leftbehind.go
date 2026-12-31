@@ -20,7 +20,7 @@ type LeftBehindLimits struct {
 	// Rows, settings among them, are what one transaction deletes.
 	Rows int
 	// Steps are the transactions one run makes at the most, and the pages of
-	// Rows settings it reads.
+	// Rows settings and of Rows cursors it reads.
 	Steps int
 }
 
@@ -37,7 +37,8 @@ type LeftBehind struct {
 	mu     sync.Mutex
 	line   logLine  // the last line of the log that is done with
 	key    string   // the last setting that is done with
-	odd    bool     // whether the settings go first in this run
+	cursor string   // the session whose cursor was looked at last
+	turn   int      // which part goes first in this run
 	tables []string // see lookIn
 }
 
@@ -67,7 +68,7 @@ type LeftBehindResult struct {
 	// as others still use it. One with more rows than a run deletes counts in
 	// the run that ends it.
 	Accounts, Kept int
-	// Rows were deleted, settings among them; Files of them are file records.
+	// Rows were deleted, settings and cursors among them; Files of them are file records.
 	// The sweep decides about the bytes.
 	Rows, Files int
 }
@@ -144,20 +145,21 @@ func (l *LeftBehind) lookIn(ctx context.Context) ([]string, error) {
 	return l.tables, nil
 }
 
-// Run looks through the next lines of the log and the next settings and
-// deletes what it finds, all up to a limit. An account that fails is looked at
-// again once the log or the settings have been gone through.
+// Run looks through the next lines of the log, the next settings and the next
+// cursors and deletes what it finds, all up to a limit. An account that fails
+// is looked at again once the log or the settings have been gone through.
 func (l *LeftBehind) Run(ctx context.Context) (LeftBehindResult, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	run := &leftRun{steps: l.Limits.Steps, kept: map[string]bool{}}
-	// They take turns at going first, so neither uses up every run's steps.
-	first, second := l.runRows, l.runSettings
-	if l.odd {
-		first, second = second, first
+	// They take turns at going first, so none uses up every run's steps.
+	parts := []func(context.Context, *leftRun) error{l.runRows, l.runSettings, l.runCursors}
+	var errs []error
+	for i := range parts {
+		errs = append(errs, parts[(l.turn+i)%len(parts)](ctx, run))
 	}
-	l.odd = !l.odd
-	err := errors.Join(first(ctx, run), second(ctx, run))
+	l.turn = (l.turn + 1) % len(parts)
+	err := errors.Join(errs...)
 	res := LeftBehindResult{Accounts: len(run.kept), Rows: run.rows, Files: run.files}
 	for _, kept := range run.kept {
 		if kept {

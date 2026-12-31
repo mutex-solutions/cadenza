@@ -69,6 +69,13 @@ type HostRepo interface {
 	CreateShareHost(ctx context.Context, h *sharingdomain.Host) error
 	GetShareHost(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Host, error)
 	UpdateShareHost(ctx context.Context, h *sharingdomain.Host) error
+	// ReplaceShareHost stores h in the place of the host with the id old. The
+	// copies sent there and the answered requests name h from then on, but not a
+	// no to a session, which Undo could reopen.
+	ReplaceShareHost(ctx context.Context, old string, h *sharingdomain.Host) error
+	// ListRefusedOnHost lists the requests for the host the owner said no to,
+	// the newest no first.
+	ListRefusedOnHost(ctx context.Context, owner kernel.OwnerID, hostID string) ([]sharingdomain.PublishRequest, error)
 	DeleteShareHost(ctx context.Context, owner kernel.OwnerID, id string) error
 	ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Host, error)
 	// GetSetting and SetSetting keep that an account removed this server

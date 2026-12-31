@@ -27,6 +27,8 @@ type Service struct {
 	// that a retry resumes.
 	claimsMu sync.Mutex
 	claims   map[string]bool
+	// moves are kept only while an account has something under way.
+	moves map[kernel.OwnerID]*hostMoves
 	// linking counts the public links agents of one computer are making now.
 	linking   map[string]int
 	connOnce  sync.Once
@@ -119,7 +121,7 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
+	s := &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, moves: map[kernel.OwnerID]*hostMoves{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
 		closing:  newAsking(d.Clock, 120, asksAtOnce),
 		asking:   newAsking(d.Clock, HostAsksPerMinute, asksAtOnce),
 		checks:   newAsking(d.Clock, 30, 2),

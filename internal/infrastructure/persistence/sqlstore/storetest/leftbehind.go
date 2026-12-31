@@ -33,6 +33,7 @@ func leftBehindTests() map[string]func(*testing.T, Store) {
 		"LeftBehindGoesOn":   testLeftBehindGoesOn,
 		"LeftBehindSettings": testLeftBehindSettings,
 		"LeftBehindTurns":    testLeftBehindTurns,
+		"LeftBehindCursors":  testLeftBehindCursors,
 	}
 }
 
