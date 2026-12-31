@@ -157,7 +157,9 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     // What that server really sends, not what a newer one starts with.
     expect((screen.getByRole("radio", { name: /^No names An agent asks a question/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    expect(screen.getByText("Saving…")).toBeTruthy();
     await waitFor(() => expect(server.kept).toEqual({ ...older, private_titles: false }));
+    await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
   });
 
   it("changing one switch keeps what another tab changed meanwhile", async () => {

@@ -161,6 +161,7 @@ test.describe("doing it wrong", () => {
     await ctx.setOffline(false);
     await choice(page, "Everything").click();
     await expect(choice(page, "Everything")).toBeChecked();
+    await expect(page.getByText("Saving…")).toHaveCount(0);
     await page.goto(`${server.url}/settings/clients`);
     await page.goBack();
     await expect(choice(page, "Everything")).toBeChecked();
@@ -180,6 +181,29 @@ test.describe("doing it wrong", () => {
     await expect(choice(page, "Everything")).toBeChecked();
     await page.goto("about:blank");
     await expect.poll(stored).toBe("everything");
+    await ctx.close();
+  });
+
+  test("who leaves while Everything still waits has the older choice, and the page says so", async ({ browser }) => {
+    const ctx = await signedIn(browser, server, owner.token, { serviceWorkers: "block" });
+    const page = await openSettings(ctx, server);
+    await expect(choice(page, "Everything")).toBeEnabled();
+    // No names never gets an answer, so Everything, chosen after it, waits.
+    const first = page.waitForRequest(CHANGE);
+    const sent: (string | null)[] = [];
+    await page.route(CHANGE, (r) => void sent.push(r.request().postData()));
+    await choice(page, "No names").click();
+    await first;
+    await choice(page, "Everything").click();
+    await expect(choice(page, "Everything")).toBeChecked();
+    await expect(page.getByText("Saving…")).toBeVisible();
+    await page.goto("about:blank");
+    await page.unroute(CHANGE);
+    await page.goto(`${server.url}/settings/notifications`);
+    await expect(choice(page, "No names")).toBeChecked();
+    await expect(page.getByText("Saving…")).toHaveCount(0);
+    await expect.poll(stored).toBe("nothing");
+    expect(sent.join()).not.toContain("everything");
     await ctx.close();
   });
 
