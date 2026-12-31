@@ -352,7 +352,7 @@ export class NoteSession {
     });
   }
 
-  private current(): DraftText {
+  current(): DraftText {
     const text = this.o.paper.text();
     return { ...text, files: this.going.of(this.files, text.body) };
   }

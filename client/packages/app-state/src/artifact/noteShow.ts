@@ -1,6 +1,6 @@
 // Bringing the other side's lines into an editor somebody types in, on the web and the phone.
 import { sameText, type DraftText } from "./draftTexts.ts";
-import type { Ahead } from "./noteHoldState.ts";
+import type { Ahead, Full } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
@@ -12,9 +12,14 @@ export interface NoteEditorText {
 }
 
 /** The editor's text now with what it doesn't show yet, and what to say about lines both sides changed. */
-export function withAhead(now: DraftText, ahead: Ahead): { text: DraftText; strip?: NoteStrip } {
+function withAhead(now: DraftText, ahead: Ahead): { text: DraftText; strip?: NoteStrip } {
   const { text, clashes } = mergeNote(ahead.from, now, ahead.text, ahead.unkept);
   return { text, strip: ahead.strip ?? (clashes && !ahead.unkept ? ahead.other : undefined) };
+}
+
+/** mine with what the editor doesn't show yet, if anything. */
+export function withOwed(mine: DraftText, ahead?: Ahead): Full {
+  return ahead ? { ...withAhead(mine, ahead), other: ahead.other, unkept: ahead.unkept } : { text: mine };
 }
 
 /**

@@ -14,3 +14,22 @@ it("says that a file wasn't added when there was no connection", async () => {
   expect((await screen.findByRole("alert")).textContent).toMatch(/^The file wasn't added: there was no connection to the server/);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it("attaches the first files that fit beside those there, and names the others", async () => {
+  const { services } = makeServices({});
+  const sent: string[] = [];
+  services.upload = (files) => {
+    sent.push(...files.map((f) => f.name));
+    return Promise.resolve(files.map((f) => ({ sha256: f.name, size: 1, type: f.type, name: f.name })));
+  };
+  const there = Array.from({ length: 15 }, (_, i) => ({ sha256: `old${i}`, size: 1, type: "image/png", name: `old${i}.png` }));
+  const onChange = vi.fn<(files: { name: string }[]) => void>();
+  renderWith(<AttachedFiles files={there} onChange={onChange} />, services);
+  const files = Array.from({ length: 10 }, (_, i) => new File(["x"], `${i + 1}.png`, { type: "image/png" }));
+  fireEvent.change(document.querySelector("input[type=file]")!, { target: { files } });
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "6.png, 7.png, 8.png, 9.png and 10.png weren't added: you can attach up to 20 files.",
+  );
+  expect(sent).toEqual(["1.png", "2.png", "3.png", "4.png", "5.png"]);
+  expect(onChange.mock.calls[0]?.[0].map((f) => f.name)).toEqual([...there.map((f) => f.name), ...sent]);
+});

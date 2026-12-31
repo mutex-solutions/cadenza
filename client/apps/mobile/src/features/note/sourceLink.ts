@@ -22,15 +22,17 @@ export interface SourceLink extends NoteLink {
 
 /**
  * at: the state a note's file kept, or which note it is. still: whether the person the note is of is signed in all the
- * same (NoteStore.samePerson): the client sends whatever sign-in the source has by then.
+ * same (NoteStore.samePerson): the client sends whatever sign-in the source has by then. unseen: no page shows the note.
  */
 export function sourceLink(
   source: LinkSource,
   at: { state: unknown } | { artifactId?: string; draftId?: string; onlyYou?: boolean },
   still: () => boolean,
+  unseen = false,
 ): SourceLink {
   const client = whileSignedIn(source.client, still);
   let hold = "state" in at ? NoteHold.from(client, at.state as NoteHoldState, randomBytes) : new NoteHold(client, at, randomBytes);
+  hold.unseen = unseen;
   // Whose note it is decides how it is saved, so it is known before anything is; its file says so afterwards.
   let known = "state" in at || !at.artifactId;
   const whose = async () => {

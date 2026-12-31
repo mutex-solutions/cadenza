@@ -13,21 +13,20 @@ import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
 import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
+import { fitted } from "./fileRoom.ts";
 import { checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { metDraft, metNote } from "./noteMeet.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { atLimit, keepLiveDraft, saveLiveDraft, storedTries, trying, wasTried, withoutMarks, type Tries } from "./noteSave.ts";
 import { findChange, findDraft, isUnkept, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
-import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
+import { showAhead, withOwed, type NoteEditorText } from "./noteShow.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
 /** How often one save merges and tries again before it gives up for now. */
 const TRIES = 6;
-
-const CHOOSE_AGAIN = "This note changed while you chose. Check it, then choose again.";
 
 export class NoteHold {
   private id: string | undefined;
@@ -44,6 +43,7 @@ export class NoteHold {
   private savedOn: number | undefined;
   private ahead: Ahead | undefined;
   private own: number | undefined;
+  unseen = false; // Nobody looks at the note. Then no file is left out of a text that has too many: it waits to be opened.
 
   constructor(
     private readonly client: Client,
@@ -197,7 +197,7 @@ export class NoteHold {
         }
         if (!met) throw e;
       }
-      full = both(full, met);
+      full = this.fit(both(full, met));
       if (met.same && !this.waiting) return this.owe(mine, full);
     }
   }
@@ -223,7 +223,7 @@ export class NoteHold {
       met = this.merge(full.text, now);
     } else if (d && d.revision !== this.revision) met = this.mergeDraft(full.text, d);
     else return this.owe(mine, full);
-    full = both(full, met);
+    full = this.fit(both(full, met));
     const out = this.owe(mine, full);
     if (this.waiting) throw new NoteWaits(full.text);
     return met.same ? out : this.save(mine);
@@ -247,9 +247,9 @@ export class NoteHold {
 
   /** mine with what the editor doesn't show yet. */
   private full(mine: DraftText): Full {
-    const { ahead } = this;
-    return ahead ? { ...withAhead(mine, ahead), other: ahead.other, unkept: ahead.unkept } : { text: mine };
+    return this.fit(withOwed(mine, this.ahead));
   }
+  private readonly fit = (full: Full): Full => (this.unseen ? full : fitted(full, this.base.files));
 
   /** The editor shows `mine`, and this hold goes on from the full text: the difference is kept until it is shown. */
   private owe(from: DraftText, { text, strip, other, unkept }: Full): NoteSaved {
@@ -329,7 +329,7 @@ export class NoteHold {
       this.tries = withoutMarks(this.tries);
     }
     // No version holds the earlier draft's text either.
-    const { text } = mergeNote(this.base, this.full(mine).text, old.text, true);
+    const { text, strip } = this.fit(mergeNote(this.base, this.full(mine).text, old.text, true));
     const { tries } = this;
     this.tries = trying(tries, text);
     try {
@@ -338,7 +338,7 @@ export class NoteHold {
       });
       this.waiting = undefined;
       this.saved(out, text);
-      this.owe(mine, { text, unkept: true });
+      this.owe(mine, { text, strip, unkept: true });
       return text;
     } catch (e) {
       if (!mayHaveArrived(e)) this.tries = tries;
@@ -371,11 +371,11 @@ export class NoteHold {
     const full = this.full(mine);
     // The same choice arrived before, without its answer.
     const arrived = !now.old && sameText(now.theirs, mergeNote(this.base, full.text, old.text, true).text);
-    const met = arrived ? { ...full, text: now.theirs } : both(full, this.merge(full.text, now));
+    const met = arrived ? { ...full, text: now.theirs } : this.fit(both(full, this.merge(full.text, now)));
     if (arrived) this.follow(now);
     this.owe(mine, met);
     // Somebody else used or discarded the draft: nothing is left to choose.
-    if (this.waiting) throw new NoteWaits(met.text, CHOOSE_AGAIN);
+    if (this.waiting) throw new NoteWaits(met.text, "This note changed while you chose. Check it, then choose again.");
     return met.text;
   }
 
