@@ -153,6 +153,6 @@ it.each(drawnMentions)("lights a name only where the word ends: $html", ({ html,
   summary.className = "cz-host-summary";
   summary.innerHTML = `<p>${html}</p><p>i</p>`;
   document.querySelector("#posts")!.append(summary);
-  cz.mentions?.({ ma: "in", mai: "in", lan: "in" });
+  cz.mentions?.({ ma: "in", mai: "in", lan: "in", tam: "in", hoa: "in", bao: "in", anh: "in", thu: "in" });
   expect([...summary.querySelectorAll("button")].map((b) => b.textContent)).toEqual(lit);
 });

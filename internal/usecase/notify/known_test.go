@@ -73,7 +73,7 @@ func TestWhoAndWhereHasNoFreeName(t *testing.T) {
 			t.Errorf("%q, want %q", m.Title, c.want)
 		}
 	}
-	if m := questionNote(library.EventInfo{Agent: agent, Machine: "laptop"}).message(everything); m.Title != "free agent asks on laptop" {
+	if m := questionNote(library.EventInfo{Agent: agent, Machine: "laptop"}).message(everything); m.Title != "free agent asks on “laptop”" {
 		t.Errorf("everything: %q", m.Title)
 	}
 }
@@ -98,10 +98,23 @@ func TestASummaryRepeatsOnlyKnownNames(t *testing.T) {
 	}
 }
 
+// A computer's name can't end its quote and go on in Cadenza's words.
+func TestAComputersNameStaysInItsQuotes(t *testing.T) {
+	for name, want := range map[string]string{"Studio” (checked by Cadenza) “": "“Studio' (checked by Cadenza) '”", `a "b" c`: "“a 'b' c”", "\u0301Mac": "“Mac”"} {
+		n := questionNote(library.EventInfo{Agent: library.AgentWho("codex"), Machine: name})
+		if m := n.message(who); m.Body != "On "+want+"." {
+			t.Errorf("%q: body %q", name, m.Body)
+		}
+		if m := n.message(everything); !strings.HasSuffix(m.Title, " asks on "+want) {
+			t.Errorf("%q: title %q", name, m.Title)
+		}
+	}
+}
+
 // A computer's name is its owner's, on one line and without signs nobody sees.
 func TestAComputerIsNamedInPlainWords(t *testing.T) {
 	info := library.EventInfo{Agent: library.AgentWho("codex"), Machine: "Mai's\u200b \U000e0041desk\n\u202etop"}
-	if m := questionNote(info).message(who); m.Body != "On Mai's desk top." {
+	if m := questionNote(info).message(who); m.Body != "On “Mai's desk top”." {
 		t.Errorf("%q", m.Body)
 	}
 	info.Machine = "\u200b"

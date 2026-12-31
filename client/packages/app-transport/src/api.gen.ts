@@ -2140,6 +2140,18 @@ export interface SSOSettings {
   only?: boolean;
 }
 
+export interface SSOSettingsChange {
+  on?: boolean;
+  name?: string;
+  issuer?: string;
+  client_id?: string;
+  client_secret?: string;
+  domains?: string[];
+  group?: string;
+  admin_group?: string;
+  only?: boolean;
+}
+
 export interface SSOStartInput {
   return?: string;
 }
@@ -2587,6 +2599,7 @@ export interface SigninSettingsChange {
   email_link?: boolean;
   password?: boolean;
   sso?: SSOSettings;
+  sso_change?: SSOSettingsChange;
 }
 
 export interface SourceHandle {

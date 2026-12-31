@@ -417,7 +417,7 @@ describe.each(CASES)("an offline answer for $category at another source", (c) =>
   it.each([
     ["someone else", "stranger", undefined],
     ["the same name on another server", "person", "another-server-id"],
-  ])("is asked again when %s signs in to the other source", async (_, person, id) => {
+  ])("is forgotten, and sync is off, when %s signs in to the other source", async (_, person, id) => {
     const s = await answeredOffline(c, 5, OTHER);
     enterSource("other.example", "person", "first-server-id0");
     s.leave();
@@ -427,7 +427,7 @@ describe.each(CASES)("an offline answer for $category at another source", (c) =>
     await later();
     expect(c.now(s)).toBe(c.mine);
     expect(s.at.sent).toEqual([]);
-    expect(JSON.parse(localStorage.getItem("cadenza.settings-sync")!)).toMatchObject({ on: true, joined: false });
+    expect(JSON.parse(localStorage.getItem("cadenza.settings-sync")!)).toMatchObject({ on: false, joined: false });
     expect(pending()).toBeUndefined();
   });
 });

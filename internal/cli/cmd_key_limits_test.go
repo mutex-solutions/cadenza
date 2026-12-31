@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -163,11 +164,12 @@ func TestKeyStartAtTheLimitSaysHowLong(t *testing.T) {
 	f.mode = ""
 	f.Unlock()
 	run(0, "run", "JOB", "--", emptyProgram)
+}
 
-	// A key for once is gone with its command, and its name is free again.
-	f.Lock()
-	f.mode, f.duration, f.reports = "start limit", w.Once, nil
-	f.Unlock()
+// A key for once is gone with its command, and its name is free again.
+func TestKeyForOnceAtTheLimitEnds(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.mode = "start limit"
 	if got := run(3, "use", "ONE", "--why", "read", "--", emptyProgram); !strings.Contains(got, "no key: "+kernel.ReasonTooMany) {
 		t.Errorf("once: %q", got)
 	}
@@ -178,5 +180,70 @@ func TestKeyStartAtTheLimitSaysHowLong(t *testing.T) {
 	defer f.Unlock()
 	if !slices.Equal(f.ends, []string{w.EndLost}) || len(f.reports) != 0 {
 		t.Errorf("once: ends %q, reports %q", f.ends, f.reports)
+	}
+}
+
+// What the agent wrote may be no request: then nobody was asked, so nobody refused.
+func TestKeyOnlyWhatFitsIsAsked(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.Lock()
+	f.mode = "refused"
+	f.Unlock()
+	long := strings.Repeat("N", 64)
+	if got := run(3, "use", long, "--why", strings.Repeat("a", 200), "--", "/bin/sh"); !strings.Contains(got, "no key: refused") || !strings.Contains(got, "/settings/agent-keys/") {
+		t.Errorf("the longest that fits: %q", got)
+	}
+	for _, args := range [][]string{{long + "N", "read"}, {long, strings.Repeat("a", 201)}, {long, "read\u202e"}} {
+		if got := run(3, "use", args[0], "--why", args[1], "--", "/bin/sh"); !strings.Contains(got, "Check the command and --why.") || strings.Contains(got, "refused") {
+			t.Errorf("%q: %q", args, got)
+		}
+	}
+}
+
+// Where nobody can be asked, the agent hears which part is to blame. The command
+// and the reason are none of it here.
+func TestKeySaysWhichPartDoesNotFit(t *testing.T) {
+	const marks = "\u0301\u0302"
+	f, run, dir := newKeyRunner(t)
+	a := NewApp("test")
+	a.ConfigDir = dir
+	must(t, a.saveSessionKey(f.server, marks, "thread", "session-key"))
+	f.mode = "refused"
+	// size is of the command with the ends of its three words, as it is counted.
+	size := func(letter string, n int) []string {
+		return []string{"--", "/bin/sh", "-c", strings.Repeat(letter, n-12)}
+	}
+	many := func(n int, flag, value string) (all []string) {
+		for i := range n {
+			all = append(all, flag, fmt.Sprintf(value, i))
+		}
+		return append(all, "--", "/bin/sh")
+	}
+	const asked = "no key: refused"
+	for name, c := range map[string]struct {
+		agent string
+		args  []string
+		says  string
+	}{
+		"16 variables":           {"", many(16, "--env", "V%d_TOKEN=x"), asked},
+		"17 variables":           {"", many(17, "--env", "V%d_TOKEN=x"), "--env can add 16 variables at most, and these are 17."},
+		"8 fields":               {"", many(8, "--field", "other:V%d"), asked},
+		"9 fields":               {"", many(9, "--field", "other:V%d"), "A request can have 8 fields at most, and these are 9."},
+		"a label of marks":       {"", many(1, "--field", "other:V%d:"+marks), "A label of --field can't stand on the card"},
+		"an agent of marks":      {marks, many(0, "", ""), "This agent's name can't stand on the card"},
+		"8192 bytes":             {"", size("a", 8192), asked},
+		"8193 bytes":             {"", size("a", 8193), "can have at most 8192 bytes"},
+		"8192 bytes, all quotes": {"", size(`"`, 8192), "The whole request can have 16384 bytes at most"},
+	} {
+		f.Lock()
+		f.plan, f.env = w.Request{}, nil
+		if c.agent != "" {
+			f.env = []string{"CADENZA_AGENT=" + c.agent}
+		}
+		f.Unlock()
+		got := run(3, slices.Concat([]string{"use", "JOB", "--why", "read"}, c.args)...)
+		if !strings.Contains(got, c.says) || strings.Contains(got, "Check the command and --why") || c.says != asked && strings.Contains(got, "/settings/agent-keys/") {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }

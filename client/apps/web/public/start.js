@@ -7,7 +7,12 @@
   const keep = (e) => {
     if (!has(e) || e.defaultPrevented) return;
     e.preventDefault();
-    if (e.dataTransfer.files.length) files.push([...e.dataTransfer.files]);
+    // Only now a browser tells a folder from a file.
+    const items = [...(e.dataTransfer.items ?? [])].filter((i) => i.kind === "file");
+    const all = [...e.dataTransfer.files];
+    const kept = all.filter((_, i) => !items[i]?.webkitGetAsEntry?.()?.isDirectory);
+    if (kept.length < all.length) window.cadenzaDropped.folder = true;
+    if (kept.length) files.push(kept);
   };
   // Listens anew as each drop begins, so after the app's own listeners: the app of a version before, which doesn't
   // call stop, skips a drop that is taken already.

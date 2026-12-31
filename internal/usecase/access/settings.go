@@ -126,15 +126,40 @@ func (s Settings) Apply(in SigninSettings, allowHTTP bool) (Settings, error) {
 
 // with is s with c's changes, for Apply to check.
 func (s Settings) with(c SigninSettingsChange) SigninSettings {
-	keep := func(change *bool, now bool) bool {
-		if change != nil {
-			return *change
+	in := SigninSettings{Passkey: changed(c.Passkey, s.Passkey), EmailLink: changed(c.EmailLink, s.EmailLink),
+		Password: changed(c.Password, s.Password), SSO: c.SSO}
+	if c.SSOChange != nil {
+		if in.SSO == nil {
+			now := s.SSO.view()
+			in.SSO = &now
 		}
-		return now
+		sso := in.SSO.with(*c.SSOChange)
+		in.SSO = &sso
 	}
-	return SigninSettings{Passkey: keep(c.Passkey, s.Passkey), EmailLink: keep(c.EmailLink, s.EmailLink),
-		Password: keep(c.Password, s.Password), SSO: c.SSO}
+	return in
 }
+
+// changed is the value a change names, or the one there is now.
+func changed[T any](change *T, now T) T {
+	if change != nil {
+		return *change
+	}
+	return now
+}
+
+// with is v with c's changes. Another issuer doesn't take over the client ID.
+func (v SSOSettingsView) with(c SSOSettingsChange) SSOSettingsView {
+	issuer := changed(c.Issuer, v.Issuer)
+	if cleanIssuer(issuer) != cleanIssuer(v.Issuer) {
+		v.ClientID = ""
+	}
+	return SSOSettingsView{On: changed(c.On, v.On), Name: changed(c.Name, v.Name), Issuer: issuer,
+		ClientID: changed(c.ClientID, v.ClientID), ClientSecret: changed(c.ClientSecret, v.ClientSecret),
+		Domains: changed(c.Domains, v.Domains), Group: changed(c.Group, v.Group),
+		AdminGroup: changed(c.AdminGroup, v.AdminGroup), Only: changed(c.Only, v.Only)}
+}
+
+func cleanIssuer(s string) string { return strings.TrimRight(strings.TrimSpace(s), "/") }
 
 // secretFor is the client secret to use with issuer: the one given, or the
 // stored one while the issuer stays. The secret goes to the issuer's token
@@ -150,7 +175,7 @@ func (s SSOSettings) secretFor(issuer, given string) (string, error) {
 }
 
 func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, error) {
-	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
+	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: cleanIssuer(in.Issuer),
 		ClientID: strings.TrimSpace(in.ClientID), Group: strings.TrimSpace(in.Group),
 		AdminGroup: strings.TrimSpace(in.AdminGroup), Only: in.Only && in.On}
 	var secretErr error
@@ -178,10 +203,14 @@ func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, err
 	return next, nil
 }
 
+func (s SSOSettings) view() SSOSettingsView {
+	return SSOSettingsView{On: s.On, Name: s.Name, Issuer: s.Issuer, ClientID: s.ClientID,
+		Domains: s.Domains, Group: s.Group, AdminGroup: s.AdminGroup, Only: s.Only}
+}
+
 // View is the settings as an admin sees them: never the client secret.
 func (s Settings) View(mailReady bool, redirectURI string) SigninSettings {
-	sso := SSOSettingsView{On: s.SSO.On, Name: s.SSO.Name, Issuer: s.SSO.Issuer, ClientID: s.SSO.ClientID,
-		Domains: s.SSO.Domains, Group: s.SSO.Group, AdminGroup: s.SSO.AdminGroup, Only: s.SSO.Only}
+	sso := s.SSO.view()
 	return SigninSettings{Passkey: s.Passkey, EmailLink: s.EmailLink, Password: s.Password, SSO: &sso,
 		MailReady: mailReady, RedirectURI: redirectURI}
 }

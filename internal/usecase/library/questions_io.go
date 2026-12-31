@@ -82,7 +82,8 @@ type PostAnswers struct {
 	Status   string       `json:"status"` // open while a question waits, else closed
 	Open     int          `json:"open"`
 	Items    []PostAnswer `json:"items"`
-	// NextStep is set when an answer has files: what they are for.
+	// NextStep is set when comments came with an answer: how to get them, and
+	// when one has files: what they are for.
 	NextStep string `json:"next_step,omitempty"`
 }
 

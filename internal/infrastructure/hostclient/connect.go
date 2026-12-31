@@ -104,7 +104,7 @@ func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, kernel.Unavailable("%s answered %s", url, res.Status)
+		return nil, kernel.Unavailable("%s answered %s", url, statusOf(res))
 	}
 	return io.ReadAll(io.LimitReader(res.Body, 64<<10))
 }

@@ -93,6 +93,20 @@ func (r *Report) Page() string {
 	return strings.Join(parts[:min(len(parts), 3)], "/")
 }
 
+// pageKind is what the log calls the page: its address can open it, so a log
+// line has the report's id, which leads an admin to it, and only this.
+func (r *Report) pageKind() string {
+	switch {
+	case strings.HasPrefix(r.Path, "/p/"):
+		return "public page"
+	case strings.HasPrefix(r.Path, "/s/"):
+		return "private link"
+	case strings.HasPrefix(r.Path, "/l/"):
+		return "share link"
+	}
+	return "other"
+}
+
 // keepShown records what the reported address shows now, and the version the
 // reporter says they had open when that was an older one.
 func (r *Report) keepShown(now Shown, seen int) {

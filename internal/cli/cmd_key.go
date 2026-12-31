@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +44,8 @@ cadenza key run NAME -- PROGRAM [ARG...]
   --env NAME=VALUE: later runs get it too, and your human sees it on the card. Only names of a secret or a login are
   taken, those that end in TOKEN, KEY, SECRET, PASSWORD, PASS or USER, and a few known ones, e.g. HTTPS_PROXY or KUBECONFIG.
   Put any other into the command, your human sees it there: -- env NAME=VALUE PROGRAM [ARG...]
+  A command with its --env has ` + strconv.Itoa(w.MaxCommand) + ` bytes at most, and the whole request ` + strconv.Itoa(w.MaxRequest) + `, where each quote, backslash, tab and
+  line break counts twice. --env adds ` + strconv.Itoa(w.MaxVars) + ` variables at most, --field ` + strconv.Itoa(w.MaxFields) + ` fields.
   On a Mac your server's certificate has to be trusted in the keychain: SSL_CERT_FILE is not read there.
   Where memory can't be locked and swap may be readable, nothing is asked without --unlocked.
   The program that gets a key is an ordinary one: its own memory may go to the swap.
@@ -65,20 +69,28 @@ cadenza key use NAME --site ORIGIN --fill PROFILE --field username --field passw
   ask --for also works for a site. Repeat the same plan in that tab with cadenza key run NAME.
   A sign-in that runs out by itself does not end a key it gave.
   After Stop, or when the time is over, nothing new starts. Running commands end too.
+  They also end when cadenza can't hear from the server for two minutes whether the key was stopped.
   So does what they started, also in the background; after use it ends with the command.
   On a Mac a process that cut every tie to its command can be missed.
   On Linux too, once the helper is gone: a program that takes CADENZA_RUN out of its own environment is not found then.
   To run a script directly, use #!/absolute/interpreter, with one option at most, or #!/usr/bin/env name on its first
-  line. The name has to be in the program's PATH, see above. Otherwise use -- INTERPRETER SCRIPT.
-  It refuses a program or script to run that can't be read, unless only the system can change it, and words before the
-  program that could change what starts or where: env with an option or PATH=, sudo -D. Go to the folder first.
-  A key goes to the command and to every file it uses, and you can change files it uses: a yes to "make" is a yes to
-  whatever the Makefile says. Your human sees that on the card. As a help against mistakes the helper compares some files
-  just before the first command starts, and refuses if one is another than when your human was asked: the program and
-  what runs it, its folder, files named in the command and well-known settings of the folder and the home. It can't know
-  every file. Later runs aren't compared.
-  It reads 512 MB at most, the program too. A file larger than 256 MB is compared by its size and times only.
-  For something important, fill a page or use a key once: a key for a time serves any command.
+  line. The name has to be in the program's PATH, see above, and has to be one that runs the file it is given: a shell,
+  python, node, perl, ruby, php and the like. Otherwise use -- INTERPRETER SCRIPT, for awk, sed and make with -f before SCRIPT.
+  Before a script that an interpreter is given only a few options are known, such as sh -eu, python3 -u or perl -w; the
+  script has to be there. Code in the command itself works: sh -c, python3 -c, node -e. A module of python: python3 -Im NAME,
+  so that it isn't taken from the folder or the home.
+  When it asks, it refuses a program or script to run that can't be read, unless only the system can change it, and any
+  word before the program that it doesn't know, for that could change what starts or where: env with an option or PATH=.
+  Go to the folder first. Start the program itself, or through env, nice, nohup or timeout: a key can't be used through
+  sudo, xargs, time and the like. Commands of a later run aren't looked at.
+  A key goes to the command and to every file it uses, and you can change files it uses, and get the key that way: a yes
+  to "make" is a yes to whatever the Makefile says. Your human sees that on the card. As a help against mistakes the
+  helper compares some files just before the first command starts, and refuses if one is another than when your human
+  was asked: the program and what runs it, its folder, files named in the command and well-known settings of the folder
+  and the home. It can't know every file. Later runs aren't compared.
+  It reads 512 MB at most, the program too, and 64 MB of settings and git hooks. Where there is more, nothing is asked.
+  A file larger than 256 MB is compared by its size and times only.
+  For a key that matters, fill a page or use it once: a key for a time serves any command.
   Copied keys and signed-in sessions go on.
 `
 
@@ -129,6 +141,41 @@ const (
 	refusedVariable = "--env can't add %s. It takes names of a secret or a login, such as API_TOKEN, SSH_KEY or DB_USER, and how to reach the network, such as HTTPS_PROXY. If the program needs it, put it into the command, where your human sees it: -- env %s=VALUE PROGRAM [ARG...]"
 	refusedProgram  = "--env can't add %s: it decides what the program loads or runs, and the card can't show that. Leave it out."
 )
+
+// Which part of a request nobody can be asked about.
+const (
+	tooManyVariables = "--env can add %d variables at most, and these are %d. Your human was not asked."
+	tooManyFields    = "A request can have %d fields at most, and these are %d. Your human was not asked. Ask for the rest with another NAME."
+	unfitAgent       = "This agent's name can't stand on the card: it needs a letter that shows, and can have %d bytes at most. Your human was not asked. Give another with --session ID --agent-name NAME."
+	unfitLabel       = "A label of --field can't stand on the card: it needs a letter that shows, and can have %d bytes at most. Your human was not asked."
+	tooLongRequest   = "The whole request can have %d bytes at most, with the paths of the program and its folder. Each quote, backslash, tab and line break of the command and its variables counts twice there. Your human was not asked. Shorten them and try again."
+)
+
+// overfull says of which part a request has more than it can hold.
+func overfull(r w.Request) string {
+	if n := len(r.Vars); n > w.MaxVars {
+		return fmt.Sprintf(tooManyVariables, w.MaxVars, n)
+	}
+	if n := len(r.Fields); n > w.MaxFields {
+		return fmt.Sprintf(tooManyFields, w.MaxFields, n)
+	}
+	return ""
+}
+
+// whyUnfit says which part of a request that can't be written is to blame, ""
+// where that is the command or the reason.
+func whyUnfit(r w.Request, err error) string {
+	if errors.Is(err, w.ErrTooLong) {
+		return fmt.Sprintf(tooLongRequest, w.MaxRequest)
+	}
+	if !w.ShownText(r.Agent, w.MaxSays) {
+		return fmt.Sprintf(unfitAgent, w.MaxSays)
+	}
+	if slices.ContainsFunc(r.Fields, func(f w.Field) bool { return !w.ShownText(f.Label, w.MaxLabel) }) {
+		return fmt.Sprintf(unfitLabel, w.MaxLabel)
+	}
+	return ""
+}
 
 const checkCommand = "Check the command and --why. Run cadenza key --help."
 
@@ -273,7 +320,7 @@ func (k keyArgs) withFields() (keyArgs, bool) {
 	if len(r.Fields) == 0 && r.Method != w.Fill {
 		r.Fields = []w.Field{{Name: r.Name, Kind: w.Token, Label: r.Name}}
 	}
-	k.refused = refusedVariables(*r)
+	k.refused = cmp.Or(overfull(*r), refusedVariables(*r))
 	return k, k.refused == "" && strings.TrimSpace(r.Why) != "" && validKeyFields(*r)
 }
 

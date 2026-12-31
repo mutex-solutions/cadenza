@@ -250,3 +250,12 @@ func TestCustomBlockInsideNote(t *testing.T) {
 		t.Fatalf("attached block: %+v", v.Parts)
 	}
 }
+
+// The words of a drawing name its picture, an @ in one piece with its word.
+func TestADrawingsPictureKeepsAnAtWithItsWord(t *testing.T) {
+	picture := library.AttachmentView{File: &media.FileRef{SHA256: "ab", Name: "a.png", Type: "image/png"}}
+	content := sharing.CopyContent{Kind: "drawing", Post: library.PostView{SummaryHTML: markdown.New().Render("for \\@mai"), Attachments: []library.AttachmentView{picture}}}
+	if v := copyView(&sharing.Copy{}, content, "/p/s", ""); len(v.Post) != 1 || v.Post[0].File.Name != "for @mai" {
+		t.Errorf("the picture is %+v", v.Post)
+	}
+}

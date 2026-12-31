@@ -330,8 +330,9 @@ func (s *Service) storedAfterGrantGone(ctx context.Context, owner kernel.OwnerID
 	return ok, false, nil
 }
 
-// blobMatchesGrant finds the grant whose upload id the stored blob carries as
-// its proof, if the blob has the size granted (and expected by ref).
+// blobMatchesGrant finds the grant whose upload brought the stored blob, by the
+// id the blob carries as its proof or by those the store kept beside it, if the
+// blob has the size granted (and expected by ref).
 func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grants []Grant) (Grant, bool, error) {
 	size, uploadID, exists, err := s.blobs.UploadProof(ctx, ref.SHA256)
 	if err != nil {
@@ -340,8 +341,15 @@ func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant
 	if !exists || uploadID == "" || !sizeMatches(ref.Size, size) {
 		return Grant{}, false, nil
 	}
+	kept, _ := s.blobs.(ProofKeeper)
 	for _, g := range grants {
-		if g.UploadID == uploadID {
+		brought := g.UploadID == uploadID
+		if !brought && kept != nil {
+			if brought, err = kept.HasUpload(ctx, ref.SHA256, g.UploadID); err != nil {
+				return Grant{}, false, kernel.Unavailable("file storage is not reachable")
+			}
+		}
+		if brought {
 			if g.Size != size {
 				return g, false, nil
 			}
@@ -412,7 +420,8 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, sessionID s
 // to be the caller's.
 func NotUploaded(ref media.FileRef) error {
 	err := kernel.Invalid("file %q (%s) is not uploaded", ref.Name, ref.SHA256[:12]).
-		WithFix("upload it first: cadenza does this for you; retry the command")
+		WithFix("upload it first: cadenza does this for you; retry the command").
+		ForLog("a file (%s) is not uploaded", ref.SHA256[:12])
 	err.Reason = kernel.ReasonNotUploaded
 	return err
 }

@@ -5,7 +5,7 @@
 import type { Client } from "@cadenza/app-transport";
 import { askVersion, lastAnswer, lastHeard, whenHeard } from "../serverFeatures.ts";
 
-const named = (features: readonly string[] | undefined) => !!features?.includes("agent-keys-v2");
+const named = (features: readonly string[] | undefined) => !!features?.includes("agent-keys-v3");
 
 /**
  * Whether the source at url offers keys, as far as is known now: the one place that decides it. Undefined: it never

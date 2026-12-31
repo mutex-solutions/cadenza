@@ -1,5 +1,5 @@
 /** What this device knows of a request: what it was about shows only once it was checked against the computer's pin. */
-import { joined, visibleText } from "@cadenza/app-transport/keyText";
+import { joined, showsLetter, visibleText } from "@cadenza/app-transport/keyText";
 import type { KeyRequestRow } from "@cadenza/app-transport/keysApi";
 import type { KeyParts, SignedRequest } from "./parts.ts";
 import { oneRoom, ownWords } from "./plan.ts";
@@ -25,7 +25,7 @@ const NAME_LETTERS = 60;
 const letters = new RegExp(`${joined.source}|.`, "gu");
 
 /** Keep an emoji together, even at the end of a long name. */
-function plainName(text: string): string {
+export function plainName(text: string): string {
   let name = "";
   let left = NAME_LETTERS;
   for (const [part] of text.matchAll(letters)) {
@@ -37,9 +37,14 @@ function plainName(text: string): string {
   return name.trim();
 }
 
-/** A computer's name as it may stand on a screen that asks for trust. */
+/**
+ * A computer's name as it may stand on a screen that asks for trust. An agent may have proposed it, so it has the rules
+ * of the agent's own name: it stands in quotes, and one without a letter that shows isn't one. Its id is Cadenza's word.
+ */
 export function computerName(name: string, machine: string): string {
-  return plainName(name) || plainName(machine) || "?";
+  const own = ownWords(plainName(name)).trim();
+  const id = plainName(machine);
+  return showsLetter(own) && own !== id ? `“${own}”` : id || "?";
 }
 
 /** A request with the agent's own words as they may stand on a screen. What is sealed is still for the signed bytes. */

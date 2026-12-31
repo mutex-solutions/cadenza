@@ -126,7 +126,7 @@ func (l *looking) arguments(args []string) error {
 		}
 	}
 	if reads || l.files.readSettings() {
-		l.settings()
+		return l.settings()
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func (l *looking) completed(name string) {
 }
 
 // ownStreams are other files for each process.
-var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/[^/]+/fd/)`)
+var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/(?:self|thread-self)/|proc/[^/]+/fd/)`)
 
 // compared remembers the file at path by its contents, or that there is none.
 // It is true if there is one.
@@ -172,7 +172,7 @@ func (l *looking) compared(path string) bool {
 		return true
 	}
 	if !l.tooLarge && !l.knows(path) {
-		l.files = append(l.files, File{Path: path, Gone: true})
+		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path)})
 	}
 	return false
 }

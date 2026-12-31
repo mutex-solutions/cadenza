@@ -1,8 +1,7 @@
 // Two devices add pictures to one note while one of them has no answer from the server: no picture is lost, none is there twice.
-import { createClient } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { describe, expect, it } from "vitest";
-import { note, world } from "../test/noteWorld.ts";
+import { note, twoDevices } from "../test/noteWorld.ts";
 import { attachedFile } from "./attached.ts";
 import type { DraftText } from "./draftTexts.ts";
 import { MAX_FILES } from "./keptFiles.ts";
@@ -22,35 +21,17 @@ const hashes = ({ files }: DraftText) => files.map((f) => f.sha256).sort();
 
 /** Device a, whose connection can end, and device b, both on t_1. */
 async function devices(start: DraftText = note(BASE)) {
-  const { server, hold } = world();
-  server.note("t_1", start.body);
-  server.notes.get("t_1")!.versions[0]!.files = start.files;
-  const net = { away: false };
-  const client = createClient({
-    fetch: (...args) => (net.away ? Promise.reject(new TypeError("network")) : server.fetch(...args)),
-  });
-  const a = new NoteHold(client, { artifactId: "t_1" });
-  const b = hold({ artifactId: "t_1" });
-  await a.open();
-  await b.open();
-  /** a saves without an answer; arrives: the server has it all the same. */
-  const lost = async (text: DraftText, arrives = false) => {
-    if (arrives) server.state.loseAnswer = true;
-    else net.away = true;
-    await expect(a.save(text)).rejects.toThrow();
-    net.away = false;
-  };
+  const { server, versions, ...both } = await twoDevices(start);
   /** What a sent is a version, and an agent changed its words and left its pictures. */
   const agentOn = (body: string) => {
     server.idle();
-    const { versions } = server.notes.get("t_1")!;
     const { files } = versions.at(-1)!;
     server.agentPost("t_1", body);
     versions.at(-1)!.files = files;
   };
   /** The server's text now. */
   const now = (): DraftText => [...server.drafts.values()][0] ?? server.notes.get("t_1")!.versions.at(-1)!;
-  return { server, client, a, b, lost, agentOn, now };
+  return { server, ...both, agentOn, now };
 }
 
 describe("a picture of one name at the same place on two devices", () => {

@@ -1,4 +1,5 @@
 // The files attached to a canvas: what an image in its text may call them, and the names they get.
+import { clipFileName } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 /** The attached file an image points at, by name or hash; the first of two with one name, as the server publishes it. */
@@ -21,7 +22,10 @@ export function attachFiles(files: readonly FileRef[], added: readonly FileRef[]
     const dot = f.name.lastIndexOf(".");
     const at = dot > 0 ? dot : f.name.length;
     let name = f.name;
-    for (let n = 2; taken.has(name); n++) name = `${f.name.slice(0, at)}-${n}${f.name.slice(at)}`;
+    for (let n = 2; taken.has(name); n++) {
+      const end = `-${n}${f.name.slice(at)}`;
+      name = clipFileName(f.name.slice(0, at) + end, end);
+    }
     taken.add(name);
     out.push(name === f.name ? f : { ...f, name });
   }

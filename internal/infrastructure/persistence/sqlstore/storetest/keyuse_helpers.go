@@ -285,6 +285,12 @@ func keyUsedStops(w *keyWorld) {
 	_, err = w.svc.Stop(w.ctx, owner, id)
 	w.refused("stopping what is over", err, kernel.KindConflict, kernel.ReasonClosed)
 	id = runs()
+	must(w.T, w.reported(id, keywire.Statement{Attempt: 1, Result: keywire.Failed, Status: 137, Reason: "unheard"}))
+	if row := w.stands(id, "closed", "consumed"); row.Runs[0].Result != keywire.Failed || row.Runs[0].Reason != "unheard" {
+		w.Errorf("ended because its server was away: %+v", row.Runs)
+	}
+	w.pass(time.Hour)
+	id = runs()
 	must(w.T, w.report(id, 1, keywire.Worked, 0))
 	_, err = w.svc.Stop(w.ctx, owner, id)
 	w.refused("stopping what ended by itself", err, kernel.KindConflict, kernel.ReasonClosed)

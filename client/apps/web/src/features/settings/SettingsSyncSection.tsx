@@ -4,7 +4,7 @@
  * time, when that source already holds settings, it asks whose to keep. Stopping deletes what the source
  * keeps; other devices still on send their settings again when they next sync.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Confirm, Dialog, ErrorText, Select, SwitchRow, useAction } from "@cadenza/ui-web";
 import { HOSTED_LINK_HOST, HOSTED_URL, sourceId, timeAgo, type JoinMode } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
@@ -19,6 +19,7 @@ import {
   turnOn,
   useSyncChoice,
 } from "../../app/settingsSync.ts";
+import { savesMore, showsSending } from "../../app/notificationShows.ts";
 import type { Category } from "../../app/settingsHere.ts";
 import { rememberAlso } from "../sources/also.ts";
 import { sourceNames } from "../sources/sourceNames.ts";
@@ -38,6 +39,8 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   const { choice: confirmed, last, completed, later, settled, unnamed } = useSyncChoice();
   const [proposal, setProposal] = useState<typeof confirmed>();
   const choice = proposal ?? confirmed;
+  const shows = showsSending(client);
+  const saving = savesMore(useSyncExternalStore(shows.subscribe, shows.getState)) && choice.categories.includes("notifications");
   const [stopping, setStopping] = useState(false);
   const [asking, setAsking] = useState(false);
   /** The category being turned back on: it joins the others only once it is known whose settings to keep. */
@@ -216,7 +219,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
         </p>
       )}
       <p className="set-note">
-        {choice.on && choice.joined && via && last && !unnamed
+        {choice.on && choice.joined && via && last && !unnamed && !saving
           ? `Synced through ${where} ${timeAgo(last) === "now" ? "just now" : `${timeAgo(last)} ago`}. `
           : ""}
         {offerHosted ? `Cadenza Hosted keeps your settings on ${HOSTED_LINK_HOST}: you sign in there once in this browser. ` : ""}

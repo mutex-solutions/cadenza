@@ -1,5 +1,6 @@
 // Two devices of one person add a picture to one note while one of them has no connection: each picture stays in the note
-// with its own bytes, and one that both have is there once.
+// with its own bytes, and one that both have is there once. Where both replace a picture of the note, the device that comes
+// back wins, and it says which version has the other one.
 import type { Client } from "@cadenza/app-transport";
 import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
 import { emptyTest as test, expect, type Cadenza } from "../src/fixtures.ts";
@@ -17,6 +18,13 @@ async function addAtEnd({ page }: Device, picture: ReturnType<typeof png>): Prom
   await canvasText(page).focus();
   await page.keyboard.press("ControlOrMeta+End");
   await page.getByLabel("Choose pictures").setInputFiles(picture);
+}
+
+/** Writes at the start of the first line under the title. */
+async function writeFirst({ page }: Device, text: string): Promise<void> {
+  await canvasText(page).locator(".cm-line").filter({ hasText: "alpha" }).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.insertText(text);
 }
 
 const drawnIn = ({ page }: Device) => page.locator(".cz-note-text img.md-picture");
@@ -76,6 +84,90 @@ for (const [what, here, there, count] of [
         await expect.poll(() => widths(d)).toEqual(count === 2 ? [21, 34] : [21]);
         await expect(d.page.getByText("Also changed on another device")).toHaveCount(0);
       }
+    } finally {
+      await a.context.close();
+      await b.context.close();
+    }
+  });
+}
+
+/**
+ * Takes the picture at the end of the note out and puts another in its place. While a page is open its Undo may bring the
+ * old one back, so the new one has the same name only once the page was opened again.
+ */
+async function replaceAtEnd(d: Device, width: number, status: string): Promise<void> {
+  const { page } = d;
+  await canvasText(page).focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  // The picture's line and the empty one after it.
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Backspace");
+  await expect(canvasText(page)).not.toContainText("photo");
+  await expect(page.getByText(status, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(canvasText(page)).toContainText("alpha");
+  await expect(drawnIn(d)).toHaveCount(0);
+  await addAtEnd(d, png("photo.png", width));
+}
+
+for (const [what, here, there, wins, said] of [
+  ["both devices replaced", 21, 34, 21, true],
+  ["both devices replaced with the same bytes", 21, 21, 21, false],
+  ["only the device that comes back replaced", 21, undefined, 21, false],
+  ["only the other device replaced", undefined, 34, 34, false],
+] as const) {
+  test(`a picture of the note that ${what}: ${said ? "the strip leads to the other one" : "nothing is said"}`, async ({
+    browser,
+    cadenza,
+  }) => {
+    const { client } = cadenza.owner;
+    const id = await makeCanvas(client, "Trip", "alpha");
+    const a = await Device.open(browser, cadenza, "laptop");
+    const b = await Device.open(browser, cadenza, "laptop");
+    const strip = (d: Device) => d.page.getByText("Also changed on another device.");
+    try {
+      for (const d of [b, a]) {
+        await d.page.goto(`/a/${id}/edit`);
+        await expect(canvasText(d.page)).toContainText("alpha");
+        if (d === b) await addAtEnd(b, png("photo.png", 55));
+        await expect.poll(() => widths(d)).toEqual([55]);
+        await expectSaved(d.page);
+      }
+      const [{ name } = { name: "" }] = (await onServer(cadenza, client, id)).lines;
+      // The new picture goes up, and no save with it arrives; then there is no connection.
+      await a.page.route("**/api/v1/drafts", (r) => (r.request().method() === "POST" ? r.abort() : r.fallback()));
+      const tried = a.page.waitForRequest(
+        (r) => r.url().endsWith("/api/v1/drafts") && !!r.postData()?.includes(here ? `](${name})` : "from a"),
+      );
+      if (here) await replaceAtEnd(a, here, "Not saved. Try again");
+      else await writeFirst(a, "from a ");
+      await tried;
+      await a.context.setOffline(true);
+      await a.page.unroute("**/api/v1/drafts");
+      if (there) await replaceAtEnd(b, there, "Saved");
+      else await writeFirst(b, "from b ");
+      // A new picture is drawn once the server has it.
+      await expect.poll(() => widths(b)).toEqual([there ?? 55]);
+      await expectSaved(b.page);
+      await a.context.setOffline(false);
+
+      for (const d of [a, b]) {
+        await expect.poll(() => widths(d), { timeout: 30_000 }).toEqual([wins]);
+        await expectSaved(d.page);
+      }
+      await expect.poll(async () => (await onServer(cadenza, client, id)).lines.map((l) => l.name)).toEqual([name]);
+      if (!here) await expect(canvasText(b.page)).toContainText("from a");
+      if (!there) await expect(canvasText(a.page)).toContainText("from b");
+      if (!said) {
+        for (const d of [a, b]) await expect(strip(d)).toHaveCount(0);
+        return;
+      }
+      await expect(strip(a)).toBeVisible();
+      await a.page.getByRole("button", { name: /^Show version \d+$/ }).click();
+      await expect
+        .poll(() => a.page.locator("img").evaluateAll((all) => all.map((img) => (img as HTMLImageElement).naturalWidth)))
+        .toContain(there);
     } finally {
       await a.context.close();
       await b.context.close();

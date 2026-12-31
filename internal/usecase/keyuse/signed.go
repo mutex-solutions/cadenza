@@ -190,7 +190,7 @@ func badSignature() error {
 }
 
 func stale() error {
-	return kernel.Conflict("this message is too old, or the computer's clock is wrong").WithReason(kernel.ReasonStale).
+	return kernel.Conflict("this message is too old, or the clocks disagree").WithReason(kernel.ReasonStale).
 		WithFix("set the computer's clock, then ask again")
 }
 
@@ -202,8 +202,8 @@ func elsewhere() error {
 // what was in it.
 func unread(err error) error {
 	if errors.Is(err, keywire.ErrUpdate) {
-		return kernel.Conflict("the message is of a later version than this server reads").WithReason(kernel.ReasonNeedsUpdate).
-			WithFix("update the server")
+		return kernel.Conflict("the message is of another version than this server reads").WithReason(kernel.ReasonNeedsUpdate).
+			WithFix("update the older one: the server, or the CLI on this computer")
 	}
 	return kernel.Invalid("the message is broken")
 }

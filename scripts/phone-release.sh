@@ -27,8 +27,8 @@ REF=${TAG:?set TAG} sh scripts/check-update-tag.sh name
 releases=$(gh api --paginate "repos/$repo/releases?per_page=100" \
 	--jq '.[] | select((.draft or .prerelease) | not) | .tag_name') || fail "Could not list the releases of $repo."
 printf '%s\n' "$releases" | grep -Fqx "$TAG" || fail "$TAG is not a published release. Wait for its Release run to pass."
-# The releases of its minor that came after it. Another minor always has another native side.
-newer=$(printf '%s\n' "$releases" | grep -F "${TAG%.*}." | sort -V | awk -v tag="$TAG" 'after; $0 == tag { after = 1 }')
+# The releases after it. Another minor may have the same native side, too.
+newer=$(printf '%s\n' "$releases" | sort -V | awk -v tag="$TAG" 'after; $0 == tag { after = 1 }')
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

@@ -271,6 +271,9 @@ export class ShowsSending {
   }
 }
 
+/** Whether a choice to show more isn't saved yet: it waits for an earlier one, or its own request has no answer. */
+export const savesMore = ({ next, trying }: State): boolean => !!(next ?? trying);
+
 const all = new WeakMap<Client, ShowsSending>();
 
 export function showsSending(client: Client): ShowsSending {

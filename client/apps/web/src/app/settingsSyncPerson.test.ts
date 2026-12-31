@@ -146,11 +146,27 @@ describe.each(["other.example", "other.example.2"])("settings sync through a sou
     if (again) tab = await reload(tab);
     const before = await stranger(tab, "second");
     nothingMoved(tab, before);
-    expect(stored()).toMatchObject({ on: true, joined: false });
+    expect(stored()).toMatchObject({ on: false, joined: false });
     // Also when the page loads once more.
     tab = await reload(tab);
     await later();
     nothingMoved(tab, before);
+  });
+
+  it("is off for the first person too when they come back after someone else, and asks when they turn it on", async () => {
+    const tab = await answered(id);
+    await stranger(tab, "second");
+    tab.signOut();
+    world.other.docs.appearance = { appearance: { v: "dark", t: 5 } };
+    const before = structuredClone([world.home.docs, world.other.docs]);
+    tab.signIn("first");
+    await later();
+    nothingMoved(tab, before);
+    expect(stored()).toMatchObject({ on: false, joined: false, through: OTHER, categories: ["appearance"] });
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe(true);
+    nothingMoved(tab, before);
+    await tab.join(world.home.client, world.other.client, "theirs");
+    await goesOn(tab);
   });
 
   it("goes on for the same person after a reload, and after signing in again", async () => {
@@ -219,7 +235,7 @@ it("stops in every tab, also in one that still knows the server that was there b
   one.hears(CHOICE);
   await later();
   nothingMoved(two, before);
-  expect(stored()).toMatchObject({ on: true, joined: false });
+  expect(stored()).toMatchObject({ on: false, joined: false });
   // The question answered in one tab holds in the other.
   await two.join(world.home.client, world.other.client, "mine");
   const answer = localStorage.getItem(CHOICE);

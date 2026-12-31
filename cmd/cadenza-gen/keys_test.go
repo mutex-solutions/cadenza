@@ -21,9 +21,13 @@ func withVars(server []app.EnvVar, cli []spec.EnvVar, do func()) {
 	do()
 }
 
-// Everything generated is, byte for byte, what it would be without the hidden
+// Everything generated is, byte for byte, what it would be without hidden
 // switches; showing one would change it.
 func TestHiddenSwitchesChangeNothingGenerated(t *testing.T) {
+	wasServer, wasCLI := app.EnvVars, spec.CLIEnv
+	t.Cleanup(func() { app.EnvVars, spec.CLIEnv = wasServer, wasCLI })
+	app.EnvVars = append(slices.Clone(wasServer), app.EnvVar{Name: "CADENZA_UNFINISHED", Default: "off", Mode: app.InAnyMode, Group: app.GroupServer, Hidden: true, About: "Unfinished."})
+	spec.CLIEnv = append(slices.Clone(wasCLI), spec.EnvVar{Name: "CADENZA_UNFINISHED", Hidden: true, About: "Unfinished."})
 	shownServer := slices.DeleteFunc(slices.Clone(app.EnvVars), func(v app.EnvVar) bool { return v.Hidden })
 	shownCLI := slices.DeleteFunc(slices.Clone(spec.CLIEnv), func(v spec.EnvVar) bool { return v.Hidden })
 	if len(shownServer) == len(app.EnvVars) || len(shownCLI) == len(spec.CLIEnv) {
@@ -52,9 +56,10 @@ func TestHiddenSwitchesChangeNothingGenerated(t *testing.T) {
 	}
 }
 
-// No reference, guide or tool list names a call, a guard or a switch for keys.
-func TestNothingGeneratedNamesKeysForAgents(t *testing.T) {
-	words := []string{"CADENZA_AGENT_KEYS", spec.FeatureAgentKeys, string(spec.GuardKeyMachine), string(spec.GuardKeyHelper)}
+// The reference names the switch for keys. No reference, guide or tool list
+// names their calls and guards: only `cadenza key` and the apps use them.
+func TestNothingGeneratedNamesTheCallsForKeys(t *testing.T) {
+	words := []string{spec.FeatureAgentKeys, string(spec.GuardKeyMachine), string(spec.GuardKeyHelper)}
 	for _, e := range spec.KeyEndpoints {
 		words = append(words, "`"+e.Name+"`", `"`+e.Name+`"`, e.Path)
 		if _, listed := spec.Lookup(e.Name); listed {

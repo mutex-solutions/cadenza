@@ -1,6 +1,6 @@
 // An open note's hold on its source, as the phone uses it: the source is asked first whether it takes notes. The phone
 // remembers that it did, and the server at that address may be an older one by now.
-import { NoteClosed, NoteHold, noteOwner, whileSignedIn, type DraftText, type NoteHoldState } from "@cadenza/app-state";
+import { NoteClosed, NoteHold, noteOwner, NoteWaits, whileSignedIn, type DraftText, type NoteHoldState } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { NoteLink } from "../../lib/notes/sessionState";
 import { needNotes, TooOldForNotes } from "../../native/notePrefs";
@@ -100,6 +100,6 @@ export const ownerWrites = (e: unknown): boolean => e instanceof ApiError && e.r
 
 /** The source can't take anything now: no answer, a gateway's error, too many requests, or a sign-in that ran out. */
 export function sourceAway(e: unknown): boolean {
-  if (!(e instanceof ApiError)) return !(e instanceof TooOldForNotes) && !noteClosed(e);
+  if (!(e instanceof ApiError)) return !(e instanceof TooOldForNotes || e instanceof NoteWaits) && !noteClosed(e);
   return e.status === 0 || e.status === 401 || e.status === 429 || (e.status >= 502 && e.status <= 504);
 }

@@ -28,7 +28,7 @@ func init() {
 		time.Sleep(10 * time.Minute)
 		os.Exit(0)
 	}
-	if len(os.Args) == 2 && filepath.Base(os.Args[0]) == "own" {
+	if len(os.Args) == 2 && (filepath.Base(os.Args[0]) == "own" || filepath.Base(os.Args[0]) == "sh") {
 		interpret(os.Args[1])
 	}
 }

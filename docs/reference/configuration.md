@@ -21,6 +21,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_HOME_PASSWORD` | stored setting, otherwise `off` | Local | `on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name. |
 | `CADENZA_WEB_SOURCES` | `on` in Local mode, `off` in Public mode | Both | `on` or `off`. Whether this server's own web app offers **Add server**, to show other Cadenza servers next to this one (`web_sources` in `/api/v1/version`). Unset, it is off whenever the server runs in Public mode, also when that was chosen in Settings. Other apps, and other servers' web apps, can add this server either way. |
 | `CADENZA_DISCOVERY` | `on` in Local mode, `off` in Public mode and in a container | Both | `on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. Off in a container, whose own addresses phones can't reach; `on` there says the container shares the host's network (`--network host`). |
+| `CADENZA_AGENT_KEYS` | `off` | Both | `on` lets people give an agent's program a password or key, for one use or for a time, without the agent being given it. Needs an `https://` address in `CADENZA_PUBLIC_URL`; without one it stays off. |
 
 ## Database and files
 
@@ -135,3 +136,4 @@ The `cadenza` CLI reads these on the machines where agents work.
 | `CADENZA_CONFIG_DIR` | Where the CLI keeps its pairings and keys. Defaults to `$XDG_CONFIG_HOME/cadenza`, else `~/.config/cadenza`. |
 | `CADENZA_OUTPUT` | `json` makes every command print JSON, as `--json` does. Agents and scripts use it; people leave it unset for readable output. |
 | `CADENZA_NO_GUIDE_REFRESH` | `1` keeps a command from refreshing the installed agent guides. `cadenza upgrade` sets it while it checks a new binary. |
+| `CADENZA_AGENT_KEYS` | `off` keeps `cadenza key` away from this computer, also where the server has passwords and keys for agents on. |

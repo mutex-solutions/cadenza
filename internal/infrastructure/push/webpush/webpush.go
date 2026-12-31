@@ -129,7 +129,7 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 		return notify.Result{ProviderID: resp.Header.Get("Location")}, nil
 	default:
 		e := kernel.Unavailable("web push service answered %d", resp.StatusCode)
-		e.Err = fmt.Errorf("%s", strings.TrimSpace(string(body)))
+		e.Log, e.Err = e.Msg, fmt.Errorf("%s", strings.TrimSpace(string(body)))
 		return notify.Result{}, e
 	}
 }

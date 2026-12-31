@@ -29,8 +29,8 @@ func TestAQuestionShowsItselfAndIsNotLogged(t *testing.T) {
 	const secret = "ghp" + "_0123456789abcdefghijABCDEFGHIJ012345"
 	for shows, want := range map[string][2]string{
 		notifydomain.ShowsNothing:    {"An agent asks a question", "Open Cadenza to see it."},
-		notifydomain.ShowsWho:        {"Claude Code asks a question", "On vm-03."},
-		notifydomain.ShowsEverything: {"Claude Code asks on vm-03", "Keep the promo field with [redacted"},
+		notifydomain.ShowsWho:        {"Claude Code asks a question", "On “vm-03”."},
+		notifydomain.ShowsEverything: {"Claude Code asks on “vm-03”", "Keep the promo field with [redacted"},
 	} {
 		e, owner, a := setup(t)
 		showing(t, e, owner, shows)
@@ -69,7 +69,7 @@ func TestTheFirstOpenQuestionShows(t *testing.T) {
 		}
 	}
 	drain(t, e, sub)
-	if msgs := e.Push.Messages(); len(msgs) != 1 || msgs[0].Title != "Claude Code asks 2 questions on vm-03" || msgs[0].Body != "Two? · Plan" {
+	if msgs := e.Push.Messages(); len(msgs) != 1 || msgs[0].Title != "Claude Code asks 2 questions on “vm-03”" || msgs[0].Body != "Two? · Plan" {
 		t.Fatalf("%+v", msgs)
 	}
 }
@@ -80,7 +80,7 @@ func TestTheSummarySaysWhatTheOwnerChose(t *testing.T) {
 	for shows, want := range map[string]string{
 		notifydomain.ShowsNothing:    "2 notifications are waiting in Cadenza.",
 		notifydomain.ShowsWho:        "2 notifications are waiting in Cadenza.", // they were held back while everything showed
-		notifydomain.ShowsEverything: "Claude Code asks on vm-03, and 1 more.",
+		notifydomain.ShowsEverything: "Claude Code asks on “vm-03”, and 1 more.",
 	} {
 		e, owner, a := setup(t)
 		set := notifydomain.DefaultPreferences()
@@ -147,7 +147,7 @@ func TestWithoutAChoiceNoWordOfAnArtifactLeaves(t *testing.T) {
 		drain(t, e, sub)
 		sub.Close()
 		msgs := e.Push.Messages()
-		if len(msgs) != 2 || msgs[1].Title != "Claude Code asks a question" || msgs[1].Body != "On vm-03." {
+		if len(msgs) != 2 || msgs[1].Title != "Claude Code asks a question" || msgs[1].Body != "On “vm-03”." {
 			t.Fatalf("%s: %+v", name, msgs)
 		}
 		log, err := e.Notify.Log(ctx, owner)
@@ -170,7 +170,7 @@ func TestAnAgentsOwnNameStaysOutOfWhoAndWhere(t *testing.T) {
 	}{
 		"held as who and where": {notifydomain.ShowsWho, notifydomain.ShowsWho, "An agent asks a question."},
 		"held as everything":    {notifydomain.ShowsEverything, notifydomain.ShowsWho, "1 notification is waiting in Cadenza."},
-		"everything":            {notifydomain.ShowsEverything, notifydomain.ShowsEverything, "free words asks on vm-03."},
+		"everything":            {notifydomain.ShowsEverything, notifydomain.ShowsEverything, "free words asks on “vm-03”."},
 	} {
 		e, owner, a := setup(t)
 		key, err := e.Access.MintSessionKey(ctx, &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: a.MachineID},

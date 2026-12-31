@@ -5,5 +5,11 @@ export const hidden =
 const emoji = String.raw`(?![0-9#*\p{Regional_Indicator}\p{Emoji_Modifier}])\p{Emoji}[\ufe0e\ufe0f]?\p{Emoji_Modifier}?`;
 export const joined = new RegExp(`${emoji}(?:\\u200d${emoji})*`, "gu");
 
+/**
+ * Whether a name or a reason has something that shows by itself: more than spaces, the signs that go onto a letter and
+ * the letters that show nothing.
+ */
+export const showsLetter = (text: string): boolean => Array.from(text).some((c) => /[^\p{Z}\p{M}\p{C}]/u.test(c) && !hidden.test(c));
+
 export const visibleText = (text: string): boolean =>
   !/[^ \p{L}\p{Nd}\p{M}\p{P}\p{S}\u200d]/u.test(text) && (!hidden.test(text) || !hidden.test(text.replace(joined, "*")));

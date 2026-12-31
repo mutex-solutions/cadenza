@@ -191,6 +191,9 @@ func (s *Service) ackAll(ctx context.Context, a Actor, cursor int64, replyIDs []
 // never read them. seen is where its inbox goes on: before the first one in a
 // deleted artifact, which it gets if the owner undoes the delete.
 func deliverUpTo(ctx context.Context, r Repo, a Actor, unread []Reply, cursor int64, now time.Time) (n int, seen int64, err error) {
+	if len(unread) == 0 { // as after a pick-up that named every reply
+		return 0, cursor, nil
+	}
 	still := newReader(r, a, now)
 	kept, hidden, err := still.kept(ctx, unread)
 	if err != nil {

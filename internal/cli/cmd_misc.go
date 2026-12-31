@@ -85,7 +85,13 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	if ack && (len(out.Items) > 0 || len(out.Updates) > 0) {
 		c.isReady(ctx, out)
 		in := mcptools.Acknowledgement(out)
-		err := c.call(ctx, "responses-ack", nil, nil, in, nil)
+		err := c.acknowledgeUntilBack(ctx, in)
+		if kernel.Is(err, kernel.KindInvalid) && len(in.ReplyIDs) > mcptools.MaxAckRepliesOld {
+			// An older server takes fewer at once. In parts, some would count as
+			// read when another one is gone, so it gets the cursor alone.
+			in.ReplyIDs = nil
+			err = c.acknowledgeUntilBack(ctx, in)
+		}
 		if kernel.Is(err, kernel.KindNotFound) && len(in.ReplyIDs) > 0 {
 			for _, r := range saved { // which one is gone isn't said
 				c.removeTakenBack(ctx, r.id, r.created)

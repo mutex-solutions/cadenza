@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { noteConfig } from "./config.ts";
 import { fences } from "./fences.ts";
 import { selectionHere } from "./here.ts";
+import { numbers } from "./test/states.ts";
 
 type Kind = "bold" | "italic" | "code";
 interface Mark {
@@ -13,17 +14,6 @@ interface Mark {
   to: number;
 }
 const STARS = { bold: "**", italic: "*", code: "`" } as const;
-
-/** The same numbers on every run (mulberry32). */
-function numbers(seed: number) {
-  let a = seed;
-  return (below: number): number => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * below);
-  };
-}
 
 function randomLine(below: (n: number) => number) {
   const marks: Mark[] = [];

@@ -91,6 +91,7 @@ func WithDriverWrapper(w sqlstore.DriverWrapper) Option {
 // New opens storage and builds every service (wire_gen.go). Close releases
 // them.
 func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts ...Option) (*Server, error) {
+	log = observe.Log(log)
 	var o options
 	for _, opt := range opts {
 		opt(&o)

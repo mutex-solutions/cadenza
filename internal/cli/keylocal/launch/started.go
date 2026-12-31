@@ -10,59 +10,107 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
-// passers start the command that they are given, and do no more than that.
-var passers = regexp.MustCompile(`^(?:env|nice|ionice|nohup|timeout|gtimeout|setsid|stdbuf|time|xargs|flock|sudo|doas|caffeinate|chrt|taskset|unshare)$`)
-
-// unclear says of a word before that command that with it nobody can tell which
-// program starts, or in which folder. It isn't read any further, but refused.
-var unclear = map[string]func(word string) bool{
-	"env":     func(word string) bool { return word[0] == '-' && word != "--" || strings.HasPrefix(word, "PATH=") },
-	"unshare": regexp.MustCompile(`^(?:-[^-]*[wR]|--(?:w|ro))`).MatchString,
-	"sudo":    withPrivileges,
-	"doas":    withPrivileges,
+// What starts has to be sure, or nobody is asked. Four programs that only start
+// the command that they are given are followed to it. passers says which options
+// may stand before that command, each with a NUL behind it, which no word can
+// have: what isn't matched here is refused, whatever it would do. So is a --, and
+// a second option of nice: BusyBox's nice and nohup would start a file of that name.
+var passers = map[string]*regexp.Regexp{
+	"env":     optionsOf(``),
+	"nohup":   optionsOf(``),
+	"nice":    optionsOf(`(?:-\d+ |(?:-n ?|--adjustment[ =])[+-]?\d+ )?`),
+	"timeout": optionsOf(`(?:-[fpv]+ |--(?:foreground|preserve-status|verbose) |(?:-[fpv]*k ?|--kill-after[ =])` + aTime + ` |(?:-[fpv]*s ?|--signal[ =])\w[\w+-]* )*`),
 }
 
-// withPrivileges takes only the options that change neither, with a value in the
-// same word: another word could be the program.
-func withPrivileges(word string) bool {
-	return word[0] == '-' && !plainOption.MatchString(word) || strings.HasPrefix(word, "PATH=")
+const aTime = `\d*\.?\d+[smhd]?`
+
+var isTime = regexp.MustCompile(`^` + aTime + `$`)
+
+func optionsOf(all string) *regexp.Regexp {
+	return regexp.MustCompile(strings.ReplaceAll(`^`+all, " ", `\x00`))
 }
 
-var plainOption = regexp.MustCompile(`^(?:--|-[nEH]+|-u[A-Za-z0-9_.-]+|--(?:user=.+|non-interactive|preserve-env.*|set-home))$`)
+// throughNone have so many ways to choose what they start that nothing is given
+// through them.
+var throughNone = regexp.MustCompile(`^(?:ionice|setsid|stdbuf|time|xargs|flock|caffeinate|chrt|taskset|unshare|sudo|doas|` + manyInOne + `)$`)
 
-// UnsureStartError is a word with which it can't be told what starts.
-type UnsureStartError struct{ Word string }
+// manyInOne are files that are many programs. A link to one is the program that
+// the link is called: ls, or env. BusyBox and toybox know themselves by the
+// beginning of their name: busybox.static, toybox-x86_64.
+const manyInOne = `busybox.*|toybox.*|coreutils`
+
+var isManyInOne = regexp.MustCompile(`^g?(?:` + manyInOne + `)$`)
+
+// mostPassers is how many of them may stand in a row.
+const mostPassers = 8
+
+// UnsureStartError is a word with which it can't be told what starts, or with
+// Through a program that nothing is given through.
+type UnsureStartError struct {
+	Word    string
+	By      string // the interpreter that has this option
+	Through bool
+}
 
 func (e *UnsureStartError) Error() string { return "unclear what starts with " + e.Word }
 
-// interpreters run the file that they are given, whatever its first line says.
+// interpreters run the file that they are given, whatever its first line says:
+// only perl may start another one that is named there.
 var interpreters = regexp.MustCompile(`^(?:sh|bash|dash|ash|zsh|ksh|mksh|csh|tcsh|fish|nu|pwsh|python|pypy|perl|ruby|node|nodejs|deno|bun|php|lua|luajit|Rscript|tclsh|osascript)[-0-9.]*$`)
+
+// kind is the name of a passer or an interpreter that a program goes by, "" if
+// it is neither. On a Mac GNU's timeout is called gtimeout, and its others alike.
+func kind(program string) string {
+	for _, name := range namesOf(program) {
+		if short := strings.TrimPrefix(name, "g"); passers[short] != nil || throughNone.MatchString(short) {
+			return short
+		}
+		if interpreters.MatchString(name) {
+			return name
+		}
+	}
+	return ""
+}
+
+// namesOf are the names a program may go by: first the one of the file that a link
+// leads to, for that is what runs, then its own, for some files are many
+// programs; of those that are known to be, only its own.
+func namesOf(program string) []string {
+	own := filepath.Base(program)
+	if whole, err := filepath.EvalSymlinks(program); err == nil && !isManyInOne.MatchString(filepath.Base(whole)) {
+		return []string{filepath.Base(whole), own}
+	}
+	return []string{own}
+}
 
 // started remembers what the command really starts: the program, what a program
 // that only passes a command on starts for it, and a script that is given to an
 // interpreter. Of each it has to be clear what runs.
 func (l *looking) started(plan keywire.Request) error {
-	program, words := plan.Program, plan.Argv
+	name, words := kind(plan.Program), plan.Argv
 	if len(words) > 0 {
 		words = words[1:]
 	}
-	for passed := 0; passed < 8 && passers.MatchString(filepath.Base(program)); passed++ {
-		next, rest, err := l.passedOn(words, unclear[filepath.Base(program)])
-		if err != nil {
+	for passed := 0; passers[name] != nil; passed++ {
+		if passed == mostPassers {
+			return &UnsureStartError{Word: name}
+		}
+		next, rest, err := l.passedOn(name, words)
+		if err != nil || next == "" {
 			return err
 		}
-		if next == "" {
-			return nil
-		}
 		if !l.add(next, l.asFound(words[len(words)-len(rest)-1])) || !l.follow(next) {
-			return &UnclearError{next}
+			return unclear(next)
 		}
-		program, words = next, rest
+		name, words = kind(next), rest
 	}
-	if interpreters.MatchString(filepath.Base(program)) {
-		return l.script(words, noScript(filepath.Base(program)))
+	if throughNone.MatchString(name) {
+		return &UnsureStartError{Word: name, Through: true}
 	}
-	return nil
+	if name == "" {
+		return nil
+	}
+	return l.script(words, name)
 }
 
 func (l *looking) asFound(word string) File {
@@ -72,53 +120,78 @@ func (l *looking) asFound(word string) File {
 	return File{Started: true, Name: word, Search: l.search}
 }
 
-// passedOn is the first of the words that is a program, and the words after it.
-func (l *looking) passedOn(words []string, unclear func(string) bool) (program string, rest []string, err error) {
-	for i, word := range words {
-		if unclear != nil && word != "" && unclear(word) {
-			return "", nil, &UnsureStartError{word}
-		}
-		if word == "" || word[0] == '-' || strings.Contains(word, "=") {
-			continue
-		}
-		path := l.ways(word)[0]
-		if !strings.Contains(word, "/") {
-			path = lookup(word, l.search, runs)
-		}
-		if path != "" && runs(path) {
-			return path, words[i+1:], nil
-		}
+// passedOn is the program that a passer of this name starts, and the words after
+// it. There is none where the words are over.
+func (l *looking) passedOn(name string, words []string) (program string, rest []string, err error) {
+	before := passers[name].FindString(strings.Join(words, "\x00") + "\x00")
+	words = words[strings.Count(before, "\x00"):]
+	for name == "env" && len(words) > 0 && setsVariable(words[0]) {
+		words = words[1:]
 	}
-	return "", nil, nil
+	if name == "timeout" && len(words) > 0 {
+		if !isTime.MatchString(words[0]) {
+			return "", nil, &UnsureStartError{Word: words[0]}
+		}
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return "", nil, nil
+	}
+	word := words[0]
+	path := l.ways(word)[0]
+	if !strings.Contains(word, "/") {
+		path = lookup(word, l.search, runs)
+	}
+	if word == "" || word[0] == '-' || name == "env" && strings.Contains(word, "=") || !runs(path) || ownStreams.MatchString(filepath.Clean(path)) {
+		return "", nil, &UnsureStartError{Word: word}
+	}
+	return path, words[1:], nil
 }
 
-// noScript is the option after which what runs stands in the words themselves.
-func noScript(interpreter string) *regexp.Regexp {
-	switch strings.TrimRight(interpreter, "-0123456789.") {
-	case "sh", "bash", "dash", "ash", "zsh", "ksh", "mksh", "csh", "tcsh", "fish", "nu", "pwsh":
-		return regexp.MustCompile(`^-[A-Za-z]*c`)
-	case "python", "pypy":
-		return regexp.MustCompile(`^-[A-Za-z]*[cm]`)
-	}
-	return regexp.MustCompile(`^(?:-[A-Za-z]*[eEpr]|--(?:eval|print|run)\b)`)
+// variable is one that env sets, by a plain name: a shell takes one such as
+// BASH_FUNC_gh%% for a function. env takes every word with a = for a variable, so
+// where this doesn't match one, nothing is asked.
+var variable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// setsVariable: one that names what a program loads or starts isn't one, PATH
+// above all, for then something else may run.
+func setsVariable(word string) bool {
+	name, _, _ := strings.Cut(word, "=")
+	return variable.MatchString(word) && !keywire.NamesProgram(name)
 }
 
-// script is the first of the words that is a file. It has to be readable, but
-// its first line counts for nothing here.
-func (l *looking) script(words []string, noScript *regexp.Regexp) error {
-	for _, word := range words {
-		if word == "" || word[0] == '-' {
-			if noScript.MatchString(word) {
-				return nil
-			}
-			continue
+// script is the file that an interpreter is given to run. It has to be there and
+// readable, and every word before it has to be known. Its first line counts only
+// for perl, which starts what that names.
+func (l *looking) script(words []string, interpreter string) error {
+	at, sure := scriptAt(interpreter, words)
+	if !sure {
+		return &UnsureStartError{Word: words[at], By: interpreter}
+	}
+	if at < 0 {
+		return nil
+	}
+	if !l.isFile(words[at]) { // a shell would look for it in the PATH, others have commands of their own there
+		return &UnsureStartError{Word: words[at], By: interpreter}
+	}
+	if strings.HasPrefix(interpreter, "perl") {
+		if err := l.perls(words[at]); err != nil {
+			return err
 		}
-		if path := l.ways(word)[0]; regular(path) {
-			if _, _, ok := firstLine(path); !ok || !l.compared(path) {
-				return &UnclearError{path}
-			}
-			return nil
-		}
+	}
+	path := l.ways(words[at])[0]
+	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
+		return unclear(path)
+	}
+	return nil
+}
+
+func (l *looking) isFile(word string) bool { return word != "" && regular(l.ways(word)[0]) }
+
+func (l *looking) perls(word string) error {
+	path := l.ways(word)[0]
+	if line, another, ok := perlsLine(path); !ok || another && !l.followLine(line) {
+		return unclear(path)
 	}
 	return nil
 }

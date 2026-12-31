@@ -4,13 +4,14 @@ import { history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDept
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
 import { fromVersion, versionChange } from "./apply.ts";
-import { checklistItem, pictureBlock, tableBlock, wrap } from "./blocks.ts";
+import { checklistItem, pictureBlock, tableBlock } from "./blocks.ts";
 import { noteConfig } from "./config.ts";
 import { finishedWords } from "./finishedWords.ts";
 import { selectionHere } from "./here.ts";
-import { noteKeys, tickHere } from "./keys.ts";
+import { noteKeys, redoKey, tickHere } from "./keys.ts";
 import { liveMarkdown, redraw } from "./live.ts";
 import { look } from "./look.ts";
+import { lastPress, wrap } from "./marks.ts";
 import { moveKeys } from "./moves.ts";
 import type { NoteEditor, NoteEditorOptions, NoteSelection, VimMode } from "./types.ts";
 import { wordAndReturn } from "./wordAndReturn.ts";
@@ -88,7 +89,9 @@ class Editor implements NoteEditor {
       // Only "\n" ends a line, so "\r" stays in the text and Windows files come back unchanged.
       EditorState.lineSeparator.of("\n"),
       history(),
+      lastPress,
       this.finder.of(this.findNow),
+      redoKey,
       keymap.of([...noteKeys, { key: "Mod-f", run: () => (void this.openFind(), true) }, ...moveKeys, ...historyKeymap]),
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),

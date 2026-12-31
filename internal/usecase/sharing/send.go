@@ -196,7 +196,7 @@ func notSentYet(ctx context.Context, copies CopyRepo, m sending, same func(*shar
 			continue
 		}
 		has := kernel.Conflict("%s already has a copy of this", strings.TrimSpace(m.in.To)).
-			WithFix("update their copy in the list, or remove it and send again")
+			WithFix("update their copy in the list, or remove it and send again").ForLog("the person already has a copy of this")
 		has.Err = errHasCopy
 		return has
 	}

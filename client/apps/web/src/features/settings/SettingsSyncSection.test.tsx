@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { showsSending } from "../../app/notificationShows.ts";
 import { applyTextSize, textSizePref } from "../../app/prefs.ts";
 import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
 import { join, setSyncChoice, startSettingsSync, syncThrough } from "../../app/settingsSync.ts";
@@ -290,6 +291,27 @@ function withWork(signedIn = true, hostedOff = false, held: Docs = {}) {
   return made;
 }
 
+describe("SettingsSyncSection: while a choice to show more in notifications waits", () => {
+  it.each([true, false])("says Synced only once it is saved, when notifications sync (%s)", async (notifications) => {
+    const { services } = server();
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    await screen.findByText(/Synced through .* just now/);
+    if (!notifications) fireEvent.click(screen.getByRole("switch", { name: "Notifications" }));
+    const answer = Promise.withResolvers<never>();
+    const now = { ...DEFAULT_NOTIFICATION_SETTINGS, shows: "who", shows_rev: 1 };
+    vi.spyOn(services.client, "call").mockReturnValueOnce(answer.promise);
+    let done!: Promise<boolean>;
+    act(() => void (done = showsSending(services.client).choose(now, "everything")));
+    expect(!!screen.queryByText(/Synced through/)).toBe(!notifications);
+    await act(async () => {
+      answer.resolve({ ...now, shows: "everything", shows_rev: 2 } as never);
+      await done;
+    });
+    expect(screen.getByText(/Synced through .* just now/)).toBeTruthy();
+  });
+});
+
 describe("SettingsSyncSection: the source to sync through", () => {
   const work = (made: ReturnType<typeof server>, method: string, path: string) => made.f.of(method, WORK + path);
 
@@ -393,6 +415,33 @@ describe("SettingsSyncSection: the source to sync through", () => {
     expect(document.body.textContent).not.toContain("Synced through");
     call.mockRestore();
     made.services.sources.stop();
+  });
+
+  it("opening the page after someone else signed in at the source sends nothing until they turn sync on", async () => {
+    const made = withWork();
+    localStorage.setItem("cadenza.account", "me");
+    enterSource("work.example", "ana");
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    const first = renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    turnOn();
+    await screen.findByText(/Synced through .* just now/);
+    first.unmount();
+    // Nothing is kept there for the next person, so there is no question to ask them.
+    enterSource("work.example", "ben");
+    const stop = startSettingsSync(made.services.client, made.services.sources);
+    made.f.calls.length = 0;
+    try {
+      renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+      await act(() => new Promise((done) => setTimeout(done)));
+      expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
+      expect(screen.getByLabelText<HTMLSelectElement>("Sync through").value).toBe(WORK);
+      expect(made.f.calls.filter((c) => c.url.includes("settings-sync"))).toEqual([]);
+      turnOn();
+      await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
+    } finally {
+      stop();
+      made.services.sources.stop();
+    }
   });
 
   it("offers Cadenza Hosted in one press: adds it, signs in there, and syncs through it after", () => {

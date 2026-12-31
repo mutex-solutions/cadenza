@@ -5,7 +5,7 @@ import { askKeys, askKeysAgain, followKeys, keysKnown, keySwitch, whenKeysKnown 
 
 const url = "https://cadenza.example.com";
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Client;
-const yes = { features: ["share", "agent-keys-v2"] };
+const yes = { features: ["share", "agent-keys-v3"] };
 
 /** A source whose first answer waits for release; those after it come at once. */
 function slowFirst(first: () => unknown, next: () => unknown) {
@@ -57,7 +57,7 @@ describe("what is known of a source's keys", () => {
     heardFeatures(away, []);
     await askKeys(away);
     expect(keysKnown(away, url)).toBe(false);
-    heardFeatures(away, ["agent-keys-v2"]);
+    heardFeatures(away, ["agent-keys-v3"]);
     await askKeys(away);
     expect(keysKnown(away, url)).toBeUndefined();
   });
@@ -68,7 +68,7 @@ describe("what is known of a source's keys", () => {
     heardFeatures(source, ["share"]);
     await askKeysAgain(source);
     expect(source.call).not.toHaveBeenCalled();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     await askKeysAgain(source);
     expect(source.call).toHaveBeenCalledTimes(1);
   });
@@ -77,20 +77,20 @@ describe("what is known of a source's keys", () => {
     const source = server(() => Promise.reject(new Error("offline")));
     const told: unknown[] = [];
     const stop = whenKeysKnown(source, url, (known) => told.push(known));
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     await askKeys(source);
     heardFeatures(source);
     stop();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     expect(told).toEqual([true, undefined, false]);
   });
 
   it("can't be asked for as other features are, where one answer decides", () => {
     const source = server(async () => yes);
     // @ts-expect-error -- only keysKnown says it
-    heardHas(source, "agent-keys-v2");
+    heardHas(source, "agent-keys-v3");
     // @ts-expect-error -- only keysKnown says it
-    void askServerHas(source, "agent-keys-v2");
+    void askServerHas(source, "agent-keys-v3");
   });
 });
 
@@ -102,19 +102,19 @@ describe("following a source whose keys are on show", () => {
     const source = server(() => answer());
     const told: boolean[] = [];
     const { keys, shown, screens } = setup();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     const stop = followKeys(source, url, keys, (yes) => told.push(yes));
     await askVersion(source);
     answer = () => Promise.reject(new Error("404"));
     await askVersion(source).catch(() => undefined);
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     heardFeatures(source);
     expect(told).toEqual([true, false, false, true, false]);
     expect(shown.at(-1)).toBeNull();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     await vi.waitFor(() => expect(shown.at(-1)).toBe(screens));
     stop();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     expect(told).toHaveLength(6);
   });
 
@@ -123,11 +123,11 @@ describe("following a source whose keys are on show", () => {
     const source = server(() => Promise.reject(new Error("offline")));
     const told: boolean[] = [];
     const { keys, load } = setup();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     heardFeatures(source, []);
     followKeys(source, url, keys, (yes) => told.push(yes))();
     expect(told).toEqual([false]);
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     await askVersion(source).catch(() => undefined);
     const stop = followKeys(source, url, keys, (yes) => told.push(yes));
     expect(told).toEqual([false, false]);
@@ -144,10 +144,10 @@ describe("following a source whose keys are on show", () => {
     const source = server(() => answer());
     const told: boolean[] = [];
     const { keys } = setup();
-    heardFeatures(source, ["agent-keys-v2"]);
+    heardFeatures(source, ["agent-keys-v3"]);
     const stop = followKeys(source, url, keys, (yes) => told.push(yes));
     await vi.advanceTimersByTimeAsync(30_000);
-    answer = async () => ({ features: ["agent-keys-v2"] });
+    answer = async () => ({ features: ["agent-keys-v3"] });
     await vi.advanceTimersByTimeAsync(30_000);
     answer = async () => ({ features: ["share"] });
     await vi.advanceTimersByTimeAsync(30_000);

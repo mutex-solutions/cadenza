@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -244,8 +245,8 @@ func TestSendErrors(t *testing.T) {
 		status int
 		body   string
 	}{
-		"invalid": {400, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"bad"}}`},
-		"5xx":     {503, `oops`},
+		"invalid": {400, `{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"made-up words"}}`},
+		"5xx":     {503, `made-up words`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, s, _ := newFake(t, func(w http.ResponseWriter, r *http.Request, _ map[string]any) {
@@ -255,6 +256,9 @@ func TestSendErrors(t *testing.T) {
 			_, err := s.Send(context.Background(), json.RawMessage(`"x"`), notify.Message{})
 			if !kernel.Is(err, kernel.KindUnavailable) {
 				t.Fatalf("err = %v", err)
+			}
+			if got := kernel.LogText(err); strings.Contains(got, "made-up") || !strings.Contains(got, strconv.Itoa(tc.status)) {
+				t.Fatalf("the log says %q", got)
 			}
 		})
 	}

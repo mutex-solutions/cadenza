@@ -41,7 +41,7 @@ export function servicesFor(stub: KeyStub) {
   };
   const { services } = makeServices({}, { fetch: fetch as typeof globalThis.fetch });
   services.client = { ...services.client, baseUrl: stubPlace.server };
-  heardFeatures(services.client, ["agent-keys-v2"]);
+  heardFeatures(services.client, ["agent-keys-v3"]);
   return { services, asked };
 }
 

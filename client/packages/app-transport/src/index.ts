@@ -11,7 +11,7 @@ export { clockError, hearServer, leftOf, serverNow, steadyNow } from "./serverCl
 export { errorFromResponse } from "./errorResponse.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
-export { clipChars, clipTitle, seenLetters } from "./letters.ts";
+export { clipChars, clipFileName, clipNameTitle, clipTitle, seenLetters } from "./letters.ts";
 export { shortened, titleFits } from "./titleWords.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./download.ts";

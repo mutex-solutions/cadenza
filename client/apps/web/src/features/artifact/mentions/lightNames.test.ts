@@ -18,7 +18,7 @@ it.each(drawnCases)("matches the server for $why", ({ text, handles, expected })
 it.each(drawnMentions)("lights a name only where the word ends: $html", ({ html, lit }) => {
   const root = document.createElement("div");
   root.innerHTML = `<div class="post-summary"><p>${html}</p><p>i</p></div>`;
-  const people = new Map(["ma", "mai", "lan"].map((handle) => [handle, { role: "view", state: "in" }]));
+  const people = new Map(["ma", "mai", "lan", "tam", "hoa", "bao", "anh", "thu"].map((handle) => [handle, { role: "view", state: "in" }]));
   const stop = lightNames(root, people, () => undefined);
   const names = [...root.querySelectorAll("button")].map((b) => b.textContent);
   stop();

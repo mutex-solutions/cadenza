@@ -62,7 +62,6 @@ export function validPlan(r: KeyRequest): boolean {
       r.argv.length ||
       r.vars.length ||
       r.system ||
-      r.settings ||
       r.input ||
       r.program ||
       r.folder ||

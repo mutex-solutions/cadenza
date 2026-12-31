@@ -68,6 +68,9 @@ export const canStop = (row: KeyRequestRow): boolean => open(row) || (row.result
 
 const ranOut = (row: KeyRequestRow) => ["over", "expired"].includes(row.result);
 
+/** How a permission for a time ended. Stopped is only what somebody stopped, not what the computer ended. */
+const overWord = (row: KeyRequestRow) => (ranOut(row) ? "Time over" : row.result === "stopped" ? "Stopped" : "Ended");
+
 function stageOf(row: KeyRequestRow, fill: boolean): KeyStage {
   if (row.state === "waiting") return "waiting";
   if (row.result === DONE) return "self";
@@ -100,6 +103,7 @@ const ENDS: Record<string, string> = {
   stopped: "Stopped",
   expired: "Ended with its time",
   lost: "Ended with the agent or Cadenza on the computer",
+  unheard: "Ended: Cadenza couldn’t check with the server",
 };
 
 /** What became of one start. */
@@ -209,9 +213,8 @@ function lineOf(stage: KeyStage, row: KeyRequestRow, request: SignedRequest, now
     case "running":
       return [`In use by ${by}`, `, since ${given}`];
     case "stopped":
-      return [`Stopped for ${by}`, ""];
     case "over":
-      return [`Time over for ${by}`, ""];
+      return [`${overWord(row)} for ${by}`, ""];
     case "worked":
     case "failed":
       return [`${usageText(row)} by ${by}`, `, ${given}`];
@@ -267,8 +270,10 @@ function clockOf(stage: KeyStage, row: KeyRequestRow, fill: boolean, now: number
   }
   if (stage === "running") return { big: "Running", small: "no new uses" };
   if (stage !== "still") return undefined;
-  const ended = ranOut(row) ? `Time over ${endedAt(row, now)}` : `Stopped ${endedAt(row, now)}`;
-  return { big: `${counted(row.runs.filter(isRunning).length, "command")} still running`, small: `${ended}, no new uses` };
+  return {
+    big: `${counted(row.runs.filter(isRunning).length, "command")} still running`,
+    small: `${overWord(row)} ${endedAt(row, now)}, no new uses`,
+  };
 }
 
 /** What stands under the site or name: what was given and for how long, or what was asked for. */
@@ -370,10 +375,10 @@ function wordOf(row: KeyRequestRow, now: number, request?: SignedRequest, uses =
     case "live":
       return leftText(secondsLeft(row, now), true);
     case "still":
-      return `${ranOut(row) ? "Time over" : "Stopped"} · Still running`;
+      return `${overWord(row)} · Still running`;
     case "stopped":
     case "over":
-      return `${stage === "over" ? "Time over" : "Stopped"}${uses ? ` · ${usageText(row)}` : ""}`;
+      return `${overWord(row)}${uses ? ` · ${usageText(row)}` : ""}`;
     case "running":
       return "Running";
     case "worked":

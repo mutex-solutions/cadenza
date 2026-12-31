@@ -26,8 +26,10 @@ func TestKeyRunsWhatThePersonWasAskedAbout(t *testing.T) {
 		"sh laid beside a script":            {map[string]string{"tool": "#!/usr/bin/env sh\nexit 6\n"}, []string{"./tool"}, map[string]string{"sh": other}, 6},
 		"sh laid beside a script it's given": {map[string]string{"tool": "#!/usr/bin/env sh\nexit 6\n"}, []string{"/bin/sh", "./tool"}, map[string]string{"sh": other}, 6},
 		"a file without a first line":        {map[string]string{"plain": "exit 6\n"}, []string{"/bin/sh", "plain"}, map[string]string{"plain": "exit 9\n"}, 3},
-		"a file that wasn't there":           {nil, []string{"/bin/sh", "later"}, map[string]string{"later": "exit 9\n"}, 3},
+		"a file that wasn't there":           {nil, []string{"/bin/sh", "-c", "exit 6", "later"}, map[string]string{"later": "exit 9\n"}, 3},
 		"settings of the folder":             {map[string]string{"package.json": "{}"}, []string{"/bin/sh", "-c", "exit 6"}, map[string]string{"package.json": "{ }"}, 3},
+		"a file written again, the same":     {map[string]string{"plain": "exit 6\n"}, []string{"/bin/sh", "plain"}, map[string]string{"plain": "exit 6\n"}, 6},
+		"a program written again, the same":  {map[string]string{"tool": "#!/bin/sh\nexit 6\n"}, []string{"./tool"}, map[string]string{"tool": "#!/bin/sh\nexit 6\n"}, 6},
 		"settings written again, the same":   {map[string]string{"package.json": "{}"}, []string{"/bin/sh", "-c", "exit 6"}, map[string]string{"package.json": "{}"}, 6},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -46,8 +48,8 @@ func TestKeyRunsWhatThePersonWasAskedAbout(t *testing.T) {
 			got := run(c.code, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--"}, c.argv)...)
 			f.Lock()
 			defer f.Unlock()
-			if refused := c.code == 3; refused != strings.Contains(got, "no key: changed.") || refused != (len(f.starts) == 0) || !f.plan.Settings {
-				t.Errorf("%q, %d starts, settings %t", got, len(f.starts), f.plan.Settings)
+			if refused := c.code == 3; refused != strings.Contains(got, "no key: changed.") || refused != (len(f.starts) == 0) {
+				t.Errorf("%q, %d starts", got, len(f.starts))
 			}
 		})
 	}
@@ -180,6 +182,75 @@ func TestKeyAsksNothingForAnUnclearScript(t *testing.T) {
 	}
 }
 
+// The script on the card is what runs. Where its first line has an option with
+// which something else might, nobody is asked, and nothing runs.
+func TestKeyRunsTheScriptItselfOrNothing(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	dir := t.TempDir()
+	script := filepath.Join(dir, "dir tool", "run")
+	must(t, os.Mkdir(filepath.Dir(script), 0o700))
+	must(t, os.WriteFile(filepath.Join(dir, "dir"), []byte("#!/bin/sh\necho other\nexit 23\n"), 0o700)) //nolint:gosec // a stand-in in the test's own folder
+	for option, code := range map[string]int{"": 24, " -e": 24, " -eu": 24, " -c": 3, " -ec": 3, " -s": 3, " --": 3} {
+		must(t, os.WriteFile(script, []byte("#!/bin/sh"+option+"\necho looked\nexit 24\n"), 0o700)) //nolint:gosec // a program in the test's own folder
+		got := run(code, "use", "TOKEN", "--why", "read", "--", script)
+		f.Lock()
+		if asked := f.plan.Program == script; asked != (code == 24) || strings.Contains(got, "other") || asked != strings.Contains(got, "looked") {
+			t.Errorf("sh%s: the card shows %q, and it says %q", option, f.plan.Program, got)
+		}
+		f.plan = w.Request{}
+		f.Unlock()
+	}
+}
+
+// The agent hears what to do instead, and that works: the person sees the
+// interpreter and the script, and the script runs.
+func TestKeyWorksWhereTheInterpreterIsNamed(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	f.env = []string{"PATH=/usr/bin:/bin"} // where the word sh is looked for
+	script := filepath.Join(t.TempDir(), "a tool")
+	for line, advice := range map[string]string{
+		"#!/bin/sh -c":                  "Name the interpreter yourself: sh SCRIPT.",
+		"#!/usr/bin/env -S bash -c":     "Name the interpreter yourself: bash SCRIPT.",
+		"#!/no/such/python3 -m":         "Name the interpreter yourself: python3 SCRIPT.",
+		"#!/usr/bin/awk -f":             "Name the interpreter yourself: awk -f SCRIPT.",
+		"#!/usr/bin/make":               "Name the interpreter yourself: make -f SCRIPT.",
+		"#!/usr/bin/expect":             "Name the interpreter yourself: expect SCRIPT.",
+		"#!/usr/bin/env no-such":        "Name the interpreter yourself: INTERPRETER SCRIPT.",
+		"#!/usr/bin/nice":               "Name the interpreter yourself: INTERPRETER SCRIPT.",
+		"#!/bin/sh -c \x1b[2J and more": "Name the interpreter yourself: sh SCRIPT.",
+	} {
+		must(t, os.WriteFile(script, []byte(line+"\nexit 6\n"), 0o700)) //nolint:gosec // a program in the test's own folder
+		if got := run(3, "use", "TOKEN", "--why", "read", "--", script); !strings.Contains(got, advice) || strings.Contains(got, "\x1b") {
+			t.Errorf("%s: %q", line, got)
+		}
+		f.Lock()
+		if f.plan.ID != "" {
+			t.Errorf("%s: somebody was asked", line)
+		}
+		f.Unlock()
+		run(6, "use", "TOKEN", "--why", "read", "--", "sh", script)
+		f.Lock()
+		if !slices.Equal(f.plan.Argv, []string{"sh", script}) {
+			t.Errorf("%s: the card shows %q", line, f.plan.Argv)
+		}
+		f.plan = w.Request{}
+		f.Unlock()
+	}
+}
+
+// An option of an interpreter that isn't known is named, and nobody is asked.
+func TestKeyNamesTheOptionItDoesNotKnow(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	script := filepath.Join(t.TempDir(), "tool")
+	must(t, os.WriteFile(script, []byte("exit 6\n"), 0o600))
+	got := run(3, "use", "TOKEN", "--why", "read", "--", "/bin/sh", "--such", script)
+	f.Lock()
+	defer f.Unlock()
+	if f.plan.ID != "" || !strings.Contains(got, "With --such after ") || !strings.Contains(got, "script of its own") {
+		t.Errorf("asked %q, %q", f.plan.ID, got)
+	}
+}
+
 // The files a command is given are read before the person is asked. How much of
 // them is counted, all together: more is refused, and the agent hears what to do.
 func TestKeyAsksNothingForTooMuchToRead(t *testing.T) {
@@ -215,10 +286,51 @@ func TestKeyAsksNothingForAnUnsureStart(t *testing.T) {
 			t.Errorf("%s: %q", word, got)
 		}
 	}
+	for _, name := range []string{"sudo", "busybox"} {
+		through := filepath.Join(t.TempDir(), name) // a stand-in
+		must(t, os.Symlink(emptyProgram, through))
+		if got := run(3, "use", "TOKEN", "--why", "read", "--", through, "/bin/sh"); !strings.Contains(got, "Start the program itself: a key can't be used through "+name+".") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 	f.Lock()
 	defer f.Unlock()
 	if f.plan.ID != "" {
 		t.Error("somebody was asked")
+	}
+}
+
+// Where there is no folder when the helper looks, nobody is asked, though there
+// may be one again before anything starts.
+func TestKeyAsksNothingWithoutItsFolder(t *testing.T) {
+	for name, instead := range map[string]func(path string) error{
+		"gone":   func(string) error { return nil },
+		"a file": func(path string) error { return os.WriteFile(path, nil, 0o600) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, run, _ := newKeyRunner(t)
+			work := filepath.Join(t.TempDir(), "work")
+			must(t, os.Mkdir(work, 0o700))
+			t.Chdir(work)
+			f.Lock()
+			f.env = []string{"PWD=" + work}
+			f.called = func() { // the caller knows its folder by now, the helper hasn't looked
+				f.called = nil
+				must(t, os.Remove(work))
+				must(t, instead(work))
+			}
+			f.asked = func() {
+				_ = os.Remove(work)
+				must(t, os.Mkdir(work, 0o700))
+			}
+			f.Unlock()
+			got := run(3, "use", "TOKEN", "--why", "read", "--", "/bin/sh", "-c", "echo ran")
+			f.Lock()
+			defer f.Unlock()
+			if !strings.Contains(got, "The folder "+work+" isn't there") || f.plan.ID != "" || len(f.starts) != 0 {
+				t.Errorf("%q, asked: %t, %d starts", got, f.plan.ID != "", len(f.starts))
+			}
+		})
 	}
 }
 
@@ -271,17 +383,4 @@ func TestKeyWithExplicitInterpreter(t *testing.T) {
 		t.Fatal("refused an explicit interpreter")
 	}
 	run(k.Plan)
-}
-
-// The person hears of settings only where the program reads some.
-func TestKeyQuestionSaysWhoReadsSettings(t *testing.T) {
-	f, run, _ := newKeyRunner(t)
-	for _, argv := range [][]string{{emptyProgram}, {"/bin/sh", "-c", ":"}} {
-		run(0, slices.Concat([]string{"use", "TOKEN", "--why", "read", "--"}, argv)...)
-		f.Lock()
-		if want := argv[0] != emptyProgram; f.plan.Settings != want || f.plan.Method != w.Env {
-			t.Errorf("%s: settings %t", argv[0], f.plan.Settings)
-		}
-		f.Unlock()
-	}
 }

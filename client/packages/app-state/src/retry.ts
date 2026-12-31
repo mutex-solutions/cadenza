@@ -4,9 +4,9 @@ const FIRST_MS = 2000;
 const MAX_MS = 30_000;
 
 /** The wait before try n (0-based) at reaching an offline source: 2 s, 4 s, 8 s, 16 s, then every 30 s. Longer
- *  when its last answer, e, asked for more. */
-export function retryDelay(attempt: number, e?: unknown): number {
-  return nextTryIn(e, Math.min(FIRST_MS * 2 ** Math.max(0, attempt), MAX_MS));
+ *  when its last answer, e, asked for more. most: the longest pause, in place of the 30 s. */
+export function retryDelay(attempt: number, e?: unknown, most = MAX_MS): number {
+  return nextTryIn(e, Math.min(FIRST_MS * 2 ** Math.max(0, attempt), most));
 }
 
 /** When a save goes again: by itself after longer and longer waits, and never before the server takes one again, also

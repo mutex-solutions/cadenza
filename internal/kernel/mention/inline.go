@@ -24,6 +24,8 @@ type inline struct {
 	brackets []bracket
 	// maybeOpen: a bracket stands in a web address, so it may be none.
 	maybeOpen bool
+	// noLinkEnd is where the last brackets end that look like a link and are none.
+	noLinkEnd int
 	// ticks is where the last run of each number of backticks begins.
 	ticks                map[int]int
 	italic               underscores
@@ -129,7 +131,7 @@ func (s *inline) bareAddress() {
 }
 
 func (s *inline) name() {
-	if s.codeDepth > 0 || s.linkDepth > 0 {
+	if s.codeDepth > 0 || s.linkDepth > 0 || s.i < s.noLinkEnd {
 		s.i++
 		return
 	}
@@ -245,16 +247,50 @@ func (s *inline) closeBracket() {
 	}
 	end, ok := s.linkEnd(b)
 	if !ok {
+		if end = s.wouldBeLink(b); end > 0 {
+			s.dropFrom(b.at)
+			s.noLinkEnd = end
+		}
 		return
 	}
 	s.i, s.mailStart = end, end
-	for len(s.found) > 0 && s.found[len(s.found)-1].Start > b.at {
-		s.found = s.found[:len(s.found)-1]
-	}
+	s.dropFrom(b.at)
 	for i := last - 1; !b.image && i >= 0 && !s.brackets[i].dead; i-- {
 		s.brackets[i].dead = !s.brackets[i].image
 		s.work--
 	}
+}
+
+// dropFrom takes out the names found behind at.
+func (s *inline) dropFrom(at int) {
+	for len(s.found) > 0 && s.found[len(s.found)-1].Start > at {
+		s.found = s.found[:len(s.found)-1]
+	}
+}
+
+// maxTarget is how far behind "](" the apps look for the ")" of a link.
+const maxTarget = 2048
+
+// wouldBeLink is where "[words][label]" or "[words](address)" ends that is no
+// link, as when no address has that label, or 0. The page shows it as typed
+// and the apps mark no name in it, so it names nobody.
+func (s *inline) wouldBeLink(b bracket) int {
+	words := strings.TrimPrefix(s.text[b.at:s.i-1], "!")[1:]
+	rest := s.text[s.i:]
+	if rest == "" || rest[0] != '[' && rest[0] != '(' {
+		return 0
+	}
+	if s.work -= len(words); strings.ContainsAny(words, "[]\n") {
+		return 0
+	}
+	n := strings.IndexAny(rest, "]\n")
+	if rest[0] == '(' {
+		n = strings.IndexByte(rest[:min(len(rest), maxTarget+2)], ')')
+	}
+	if s.work -= max(n, 0); n < 0 || rest[n] == '\n' {
+		return 0
+	}
+	return s.i + n + 1
 }
 
 // linkEnd is where the link or picture ends whose words are in b and end at s.i.

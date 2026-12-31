@@ -231,7 +231,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
                 return a.file && (a.file.name === base + ".png" || a.file.name === base + ".webp") && a.file.type.indexOf("image/") === 0;
               });
               if (image) {
-                attachments = attachments.filter(function (a) { return a !== file && a !== image; });
+                attachments = attachments.filter(function (a) { return !a.file || (a.file.sha256 !== sha && a !== image); });
                 file = image;
                 sha = image.file.sha256;
                 img.setAttribute("data-file", sha);

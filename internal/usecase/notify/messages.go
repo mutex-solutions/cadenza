@@ -1,8 +1,10 @@
 package notify
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -13,7 +15,7 @@ import (
 
 // says is what happened, as said after "An agent" or the agent's name. A lock
 // screen shows about 40 letters of a title, so short is what stands before the
-// computer: "Claude Code asks on laptop".
+// computer: "Claude Code asks on “laptop”".
 type says struct {
 	long  string
 	short string // "" for long
@@ -156,10 +158,23 @@ func (n note) where() string {
 	switch {
 	case n.info.Owner != "":
 		return " · shared by " + n.info.SharedBy.Name
-	case n.info.Machine != "":
-		return " on " + n.info.Machine
+	case computer(n.info.Machine) != "":
+		return " on " + computer(n.info.Machine)
 	}
 	return ""
+}
+
+// quoteSigns are all that look like the end of a quote.
+var quoteSigns = regexp.MustCompile(`["\x{02ba}\x{02dd}\x{02ee}\x{201c}-\x{201f}\x{2033}\x{2036}\x{275d}\x{275e}\x{301d}-\x{301f}\x{ff02}]`)
+
+// computer is a computer's name in quotes, "" if it has none. A program may have
+// suggested it, so no sign of it ends the quote and reads as Cadenza's own words.
+func computer(name string) string {
+	name = strings.TrimLeftFunc(kernel.CleanName(kernel.SeenSigns(name)), unicode.IsMark)
+	if name == "" {
+		return ""
+	}
+	return "“" + quoteSigns.ReplaceAllString(name, "'") + "”"
 }
 
 // known names w where who and where show: push services read that, so never in
@@ -174,12 +189,12 @@ func known(w library.Who, nobody string) string {
 // place is where as a sentence, before what follows it. It is part of
 // ShowsWho, so a person is their @name.
 func (n note) place() string {
-	at, computer := bodyPrivate, kernel.CleanName(kernel.SeenSigns(n.info.Machine))
+	at, on := bodyPrivate, computer(n.info.Machine)
 	switch {
 	case n.info.Owner != "":
 		at = "In something " + known(n.info.SharedBy, "someone") + " shared."
-	case computer != "":
-		at = "On " + computer + "."
+	case on != "":
+		at = "On " + on + "."
 	case n.then != "":
 		return n.then
 	}

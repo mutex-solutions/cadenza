@@ -65,7 +65,7 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
 
     expect(await screen.findByText("This server's relay and Apple or Google can read what a notification shows.")).toBeTruthy();
     // Each choice says it in the words a phone gets.
-    expect(screen.getByRole("radio", { name: "Who and where Claude Code asks a question On laptop." })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Who and where Claude Code asks a question On “laptop”." })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
     expect(await screen.findByText("Notifications show everything")).toBeTruthy();
@@ -157,7 +157,9 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     // What that server really sends, not what a newer one starts with.
     expect((screen.getByRole("radio", { name: /^No names An agent asks a question/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    expect(screen.getByText("Saving…")).toBeTruthy();
     await waitFor(() => expect(server.kept).toEqual({ ...older, private_titles: false }));
+    await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
   });
 
   it("changing one switch keeps what another tab changed meanwhile", async () => {

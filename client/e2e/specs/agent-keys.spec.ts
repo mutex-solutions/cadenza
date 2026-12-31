@@ -48,7 +48,7 @@ test("a key goes only to the computer whose words were compared, and stays nowhe
   await expect(give).toBeDisabled();
   await field.fill(KEY);
   await give.click();
-  await expect(page.getByText("In use by Claude Code on Studio")).toBeVisible();
+  await expect(page.getByText("In use by Claude Code on “Studio”")).toBeVisible();
   await expect(page.locator("form.key-give")).toHaveCount(0);
 
   const { sealed, duration } = stub.sent.at(-1)!.body as { sealed: string; duration: number };
@@ -56,7 +56,7 @@ test("a key goes only to the computer whose words were compared, and stays nowhe
   expect(await searched(page, trail)).toEqual([]);
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByText("Stopped for Claude Code on Studio")).toBeVisible();
+  await expect(page.getByText("Stopped for Claude Code on “Studio”")).toBeVisible();
 });
 
 test("a sign-in is typed without any password field, and several lines are refused", async ({ page, cadenza }) => {
@@ -94,7 +94,7 @@ test("a sign-in is typed without any password field, and several lines are refus
   await expect(give).toBeFocused();
   expect(stub.sent.length).toBe(sent);
   await give.click();
-  await expect(page.getByText("Given to Claude Code on Studio")).toBeVisible();
+  await expect(page.getByText("Given to Claude Code on “Studio”")).toBeVisible();
   const { sealed } = stub.sent.at(-1)!.body as { sealed: string };
   expect(valuesIn(await openSealed(sealed, row.request), row.request, 0)).toEqual([USER, KEY]);
   expect(await searched(page, trail)).toEqual([]);
@@ -180,7 +180,7 @@ test("a server that puts its own lock on a request gets nothing", async ({ page,
     const early = stub.ask({ why: "Hurry" });
     stub.swapLock(early, how);
     await openKeys(page, early.id);
-    await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "“Studio”" })).toBeVisible();
     await expect(page.locator("main input")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("Hurry");
     // While the person types.
@@ -190,7 +190,7 @@ test("a server that puts its own lock on a request gets nothing", async ({ page,
     await page.keyboard.type(KEY);
     stub.swapLock(late, how);
     await page.getByRole("button", { name: "Give once" }).click();
-    await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "“Studio”" })).toBeVisible();
     await expect(page.locator("main input")).toHaveCount(0);
   }
   expect([stub.sent.length, await searched(page, trail)]).toEqual([before, []]);

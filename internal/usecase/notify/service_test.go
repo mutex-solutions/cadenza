@@ -104,7 +104,7 @@ func TestAQuestionShowsWhoAndWhereByDefault(t *testing.T) {
 		t.Fatalf("want post + question notifications, got %d: %+v", len(msgs), msgs)
 	}
 	q := msgs[1]
-	if q.Title != "Claude Code is waiting for your answer" || q.Body != "On vm-03." || !strings.HasPrefix(q.URL, "/a/t_") ||
+	if q.Title != "Claude Code is waiting for your answer" || q.Body != "On “vm-03”." || !strings.HasPrefix(q.URL, "/a/t_") ||
 		q.Kind != notifydomain.KindQuestion || q.Badge != 1 {
 		t.Fatalf("question notification as by default %+v", q)
 	}

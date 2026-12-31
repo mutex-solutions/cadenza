@@ -233,7 +233,8 @@ func SigninSettingsFromSpec(v spec.SigninSettings) access.SigninSettings {
 
 // SigninSettingsChangeFromSpec converts the contract's SigninSettingsChange to the use case's.
 func SigninSettingsChangeFromSpec(v spec.SigninSettingsChange) access.SigninSettingsChange {
-	return access.SigninSettingsChange{Passkey: v.Passkey, EmailLink: v.EmailLink, Password: v.Password, SSO: mapPtr(v.SSO, SSOSettingsFromSpec)}
+	return access.SigninSettingsChange{Passkey: v.Passkey, EmailLink: v.EmailLink, Password: v.Password, SSO: mapPtr(v.SSO, SSOSettingsFromSpec),
+		SSOChange: (*access.SSOSettingsChange)(v.SSOChange)}
 }
 
 // SigninSettingsToSpec converts the use case's SigninSettings to the contract's.

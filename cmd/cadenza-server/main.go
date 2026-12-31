@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -152,7 +153,11 @@ func serve(cfg app.Config) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s, err := app.New(ctx, cfg, Version, cfg.Logger(os.Stderr))
+	// Code without a logger of its own writes to the same log.
+	log := cfg.Logger(os.Stderr)
+	slog.SetLogLoggerLevel(slog.LevelWarn)
+	slog.SetDefault(log)
+	s, err := app.New(ctx, cfg, Version, log)
 	if err != nil {
 		if dataFolderError(cfg, err) {
 			return fmt.Errorf("check that the data and database folders are writable by the account running Cadenza: %w", err)

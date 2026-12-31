@@ -119,11 +119,11 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		return ReportOutput{}, err
 	}
 	if on != "" { // only counted
-		s.d.Log.WarnContext(ctx, "content reported again; its page has many open reports, so this one is only counted", "report", on, "reason", r.Reason, "path", r.Path)
+		s.d.Log.WarnContext(ctx, "content reported again; its page has many open reports, so this one is only counted", "report", on, "reason", r.Reason, "page", r.pageKind())
 		s.reports.add()
 		return ReportOutput{ID: on, Status: ReportCounted}, nil
 	}
-	s.d.Log.WarnContext(ctx, "content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
+	s.d.Log.WarnContext(ctx, "content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "page", r.pageKind(), "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }

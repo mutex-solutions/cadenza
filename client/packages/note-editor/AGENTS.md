@@ -16,8 +16,8 @@ in this package.
   away from the caret, tick boxes, pictures, colours and sizes from the tokens.
 - `src/version.ts`, `src/apply.ts`: bringing in another version of the text
   with the caret, the scroll place and undo kept.
-- `src/blocks.ts`, `src/keys.ts`, `src/moves.ts`: checklists, tables, pictures,
-  bold and italic, and the key list.
+- `src/blocks.ts`, `src/marks.ts`, `src/keys.ts`, `src/moves.ts`: checklists, tables and pictures,
+  bold and italic, and the key list. No button removes selected words (`buttons.test.ts`).
 - `src/here.ts`, `src/pairs.ts`, `src/stars.ts`: what the caret stands in (a checklist item, bold, italic), read once at each move.
 - `src/finishedWords.ts`: Undo takes one word back, also one a keyboard hands over whole.
 - `src/wordAndReturn.ts`: on Android, a word a keyboard replaces right before Return.

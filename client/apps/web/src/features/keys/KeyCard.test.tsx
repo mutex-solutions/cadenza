@@ -67,8 +67,8 @@ it("says that the agent can send the command more to do, only where the computer
 });
 
 it("says that the agent can change what a command uses, and where a time is offered what is best", async () => {
-  const files = "Your agent can change files this command uses.";
-  const best = "For something important, choose Once.";
+  const files = "The agent can change files this command uses, and get the key that way.";
+  const best = "For a key that matters, choose Once.";
   for (const [asked, says] of [
     [{}, [true, false]],
     [{ duration: 900 }, [true, true]],
@@ -84,14 +84,14 @@ describe("a key for one command", () => {
   it("says who asks for what, shows the whole command and offers no time", async () => {
     await openKeys(stub, stub.ask({ argv: ["npm", "publish", "a b"], why: "Publish it." }).id);
     expect(headline().textContent).toBe("TOKEN");
-    expect(card()).toContain("Claude Code on Studio asks for");
+    expect(card()).toContain("Claude Code on “Studio” asks for");
     expect(card()).toContain("Once, for this command");
     expect(card()).toContain("npm publish 'a b'");
     expect(card()).toContain("“Publish it.”");
     expect(card()).not.toContain("this server");
     expect(choices()).toEqual([]);
     expect(screen.queryByText(/In your password manager/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Studio" }).getAttribute("href")).toMatch(/\/settings\/agent-keys\/m_/);
+    expect(screen.getByRole("link", { name: "“Studio”" }).getAttribute("href")).toMatch(/\/settings\/agent-keys\/m_/);
   });
 
   it("gives it so that only the computer can read it, and keeps it nowhere", async () => {
@@ -101,7 +101,7 @@ describe("a key for one command", () => {
     await press("Give once");
     expect(await lastAnswer(stub, row.request)).toEqual({ duration: 0, values: [KEY] });
     expect([input.isConnected, input.value, document.querySelector("input")]).toEqual([false, "", null]);
-    expect(card()).toContain("Given to Claude Code on Studio");
+    expect(card()).toContain("Given to Claude Code on “Studio”");
     expect(leaks(stub)).toEqual([]);
   });
 
@@ -162,7 +162,7 @@ describe("a key for one command", () => {
     enter("Key", KEY);
     await press("Refuse");
     expect(stub.sent.map((s) => [s.path.split("/").at(-1), s.body])).toEqual([["refuse", undefined]]);
-    expect(card()).toContain("Refused for Claude Code on Studio");
+    expect(card()).toContain("Refused for Claude Code on “Studio”");
     expect(leaks(stub)).toEqual([]);
   });
 
@@ -238,7 +238,7 @@ describe("a sign-in", () => {
     const row = stub.ask(gitHub);
     await openKeys(stub, row.id);
     expect(headline().textContent).toBe("github.com");
-    expect(card()).toContain("Claude Code on Studio wants to sign in at");
+    expect(card()).toContain("Claude Code on “Studio” wants to sign in at");
     const what = "Cadenza fills your username and password once, only at this address. The agent could read them on the page.";
     before("“Open the pull request for the new menu.”", what);
     before(what, "In your password manager, search for github.com.");
@@ -307,7 +307,7 @@ describe("a sign-in", () => {
   it("names a page on the computer itself, and says Fill in where nothing is pressed", async () => {
     await openKeys(stub, stub.ask({ ...gitHub, site: "http://localhost:3000", submit: "" }).id);
     expect(headline().textContent).toBe("localhost:3000");
-    expect(card()).toContain("A page on Studio itself.");
+    expect(card()).toContain("A page on “Studio” itself.");
     expect(byName("Fill in")).toBeTruthy();
     expect(card()).toContain("In your password manager, search for localhost.");
   });
@@ -431,15 +431,15 @@ describe("a site that wants a passkey", () => {
 
   it("has no field: the person signs in themselves, and only that is sent", async () => {
     const row = await open();
-    expect(card()).toContain("Claude Code on Studio wants to sign in at");
-    expect(card()).toContain("This site wants a passkey. Sign in yourself in the agent’s browser on Studio.");
+    expect(card()).toContain("Claude Code on “Studio” wants to sign in at");
+    expect(card()).toContain("This site wants a passkey. Sign in yourself in the agent’s browser on “Studio”.");
     expect(card()).not.toMatch(/runs this server|password manager|Cadenza fills/);
     expect(document.querySelector("input")).toBeNull();
     await press("I signed in");
     expect(stub.sent).toEqual([{ method: "POST", path: `/api/v1/key-requests/${row.id}/done`, body: undefined }]);
     expect(card()).toContain("You said you signed in at");
     expect(card()).toContain("Passkey · Nothing was filled");
-    expect(card()).toContain("To end that, sign out in its browser on Studio.");
+    expect(card()).toContain("To end that, sign out in its browser on “Studio”.");
   });
 
   it("can be refused", async () => {
@@ -457,7 +457,7 @@ describe("a server that swaps the lock", () => {
       const row = stub.ask({ why: "Hurry" });
       stub.swapLock(row, how);
       const view = await openKeys(stub, row.id);
-      expect([document.querySelector("input"), card()?.includes("Hurry"), headline().textContent]).toEqual([null, false, "Studio"]);
+      expect([document.querySelector("input"), card()?.includes("Hurry"), headline().textContent]).toEqual([null, false, "“Studio”"]);
       // Words can't mend a wrong signature; another computer's can be compared.
       expect(byName("Compare") !== null).toBe(how === "own signature");
       view.unmount();

@@ -29,7 +29,7 @@ type Preferences struct {
 // notification to a phone can read it.
 const (
 	ShowsNothing    = "nothing"    // "No names" in the apps: "An agent asks a question"
-	ShowsWho        = "who"        // who and where, without a name somebody made up: "Claude Code asks a question", "On laptop."
+	ShowsWho        = "who"        // who and where, without a name somebody made up: "Claude Code asks a question", "On “laptop”."
 	ShowsEverything = "everything" // those names, and the question or the title too
 
 	// showsUnchosen is what notifications show somebody who never chose.

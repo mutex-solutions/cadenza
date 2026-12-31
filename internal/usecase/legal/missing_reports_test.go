@@ -52,9 +52,7 @@ func TestReportsAboutNothingShareOneLimit(t *testing.T) {
 	if _, err := s.get(t.Context(), oldest); !kernel.Is(err, kernel.KindNotFound) {
 		t.Errorf("the oldest about nothing: %v, want it dropped", err)
 	}
-	if !strings.Contains(logs.String(), "path=/s/first") || !strings.Contains(logs.String(), "a report was dropped") {
-		t.Error("the log doesn't say what was dropped")
-	}
+	saysWhatWasDropped(t, logs.String())
 	for range maxNotices {
 		report(ReasonIllegal, "/s/one-address")
 	}
@@ -69,6 +67,13 @@ func TestReportsAboutNothingShareOneLimit(t *testing.T) {
 	// Besides them: the two about the real page, the decided one and the one whose page shows again.
 	if want := maxMissing + 4; len(n.repo.reports) != want {
 		t.Errorf("%d reports kept, want %d", len(n.repo.reports), want)
+	}
+}
+
+func saysWhatWasDropped(t *testing.T, log string) {
+	t.Helper()
+	if !strings.Contains(log, "a report was dropped") || !strings.Contains(log, `page="private link"`) || strings.Contains(log, "/s/first") {
+		t.Error("the log doesn't say what was dropped, or names its address")
 	}
 }
 

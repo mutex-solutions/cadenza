@@ -39,6 +39,8 @@ export class ApiError extends PlainError {
   earlier = false;
   /** Nothing left the device: there was no way to the server when it was asked for. */
   readonly neverSent: boolean;
+  /** What was answered when this counts as no answer: by a proxy in front of the server, or by a server without its database. */
+  readonly answer: ApiError | undefined;
 
   constructor(
     kind: string,
@@ -52,6 +54,7 @@ export class ApiError extends PlainError {
       free?: readonly string[];
       notifications?: NotificationSettings;
       neverSent?: boolean;
+      answer?: ApiError;
     } = {},
   ) {
     super(withoutIds(message));
@@ -65,6 +68,7 @@ export class ApiError extends PlainError {
     this.free = more.free ?? [];
     this.notifications = more.notifications;
     this.neverSent = more.neverSent ?? false;
+    this.answer = more.answer;
   }
 
   /** True when too many tries were made for now; retryAfter says how long to wait. */
@@ -83,8 +87,17 @@ export class ApiError extends PlainError {
 }
 
 /** The error of a change whose answer never came: the server may have made it. */
-export const unanswered = () =>
-  new ApiError("offline", "The server didn't respond, so this may have gone through. Check before you try again.", 0);
+export const unanswered = (answer?: ApiError) =>
+  new ApiError(
+    "offline",
+    "The server didn't respond, so this may have gone through. Check before you try again.",
+    0,
+    undefined,
+    undefined,
+    {
+      answer,
+    },
+  );
 
 /** The error of a call that got no answer: the connection failed, or took too long. */
 export const unreachable = () => new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);

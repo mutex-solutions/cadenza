@@ -113,3 +113,47 @@ func TestNamesWaitForTheWriterNotTheArtifactOwner(t *testing.T) {
 		t.Fatalf("writer %q: %v", log.writer, err)
 	}
 }
+
+// Whoever writes "[@thu][ref]" without an address for it sees only plain
+// words, so the save asks for nobody: in a post, a note, a comment, an answer
+// and an agent's text. Neither does the address coming or going later.
+func TestAReferenceWithoutItsAddressNamesNobody(t *testing.T) {
+	const alone, address = "Ask [@thu][ref] and [@chi][]", "\n\n[ref]: https://a.example\n[@chi]: https://b.example"
+	for _, tc := range []struct{ name, before, now, want string }{
+		{"new", "", alone, ""},
+		{"with its address", "", alone + address, ""},
+		{"the address goes", alone + address, alone, ""},
+		{"the address comes", alone, alone + address, ""},
+		{"beside a name", alone, alone + " and @bao", "bao"},
+		{"the brackets go", alone, "Ask @thu and @chi", ""},
+		{"a name gets brackets", "Ask @thu", "Ask [@thu][ref]", ""},
+	} {
+		check := func(where string, saved []Mention, err error) {
+			t.Helper()
+			var got []string
+			for _, m := range saved {
+				got = append(got, m.Handle)
+			}
+			if err != nil || strings.Join(got, " ") != tc.want {
+				t.Errorf("%s, %s: queued %q, want %q (%v)", tc.name, where, got, tc.want, err)
+			}
+		}
+		by := map[string]TraceActor{"post": ByPerson("owner"), "agent's post": librarydomain.ByAgent("session", "owner")}
+		for where, by := range by {
+			log := &mentionLog{previous: &Post{Summary: tc.before}}
+			err := postMentions(t.Context(), log, &Post{Owner: "owner", ThreadID: "artifact", ID: "post", Seq: 2, Summary: tc.now}, by)
+			check(where, log.saved, err)
+		}
+		log := &mentionLog{}
+		reply := &Reply{Owner: "owner", ThreadID: "artifact", ID: "reply", Text: tc.now}
+		err := replyMentions(t.Context(), log, ByPerson("owner"), reply, &Reply{Text: tc.before})
+		check("comment", log.saved, err)
+		log = &mentionLog{}
+		reply = &Reply{Owner: "owner", ThreadID: "artifact", ID: "reply", Text: "yes", Note: tc.now}
+		err = replyMentions(t.Context(), log, ByPerson("owner"), reply, &Reply{Text: "yes", Note: tc.before})
+		check("answer", log.saved, err)
+		log = &mentionLog{}
+		err = agentMentions(t.Context(), log, &Reply{Owner: "owner", ThreadID: "artifact", ID: "reply", AgentReply: tc.before}, Actor{Owner: "owner", SessionID: "session"}, replyText{text: tc.now})
+		check("agent's answer", log.saved, err)
+	}
+}

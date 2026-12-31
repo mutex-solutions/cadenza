@@ -100,7 +100,7 @@ func TestAccountReportedEmailsEachAdmin(t *testing.T) {
 	m := &fakeMailer{enabled: true, fail: map[string]bool{"bad@acme.dev": true}}
 	n := New(m, fakeAdmins{to: []string{"bad@acme.dev", "ana@acme.dev", "owner@acme.dev"}}, "https://api.acme.dev", "https://app.acme.dev/")
 	err := n.AccountReported(context.Background(), "rp_9")
-	if err == nil || !strings.Contains(err.Error(), "bad@acme.dev") {
+	if err == nil || !strings.Contains(err.Error(), "rp_9") || strings.Contains(err.Error(), "bad@acme.dev") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(m.sent) != 2 || m.sent[0].To != "ana@acme.dev" || m.sent[1].To != "owner@acme.dev" {
@@ -141,11 +141,11 @@ func TestNoEmailIsANoOp(t *testing.T) {
 	}
 }
 
-// One refused address doesn't stop the others; the error names it.
+// One refused address doesn't stop the others; the error says which report it was about, not whose address.
 func TestOneFailureDoesNotStopTheRest(t *testing.T) {
 	m := &fakeMailer{enabled: true, fail: map[string]bool{"a@acme.dev": true}}
 	err := New(m, fakeAdmins{to: []string{"a@acme.dev", "b@acme.dev"}}, "https://acme.dev", "").ReportReceived(context.Background(), report)
-	if err == nil || !strings.Contains(err.Error(), "a@acme.dev") || len(m.sent) != 1 || m.sent[0].To != "b@acme.dev" {
+	if err == nil || !strings.Contains(err.Error(), report.ID) || strings.Contains(err.Error(), "a@acme.dev") || len(m.sent) != 1 || m.sent[0].To != "b@acme.dev" {
 		t.Fatalf("err=%v sent=%+v", err, m.sent)
 	}
 	if err := New(m, fakeAdmins{err: errors.New("db down")}, "https://acme.dev", "").ReportReceived(context.Background(), report); err == nil {

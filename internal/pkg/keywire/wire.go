@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// Version is the number that stands in the name of the feature, in every message
+// and in front of what is signed. Nothing of another one is read.
+const Version = 3
+
 // What a message of this version says of itself.
 const (
 	KindKey = "key"
@@ -31,9 +35,9 @@ const (
 // The words in front of a message when it is signed. They keep a signature of
 // one kind of message from standing for another.
 const (
-	PrefixRequest   = "cadenza key request v2\n"
-	PrefixStatement = "cadenza key statement v2\n"
-	PrefixPair      = "cadenza key pair v2\n"
+	PrefixRequest   = "cadenza key request v3\n"
+	PrefixStatement = "cadenza key statement v3\n"
+	PrefixPair      = "cadenza key pair v3\n"
 )
 
 var strict64 = base64.RawURLEncoding.Strict()
@@ -76,12 +80,12 @@ func number(n int64) string { return strconv.FormatInt(n, 10) }
 // EncodeRequest writes a request, or is ErrMalformed for one ParseRequest
 // would refuse.
 func EncodeRequest(r Request) ([]byte, error) {
-	if r.V != 2 || r.Kind != KindKey || r.Suite != Suite || !r.fits() {
+	if r.V != Version || r.Kind != KindKey || r.Suite != Suite || !r.fits() {
 		return nil, ErrMalformed
 	}
 	body := writeRequest(r)
-	if len(body) > maxBody {
-		return nil, ErrMalformed
+	if len(body) > MaxRequest {
+		return nil, ErrTooLong
 	}
 	return body, nil
 }
@@ -103,20 +107,20 @@ func fields(plan []Field) string {
 }
 
 func writeRequest(r Request) []byte {
-	return []byte(`{"v":2,"kind":"key","id":` + text(r.ID) + `,"server":` + text(r.Server) + `,"account":` + text(r.Account) +
+	return []byte(`{"v":3,"kind":"key","id":` + text(r.ID) + `,"server":` + text(r.Server) + `,"account":` + text(r.Account) +
 		`,"machine":` + text(r.Machine) + `,"helper":` + text(r.Helper) + `,"agent":` + text(r.Agent) + `,"session":` + text(r.Session) +
 		`,"asked":` + number(r.Asked) + `,"deadline":` + number(r.Deadline) + `,"name":` + text(r.Name) + `,"method":` + text(r.Method) +
 		`,"site":` + text(r.Site) + `,"fields":` + fields(r.Fields) + `,"submit":` + text(r.Submit) +
 		`,"duration":` + number(int64(r.Duration)) + `,"why":` + text(r.Why) + `,"argv":` + arguments(r.Argv) + `,"program":` + text(r.Program) +
 		`,"folder":` + text(r.Folder) + `,"vars":` + arguments(r.Vars) + `,"system":` + strconv.FormatBool(r.System) +
-		`,"swap":` + strconv.FormatBool(r.Swap) + `,"unlocked":` + strconv.FormatBool(r.Unlocked) + `,"keeps":` + strconv.FormatBool(r.Keeps) + `,"settings":` + strconv.FormatBool(r.Settings) + `,"input":` + strconv.FormatBool(r.Input) + `,"suite":` + text(r.Suite) + `,"key":` + text(Base64(r.Key)) + `}`)
+		`,"swap":` + strconv.FormatBool(r.Swap) + `,"unlocked":` + strconv.FormatBool(r.Unlocked) + `,"keeps":` + strconv.FormatBool(r.Keeps) + `,"input":` + strconv.FormatBool(r.Input) + `,"suite":` + text(r.Suite) + `,"key":` + text(Base64(r.Key)) + `}`)
 }
 
-// ParseRequest reads a request: ErrUpdate for one of a later version,
+// ParseRequest reads a request: ErrUpdate for one of another version,
 // ErrMalformed for anything EncodeRequest doesn't write. Whoever reads it
 // still checks its signature, and that it is about the right helper.
 func ParseRequest(body []byte) (Request, error) {
-	if err := readable(body, map[string]any{"v": float64(2), "kind": KindKey, "suite": Suite}); err != nil {
+	if err := readable(body, map[string]any{"v": float64(Version), "kind": KindKey, "suite": Suite}); err != nil {
 		return Request{}, err
 	}
 	var in struct {
@@ -132,7 +136,7 @@ func ParseRequest(body []byte) (Request, error) {
 		return Request{}, err
 	}
 	r.Key = key
-	if len(body) > maxBody || string(writeRequest(r)) != string(body) || !r.fits() {
+	if len(body) > MaxRequest || string(writeRequest(r)) != string(body) || !r.fits() {
 		return Request{}, ErrMalformed
 	}
 	return r, nil
@@ -140,14 +144,14 @@ func ParseRequest(body []byte) (Request, error) {
 
 // EncodeStatement writes what a helper tells the server.
 func EncodeStatement(s Statement) []byte {
-	return []byte(`{"v":2,"op":` + text(s.Op) + `,"id":` + text(s.ID) + `,"helper":` + text(s.Helper) + `,"at":` + number(s.At) +
+	return []byte(`{"v":3,"op":` + text(s.Op) + `,"id":` + text(s.ID) + `,"helper":` + text(s.Helper) + `,"at":` + number(s.At) +
 		`,"attempt":` + number(s.Attempt) + `,"kind":` + text(s.Kind) + `,"method":` + text(s.Method) + `,"argv":` + arguments(s.Argv) +
 		`,"program":` + text(s.Program) + `,"folder":` + text(s.Folder) + `,"result":` + text(s.Result) + `,"uses":` + strconv.Itoa(s.Uses) + `,"status":` + strconv.Itoa(s.Status) + `,"reason":` + text(s.Reason) + `,"page":` + text(s.Page) + `,"submitted":` + strconv.FormatBool(s.Submitted) + `}`)
 }
 
 // ParseStatement reads it, as ParseRequest reads a request.
 func ParseStatement(body []byte) (Statement, error) {
-	if err := readable(body, map[string]any{"v": float64(2)}); err != nil {
+	if err := readable(body, map[string]any{"v": float64(Version)}); err != nil {
 		return Statement{}, err
 	}
 	var s Statement
@@ -165,14 +169,14 @@ func ParseStatement(body []byte) (Statement, error) {
 
 // EncodePair writes a helper's statement of who it is.
 func EncodePair(p Pair) []byte {
-	return []byte(`{"v":2,"op":` + text(opPair) + `,"server":` + text(p.Server) + `,"account":` + text(p.Account) + `,"machine":` + text(p.Machine) +
+	return []byte(`{"v":3,"op":` + text(opPair) + `,"server":` + text(p.Server) + `,"account":` + text(p.Account) + `,"machine":` + text(p.Machine) +
 		`,"user":` + text(p.User) + `,"helper":` + text(p.Helper) + `,"public":` + text(Base64(p.Public)) + `,"os":` + text(p.OS) + `,"at":` + number(p.At) + `}`)
 }
 
 // ParsePair reads it, as ParseRequest reads a request. Helper is the name of
 // Public; the signature is still to be checked, with Public.
 func ParsePair(body []byte) (Pair, error) {
-	if err := readable(body, map[string]any{"v": float64(2), "op": opPair}); err != nil {
+	if err := readable(body, map[string]any{"v": float64(Version), "op": opPair}); err != nil {
 		return Pair{}, err
 	}
 	var in struct {
@@ -194,10 +198,10 @@ func ParsePair(body []byte) (Pair, error) {
 	return p, nil
 }
 
-// readable looks at a message loosely first, so that one of a later version is
+// readable looks at a message loosely first, so that one of another version is
 // told apart from a broken one. says is what it has to say of itself.
 func readable(body []byte, says map[string]any) error {
-	if len(body) > maxBody {
+	if len(body) > MaxRequest {
 		return ErrMalformed
 	}
 	var head map[string]any

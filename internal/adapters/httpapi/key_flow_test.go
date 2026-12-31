@@ -192,7 +192,7 @@ func (f *keyFlow) request(name string, recipient hpke.PrivateKey) (string, keywi
 func (f *keyFlow) asks(name string, recipient hpke.PrivateKey, change func(*keywire.Request)) (string, keywire.Post) {
 	f.Helper()
 	at := f.clock.Now().Unix()
-	r := keywire.Request{V: 2, Kind: keywire.KindKey, ID: kernel.NewID("kr"), Server: f.context.Server, Account: f.context.Account, Machine: f.context.Machine,
+	r := keywire.Request{V: keywire.Version, Kind: keywire.KindKey, ID: kernel.NewID("kr"), Server: f.context.Server, Account: f.context.Account, Machine: f.context.Machine,
 		Helper: f.helperID(), Name: name, Fields: []keywire.Field{{Name: name, Kind: keywire.Token, Label: "Token"}}, Method: keywire.Env, Agent: f.sessionsAgent, Session: f.session,
 		Argv: oddArgv, Program: "/bin/tool", Folder: "/work", Asked: at, Deadline: at + 600, Duration: keywire.QuarterHour, Suite: keywire.Suite, Key: recipient.PublicKey().Bytes(), Why: "a <test> & more"}
 	change(&r)

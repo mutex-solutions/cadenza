@@ -54,7 +54,7 @@ describe("in use", () => {
     const row = live();
     stub.run(row, { argv: ["gh", "pr", "view"] });
     await openKeys(stub, row.id);
-    expect(card()).toContain("In use by Claude Code on Studio");
+    expect(card()).toContain("In use by Claude Code on “Studio”");
     expect(card()).toContain(`59 minutes leftfor any command, until ${endText(row.until, now())}`);
     expect(card()).toContain("Running commands end too.");
     expect(card()).toContain("Used once");
@@ -80,16 +80,16 @@ describe("a receipt", () => {
   const mayKeep = /may have kept|may still be signed in/;
   const unreported = { launched: false, reported: 0, result: "unknown" };
   it.each<[string, () => ReturnType<KeyStub["ask"]>, RegExp, boolean]>([
-    ["used and it worked", () => (stub.run(spent(), {}), stub.rows[0]!), /^Used once by Claude Code on Studio/, true],
+    ["used and it worked", () => (stub.run(spent(), {}), stub.rows[0]!), /^Used once by Claude Code on “Studio”/, true],
     ["used and it failed", () => (stub.run(spent(), { result: "failed", code: 2 }), stub.rows[0]!), /^Used once by .*Failed, code 2/, true],
     ["no word came back", () => (stub.run(spent(), unreported), stub.rows[0]!), /^May have been used by Claude Code/, true],
     ["it never started", () => (stub.run(spent(), { result: "did_not_run" }), stub.rows[0]!), /^Not used by Claude Code/, false],
     ["refused", () => spent({}, { given: 0, result: "refused" }), /^Refused for Claude Code/, false],
-    ["ran out", () => spent({}, { given: 0, result: "expired" }), /^Request from Claude Code on Studio ran out/, false],
+    ["ran out", () => spent({}, { given: 0, result: "expired" }), /^Request from Claude Code on “Studio” ran out/, false],
     [
       "filled",
       () => (stub.run(spent({ ...gitHub, submit: "" })), stub.rows[0]!),
-      /^Filled atgithub\.comUsername and passwordFor Claude Code on Studio, .*\d:\d\d.*The agent says/,
+      /^Filled atgithub\.comUsername and passwordFor Claude Code on “Studio”, .*\d:\d\d.*The agent says/,
       true,
     ],
     [
@@ -134,7 +134,7 @@ describe("a browser that has not compared the words", () => {
   it("shows nothing of a request but its computer, and the field after the words were compared", async () => {
     const row = stub.ask({ why: "Hurry", name: "NPM_TOKEN" });
     await openKeys(stub, row.id);
-    expect(headline().textContent).toBe("Studio");
+    expect(headline().textContent).toBe("“Studio”");
     expect(card()).toContain("Compare the eight words first.");
     expect(document.body.textContent).not.toMatch(/Hurry|NPM_TOKEN|Claude Code/);
     expect([document.querySelector("input"), byName("Refuse") !== null]).toEqual([null, true]);
@@ -223,7 +223,7 @@ describe("a page that isn't the one for keys", () => {
 });
 
 describe("a computer whose lock is another one than the one that was compared", () => {
-  const says = /^Studio isn’t the computer you compared here before\. Nothing can be given to it now\./;
+  const says = /^“Studio” isn’t the computer you compared here before\. Nothing can be given to it now\./;
 
   it("is said aloud, on its request and on itself, each time until it is compared anew", async () => {
     const row = stub.ask({ why: "Hurry" });
@@ -258,8 +258,8 @@ describe("computers", () => {
     stub.computer({ state: "new" });
     const list = await openKeys(stub, "computers");
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "StudioNew · Waiting for you",
-      expect.stringMatching(/^DeskAllowed/),
+      "“Studio”New · Waiting for you",
+      expect.stringMatching(/^“Desk”Allowed/),
     ]);
     list.unmount();
     await openKeys(stub, machine);
@@ -302,8 +302,8 @@ describe("computers", () => {
     const row = spent({ why: "Hurry" }, { removed: true, result: "ended" });
     stub.run(row);
     await openKeys(stub, row.id);
-    expect(headline().textContent).toBe("Studio");
-    expect(card()).toContain("Studio was removed after this. Only the time and result stay.");
+    expect(headline().textContent).toBe("“Studio”");
+    expect(card()).toContain("“Studio” was removed after this. Only the time and result stay.");
     expect(document.body.textContent).not.toMatch(/Hurry|TOKEN|Claude Code/);
     expect([byName("Compare"), byName(/Stop/), await isKept()]).toEqual([null, null, false]);
   });
@@ -312,17 +312,17 @@ describe("computers", () => {
 it("lists requests, those that wait first, and an older one of another kind only by its computer", async () => {
   spent({ name: "OLD_KEY" });
   const old = spent();
-  old.request = old.request.replace('"v":2', '"v":1');
+  old.request = old.request.replace('"v":3', '"v":2');
   stub.ask({ name: "NEW_KEY" });
   await openKeys(stub, "requests");
   const rows = screen.getAllByRole("listitem").map((li) => li.textContent);
   expect(rows).toHaveLength(3);
   expect(rows[0]).toMatch(/^NEW_KEY.*Waiting for you$/);
-  expect(rows.filter((r) => r.startsWith("Studio"))).toHaveLength(1);
+  expect(rows.filter((r) => r.startsWith("“Studio”"))).toHaveLength(1);
 });
 
 describe("the library", () => {
-  const show = async (features = ["agent-keys-v2"]) => {
+  const show = async (features = ["agent-keys-v3"]) => {
     const { services, asked } = servicesFor(stub);
     heardFeatures(services.client, features);
     const view = renderWith(<LibraryKeys />, services);

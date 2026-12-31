@@ -46,7 +46,8 @@ func (s *Sender) CheckReceipts(ctx context.Context, ids []string) (map[string]Re
 		return nil, err
 	}
 	if len(resp.Errors) > 0 {
-		return nil, kernel.Unavailable("expo rejected the receipt request: %s %s", resp.Errors[0].Code, resp.Errors[0].Message)
+		return nil, kernel.Unavailable("expo rejected the receipt request: %s %s", resp.Errors[0].Code, resp.Errors[0].Message).
+			ForLog("expo rejected the receipt request: %s", resp.Errors[0].Code)
 	}
 	out := make(map[string]Receipt, len(resp.Data))
 	for id, r := range resp.Data {

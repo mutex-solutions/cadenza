@@ -86,7 +86,7 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	}
 	link := strings.TrimRight(s.d.Config.PublicURL, "/") + InvitePath + token
 	out := InviteOutput{InviteView: inviteOut(inv, by.Label()), Link: link}
-	out.Emailed = s.mail(ctx, inviteMail(email, inviterName(profile, by), link))
+	out.Emailed = s.mail(ctx, "an invite email", inviteMail(email, inviterName(profile, by), link))
 	return out, nil
 }
 
@@ -139,14 +139,14 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 }
 
 // mail sends m if email is set up; false if it is off or failed (the
-// caller's change stands, and an invite's link can be copied instead). The log says why it
-// failed, for the operator.
-func (s *Service) mail(ctx context.Context, m Mail) bool {
+// caller's change stands, and an invite's link can be copied instead). The log says which
+// email it was, what, and why it failed, for the operator.
+func (s *Service) mail(ctx context.Context, what string, m Mail) bool {
 	if s.d.Mailer == nil || !s.d.Mailer.Enabled() {
 		return false
 	}
 	if err := s.d.Mailer.Send(ctx, m); err != nil {
-		s.d.Log.WarnContext(ctx, "sending an email failed", "error", err)
+		s.d.Log.WarnContext(ctx, "sending "+what+" failed", "error", err)
 		return false
 	}
 	return true
