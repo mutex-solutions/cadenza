@@ -2619,6 +2619,7 @@ export interface Spot {
   block?: string;
   line?: number;
   side?: string;
+  file?: string;
   x?: number;
   y?: number;
   w?: number;

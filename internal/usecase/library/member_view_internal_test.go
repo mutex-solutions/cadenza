@@ -83,7 +83,7 @@ var memberSees = map[string]bool{
 	"Replies.Response.Files.FileRef.Drawing.Inside.Height":        true,
 	"Replies.Response.Files.FileRef.SHA256":                       true, "Replies.Response.Files.FileRef.Size": true, "Replies.Response.Files.FileRef.Type": true, "Replies.Response.Files.FileRef.Name": true, "Replies.Response.Files.FileRef.PreviewSHA256": true, "Replies.Response.Files.FileRef.Width": true, "Replies.Response.Files.FileRef.Height": true, "Replies.Response.Files.FileRef": true,
 	"Replies.Response.Files.URL": false, "Replies.Response.Files.Path": false,
-	"Replies.Response.Spot.Attachment": true, "Replies.Response.Spot.Block": true, "Replies.Response.Spot.Line": true, "Replies.Response.Spot.Side": true, "Replies.Response.Spot.X": true, "Replies.Response.Spot.Y": true, "Replies.Response.Spot.W": true, "Replies.Response.Spot.H": true, "Replies.Response.Spot.TimeMS": true, "Replies.Response.Spot.Quote": true,
+	"Replies.Response.Spot.Attachment": true, "Replies.Response.Spot.Block": true, "Replies.Response.Spot.Line": true, "Replies.Response.Spot.Side": true, "Replies.Response.Spot.File": true, "Replies.Response.Spot.X": true, "Replies.Response.Spot.Y": true, "Replies.Response.Spot.W": true, "Replies.Response.Spot.H": true, "Replies.Response.Spot.TimeMS": true, "Replies.Response.Spot.Quote": true,
 }
 
 // atEach calls fn with the name and the value of every field of the view,

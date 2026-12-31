@@ -85,6 +85,10 @@ export function parseSpot(v: unknown): Spot | null {
     if (v.side !== "old" && v.side !== "new") return null;
     s.side = v.side;
   }
+  if (v.file !== undefined) {
+    if (typeof v.file !== "string") return null;
+    s.file = v.file;
+  }
   for (const k of ["x", "y", "w", "h"] as const) {
     if (v[k] !== undefined) {
       if (!isFraction(v[k])) return null;

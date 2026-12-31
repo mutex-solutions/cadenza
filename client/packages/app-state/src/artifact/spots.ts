@@ -34,9 +34,9 @@ function slotsOf(data: unknown): Slot[] {
   return Array.isArray(slots) ? (slots as Slot[]).filter((s) => !!s?.name) : [];
 }
 
-/** Which place on its part a reply points at, e.g. "line 12" or "a spot"; nothing when it is the part as a whole. */
+/** Which place on its part a reply points at, e.g. "line 12", "line 1 of web/index.ts" or "a spot"; nothing when it is the part as a whole. */
 export function spotOnPart(spot: Spot): string {
-  if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""}`;
+  if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""}${spot.file ? ` of ${spot.file}` : ""}`;
   if (spot.time_ms !== undefined) return clock(spot.time_ms);
   if (spot.x !== undefined && spot.y !== undefined) return spot.w !== undefined && spot.h !== undefined ? "an area" : "a spot";
   if (spot.quote) return `“${shortened(spot.quote, 40)}”`;
@@ -52,7 +52,7 @@ export function describeSpot(spot: Spot, post?: SpotPost): string {
   const block = spot.block && isServerName(spot.block) ? "a block" : spot.block;
   const part = postParts(post).find((p) => p.key === key)?.label || block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
   const on = spotOnPart(spot);
-  return on ? `${on} ${spot.line === undefined ? "in" : "of"} ${part}` : part;
+  return on ? `${on} ${spot.line === undefined || spot.file ? "in" : "of"} ${part}` : part;
 }
 
 /**
