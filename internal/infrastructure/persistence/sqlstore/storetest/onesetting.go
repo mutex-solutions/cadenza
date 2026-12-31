@@ -2,6 +2,8 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -49,6 +51,7 @@ func testOneSetting(t *testing.T, s Store) {
 	if !st.Passkey || st.EmailLink || !st.Password || st.SSO.Name != "Acme" {
 		t.Fatalf("sign-in settings = %+v, sso %+v", st, st.SSO)
 	}
+	testOneSSOSetting(t, s, sg, admin)
 
 	n := notify.NewService(notify.Deps{Repo: s.Notify(), Clock: clock})
 	end := "06:00"
@@ -74,6 +77,32 @@ func testOneSetting(t *testing.T, s Store) {
 	got, err := n.ChangeSettings(ctx, owner, notifydomain.PreferencesChange{Shows: &everything, ShowsRev: &want.ShowsRev})
 	if !kernel.HasReason(err, kernel.ReasonStale) || got.Shows != nothing || got.ShowsRev != want.ShowsRev+1 {
 		t.Fatalf("a late choice to show more: %+v, %v", got, err)
+	}
+}
+
+// testOneSSOSetting: admins changing different parts of company SSO at the same
+// moment all get their way, and the client secret stays.
+func testOneSSOSetting(t *testing.T, s Store, sg *access.Signin, admin *accessdomain.Principal) {
+	t.Helper()
+	_, err := sg.ChangeSettings(ctx, admin, access.SigninSettingsChange{SSO: &access.SSOSettingsView{On: true, Name: "Acme",
+		Issuer: "https://id.acme.dev", ClientID: "c", ClientSecret: "s3cret", Domains: []string{"acme.dev", "acme.com"}, Group: "staff"}})
+	must(t, err)
+	name, domains, group, admins := "Acme SSO", []string{"acme.com"}, "", "admins"
+	parts := []access.SSOSettingsChange{{Name: &name}, {Domains: &domains}, {Group: &group}, {AdminGroup: &admins}}
+	errs := make([]error, len(parts))
+	concurrently(len(parts), func(i int) {
+		_, errs[i] = sg.ChangeSettings(ctx, admin, access.SigninSettingsChange{SSOChange: &parts[i]})
+	})
+	for _, err := range errs {
+		must(t, err)
+	}
+	raw, err := s.Access().SigninSettings(ctx)
+	must(t, err)
+	var stored access.Settings
+	must(t, json.Unmarshal(raw, &stored))
+	want := access.SSOSettings{On: true, Name: name, Issuer: "https://id.acme.dev", ClientID: "c", Secret: "s3cret", Domains: domains, AdminGroup: admins}
+	if !reflect.DeepEqual(stored.SSO, want) {
+		t.Fatalf("company SSO = %+v, want %+v", stored.SSO, want)
 	}
 }
 

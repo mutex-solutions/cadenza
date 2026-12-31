@@ -15,6 +15,7 @@ export type Feature =
   | "questions"
   | "agent-publishing"
   | "one-setting"
+  | "one-sso-setting"
   | "remove-received"
   | "send-once"
   /** Files with answers and comments that are sent together. */
