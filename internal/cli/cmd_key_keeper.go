@@ -152,7 +152,7 @@ func unknownProgram(err error) keyReply {
 		if unsure.Through {
 			return keyReply{Error: keyThrough, Script: unsure.Word}
 		}
-		return keyReply{Error: keyUnsure, Script: unsure.Word, By: unsure.By}
+		return keyReply{Error: keyUnsure, Script: unsure.Word, By: unsure.By, Why: unsure.Why}
 	}
 	var none *launch.NoFolderError
 	if errors.As(err, &none) {

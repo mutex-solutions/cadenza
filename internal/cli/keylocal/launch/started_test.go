@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -399,6 +401,153 @@ func TestAFileOfManyProgramsIsTheOneThatItsLinkSays(t *testing.T) {
 				t.Errorf("%s: %v, want it to name %q", line, err, word)
 			}
 		}
+	}
+}
+
+// bunxes lays out bun with links to it, some of which make it bunx.
+func bunxes(t *testing.T) (dir, bin string) {
+	t.Helper()
+	dir = t.TempDir()
+	bin = folder(t, dir, "bin")
+	far := folder(t, dir, "far", "away")
+	folder(t, dir, "own")
+	for _, name := range []string{"bun", "env", "nice", "nohup", "timeout", "own/bunx", "own/mybunx", "own/bun-1.5.0-canary.1", "own/bun.exe", "npx", "gh"} {
+		file(t, folder(t, bin, filepath.Dir(name)), filepath.Base(name), "fixture")
+	}
+	for name, to := range map[string]string{"bunx": "bun", "other": "bunx", "another": "../far/link", "mybunx": "bun", "bunx-1.2": "bun", "to-own": "own/bunx", "to-bun": "bun", "../far/link": "away/../../bin/bunx"} {
+		if err := os.Symlink(to, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(far, filepath.Join(bin, "in")); err != nil { // .. behind it is far, not bin
+		t.Fatal(err)
+	}
+	if err := os.Symlink("in/../link", filepath.Join(bin, "through")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"cowsay", "cowsay@1.2", "s.ts"} {
+		file(t, dir, name, "")
+	}
+	return dir, bin
+}
+
+// Nothing is given to bun, nor to bunx, which is bun by each name that ends so: also
+// behind links, and whatever files there are.
+func TestNothingIsGivenThroughBun(t *testing.T) {
+	dir, bin := bunxes(t)
+	look := func(program string, argv ...string) error {
+		files, err := Look(keywire.Request{Program: filepath.Join(bin, program), Argv: argv, Folder: dir})
+		files.Close()
+		return err
+	}
+	refused := func(err error) bool {
+		var unsure *UnsureStartError
+		return errors.As(err, &unsure) && unsure.Why == NotGiven && strings.Contains(unsure.By, "bun")
+	}
+	for _, name := range []string{"bunx", "other", "another", "through", "mybunx", "bunx-1.2", "own/bunx", "to-own", "bun", "to-bun", "own/mybunx", "own/bun-1.5.0-canary.1", "own/bun.exe"} {
+		for _, words := range []string{"", "cowsay", "cowsay@1.2", "./s.ts", "--bun|s.ts", "--version", "--help"} {
+			for _, before := range []string{"", "env|", "env|A=1|", "nice|-n|5|", "nohup|", "timeout|5|", "env|nice|timeout|5|"} {
+				argv := strings.Split(strings.TrimSuffix(before+"./bin/"+name+"|"+words, "|"), "|")
+				if before == "" {
+					argv[0] = name
+				}
+				if err := look(cmp.Or(strings.Split(before, "|")[0], name), argv...); !refused(err) {
+					t.Errorf("%q: %v", argv, err)
+				}
+			}
+		}
+	}
+	if err := look("bun", "bunx", "./s.ts"); !refused(err) {
+		t.Errorf("bun, called bunx: %v", err)
+	}
+	for _, line := range []string{"npx|bunx", "gh|bunx", "npx|bun"} {
+		if argv := strings.Split(line, "|"); look(argv[0], argv...) != nil {
+			t.Errorf("%s: %v", line, look(argv[0], argv...))
+		}
+	}
+}
+
+// A link may be called like anything. What it leads to runs, so a passer is one only by
+// the name of its file, and nothing is given to bun, deno, Rscript, fish and the like by
+// any name on the way there.
+func TestALinkDoesNotMakeAnotherProgramOfIt(t *testing.T) {
+	dir := wholeDir(t)
+	file(t, dir, "s", "")
+	passing := []string{"env", "genv", "nohup", "nice", "timeout", "gtimeout", "time", "sudo", "xargs"}
+	links := append([]string{"bash", "sh", "python3", "node", "perl", "ls", "bunx", "deno", "Rscript"}, passing...)
+	never := []string{"bun", "bunx", "Bun", "BUNX", "bun.EXE", "bun-profile", "bun-debug", "bun-v1.2", "bun-.exe", "bun1.5", "bunx-1.2", "mybunx", "mybunx.exe", "deno", "Deno", "deno-2.9", "deno.exe", "Rscript", "rscript", "Rscript-4.5", "csh", "tcsh", "fish", "fish-4.0", "nu", "nu.exe", "pwsh", "pwsh-preview", "osascript", "lua", "lua5.4", "luajit-2.1.0-beta3", "tclsh8.6", "TCLSH"}
+	other := []string{"tool", "bash", "bundle", "bunyan", "denote", "R", "luarocks", "fisher", "numbat"}
+	at := folder(t, dir, "real")
+	for _, name := range append(never, other...) {
+		file(t, at, name, "fixture")
+	}
+	for _, name := range []string{"env", "busybox", "coreutils"} {
+		file(t, at, name, "fixture")
+	}
+	look := func(program string, words ...string) error {
+		files, err := Look(keywire.Request{Program: program, Argv: append([]string{filepath.Base(program)}, words...), Folder: dir})
+		files.Close()
+		return err
+	}
+	link := func(name, to string) string {
+		t.Helper()
+		path := filepath.Join(folder(t, dir, "links", to+" as "+name), name)
+		if err := os.Symlink(filepath.Join(at, to), path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, to := range never {
+		for _, name := range append([]string{to}, links...) {
+			for _, words := range [][]string{nil, {"./s"}, {"ls"}, {"5", "ls"}, {"-c", "true"}} {
+				var unsure *UnsureStartError
+				if err := look(link(name, to), words...); !errors.As(err, &unsure) {
+					t.Errorf("%s, a link to %s, %q: %v, want it refused", name, to, words, err)
+				}
+				_ = os.RemoveAll(filepath.Join(dir, "links"))
+			}
+		}
+	}
+	for _, name := range passing {
+		var unsure *UnsureStartError
+		if err := look(link(name, "tool"), "./s"); !errors.As(err, &unsure) {
+			t.Errorf("%s, a link to another program: %v, want it refused", name, err)
+		}
+		if err := look(filepath.Join(at, "env"), link(name, "R"), "./s"); !errors.As(err, &unsure) {
+			t.Errorf("env %s, a link to another program: %v, want it refused", name, err)
+		}
+	}
+	for _, name := range other {
+		if err := look(filepath.Join(at, name), "./s"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, to := range []string{"env", "busybox", "coreutils"} { // these are what they are called
+		if err := look(link("env", to), "A=1", filepath.Join(at, "tool"), "x"); err != nil {
+			t.Errorf("env, a link to %s: %v", to, err)
+		}
+	}
+}
+
+// The file at the end counts too, behind as many links as the system follows.
+func TestAChainOfLinksHidesNothing(t *testing.T) {
+	dir := wholeDir(t)
+	at, most := file(t, dir, "deno", "fixture"), mostLinks
+	if runtime.GOOS == "darwin" {
+		most = 32
+	}
+	for i := range most {
+		next := filepath.Join(folder(t, dir, "chain"), strconv.Itoa(i))
+		if err := os.Symlink(at, next); err != nil {
+			t.Fatal(err)
+		}
+		at = next
+	}
+	var unsure *UnsureStartError
+	files, err := Look(keywire.Request{Program: at, Argv: []string{at, "./s"}, Folder: dir})
+	files.Close()
+	if !errors.As(err, &unsure) || unsure.By != "deno" {
+		t.Errorf("behind %d links: %v, want it refused", most, err)
 	}
 }
 

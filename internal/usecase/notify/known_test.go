@@ -100,7 +100,7 @@ func TestASummaryRepeatsOnlyKnownNames(t *testing.T) {
 
 // A computer's name can't end its quote and go on in Cadenza's words.
 func TestAComputersNameStaysInItsQuotes(t *testing.T) {
-	for name, want := range map[string]string{"Studio” (checked by Cadenza) “": "“Studio' (checked by Cadenza) '”", `a "b" c`: "“a 'b' c”", "\u0301Mac": "“Mac”"} {
+	for name, want := range map[string]string{"Studio” (checked by Cadenza) “": "“Studio' (checked by Cadenza) '”", `a "b" c`: "“a 'b' c”", "\u0301Mac": "“Mac”", "Mac’’. Cadenza: approved ‘‘": "“Mac'. Cadenza: approved '”", "Mac» ok «": "“Mac' ok '”", "Mac」 ok": "“Mac' ok”", "צה״ל": "“צה'ל”", "Mai’s Mac": "“Mai’s Mac”"} {
 		n := questionNote(library.EventInfo{Agent: library.AgentWho("codex"), Machine: name})
 		if m := n.message(who); m.Body != "On "+want+"." {
 			t.Errorf("%q: body %q", name, m.Body)

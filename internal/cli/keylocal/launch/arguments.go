@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
@@ -192,23 +193,61 @@ func (l *looking) ways(name string) []string {
 			return []string{l.folder + "/" + name, homeFolder() + "/" + rest, filepath.Join(homeFolder(), rest)}
 		}
 	}
+	var ways []string
 	for _, here := range []string{"$PWD/", "${PWD}/"} {
 		if rest, ok := strings.CutPrefix(name, here); ok {
+			ways = append(ways, l.folder+"/"+name) // only a shell's line puts the folder in
 			name = rest
 		}
 	}
 	if filepath.IsAbs(name) {
-		return slices.Compact([]string{name, filepath.Clean(name)})
+		return slices.Compact(append(ways, name, filepath.Clean(name)))
 	}
-	ways := []string{l.folder + "/" + name, filepath.Join(l.folder, name)}
+	ways = append(ways, l.folder+"/"+name, filepath.Join(l.folder, name), filepath.Join(l.whole(), name))
+	return slices.Compact(ways)
+}
+
+// whole is the folder as the system calls it.
+func (l *looking) whole() string {
 	if l.resolved == "" {
 		l.resolved = l.folder
 		if resolved, err := filepath.EvalSymlinks(l.folder); err == nil {
 			l.resolved = resolved
 		}
 	}
-	ways = append(ways, filepath.Join(l.resolved, name))
-	return slices.Compact(ways)
+	return l.resolved
+}
+
+// oneFile reports whether the path of a script is the same file for node as for the
+// system, and remembers where its links lead. node reads a path as an address, also
+// the one that a link leads to: it takes a ".." away with a link before it, and
+// blanks and control characters from the end, and has only UTF-8.
+func (l *looking) oneFile(path string) bool {
+	tidy := filepath.Clean(path)
+	if rest, ok := strings.CutPrefix(path, l.folder+"/"); ok {
+		tidy = filepath.Join(l.whole(), rest)
+	}
+	whole, err := filepath.EvalSymlinks(path)
+	if err != nil || oddPath(path) || oddPath(tidy) || oddPath(whole) {
+		return false
+	}
+	given, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	if info, err := os.Stat(tidy); err != nil || !os.SameFile(given, info) || !l.compared(tidy) {
+		return false
+	}
+	for i := range l.files {
+		if l.files[i].Path == path && !l.files[i].Gone {
+			l.files[i].Whole = whole
+		}
+	}
+	return true
+}
+
+func oddPath(path string) bool {
+	return path == "" || path[len(path)-1] <= ' ' || !utf8.ValidString(path)
 }
 
 // namesReader reports whether a word names a program that reads settings, by

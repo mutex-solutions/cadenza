@@ -20,10 +20,13 @@ import (
 // the home, and among those may be other programs to start. Interpreters count
 // too: what they run may do the same.
 var readers = regexp.MustCompile(`^(?:` + strings.Join([]string{
-	`sh|bash|dash|ash|zsh|ksh|mksh|csh|tcsh|fish|nu|pwsh|python|pypy|perl|ruby|irb|node|nodejs|deno|bun|bunx|php|lua|luajit|java|R|Rscript|tclsh|osascript|env|make|gmake|just|awk|gawk`,
+	`sh|bash|dash|ash|zsh|ksh|mksh|csh|tcsh|fish|nu|pwsh|pythonw?|pypy|perl|ruby|irb|node|nodejs|deno|bun|bunx|php|lua|luajit|java|R|Rscript|tclsh|osascript|env|make|gmake|just|awk|gawk`,
 	`git|gh|glab|hub|svn|hg|ssh|scp|sftp|rsync|curl|wget|npm|npx|pnpm|pnpx|yarn|corepack|pip|pipx|uv|uvx|poetry|gem|bundle|composer|cargo|rustc|go|mvn|gradle`,
 	`psql|pg_dump|pg_restore|mysql|mysqldump|mariadb|sqlite3|redis-cli|mongosh|aws|az|gcloud|gsutil|kubectl|helm|docker|podman|buildah|skopeo|terraform|tofu|ansible|ansible-playbook|rclone|gpg|openssl`,
-}, "|") + `)[-0-9.]*$`)
+}, "|") + `)(?:[-.]*\d.*|[-.]*)$`)
+
+// anyCase is readers without upper and lower case, for the files of a Mac.
+var anyCase = regexp.MustCompile(`(?i)` + readers.String())
 
 // readSettings reports whether what the plan starts reads such settings. They
 // are remembered then, also those that aren't there.
@@ -58,8 +61,12 @@ func (l *looking) setting(name, above string) {
 }
 
 func readsSettings(path string) bool {
+	reads := func(path string) bool {
+		name := filepath.Base(path)
+		return readers.MatchString(name) || foldNames && anyCase.MatchString(name)
+	}
 	whole, err := filepath.EvalSymlinks(path)
-	return readers.MatchString(filepath.Base(path)) || err == nil && readers.MatchString(filepath.Base(whole))
+	return reads(path) || err == nil && reads(whole)
 }
 
 // folderSettings are such files in a folder, or in the nearest one above it that
@@ -68,7 +75,7 @@ func readsSettings(path string) bool {
 var (
 	folderSettings = []string{
 		gitFile, ".git/commondir", ".git/config", ".git/config.worktree", ".hg/hgrc", ".npmrc", "package.json", ".yarnrc", ".yarnrc.yml",
-		"GNUmakefile", "makefile", "Makefile", "justfile",
+		"GNUmakefile", "makefile", "Makefile", "justfile", "bunfig.toml", "deno.json", "deno.jsonc",
 	}
 	homeSettings = []string{
 		".gitconfig", ".config/git/config", ".hgrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".curlrc", ".wgetrc", ".psqlrc", ".ssh/config", ".subversion/config",

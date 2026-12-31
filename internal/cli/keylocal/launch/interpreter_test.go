@@ -25,12 +25,12 @@ func lookedAt(t *testing.T, program, dir string) error {
 // Only these options may stand in a first line: none of them changes what runs.
 func TestAFirstLineMayCarryAFewOptionsOnly(t *testing.T) {
 	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	allowed := map[string]string{"python": "uEIBOsP", "python3": "uEIBOsP", "python3.14": "uEIBOsP", "python3.14.1": "uEIBOsP", "perl": "wT", "perl5.42": "wT", "perl5.42.0": "wT"}
+	allowed := map[string]string{"python": "uEIBOsP", "python3": "uEIBOsP", "python3.14": "uEIBOsP", "python3.14.1": "uEIBOsP", "pythonw": "uEIBOsP", "pythonw3.14": "uEIBOsP", "perl": "wT", "perl5.42": "wT", "perl5.42.0": "wT"}
 	for _, name := range []string{"sh", "bash", "dash", "ash", "ksh", "zsh"} {
 		allowed[name] = "eux"
 	}
-	allowed["bash"] = "euxp"
-	for _, name := range []string{"node", "ruby", "awk", "gawk", "sed", "make", "php", "fish", "csh", "mksh", "bash5", "sh.real", "python3.", "pythonw", "own-sh", "nft"} {
+	allowed["bash"] = "Eeuxp"
+	for _, name := range []string{"node", "ruby", "awk", "gawk", "sed", "make", "php", "fish", "csh", "mksh", "bash5", "sh.real", "python3.", "own-sh", "nft"} {
 		allowed[name] = ""
 	}
 	for name, may := range allowed {
@@ -64,21 +64,28 @@ func TestAFirstLineMayCarryAFewOptionsOnly(t *testing.T) {
 func TestTheScriptThatIsLookedAtIsTheOneThatRuns(t *testing.T) {
 	const shell, python = "echo looked\n", "print('looked')\n"
 	for _, c := range []struct{ name, letters, body string }{
-		{"sh", "eux", shell}, {"bash", "euxp", shell}, {"dash", "eux", shell}, {"ash", "eux", shell}, {"ksh", "eux", shell}, {"zsh", "eux", shell},
+		{"sh", "eux", shell}, {"bash", "Eeuxp", shell}, {"dash", "eux", shell}, {"ash", "eux", shell}, {"ksh", "eux", shell}, {"zsh", "eux", shell},
 		{"python", "uEIBOsP", python}, {"python3", "uEIBOsP", python}, {"perl", "wT", "print \"looked\\n\";\n"},
 		{"node", "", "console.log('looked')\n"}, {"ruby", "", "puts 'looked'\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			installed, err := exec.LookPath(c.name)
-			if err != nil {
-				t.Skipf("no %s in the PATH here: it wasn't tried", c.name)
-			}
-			if head, _ := os.ReadFile(installed); strings.HasPrefix(string(head), "#!") {
-				t.Skipf("%s is a script that looks for %s, as pyenv and rbenv put there: it wasn't tried", installed, c.name)
-			}
-			runsItself(t, installed, c.letters, c.body)
+			runsItself(t, realOne(t, c.name), c.letters, c.body)
 		})
 	}
+}
+
+// realOne is an interpreter of this computer. The test is skipped where there is
+// none, or only a script that looks for one, as pyenv and rbenv put there.
+func realOne(t *testing.T, name string) string {
+	t.Helper()
+	installed, err := exec.LookPath(name)
+	if err != nil {
+		t.Skipf("no %s in the PATH here: it wasn't tried", name)
+	}
+	if head, _ := os.ReadFile(installed); strings.HasPrefix(string(head), "#!") {
+		t.Skipf("%s is a script that looks for %s: it wasn't tried", installed, name)
+	}
+	return installed
 }
 
 // runsItself tries every letter as an option of an interpreter. Only these may
@@ -289,18 +296,11 @@ func TestPerlStartsWhatTheFirstLineNames(t *testing.T) {
 			files.Close()
 		}
 	}
-	file(t, dir, "script", "#!/bin/sh -c\n")
-	for _, words := range [][]string{{"-e", "1", "script"}, {"-lane", "1", "script"}} { // the script is only read
-		looked(t, keywire.Request{Program: perl, Argv: append([]string{"perl"}, words...), Folder: dir})
-	}
 }
 
 // The real perl agrees with perlsLine about which first lines start another program.
 func TestPerlsLineIsWhatPerlReads(t *testing.T) {
-	perl, err := exec.LookPath("perl")
-	if err != nil {
-		t.Skip("no perl in the PATH here: it wasn't tried")
-	}
+	perl := realOne(t, "perl")
 	dir := wholeDir(t)
 	other := file(t, dir, "other", "#!/bin/sh\necho other\n")
 	for _, first := range []string{"#!" + other, " \t#!" + other, ":#!" + other, " :#!" + other, "\xef\xbb\xbf#!" + other, "\xef\xbb\xbf #!" + other, "#!" + other + " # perl", "# " + other, ""} {
