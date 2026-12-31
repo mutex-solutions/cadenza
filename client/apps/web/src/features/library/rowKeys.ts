@@ -41,7 +41,6 @@ export function rowKeys({ list, rows, tabbable, base, starred, services }: RowKe
     if (again !== row) focusBack(list, again.id);
   };
   const inList = () => !!list?.contains(document.activeElement);
-  const at = () => rows.findIndex((r) => r.id === tabbable);
   // Moving goes by the rows the list shows, so a draft (a row that is no artifact) is reached like any other.
   const go = (to: (at: number, last: number) => number) => {
     const shown = [...(list?.querySelectorAll<HTMLElement>("a.row") ?? [])];
@@ -51,7 +50,10 @@ export function rowKeys({ list, rows, tabbable, base, starred, services }: RowKe
     shown[Math.max(0, Math.min(shown.length - 1, to(from, shown.length - 1)))]?.focus();
   };
   const onRow = (f: (row: LibraryItem) => boolean | void) => () => {
-    const row = inList() ? rows[at()] : undefined;
+    if (!inList()) return false;
+    // A draft can have focus while the last artifact still takes Tab.
+    const id = document.activeElement?.closest("li")?.querySelector<HTMLElement>("[data-row]")?.dataset.row;
+    const row = id && rows.find((r) => r.id === id);
     return row ? f(row) : false;
   };
 

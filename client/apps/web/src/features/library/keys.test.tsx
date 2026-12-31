@@ -94,6 +94,7 @@ describe("the library from the keyboard", () => {
     press("g");
     press("g");
     expect(document.activeElement).toBe(draft);
+    for (const key of [".", "s", "S", "y"]) expect(press(key), key).toBe(false);
     press("j");
     expect(at()).toBe("t1");
     press("k");
