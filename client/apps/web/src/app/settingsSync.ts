@@ -377,7 +377,8 @@ async function localValues(client: Client, via: Client, of = CATEGORIES.filter(w
  */
 export function startSettingsSync(client: Client, sources: SyncSources): () => void {
   let reachable = syncClient(client, sources);
-  if (!current(session) || (!session.answers && !session.prepare)) session = resume();
+  // A page that is turning sync on already goes on with its session. A choice kept without its person gets one here.
+  if (!current(session) || (choice.joined && !session.owner && !waits(session))) session = resume();
   let person = owner();
   before = appearanceValues();
   notesBefore = noteValues();
