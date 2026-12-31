@@ -232,7 +232,7 @@ describe("/admin", () => {
     renderWith(<AdminPage params={{ "*": "signin" }} />, services);
     await screen.findByText("Allowed sign-in methods");
     await screen.findByRole("switch", { name: "Password" });
-    expect(screen.getByText(label)).toBeTruthy();
+    expect(await screen.findByText(label)).toBeTruthy();
     expect(await screen.findByText(reason)).toBeTruthy();
     expect(
       screen.getByText(
