@@ -172,11 +172,10 @@ describe("mergeNote", () => {
     const base = note("t", "", [file("a.png", "1"), file("b.png", "1"), file("c.png", "1")]);
     const mine = note("t", "", [file("a.png", "mine"), file("c.png", "mine")]);
     const theirs = note("t", "", [file("b.png", "theirs"), file("c.png", "theirs")]);
-    expect(mergeNote(base, mine, theirs).text.files.map((f) => `${f.name} ${f.sha256}`)).toEqual([
-      "a.png mine",
-      "c.png mine",
-      "b.png theirs",
-    ]);
+    const { text, clashes } = mergeNote(base, mine, theirs);
+    expect(text.files.map((f) => `${f.name} ${f.sha256}`)).toEqual(["a.png mine", "c.png mine", "b.png theirs"]);
+    // Only c.png was changed by both.
+    expect(clashes).toBe(1);
   });
 
   it("takes their newer file when I left it alone", () => {

@@ -1,5 +1,6 @@
 // The owner's note goes into a live draft first. Leaving the editor asks the server to keep that draft as a version.
 import type { Client } from "@cadenza/app-transport";
+import type { FileRef } from "@cadenza/app-transport/api";
 import { sameText, type DraftText } from "./draftTexts.ts";
 import type { NoteHoldState } from "./noteHoldState.ts";
 
@@ -54,9 +55,10 @@ function sumOf(all: string): string {
   return `${all.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
 }
 
+const sumOfRest = ({ title, files }: DraftText): string => sumOf(JSON.stringify([title.normalize(), files.map((f) => [f.sha256, f.name])]));
+
 /** A mark of a text: one of its body, and one of its title and files. */
-const markOf = ({ title, body, files }: DraftText): string =>
-  `${sumOf(body)}/${sumOf(JSON.stringify([title.normalize(), files.map((f) => [f.sha256, f.name])]))}`;
+const markOf = (text: DraftText): string => `${sumOf(text.body)}/${sumOfRest(text)}`;
 
 /** Whether `theirs` is one of the texts that went out without an answer. */
 export function wasTried({ unanswered, unansweredFirst, tried }: Tries, theirs: DraftText): boolean {
@@ -68,6 +70,13 @@ export const triedBody = ({ tried }: Tries, body: string): boolean => {
   const mark = tried?.length ? `${sumOf(body)}/` : undefined;
   return !!mark && !!tried?.some((m) => m.startsWith(mark));
 };
+
+/** The files of those texts. One known only by a mark counts when `theirs` has its title and just its files. */
+export function triedFiles({ unanswered, unansweredFirst, tried }: Tries, theirs: DraftText): FileRef[] {
+  const mark = `/${sumOfRest(theirs)}`;
+  const known = [unanswered, unansweredFirst, tried?.some((m) => m.endsWith(mark)) ? theirs : undefined];
+  return known.flatMap((t) => t?.files ?? []);
+}
 
 /** The same tries with a mark of `text`, when none of them is it. */
 function marked(tries: Tries, text: DraftText): Tries {
