@@ -57,6 +57,7 @@ export default defineConfig({
               "many-pictures.spec.ts",
               "pictures-press.spec.ts",
               "same-picture.spec.ts",
+              "offline-drawing.spec.ts",
               "offline-start.spec.ts",
               "row-keys.spec.ts",
               "row-press.spec.ts",
