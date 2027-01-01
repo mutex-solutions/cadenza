@@ -38,9 +38,10 @@ export type Screen =
   | { name: "welcome" }
   /**
    * A canvas on one source: new, a draft of a new one, or a published one. `source` is "phone" for a note that
-   * lives on this phone only; `note` names a note's file on this phone.
+   * lives on this phone only; `note` names a note's file on this phone. unsaved: the text the
+   * draft's page kept on this phone is opened again.
    */
-  | { name: "canvas"; source: string; id?: string; draft?: string; note?: string };
+  | { name: "canvas"; source: string; id?: string; draft?: string; note?: string; unsaved?: true };
 
 export type NavAction =
   | { type: "push"; screen: Screen }

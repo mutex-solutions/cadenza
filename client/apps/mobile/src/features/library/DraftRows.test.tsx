@@ -293,9 +293,12 @@ describe("DraftRows", () => {
       expect(screen.queryByText("Plan")).toBeNull();
       expect(screen.getByRole("button", { name: "Plan, longer, draft, not published, only on this phone, not saved yet" })).toBeTruthy();
       await fireEvent.press(screen.getByTestId("draft-unsaved"));
-      expect(shell.nav).toHaveBeenLastCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id } });
+      expect(shell.nav).toHaveBeenLastCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, unsaved: true } });
       await fireEvent.press(screen.getByTestId("draft-d1"));
-      expect(shell.nav).toHaveBeenLastCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, draft: "d1" } });
+      expect(shell.nav).toHaveBeenLastCalledWith({
+        type: "push",
+        screen: { name: "canvas", source: HOME.id, draft: "d1", unsaved: true },
+      });
       expect(screenReaderProblems()).toEqual([]);
     });
 

@@ -13,6 +13,7 @@ import { endOnServer, removals, type SourceHooks } from "./leaveSource";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
 import { useMovedSources } from "./useMovedSources";
+import { useNotesHeard } from "./useNotesHeard";
 import { useOwedNotifySettings } from "./useOwedNotifySettings";
 import { useSourceModes, type SourceAbout } from "./useSourceModes";
 
@@ -65,6 +66,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
+  useNotesHeard(conns, store);
   const about = useSourceModes(list, conns, library, store);
 
   useFollowChanges(conns, library, filterRef.current);
