@@ -115,6 +115,10 @@ export function whenHeard(client: object, hears: Hears): () => void {
   return () => void all.delete(hears);
 }
 
+/** Calls hears each time the server says what it can do, with whether it names the feature. Returns how to stop. */
+export const whenHas = (client: object, feature: Feature, hears: (has: boolean) => void) =>
+  whenHeard(client, (features) => features && hears(features.includes(feature)));
+
 /**
  * Whether the server names the feature. Throws when it can't be asked: for what is only safe once that is known.
  * again: an earlier yes doesn't count, for the server may have been replaced by an older one since.

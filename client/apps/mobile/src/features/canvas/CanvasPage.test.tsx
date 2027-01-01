@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { DraftHold } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { createClient } from "@cadenza/app-transport";
 import { fakeSync } from "../../test/artifact";
+import { notesFeatureKey } from "../../lib/storeKeys";
 import { noteMocks } from "../../test/noteMocks";
 import { notePage } from "../../test/notePage";
 import { aSource, shellOf } from "../../test/shellSources";
 import { CanvasPage } from "./CanvasPage";
-import { unsavedCanvases } from "./unsavedCanvases";
+import { forgetUnsavedCanvases, unsavedCanvases } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 
 type Mocks = typeof import("../../test/noteMocks");
@@ -91,5 +93,47 @@ describe("CanvasPage", () => {
     await waitFor(() => expect(notePage.text).toBe("Trip\npack"));
     expect(await screen.findByText(/older than 0.3.7/)).toBeTruthy();
     expect(s.server.saves()).toEqual([]);
+  });
+
+  describe("with text of the old page that was never sent, on a source since known to have notes", () => {
+    const TRIP = { title: "Trip", body: "pack a hat", files: [] };
+    const waits = (s: ReturnType<typeof setup>, key: string, draft?: string) => {
+      noteMocks.flags.set(notesFeatureKey(HOME.id), "1");
+      const hold = new DraftHold(s.shell.sources.conns[HOME.id]!.client!, undefined, (n) => new Uint8Array(n));
+      unsavedCanvases.keep(unsavedCanvases.owner(HOME.id), key, { content: TRIP, error: undefined, hold });
+      return { source: HOME.id, draftId: draft, unsaved: true };
+    };
+    afterEach(() => forgetUnsavedCanvases(HOME.id));
+
+    it.each([
+      ["new", undefined],
+      ["d:d1", "d1"],
+    ])("shows that text when its row is opened (%s)", async (key, draft) => {
+      const s = setup("unreachable");
+      const at = waits(s, key, draft);
+      const view = await render(<CanvasPage {...at} />, { wrapper: s.Wrapper });
+      expect((await screen.findByTestId("canvas-body")).props.value).toBe(TRIP.body);
+      // Drawn again, it is still the same page.
+      await view.rerender(<CanvasPage {...at} />);
+      expect(screen.getByTestId("canvas-body").props.value).toBe(TRIP.body);
+    });
+
+    it("shows that text when its published canvas is edited again, and another canvas as a note", async () => {
+      const s = setup("unreachable");
+      waits(s, "a:t1");
+      const view = await render(<CanvasPage source={HOME.id} artifactId="t1" />, { wrapper: s.Wrapper });
+      expect((await screen.findByTestId("canvas-body")).props.value).toBe(TRIP.body);
+      await view.rerender(<CanvasPage source={HOME.id} artifactId="t2" />);
+      expect(await screen.findByTestId("note-status")).toBeTruthy();
+      expect(screen.queryByTestId("canvas-body")).toBeNull();
+    });
+
+    it("New note is a note of its own, and leaves that text where it is", async () => {
+      const s = setup("unreachable");
+      waits(s, "new");
+      await render(<CanvasPage source={HOME.id} />, { wrapper: s.Wrapper });
+      expect(await screen.findByTestId("note-status")).toBeTruthy();
+      expect(unsavedCanvases.count(HOME.id)).toBe(1);
+    });
   });
 });

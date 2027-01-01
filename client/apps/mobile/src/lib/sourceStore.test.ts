@@ -8,6 +8,7 @@ import {
   staysHere,
   tokenKey,
   accountKey,
+  notesFeatureKey,
   notifySettingsKey,
   shareDestKey,
   signInKey,
@@ -175,6 +176,23 @@ describe("who signs in to a source", () => {
     mem.data.set(syncNewCopiesKey("home"), "1");
     expect(await store.signedInAs("home", "ana", true)).toBe(true);
     expect(mem.data.has(syncNewCopiesKey("home"))).toBe(false);
+  });
+
+  it("forgets whether the server has notes with a sign-out and for someone else, not with a sign-in that ran out", async () => {
+    const { mem, store } = setup();
+    const kept = () => mem.data.has(notesFeatureKey("home"));
+    await store.signedInAs("home", "ana", false);
+    mem.data.set(notesFeatureKey("home"), "1");
+    mem.data.set(notesFeatureKey("work"), "1");
+    await store.signOut("home", true);
+    await store.signedInAs("home", "ana", true);
+    expect(kept()).toBe(true);
+    await store.signedInAs("home", "ben", true);
+    expect(kept()).toBe(false);
+    mem.data.set(notesFeatureKey("home"), "1");
+    await store.signOut("home");
+    expect(kept()).toBe(false);
+    expect(mem.data.has(notesFeatureKey("work"))).toBe(true);
   });
 
   it("says when a person signed out, until told to stop", async () => {

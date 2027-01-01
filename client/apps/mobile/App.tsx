@@ -355,7 +355,7 @@ function TopScreen(props: ScreensProps & { top: Screen; uploads: ReturnType<type
         </SourceScope>,
       );
     case "canvas":
-      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} noteKey={top.note} />;
+      return <CanvasPage source={top.source} artifactId={top.id} draftId={top.draft} noteKey={top.note} unsaved={top.unsaved} />;
     case "welcome":
       return (
         <SignInScreen
