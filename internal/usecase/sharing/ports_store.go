@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -281,6 +282,10 @@ type PeopleRepo interface {
 	LockHandles(ctx context.Context) error
 	// HasAccount reports whether owner's account is still there.
 	HasAccount(ctx context.Context, owner kernel.OwnerID) (bool, error)
+	// GetAccountByEmail finds an account by its confirmed address, and
+	// InviteStopped whether an address is on the list of stopped ones.
+	GetAccountByEmail(ctx context.Context, email string) (*account.Account, error)
+	account.StopReader
 	// HandleInUse reports whether another account than except has handle,
 	// live or kept, or one that looks like it.
 	HandleInUse(ctx context.Context, handle string, except kernel.OwnerID) (bool, error)

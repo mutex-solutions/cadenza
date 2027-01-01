@@ -15,7 +15,7 @@ afterEach(() => void (document.cookie = `${NAME}=; path=/; max-age=0`));
 it("takes a source's files only from where it says they are", async () => {
   let url = "https://files.example/x";
   const f = fakeFetch({
-    "GET /api/v1/files/ab": () => ({ body: { url, expires: 0 } }),
+    "GET /api/v1/files/ab": () => ({ body: { url, expires: 0, expires_in: 600 } }),
     "GET /api/v1/version": () => ({ body: { features: [], links_at: { files: ["https://files.example"], pages: [AT] } } }),
   });
   const client = createClient({ baseUrl: AT, fetch: (u, init) => f.fetch(String(u).replace(AT, ""), init) });
@@ -34,7 +34,12 @@ it("takes a source's files only from where it says they are", async () => {
   );
   expect(await inside?.resolveFile("ab")).toBe(url);
   expect(document.cookie).toContain("https://files.example");
+  // A new link goes the same way, past the one that is remembered.
+  url = "https://files.example/new";
+  expect(await inside?.resolveFile("ab")).toBe("https://files.example/x");
+  expect(await inside?.newLink?.("ab")).toBe(url);
   url = "https://other.example/x";
-  await expect(inside?.resolveFile("ab")).rejects.toThrow("Couldn't get the file");
+  await expect(inside?.newLink?.("ab")).rejects.toThrow("Couldn't get the file");
+  await expect(inside?.resolveFile("ab", "other name")).rejects.toThrow("Couldn't get the file");
   expect(document.cookie).not.toContain("other.example");
 });

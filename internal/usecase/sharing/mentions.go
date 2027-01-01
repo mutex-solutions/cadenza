@@ -291,7 +291,7 @@ func (s *Service) inviteMention(ctx context.Context, r Repo, rec *recorder, w *m
 		return err
 	}
 	if shown && !w.previous.CreatedAt.After(now.Add(-mailAgain)) {
-		w.sent.mail, err = s.givenMail(ctx, r, from, g, "")
+		w.sent.mail, err = s.givenMail(ctx, r, from, g, standsAs(&row, w.previous.asLink(), now))
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { PICTURES } from "@cadenza/strings";
 import { h, openLink, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
+import { keepTrying, linkOf, missingNote } from "./try-again.ts";
 import { loadInPage } from "./lazy.ts";
 import { opensPicture, opensVideo } from "./opener.ts";
 import { connectPage, onePage, sendPage } from "./page-port.ts";
@@ -11,28 +12,24 @@ import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
 import type { Ctx, InPage } from "./types.ts";
 
-/** Resolves a file's signed URL once it's near the screen; shows "unavailable" if that fails. */
-function resolveWhenVisible(ctx: Ctx, el: HTMLElement, f: FileRef, what: string, use: (url: string) => void | Promise<void>): void {
-  whenVisible(ctx, el, () => {
-    ctx.opts
-      .resolveFile(f.sha256, f.name)
-      .then(use)
-      .catch(() => unavailable(ctx, el, what));
-  });
-}
-
-function unavailable(ctx: Ctx, el: HTMLElement, what: string): void {
-  el.replaceChildren(
-    viewerNote(ctx.doc, `Can't load this ${what === "PDF" ? what : what.toLowerCase()} right now. Try again later.`, "cz-unavailable"),
-  );
-}
-
 export function isFileRef(v: unknown): v is FileRef {
   return typeof v === "object" && v !== null && typeof (v as FileRef).sha256 === "string";
 }
 
 /** A picture's file; a drawing also has its words, and can say what is joined in it. */
 type PictureFile = FileRef & { drawingAlt?: string; joins?: () => Promise<string> };
+
+/** Puts the full picture in the place of its preview once it has loaded. broken: it can't be drawn, and nor can the preview. */
+function swapOnceLoaded(ctx: Ctx, img: HTMLImageElement, url: string, broken: () => void): void {
+  const pre = new (ctx.doc.defaultView?.Image ?? Image)();
+  pre.onload = () => {
+    img.src = url;
+  };
+  pre.onerror = () => {
+    if (!img.naturalWidth) broken();
+  };
+  pre.src = url;
+}
 
 /** An image, preview first when there is one; a tap opens it over the page, or its link where the host has no place for that. One that can't be drawn shows as its file. */
 export function image(ctx: Ctx, f: PictureFile, alt: string): HTMLElement {
@@ -69,11 +66,12 @@ export function image(ctx: Ctx, f: PictureFile, alt: string): HTMLElement {
   } else img.addEventListener("click", open);
   whenVisible(ctx, area, () => {
     opener?.prepare();
+    const missing = missingNote(ctx, area, [img], f, "image");
     // A drawing says itself what is wrong with it: the file store did answer.
-    const fail = (e?: unknown) =>
+    const fail = (e: unknown, again: () => void) =>
       e instanceof Error && e.name === "DrawingError"
         ? area.replaceChildren(viewerNote(ctx.doc, e.message, "cz-unavailable"))
-        : unavailable(ctx, area, "Image");
+        : missing.show(again);
     if (f.preview_sha256) {
       ctx.opts
         .resolveFile(f.preview_sha256)
@@ -91,26 +89,18 @@ export function image(ctx: Ctx, f: PictureFile, alt: string): HTMLElement {
       },
       () => undefined,
     );
-    ctx.opts
-      .resolveFile(f.sha256, f.name)
-      .then((u) => {
+    keepTrying(
+      ctx,
+      (again) => linkOf(ctx, f, again),
+      (u) => {
+        missing.clear();
         full = u;
         img.dataset.full = u;
-        if (!f.preview_sha256 || !img.getAttribute("src")) {
-          img.src = u;
-          return;
-        }
-        // Swap to the full image once it has loaded, so the preview stays until then.
-        const pre = new (ctx.doc.defaultView?.Image ?? Image)();
-        pre.onload = () => {
-          img.src = u;
-        };
-        pre.onerror = () => {
-          if (!img.naturalWidth) broken();
-        };
-        pre.src = u;
-      })
-      .catch(fail);
+        if (f.preview_sha256 && img.getAttribute("src")) swapOnceLoaded(ctx, img, u, broken);
+        else img.src = u;
+      },
+      fail,
+    );
   });
   return area;
 }
@@ -138,9 +128,19 @@ export function video(ctx: Ctx, f: FileRef): HTMLElement {
   const { btn, status } = fileButton(ctx, f, "Download");
   btn.setAttribute("aria-label", `Download ${f.name}`);
   const size = h(ctx.doc, "span", { class: "cz-file-meta", text: fileSize(f.size) });
-  wrap.append(opens(ctx, wrap, v, f), h(ctx.doc, "div", { class: "cz-video-bar" }, status, size, btn));
-  resolveWhenVisible(ctx, wrap, f, "Video", (u) => {
-    v.src = u;
+  const bar = h(ctx.doc, "div", { class: "cz-video-bar" }, status, size, btn);
+  wrap.append(opens(ctx, wrap, v, f), bar);
+  whenVisible(ctx, wrap, () => {
+    const missing = missingNote(ctx, wrap, Array.from(wrap.children) as HTMLElement[], f, "video");
+    keepTrying(
+      ctx,
+      (again) => linkOf(ctx, f, again),
+      (u) => {
+        missing.clear();
+        v.src = u;
+      },
+      (_, again) => missing.show(again),
+    );
   });
   return wrap;
 }
@@ -282,15 +282,15 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     const frame = ctx.doc.createElement("iframe");
     // Register cleanup before the fetch: the reader may leave while it is in flight.
     const post = connectPage(ctx, frame, (data) => page?.say(data));
-    // Without the part that follows the page it keeps a fixed height and the browser's plain look.
-    const part = loadInPage().catch(() => undefined);
-    // A post closed while its page was on the way gets no page.
     let closed = false;
     ctx.cleanups.push(() => (closed = true));
     const inline = ctx.opts.inlineHtml?.[f.sha256];
-    Promise.all([typeof inline === "string" ? inline : readText(ctx, f), part])
-      .then(([html, mod]) => {
-        if (closed) return;
+    const missing = missingNote(ctx, wrap, [loading], f, "page");
+    keepTrying(
+      ctx,
+      // Without the part that follows the page it keeps a fixed height and the browser's plain look.
+      (again) => Promise.all([typeof inline === "string" ? inline : readText(ctx, f, again), loadInPage().catch(() => undefined)]),
+      ([html, mod]) => {
         page = mod?.inPage({
           doc: ctx.doc,
           wrap,
@@ -303,6 +303,7 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
           ...(ctx.opts.pages?.scroller ? { scroller: ctx.opts.pages.scroller } : {}),
         });
         const srcdoc = sandboxSrcdoc(html, page?.css(), !!f.block && ctx.opts.staticBlocks);
+        missing.clear();
         setPageDocument(ctx, frame, title || f.name, srcdoc);
         wrap.append(frame);
         sendPictures(ctx, f, post, () => closed);
@@ -314,11 +315,9 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
         }
         const note = ctx.opts.pageNote?.(html);
         if (note) box.append(viewerNote(ctx.doc, note));
-      })
-      .catch(() => {
-        loading.className = "cz-unavailable";
-        loading.textContent = "Can't load this page right now. Try again later.";
-      });
+      },
+      (_, again) => missing.show(again),
+    );
   };
   if (f.block) place();
   else whenVisible(ctx, wrap, place);

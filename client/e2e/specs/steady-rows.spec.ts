@@ -126,7 +126,7 @@ for (const size of sizes) {
       const line = page.locator(".lib-offline");
       const back = await takeAway(page, cadenza.server.url);
       await postNew(cadenza.owner.client);
-      await expect(line).toHaveText("Can't reach the server. Try again");
+      await expect(line).toHaveText("Can't reach the server. Showing what was loaded before. Try again");
       await expect(line).toBeInViewport({ ratio: 1 });
       expect(await places(page)).toEqual(before);
       if (to === "on") {

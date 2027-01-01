@@ -66,6 +66,7 @@ const (
 	FromFolder  Why = "module"   // python would look for a module in the folder too
 	CodeImports Why = "imports"  // and for those that its code needs
 	NotGiven    Why = "refused"  // it is one that nothing is given to
+	BySystem    Why = "system"   // it is a file in which the system shows itself
 	OddPath     Why = "path"     // node may read the path of the script as another one
 
 	BehindCode Why = "behind" // the interpreter may do something else for a word behind the code
@@ -105,6 +106,9 @@ func notGiven(program, word string) error {
 	}
 	if !whole {
 		return &UnsureStartError{Word: filepath.Base(program)}
+	}
+	if bySystem(program) {
+		return &UnsureStartError{Word: program, Why: BySystem}
 	}
 	return nil
 }
@@ -245,7 +249,7 @@ func (l *looking) started(plan keywire.Request) error {
 		if !l.add(next, l.asFound(word)) {
 			return unclear(next)
 		}
-		if err := l.runner(next); err != nil {
+		if err := l.runner(next, startedBy(next, word)); err != nil {
 			return err
 		}
 		program, name, words = next, kind(next), rest
@@ -256,7 +260,16 @@ func (l *looking) started(plan keywire.Request) error {
 	if name == "" {
 		return nil
 	}
+	l.interprets = true
 	return l.script(words, name, program)
+}
+
+// startedBy is the path that a passer starts: the word, or what it was found by.
+func startedBy(path, word string) string {
+	if strings.Contains(word, "/") {
+		return word
+	}
+	return path
 }
 
 func (l *looking) asFound(word string) File {
@@ -290,7 +303,7 @@ func (l *looking) passedOn(name string, words []string) (program string, rest []
 	if !strings.Contains(word, "/") {
 		path = lookup(word, l.search, runs)
 	}
-	if word == "" || word[0] == '-' || name == "env" && strings.Contains(word, "=") || !runs(path) || ownStreams.MatchString(filepath.Clean(path)) {
+	if word == "" || word[0] == '-' || name == "env" && strings.Contains(word, "=") || !runs(path) {
 		return "", nil, &UnsureStartError{Word: word}
 	}
 	return path, words[1:], nil
@@ -340,10 +353,13 @@ func (l *looking) script(words []string, interpreter, program string) error {
 		}
 	}
 	path := l.ways(words[at])[0]
-	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
+	if bySystem(path) {
+		return &UnsureStartError{Word: words[at], By: interpreter, Why: BySystem}
+	}
+	if _, _, ok := firstLine(path); !ok || !l.compared(path) || !l.readWhole(path) {
 		return unclear(path)
 	}
-	if isNode(interpreter) && !l.oneFile(path) {
+	if isNode(interpreter) && !l.oneFile(path, words[at]) {
 		return &UnsureStartError{Word: words[at], By: interpreter, Why: OddPath}
 	}
 	return nil
@@ -374,7 +390,7 @@ func (l *looking) perls(word string) error {
 	if !ok || another && !l.followLine(line) {
 		return unclear(path)
 	}
-	if another && l.namesNode(line) && !l.oneFile(path) {
+	if another && l.namesNode(line) && !l.oneFile(path, word) {
 		return &UnsureStartError{Word: word, Why: OddPath}
 	}
 	return nil

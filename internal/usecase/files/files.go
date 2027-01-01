@@ -259,7 +259,7 @@ func startWithin(bytes int64) time.Duration {
 // owner wrote them: the blob's upload proof must be that grant's id, at the
 // size granted. For an agent it must be a grant of its own session. Knowing a
 // hash, with or without a size, claims nothing.
-func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (ok, created bool, err error) {
+func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef, allow func(size int64) error) (ok, created bool, err error) {
 	found, ok, err := s.storedRecord(ctx, owner, ref)
 	if err != nil || found {
 		return ok, false, err
@@ -289,7 +289,7 @@ func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID
 	// past the limit, and a file already recorded costs nothing.
 	if s.quota != nil {
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.quota.AllowBytes(ctx, owner, grant.Size); err != nil {
+		if err := allow(grant.Size); err != nil {
 			return false, false, err
 		}
 	}
@@ -386,6 +386,19 @@ func (s *Service) Confirm(ctx context.Context, owner kernel.OwnerID, refs []medi
 	return s.confirm(ctx, owner, "", refs, nil)
 }
 
+// ConfirmKept is Confirm for a file that nothing uses yet, such as one that is
+// only looked at.
+func (s *Service) ConfirmKept(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
+	if err := checkRefs([]media.FileRef{ref}); err != nil {
+		return err
+	}
+	ok, _, err := s.storedNew(ctx, owner, "", ref, func(size int64) error { return s.quota.AllowKept(ctx, owner, size) })
+	if err == nil && !ok {
+		err = NotUploaded(ref)
+	}
+	return err
+}
+
 // confirm checks every file is stored, calling first for each file
 // confirmed for the first time. If a later file fails, earlier files stay
 // recorded; the error says which ones so the caller knows what is already
@@ -395,9 +408,17 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, sessionID s
 	if err := checkRefs(refs); err != nil {
 		return err
 	}
+	if s.quota != nil {
+		ctx = s.quota.OneChange(ctx)
+	}
 	var kept []string
+	var before int64 // of those in kept
 	for _, ref := range refs {
-		ok, created, err := s.storedNew(ctx, owner, sessionID, ref)
+		var added int64
+		ok, created, err := s.storedNew(ctx, owner, sessionID, ref, func(size int64) error {
+			added = size
+			return s.quota.AllowAfter(ctx, owner, before, size)
+		})
 		if err != nil {
 			return withKeptHint(err, kept)
 		}
@@ -405,7 +426,7 @@ func (s *Service) confirm(ctx context.Context, owner kernel.OwnerID, sessionID s
 			return NotUploaded(ref)
 		}
 		if created {
-			kept = append(kept, ref.Name)
+			kept, before = append(kept, ref.Name), before+added
 			if first != nil {
 				if err := first(ctx, ref); err != nil {
 					return err
@@ -458,7 +479,7 @@ func withKeptHint(err error, kept []string) error {
 		names[i] = fmt.Sprintf("%q", name)
 	}
 	out := *ke
-	hint := "already stored and counted toward the quota: " + strings.Join(names, ", ")
+	hint := "already stored: " + strings.Join(names, ", ")
 	if out.Fix == "" {
 		out.Fix = hint
 	} else {

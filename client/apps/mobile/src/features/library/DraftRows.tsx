@@ -145,7 +145,7 @@ export function DraftRows(props: {
         at: updatedAt,
         place: place(sourceId),
         lock: true,
-        screen: { name: "canvas" as const, source: sourceId, ...(id ? { draft: id } : {}) },
+        screen: { name: "canvas" as const, source: sourceId, ...(id ? { draft: id } : {}), ...(unsaved ? { unsaved } : {}) },
         name: title.trim(),
         of: (id && !unsaved ? { kind: "draft", id, updatedAt } : { kind: "unsaved", id }) as Written,
       };

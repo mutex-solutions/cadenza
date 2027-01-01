@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,20 +161,98 @@ func (l *looking) completed(name string) {
 	}
 }
 
-// ownStreams are other files for each process.
-var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/(?:self|thread-self)/|proc/[^/]+/fd/)`)
+// systems is where a Linux or a Mac shows itself as files. What is in them, or where
+// their links lead, may be another thing for each process or at each look.
+var systems = regexp.MustCompile(`^/(?:proc|sys|dev)(?:/|$)`)
+
+// likeFiles are in there, and yet as good as files: a disk in the computer's memory,
+// where people keep their own, and the one that is always empty.
+var likeFiles = regexp.MustCompile(`^/dev/(?:shm(?:/|$)|null$)`)
+
+// isSystem is kindOfSystem. Tests put their own in its place, for a mount needs root.
+var isSystem = kindOfSystem
+
+// bySystem reports whether a path ends at such a file, or goes through one of their
+// links: then it can't be told from here what a program gets, or for how long.
+func bySystem(path string) bool {
+	_, is := intoSystem(path)
+	return is
+}
+
+// saysItself are texts of Linux about the computer and its disks. Others, such as
+// /proc/self/environ, say what an agent wrote.
+var saysItself = regexp.MustCompile(`^/proc/(?:mounts|self/mounts|self/mountinfo|meminfo|cpuinfo|version|uptime|loadavg|stat|filesystems)$`)
+
+// onlySays is such a text that a path ends at, "" if it doesn't. /etc/mtab does on many
+// computers. /proc/self/cwd is a way back to the files of a disk.
+func onlySays(path string) string {
+	if at, _ := intoSystem(path); saysItself.MatchString(at) && isSystem(path) && regular(path) {
+		return at
+	}
+	return ""
+}
+
+// intoSystem is where a path first comes to such a file or link, with what is written
+// behind it, "" where that is mounted elsewhere.
+func intoSystem(path string) (string, bool) {
+	shows := func(at string) bool { return systems.MatchString(at) && !likeFiles.MatchString(at) }
+	at, rest := "/", strings.Split(path, "/")
+	for links := 0; len(rest) > 0; {
+		name := rest[0]
+		rest = rest[1:]
+		if name == ".." {
+			at = filepath.Dir(at)
+			continue
+		}
+		next := filepath.Join(at, name)
+		to, err := os.Readlink(next)
+		if err != nil {
+			at = next
+			continue
+		}
+		if shows(next) {
+			return strings.Join(append([]string{next}, rest...), "/"), true
+		}
+		if isSystem(at) {
+			return "", true
+		}
+		if links++; links > mostLinks {
+			return "", false // nobody can open it
+		}
+		if filepath.IsAbs(to) {
+			at = "/"
+		}
+		rest = append(strings.Split(to, "/"), rest...)
+	}
+	if shows(at) {
+		return at, true
+	}
+	return "", at != os.DevNull && isSystem(path) // a Mac has that one among its devices
+}
 
 // compared remembers the file at path by its contents, or that there is none.
-// It is true if there is one.
+// It is true if there is one. One of the system's isn't compared where the word says
+// so, as /proc/meminfo or /dev/fd/63 do. With a ".." in it a word says nothing: that may
+// stand behind a link. Where it doesn't say so nothing is asked, but for a text that only
+// the system writes: no interpreter is given that either, for it may be what that runs.
 func (l *looking) compared(path string) bool {
-	if ownStreams.MatchString(filepath.Clean(path)) {
+	clean := filepath.Clean(path)
+	if systems.MatchString(clean) && !likeFiles.MatchString(clean) && !slices.Contains(strings.Split(path, "/"), "..") {
+		return false
+	}
+	if bySystem(path) {
+		if at := onlySays(path); at == "" || l.interprets {
+			l.hidden = cmp.Or(l.hidden, path)
+		} else if !l.knows(path) {
+			l.files = append(l.files, File{Path: path, System: at})
+		}
 		return false
 	}
 	if regular(path) && l.add(path, File{Started: runs(path)}) {
 		return true
 	}
 	if !l.tooLarge && !l.knows(path) {
-		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path)})
+		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path), Kind: kindAt(path)})
 	}
 	return false
 }
@@ -222,28 +301,68 @@ func (l *looking) whole() string {
 // system, and remembers where its links lead. node reads a path as an address, also
 // the one that a link leads to: it takes a ".." away with a link before it, and
 // blanks and control characters from the end, and has only UTF-8.
-func (l *looking) oneFile(path string) bool {
-	tidy := filepath.Clean(path)
-	if rest, ok := strings.CutPrefix(path, l.folder+"/"); ok {
-		tidy = filepath.Join(l.whole(), rest)
+// word is the path as node gets it.
+func (l *looking) oneFile(path, word string) bool {
+	tidy := filepath.Clean(word)
+	if !filepath.IsAbs(word) {
+		tidy = filepath.Join(l.whole(), word)
 	}
 	whole, err := filepath.EvalSymlinks(path)
 	if err != nil || oddPath(path) || oddPath(tidy) || oddPath(whole) {
 		return false
 	}
-	given, err := os.Stat(path)
-	if err != nil {
+	// Not only the same file: it may have two names, and a link to each. Some versions
+	// of node tidy only the word, and follow what is written in a link as the system does.
+	if other, err := filepath.EvalSymlinks(tidy); err != nil || other != whole || asNode(tidy) != whole || !l.compared(path) || !l.compared(tidy) {
 		return false
 	}
-	if info, err := os.Stat(tidy); err != nil || !os.SameFile(given, info) || !l.compared(tidy) {
-		return false
-	}
-	for i := range l.files {
-		if l.files[i].Path == path && !l.files[i].Gone {
-			l.files[i].Whole = whole
+	l.leadTo(whole, path, false)
+	l.leadTo(whole, tidy, true)
+	return true
+}
+
+// leadTo remembers of the file at path where its links lead, and whether node reads
+// the path as it stands. What an earlier look found out stays.
+func (l *looking) leadTo(whole, path string, tidied bool) {
+	for i, f := range l.files {
+		if !f.Gone && f.Path == path {
+			l.files[i].Whole, l.files[i].Tidied = whole, f.Tidied || tidied
 		}
 	}
-	return true
+}
+
+// asNode is where a tidied path leads for node, "" if that doesn't end. It tidies what
+// is written in a link too, before it follows the next one, and has only UTF-8.
+func asNode(path string) string {
+	for range mostLinks + 1 {
+		next := pastLink(path)
+		if next == path {
+			return path
+		}
+		if !utf8.ValidString(next) {
+			return ""
+		}
+		path = next
+	}
+	return ""
+}
+
+// pastLink puts what is written in the first link of a path in its place.
+func pastLink(path string) string {
+	for i := 1; i <= len(path); i++ {
+		if i < len(path) && path[i] != '/' {
+			continue
+		}
+		to, err := os.Readlink(path[:i])
+		if err != nil {
+			continue
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Dir(path[:i]) + "/" + to
+		}
+		return filepath.Clean(to + path[i:])
+	}
+	return path
 }
 
 func oddPath(path string) bool {

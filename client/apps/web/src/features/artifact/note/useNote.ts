@@ -226,6 +226,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
   late.session = session;
   const stop = () => {
     paper.end();
+    session.seen();
     void session.leave();
     session.close();
     editor.destroy();
@@ -259,7 +260,12 @@ function useWaysOut(session: NoteSession | undefined): void {
     if (!session) return undefined;
     const back = () => void session.flush(true).catch(() => undefined);
     const going = () => void session.leave("hide");
-    const hidden = () => (document.visibilityState === "hidden" ? going() : back());
+    const hidden = () => {
+      if (document.visibilityState !== "hidden") return back();
+      // What came since is not seen until the page is back.
+      session.seen();
+      going();
+    };
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", going);
     window.addEventListener("online", back);

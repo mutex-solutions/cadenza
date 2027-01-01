@@ -56,3 +56,17 @@ func goesByItself(path string, held *os.File) bool {
 	defer its.Close()
 	return its.Machine == own.Machine && its.Class == own.Class
 }
+
+// kindOfSystem reports whether a file is none of a disk, but one in which Linux shows
+// itself, wherever that is mounted.
+func kindOfSystem(path string) bool {
+	var st unix.Statfs_t
+	if unix.Statfs(path, &st) != nil {
+		return false
+	}
+	switch uint32(st.Type) { //nolint:gosec // its size differs by processor
+	case unix.PROC_SUPER_MAGIC, unix.SYSFS_MAGIC, unix.CGROUP_SUPER_MAGIC, unix.CGROUP2_SUPER_MAGIC, unix.DEBUGFS_MAGIC, unix.TRACEFS_MAGIC, unix.SECURITYFS_MAGIC:
+		return true
+	}
+	return false
+}

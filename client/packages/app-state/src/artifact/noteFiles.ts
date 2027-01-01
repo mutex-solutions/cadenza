@@ -76,6 +76,15 @@ export function drawingPlaced(name: string, files: readonly FileRef[], body: str
   return now.has(name) || files.some((f) => f.name === name && now.has(`cadenza-file:${f.sha256}`));
 }
 
+/** Whether body names the file called so, out of these, by its name or by its contents. */
+export function filePlaced(name: string, files: readonly FileRef[], body: string): boolean {
+  let placed = false;
+  visitTargets(body, (at) => {
+    placed ||= attachedFile(files, at)?.name === name;
+  });
+  return placed;
+}
+
 /** The files of one open note, over time. */
 export class NoteFiles {
   /** Files the text has named since the note was opened. */

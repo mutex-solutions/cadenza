@@ -2,8 +2,9 @@
 // screen, and adds the others with its first later file (bundle budget).
 import { laterEndpoints } from "./api.later.gen.ts";
 import { addEndpoints, createClient as startClient, type Client, type ClientOptions } from "./client.ts";
+import { exactJson } from "./exactNumbers.ts";
 
 export function createClient(opts: ClientOptions = {}): Client {
-  addEndpoints(laterEndpoints);
+  addEndpoints(laterEndpoints, exactJson);
   return startClient(opts);
 }

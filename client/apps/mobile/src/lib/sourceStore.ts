@@ -12,6 +12,7 @@ import {
   STORE_KEYS,
   accountKey,
   deviceKey,
+  notesFeatureKey,
   notifyKey,
   notifySettingsKey,
   personKey,
@@ -404,7 +405,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       const device = store
         .getItemAsync(deviceKey(id))
         .then((d) => (parseDevice(d) ? store.setItemAsync(deviceKey(id), WANTED) : undefined));
-      const person = ended ? [] : [store.deleteItemAsync(signInKey(id)), settings.forget(id)];
+      const person = ended ? [] : [...[signInKey(id), notesFeatureKey(id)].map((k) => store.deleteItemAsync(k)), settings.forget(id)];
       await allDone([left(id, ended), dropToken(id), device, ...person]);
     },
     /** Whether account is the one last signed in to the source. */
@@ -435,7 +436,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
         // Otherwise the last person's name would stay on what this one writes.
         else await Promise.all([accountKey(id), personKey(id)].map((k) => store.deleteItemAsync(k)));
         if (!someoneElse) return false;
-        const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
+        const theirs = [notesFeatureKey(id), shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
         await Promise.all([...theirs.map((k) => store.deleteItemAsync(k)), settings.forget(id)]);
         // The last person sent new things here: the next one is asked.
         if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);

@@ -18,7 +18,7 @@ const MAX_SCENE = 512 * 1024;
 export function drawing(
   post: PostView,
   dark: boolean,
-  resolve: (hash: string, name?: string) => Promise<string>,
+  resolve: (hash: string, name?: string, again?: boolean) => Promise<string>,
   render?: () => Promise<string>,
   paper?: string,
 ) {
@@ -50,10 +50,10 @@ export function drawing(
   let pending: Promise<string> | undefined;
   let url: string | undefined;
   let closed = false;
-  async function load() {
+  async function load(again?: boolean) {
     const svg = hash
-      ? await fetch(await resolve(hash)).then((r) => {
-          if (!r.ok) throw Error();
+      ? await fetch(await (again ? resolve(hash, undefined, true) : resolve(hash))).then((r) => {
+          if (!r.ok) throw Object.assign(Error(), { status: r.status });
           return r.text();
         })
       : await render?.();
@@ -67,13 +67,19 @@ export function drawing(
   }
   return {
     attachments,
-    resolveFile: (id: string, name?: string) =>
-      id === picture.file.sha256
-        ? (pending ??= load().catch((e) => {
-            if (!png?.file) throw e;
-            return resolve(id, png.file.name);
-          }))
-        : resolve(id, name),
+    resolveFile: (id: string, name?: string, again?: boolean) => {
+      if (id !== picture.file.sha256) return resolve(id, name, again);
+      return (pending ??= load(again)
+        .catch((e) => {
+          if (!png?.file) throw e;
+          return resolve(id, png.file.name, again);
+        })
+        // The next one to ask tries anew.
+        .catch((e) => {
+          pending = undefined;
+          throw e;
+        }));
+    },
     close: () => {
       closed = true;
       if (url) URL.revokeObjectURL(url);

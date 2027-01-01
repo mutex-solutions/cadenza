@@ -205,3 +205,12 @@ describe("questions in the page", () => {
     expect(parse({ type: "unplaced", postId: "p_1", ids: "q_1" })).toBeNull();
   });
 });
+
+it("hears that a file's link has to be a new one, and only of a link", () => {
+  const sha256 = "a".repeat(64);
+  const read = (m: object) => parseBridgeMessage(JSON.stringify({ id: 1, sha256, ...m }));
+  expect(read({ type: "resolve" })).toEqual({ type: "resolve", id: 1, sha256 });
+  expect(read({ type: "resolve", again: true })).toEqual({ type: "resolve", id: 1, sha256, again: true });
+  expect(read({ type: "resolve", again: "yes" })).toEqual({ type: "resolve", id: 1, sha256 });
+  expect(read({ type: "read", again: true })).toEqual({ type: "read", id: 1, sha256 });
+});

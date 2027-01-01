@@ -183,15 +183,22 @@ func (s *Service) Limits(id kernel.OwnerID) kernel.AccountLimits {
 // (files.Quota).
 func (s *Service) StorageLimit(id kernel.OwnerID) int64 { return s.Limits(id).MaxBytes }
 
-// Usage is what an account stores against its limits.
+// Usage is what an account stores against its limits. Templates and blocks
+// are left out, as they take nothing from the room of its files (allowBeside).
 func (s *Service) Usage(ctx context.Context, id kernel.OwnerID) (Usage, error) {
-	u, err := s.d.Store.Usage(ctx, id)
+	u, err := s.usage(ctx, id)
 	if err != nil {
 		return Usage{}, err
 	}
+	return s.againstLimits(id, u), nil
+}
+
+// againstLimits is u without the templates and blocks, with the account's limits.
+func (s *Service) againstLimits(id kernel.OwnerID, u Usage) Usage {
 	q := s.Limits(id)
+	u.Bytes, u.Definitions, u.KeptBytes = u.Bytes-u.Definitions, 0, 0
 	u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
-	return u, nil
+	return u
 }
 
 // Totals are how many accounts the server has and the bytes they store
@@ -207,31 +214,68 @@ func (s *Service) Totals(ctx context.Context) (accounts, bytes int64, err error)
 // AllowBytes refuses new files that would take the account over its storage
 // limit (files.Quota). Without a limit it reads nothing.
 func (s *Service) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) error {
-	return s.allowUsage(ctx, s.d.Store, id, Usage{Bytes: add})
+	return s.AllowAfter(ctx, id, 0, add)
 }
 
-// allowUsage refuses what would take the account over its limits. Of
-// add.Bytes, the files and texts are held to the storage limit without the
-// templates and blocks; add.Definitions as a new version of one is (AllowDefinition),
-// beside all that is stored now.
-func (s *Service) allowUsage(ctx context.Context, r Repo, id kernel.OwnerID, add Usage) error {
-	q := s.Limits(id)
-	checkPlaces := q.MaxArtifacts > 0 && add.Artifacts > 0
-	if q.MaxBytes <= 0 && !checkPlaces {
+// AllowAfter is AllowBytes for files that go in after others of the same
+// change: those have before bytes, are on record, and nothing uses them yet.
+func (s *Service) AllowAfter(ctx context.Context, id kernel.OwnerID, before, add int64) error {
+	return s.allowFiles(ctx, id, before, add, func(u Usage) error {
+		return s.allowBeside(id, u, Usage{Bytes: before + add})
+	})
+}
+
+// AllowKept refuses files that are stored and that nothing uses yet, such as
+// one that is only looked at. They have a limit of their own, as large as the
+// storage limit, and take no room of what is used (files.Quota).
+func (s *Service) AllowKept(ctx context.Context, id kernel.OwnerID, add int64) error {
+	return s.allowFiles(ctx, id, 0, add, func(u Usage) error {
+		if most := s.StorageLimit(id); add > most-u.KeptBytes {
+			return noRoomKept(u.KeptBytes, most)
+		}
+		return nil
+	})
+}
+
+// allowFiles asks check, unless there is no limit or everything stored fits
+// under it together: then no part is over, and which files are used needn't be known.
+// check gets what the account used without the before bytes of this change.
+func (s *Service) allowFiles(ctx context.Context, id kernel.OwnerID, before, add int64, check func(Usage) error) error {
+	limit := s.StorageLimit(id)
+	if limit <= 0 {
 		return nil
 	}
-	u, err := r.Usage(ctx, id)
+	most, err := s.d.Store.MostBytes(ctx, id)
+	if err != nil || add <= limit-most {
+		return err
+	}
+	change, _ := ctx.Value(changeKey{}).(*changeRoom)
+	if change.fits(most-before, check) {
+		return nil
+	}
+	u, err := s.usage(ctx, id)
 	if err != nil {
 		return err
 	}
-	return s.allowBeside(id, u, add)
+	u.KeptBytes -= before
+	if change != nil {
+		*change = changeRoom{read: true, most: most - before, used: u}
+	}
+	return check(u)
 }
 
-// allowBeside is allowUsage for an account that stores u.
+// allowBeside refuses what would take an account that stores u over its limits.
+// Of add.Bytes, the files and texts are held to the storage limit without the
+// templates and blocks; add.Definitions as a new version of one is (AllowDefinition),
+// beside all that counts now. Once the files nothing uses fill their own
+// limit, no new file goes in: it could be left like them.
 func (s *Service) allowBeside(id kernel.OwnerID, u, add Usage) error {
 	q := s.Limits(id)
 	if q.MaxBytes > 0 && add.Bytes-add.Definitions > q.MaxBytes-(u.Bytes-u.Definitions) {
-		return noRoom(u.Bytes, q.MaxBytes)
+		return noRoom(u.Bytes-u.Definitions, q.MaxBytes)
+	}
+	if q.MaxBytes > 0 && add.Bytes > add.Definitions && u.KeptBytes >= q.MaxBytes {
+		return noRoomKept(u.KeptBytes, q.MaxBytes)
 	}
 	if add.Definitions > 0 {
 		if err := s.AllowDefinition(id, u.Bytes, add.Definitions); err != nil {
@@ -248,7 +292,7 @@ func (s *Service) allowBeside(id kernel.OwnerID, u, add Usage) error {
 // AllowDefinition refuses a new version of a template or block, of add bytes,
 // that would take the account over its storage limit (catalog.Quota). used is
 // all it stores. Files are held to the limit without the definitions
-// (allowUsage), so an account whose templates take it over can still use them.
+// (allowBeside), so an account whose templates take it over can still use them.
 func (s *Service) AllowDefinition(id kernel.OwnerID, used, add int64) error {
 	if most := s.StorageLimit(id); most > 0 && add > most-used {
 		return noRoom(used, most)
@@ -259,4 +303,9 @@ func (s *Service) AllowDefinition(id kernel.OwnerID, used, add int64) error {
 func noRoom(used, most int64) error {
 	return kernel.Forbidden("this would exceed the storage limit: %s", storageUsage(used, most)).
 		WithFix("delete artifacts you no longer need. Deleted artifacts count for 7 more days")
+}
+
+func noRoomKept(used, most int64) error {
+	return kernel.Forbidden("files that aren't in use have reached their own limit: %s", storageUsage(used, most)).
+		WithFix("ask your admin for more storage")
 }

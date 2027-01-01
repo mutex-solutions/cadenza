@@ -17,6 +17,9 @@ SELECT COUNT(*) FROM email_codes
 WHERE email = sqlc.arg(email) AND purpose = sqlc.arg(purpose) AND binding_hash = sqlc.arg(binding_hash) AND used_at IS NULL
   AND data = sqlc.arg(data) AND created_at > sqlc.arg(since);
 
+-- name: CountLiveEmailCodes :one
+SELECT COUNT(*) FROM email_codes WHERE attempt_hash = sqlc.arg(attempt_hash) AND used_at IS NULL;
+
 -- Counts one more code checked against a live attempt, before it is
 -- checked: the cap holds however many guesses arrive at once.
 -- name: TryEmailCode :one

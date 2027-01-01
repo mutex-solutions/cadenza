@@ -2,7 +2,7 @@
 import { useContext } from "react";
 import { drawingConflict, drawingTime } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
-import { PathBase, artifactPath } from "../../../app/router.tsx";
+import { PathBase, foundPath } from "../../../app/router.tsx";
 import { editorId } from "../note/noteStart.ts";
 import type { Session } from "./session.ts";
 
@@ -46,10 +46,10 @@ export function DrawingChoices({ session: s, owner, discard }: { session: Sessio
           >
             {text.keep} {c.version + 1}
           </button>
-          <button className="cz-btn" onClick={discard}>
+          <button className="cz-btn" onClick={() => void s.mayUse().then((yes) => yes && discard())}>
             Use {other}
           </button>
-          <button className="cz-btn" onClick={() => d.id && window.open(base + artifactPath(d.id), "_blank", "noopener")}>
+          <button className="cz-btn" onClick={() => d.id && window.open(base + foundPath(d.id, c.post), "_blank", "noopener")}>
             Look at {other}
           </button>
         </div>

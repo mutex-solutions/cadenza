@@ -105,7 +105,7 @@ export * from "./sources/index.ts";
 export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
 export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
-export { heardFeatures, whenHeard, whenPages } from "./serverFeatures.ts";
+export { heardFeatures, whenHas, whenHeard, whenPages } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart, type PostPart } from "./artifact/spots.ts";
@@ -474,6 +474,7 @@ export {
   syncNotifications,
   toSynced,
 } from "./sync/settingsSync.ts";
+export { signedInAs } from "./sync/signedInAs.ts";
 export type { JoinMode, SeenChoices, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";

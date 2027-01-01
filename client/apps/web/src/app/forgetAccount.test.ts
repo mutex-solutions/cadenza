@@ -28,8 +28,10 @@ it("drops held and waiting messages, file links and publishing choices between a
 
 it("drops how much room the keys in use had in the library", async () => {
   localStorage.setItem("cadenza.keys-room", "180");
+  localStorage.setItem("cadenza.notes.told", "[]");
   await forgetAccount(makeServices({}).services);
   expect(localStorage.getItem("cadenza.keys-room")).toBeNull();
+  expect(localStorage.getItem("cadenza.notes.told")).toBeNull();
 });
 
 it("ignores a publishing choice that arrives after the account was forgotten", async () => {

@@ -70,32 +70,32 @@ func TestWhatAFileUnfoldsToTakesRoom(t *testing.T) {
 	if err := open(1 << 20); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("opened without the room: %v", err)
 	}
-	if u := used(); u.Bytes != ref.Size || u.Artifacts != 0 {
+	if u := used(); u.Bytes != 0 || u.Artifacts != 0 {
 		t.Fatalf("refused, the account has %+v", u)
 	}
 	if err := open(100 << 20); err != nil {
 		t.Fatal(err)
 	}
-	once := used().Bytes - ref.Size
+	once := used().Bytes
 	if once < 2_000_000 {
 		t.Fatalf("ten pages of 100,000 letters and their HTML take %d bytes", once)
 	}
 	// Exactly the room it takes is enough, one byte less isn't.
-	if err := open(ref.Size + 2*once - 1); !kernel.Is(err, kernel.KindForbidden) {
+	if err := open(2*once - 1); !kernel.Is(err, kernel.KindForbidden) {
 		t.Errorf("a second time without the room: %v", err)
 	}
-	if err := open(ref.Size + 2*once); err != nil {
+	if err := open(2 * once); err != nil {
 		t.Errorf("a second time with just the room: %v", err)
 	}
-	if got := used().Bytes; got != ref.Size+2*once {
-		t.Errorf("opened twice it takes %d bytes, want %d", got, ref.Size+2*once)
+	if got := used().Bytes; got != 2*once {
+		t.Errorf("opened twice it takes %d bytes, want %d", got, 2*once)
 	}
 }
 
 func TestOpenedTextCountsUntilPurge(t *testing.T) {
 	mai := sharedServer(t)
 	bob, _ := mai.Member(t, "bob@example.com", account.RoleMember)
-	ref := uploadAs(t, mai, bob, "in.cadenza", media.TypeOctetStream, samePage(t, 2, "plan"))
+	ref := uploadAs(t, mai, bob, "in.cadenza", media.TypeOctetStream, samePage(t, 2, strings.Repeat("plan ", 2000)))
 	open := func() (fileshare.OpenFileOutput, error) {
 		return mai.share.Open(ctx, bob, fileshare.OpenFileInput{File: ref, Accept: true})
 	}
@@ -112,7 +112,7 @@ func TestOpenedTextCountsUntilPurge(t *testing.T) {
 	}
 	checkRoom(t, mai, bob, once)
 	// Two opens compete for the space for one more copy of the text.
-	limit := 2*once - ref.Size
+	limit := 2 * once
 	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: limit}); err != nil {
 		t.Fatal(err)
 	}

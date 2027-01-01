@@ -49,6 +49,9 @@ type EmailCodeRepo interface {
 	// EmailCodeAsked reports whether c's client has a live attempt for the
 	// same address, purpose and data that it asked for after since.
 	EmailCodeAsked(ctx context.Context, c *EmailCode, since time.Time) (bool, error)
+	// EmailCodeLive reports whether an attempt is there and has not ended; it
+	// doesn't look at the time.
+	EmailCodeLive(ctx context.Context, attemptHash string) (bool, error)
 	// TryEmailCode counts one more code checked against a live attempt of
 	// this purpose (not used, not expired at now, under maxTries) and
 	// returns it as counted; NotFound when there is no such attempt.

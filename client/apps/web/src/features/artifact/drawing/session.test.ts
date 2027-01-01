@@ -40,3 +40,15 @@ it("saves a drawing again by itself when the server asked to wait", async () => 
     vi.useRealTimers();
   }
 });
+
+it("gives nothing up for another version when the note was closed to the person while it was looked for", async () => {
+  const s = new Session({} as never, { title: "", id: "t1", resolve: async () => "" }, () => {});
+  s.app.client = { call: async () => ({ posts: [1, 2, 3].map((seq) => ({ id: `p_${seq}`, seq })) }) } as never;
+  s.conflict = { version: 3 };
+  const use = s.mayUse();
+  s.lost = true;
+  expect(await use).toBe(false);
+  s.lost = false;
+  expect(await s.mayUse()).toBe(true);
+  s.stop();
+});

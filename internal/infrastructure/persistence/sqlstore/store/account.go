@@ -128,9 +128,13 @@ func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, err
 	if err != nil {
 		return u, wrap(err, "sum what is stored")
 	}
-	u.Bytes, u.Definitions = stored.Files+stored.Definitions+stored.Opened, stored.Definitions
-	u.Machines, err = r.q.CountMachines(ctx, string(id))
-	return u, wrap(err, "count machines")
+	files, err := sqlstore.FileBytes(ctx, r.read, r.dialect, string(id))
+	if err != nil {
+		return u, err
+	}
+	u.Bytes, u.Definitions = files[string(id)].Needed+stored.Definitions+stored.Opened, stored.Definitions
+	u.KeptBytes, u.Machines = files[string(id)].Kept, stored.Machines
+	return u, nil
 }
 
 func (r *repo) Stored(ctx context.Context, id kernel.OwnerID) (map[account.StoredKey]bool, error) {
@@ -156,11 +160,12 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 	for _, x := range arts {
 		add(x.OwnerID, func(u *account.Usage) { u.Artifacts += x.N })
 	}
-	err = sqlstore.StoredBytesByAccount(ctx, r.read, r.dialect, func(owner string, n int64) {
-		add(owner, func(u *account.Usage) { u.Bytes = n })
-	})
+	stored, err := sqlstore.FileBytes(ctx, r.read, r.dialect, "")
 	if err != nil {
-		return nil, wrap(err, "sum what is stored")
+		return nil, err
+	}
+	for owner, x := range stored {
+		add(owner, func(u *account.Usage) { u.Bytes, u.Definitions, u.KeptBytes = x.Needed+x.Texts, x.Definitions, x.Kept })
 	}
 	machines, err := r.q.CountMachinesByAccount(ctx)
 	for _, x := range machines {
@@ -170,8 +175,13 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 }
 
 func (r *repo) AccountBytes(ctx context.Context, id kernel.OwnerID) (int64, error) {
+	u, err := r.Usage(ctx, id)
+	return u.Bytes, err
+}
+
+func (r *repo) MostBytes(ctx context.Context, id kernel.OwnerID) (int64, error) {
 	stored, err := r.q.SumStoredBytes(ctx, string(id))
-	return stored.Files + stored.Definitions + stored.Opened, wrap(err, "sum what is stored")
+	return stored.Files + stored.Opened, wrap(err, "sum what is stored")
 }
 
 func (r *repo) StoredBytes(ctx context.Context) (int64, error) {

@@ -105,7 +105,7 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	if q.MaxBytes <= 0 {
 		return limit, nil
 	}
-	u, err := s.d.Store.Usage(ctx, owner)
+	u, err := s.usage(ctx, owner)
 	if err != nil {
 		return 0, err
 	}

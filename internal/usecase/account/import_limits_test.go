@@ -276,7 +276,7 @@ func TestImportLimitLeavesTemplatesOut(t *testing.T) {
 	must(t, err)
 	_, err = e.Catalog.Make(ctx, bob, "owner", json.RawMessage(`{"name":"card","fields":[{"name":"day","type":"text"}],"html":"<b>{{day}}</b>","sample":{"day":"Monday"}}`))
 	must(t, err)
-	u, err := e.Accounts.Usage(ctx, bob)
+	u, err := e.Store.Account().Usage(ctx, bob)
 	must(t, err)
 	if u.Bytes < 100 {
 		t.Fatalf("a block counts as %d bytes", u.Bytes)

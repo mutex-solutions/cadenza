@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { heardHas, isOriginal, watchMembership, type Membership } from "@cadenza/app-state";
 import type { ArtifactSharing, LibraryItem } from "@cadenza/app-transport/api";
+import { fileResolver } from "../../../app/files.ts";
 import { useServices } from "../../../app/services.tsx";
 
 export interface Member extends Membership {
@@ -15,11 +16,18 @@ type Asked = { roster?: Roster; member?: Member; count?: number; answering?: str
 /** Gives the id a file has to be asked for with: that of somebody else's artifact, nothing for your own. */
 export const FilesOf = createContext<(() => Promise<string | undefined>) | undefined>(undefined);
 
-/** Resolves files for the screen: those of somebody else's artifact open only through it. */
-export function useFileLinks(): (sha256: string, name?: string) => Promise<string> {
-  const { resolveFile } = useServices();
+/**
+ * Resolves files for the screen: those of somebody else's artifact open only through it. again: by a new link, as what
+ * the one remembered gave didn't come.
+ */
+export function useFileLinks(): (sha256: string, name?: string, again?: boolean) => Promise<string> {
+  const { client, resolveFile, newLink } = useServices();
   const of = useContext(FilesOf);
-  return useMemo(() => (of ? async (sha256, name) => resolveFile(sha256, name, await of()) : resolveFile), [of, resolveFile]);
+  return useMemo(() => {
+    // One that starts anew remembers no link.
+    const anew: typeof resolveFile = newLink ?? ((...asked) => fileResolver(client)(...asked));
+    return async (sha256, name, again) => (again ? anew : resolveFile)(sha256, name, await of?.());
+  }, [of, client, resolveFile, newLink]);
 }
 
 /** Whose the artifact on screen is. */

@@ -21,6 +21,19 @@ type NoteSave struct {
 	BaseVersion int
 	Body        string
 	Files       []media.FileRef
+	// WrittenOn is the version these words were begun on, when lines in them
+	// took the place of lines of a newer one. The version keeps it as the one it
+	// was made from, so that who wrote those lines can be told. 0 otherwise.
+	WrittenOn int
+}
+
+// begunOn is the version a post made as version seq says it was made from:
+// only one that others followed tells anything.
+func begunOn(writtenOn, seq int) int {
+	if writtenOn < 1 || writtenOn >= seq-1 {
+		return 0
+	}
+	return writtenOn
 }
 
 // NoteSaved is the version that holds the text of a save.
@@ -96,7 +109,7 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 			return err
 		}
 		post := &Post{ID: kernel.NewID("p"), Title: w.t.Title, Author: x.author(), AuthorAgent: w.authorAgent, Summary: in.Body, SummaryHTML: html,
-			CreatedAt: now, Attachments: version{files: in.Files}.attachments()}
+			BaseSeq: begunOn(in.WrittenOn, w.t.Version()+1), CreatedAt: now, Attachments: version{files: in.Files}.attachments()}
 		// Keep the retry key unique even if two writers pick the same receipt.
 		if in.SaveID != "" && !x.Owned() {
 			post.RetryID = "note:" + post.ID + ":" + in.SaveID

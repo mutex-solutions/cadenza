@@ -7,6 +7,7 @@ import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
 import { join, setSyncChoice, startSettingsSync, syncThrough } from "../../app/settingsSync.ts";
 import { enterSource } from "../../app/unsentStore.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { currentLook, setLook } from "../../theme/look.ts";
 import controls from "@cadenza/ui-web/ui.css?inline";
 import styles from "./settings.css?inline";
@@ -22,6 +23,9 @@ afterEach(() => {
   notesStartPref.set("level");
   everythingSeenPref.set(false);
 });
+
+/** The phone's sentences: the web says the same. */
+const PHONE = S.phoneSettings;
 
 const DEFAULT_NOTIFICATION_SETTINGS = {
   question: true,
@@ -426,7 +430,6 @@ describe("SettingsSyncSection: the source to sync through", () => {
     turnOn();
     await screen.findByText(/Synced through .* just now/);
     first.unmount();
-    // Nothing is kept there for the next person, so there is no question to ask them.
     enterSource("work.example", "ben");
     const stop = startSettingsSync(made.services.client, made.services.sources);
     made.f.calls.length = 0;
@@ -436,12 +439,100 @@ describe("SettingsSyncSection: the source to sync through", () => {
       expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
       expect(screen.getByLabelText<HTMLSelectElement>("Sync through").value).toBe(WORK);
       expect(made.f.calls.filter((c) => c.url.includes("settings-sync"))).toEqual([]);
+      // Nothing is kept there for them, and still nothing is sent before they say so.
+      expect(screen.getByRole("status").textContent).toBe("Off since somebody else signed in at Work (work.example).");
+      expect(screen.getByRole("status").textContent).toBe(PHONE.offSince("Work (work.example)"));
       turnOn();
+      const ask = await screen.findByRole("dialog", { name: "Which settings?" });
+      expect(ask.textContent).toContain("Work (work.example) has no settings yet.");
+      expect(ask.textContent).toContain(PHONE.whoseLine("Work (work.example)", "", true, false));
+      expect(within(ask).queryByRole("button", { name: "Use synced settings" })).toBeNull();
+      expect(made.f.calls.filter((c) => c.method === "POST" && c.url.includes("settings-sync"))).toEqual([]);
+      expect(screen.queryByText(/Off since/)).toBeNull();
+      fireEvent.click(within(ask).getByRole("button", { name: "Use this browser's" }));
       await waitFor(() => expect(work(made, "POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
     } finally {
       stop();
       made.services.sources.stop();
     }
+  });
+
+  /** Work answers as it does, and says who is signed in there. */
+  function says(made: ReturnType<typeof server>, who: () => Promise<unknown>) {
+    const at = made.services.sources.scope("work.example")!.client;
+    const call = at.call.bind(at) as (...a: unknown[]) => Promise<unknown>;
+    vi.spyOn(at, "call").mockImplementation(((name: string, ...rest: unknown[]) => (name === "me" ? who() : call(name, ...rest))) as never);
+  }
+
+  it("names who is signed in at the other source, above the switch and in the question", async () => {
+    const made = withWork(true, false, { appearance: { textSize: { v: "l", t: 1 } } });
+    says(made, async () => ({ owner_id: "o_2", role: "member", email: "bee@acme.dev", name: "Bee" }));
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    const line = await screen.findByText("Signed in at Work (work.example) as Bee");
+    const sw = screen.getByRole("switch", { name: "Sync this browser's settings" });
+    expect(line.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    turnOn();
+    const ask = await screen.findByRole("dialog", { name: "Which settings?" });
+    expect(ask.textContent).toContain("Work (work.example), signed in as Bee, has settings from another device.");
+    expect(ask.textContent).toContain(PHONE.whoseLine("Work (work.example)", "Bee", false, false));
+    expect(line.textContent).toBe(PHONE.signedInAt("Work (work.example)", "Bee"));
+    expect(within(ask).getByRole("heading").textContent).toBe(PHONE.whoseSettings);
+    expect(within(ask).getByRole("button", { name: PHONE.useSynced })).toBeTruthy();
+    made.services.sources.stop();
+  });
+
+  it("names nobody while the source can't be reached, and nobody of this server's own", async () => {
+    const made = withWork(true, false, { appearance: { textSize: { v: "l", t: 1 } } });
+    says(made, () => Promise.reject(new Error("away")));
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    turnOn();
+    const ask = await screen.findByRole("dialog", { name: "Which settings?" });
+    expect(ask.textContent).toContain("Work (work.example) has settings from another device.");
+    fireEvent.click(within(ask).getByRole("button", { name: "Close" }));
+    fireEvent.change(screen.getByLabelText("Sync through"), { target: { value: "" } });
+    expect(document.body.textContent).not.toContain("igned in at");
+    expect(made.f.of("GET", "/api/v1/me")).toEqual([]);
+    made.services.sources.stop();
+  });
+
+  it("shows no name of the last person once somebody else signs in there", async () => {
+    const made = withWork();
+    localStorage.setItem("cadenza.account", "me");
+    enterSource("work.example", "ana");
+    const next = Promise.withResolvers<unknown>();
+    const answers = [Promise.resolve({ owner_id: "ana", name: "Ana" }), next.promise];
+    says(made, () => answers.shift()!);
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    await screen.findByText("Signed in at Work (work.example) as Ana");
+    enterSource("work.example", "bee");
+    // As when another tab changed the sign-in.
+    act(() => made.services.sources.setEnabled(true, "local"));
+    expect(screen.queryByText(/Signed in at/)).toBeNull();
+    await act(async () => next.resolve({ owner_id: "bee", name: "Bee" }));
+    expect(screen.getByText("Signed in at Work (work.example) as Bee")).toBeTruthy();
+    made.services.sources.stop();
+  });
+
+  it("closes the question when somebody else signs in there meanwhile, and sends nothing", async () => {
+    const made = withWork(true, false, { appearance: { textSize: { v: "l", t: 1 } } });
+    localStorage.setItem("cadenza.account", "me");
+    enterSource("work.example", "ana");
+    const answers = ["Ana", "Bee"];
+    says(made, async () => ({ owner_id: "o", name: answers.shift() ?? "Bee" }));
+    setSyncChoice({ ...SYNC_OFF, through: WORK });
+    renderWith(<SettingsSyncSection say={() => {}} />, made.services);
+    await screen.findByText("Signed in at Work (work.example) as Ana");
+    turnOn();
+    await screen.findByRole("dialog", { name: "Which settings?" });
+    enterSource("work.example", "bee");
+    act(() => made.services.sources.setEnabled(true, "local"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("switch", { name: "Sync this browser's settings" }).getAttribute("aria-checked")).toBe("false");
+    expect(made.f.calls.filter((c) => c.method === "POST" && c.url.includes("settings-sync"))).toEqual([]);
+    made.services.sources.stop();
   });
 
   it("offers Cadenza Hosted in one press: adds it, signs in there, and syncs through it after", () => {

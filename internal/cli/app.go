@@ -331,7 +331,7 @@ func (a *App) reachableURLs(v any) any {
 		// Structs print by their JSON, so look at that.
 		if raw, err := json.Marshal(v); err == nil && bytes.Contains(raw, []byte(`"url"`)) {
 			var m map[string]any
-			if json.Unmarshal(raw, &m) == nil {
+			if decodeExact(raw, &m) == nil {
 				v = m
 			}
 		}

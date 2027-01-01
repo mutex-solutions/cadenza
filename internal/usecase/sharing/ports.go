@@ -17,6 +17,8 @@ import (
 type Store interface {
 	Repo
 	InTx(ctx context.Context, fn func(Repo) error) error
+	// InRead runs fn's reads on what is stored at one moment; fn can't write.
+	InRead(ctx context.Context, fn func(Repo) error) error
 	// ListShared lists the requests and accepted copies person sees, last
 	// received first, from one sender or from anyone (""): one row for each
 	// original, however many copies of it they were sent. Only the fields

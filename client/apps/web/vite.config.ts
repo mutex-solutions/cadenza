@@ -21,7 +21,7 @@ const AFTER_START = new RegExp(
   "/client/(?:" +
     [
       "apps/web/src/(?:app/(?:actions|clipboard|land|laterCalls|useLatest)|features/(?:artifact/(?:paths|note/(?:fetchEditor|loadEditor|pasted(?:Html|Text)|typedAhead))|library/(?:copyRowLink|starRow)|sources/wording))",
-      "packages/app-transport/src/(?:api\\.later\\.gen|sayWhy|titleWords|download|storedFiles|sync/(?:deviceChange|emptyState))",
+      "packages/app-transport/src/(?:api\\.later\\.gen|exactNumbers|fileNames|sayWhy|titleWords|download|storedFiles|sync/(?:deviceChange|emptyState))",
       "packages/app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|accounts/accounts|artifact/(?:access|offlineHint|tooLong)|library/(?:filterOptions|news|searchWords|starTaps)|links/webAddress|recent/opened|signin/appSignIn|sharing/(?:questions|theirLine)|sources/(?:hosts|linkPlaces))",
       "packages/strings/src/(?:untitledCanvas|screens/(?:keys|leaving|libraryLater|menu|noteEditor|toast))",
       "packages/ui-web/src/(?:Icon|Segmented|focus|useOpeningClick)",

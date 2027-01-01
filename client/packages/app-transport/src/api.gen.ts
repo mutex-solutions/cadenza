@@ -1466,6 +1466,7 @@ export interface NoteSaveInput {
   base_version: number;
   body: string;
   files?: FileRef[];
+  written_on?: number;
 }
 
 export interface NoteSaved {
@@ -1821,6 +1822,7 @@ export interface PublishDraftQuery {
   revision?: number;
   base_version?: number;
   keep?: boolean;
+  written_on?: number;
 }
 
 export interface PublishInput {

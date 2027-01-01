@@ -7,7 +7,11 @@ import { wordsOf } from "./world.ts";
 const [first = 1, last = first] = (process.env.NOTE_STORM ?? "1-1000").split("-").map(Number);
 const PARTS = 4;
 
-beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  // The web app's pages are looked at.
+  vi.stubGlobal("document", { visibilityState: "visible" });
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

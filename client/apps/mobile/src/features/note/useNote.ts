@@ -91,8 +91,12 @@ type SessionRef = RefObject<NoteSession | undefined>;
 /** The app goes away: the text is on the phone before the system may close it. Back again, what waits is tried. */
 function useAppAway(session: SessionRef): void {
   useEffect(() => {
+    let away = false;
     const sub = AppState.addEventListener("change", (s) => {
-      if (s !== "active") void session.current?.keep();
+      // What comes while the app is away is not seen until it is back.
+      if (s !== "active" && !away) session.current?.seen();
+      away = s !== "active";
+      if (away) void session.current?.keep();
       else if (session.current?.state.owner) session.current.changed();
       else session.current?.retry(true);
     });

@@ -54,7 +54,10 @@ type View struct {
 // they, or a slot's heading or fold, have the wrong type, the View is read as
 // a viewer from before pages reads it, with every slot.
 func (v *View) UnmarshalJSON(data []byte) error {
-	return v.read(data, false)
+	if v.read(data, false) == nil {
+		return nil
+	}
+	return v.read(data, true) // a number can be too large for a float
 }
 
 // read is UnmarshalJSON; with numbers, figures stay as they were written

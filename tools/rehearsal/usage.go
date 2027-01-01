@@ -42,6 +42,12 @@ func (b before) upgradeAnswers() []rule {
 		return err == nil && old >= 0 && reserved[id] > 0 && d.is == strconv.Itoa(old+reserved[id])
 	}
 	return append([]rule{
+		{by: "v0.4.2", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) bytes$`), kind: changed,
+			when: func(d difference) bool { return b.leavesUnusedFilesOut(d, owners) },
+			why:  "usage leaves out files that nothing needs"},
+		{by: "v0.4.2", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) bytes$`), kind: changed,
+			when: func(d difference) bool { return b.leavesDefinitionsOut(d, owners) },
+			why:  "usage leaves out templates and blocks, which take no room of the files"},
 		{by: "v0.3.22", where: regexp.MustCompile(`^\S+( probing \S+)? /artifacts/\{id\}/copies left copies$`), kind: changed,
 			when: func(d difference) bool {
 				who, _, _ := strings.Cut(d.asked, " ")
@@ -56,6 +62,70 @@ func (b before) upgradeAnswers() []rule {
 				return d.was == "disk" && d.is == "disk · Server secrets are not wrapped. Set CADENZA_SECRET_KEY."
 			}, why: "the administrator sees a warning when the server has no secret key"},
 	}, answerRules...)
+}
+
+// leavesDefinitionsOut says that the usage of an account went down by exactly
+// its templates and blocks, by the old database.
+func (b before) leavesDefinitionsOut(d difference, owners map[string]string) bool {
+	id := usageOwner(d, owners)
+	size := b.definitions(id)
+	was, is := number(d.was), number(d.is)
+	return id != "" && size > 0 && is >= 0 && was-is == size
+}
+
+// leavesUnusedFilesOut says that the usage of an account went down by exactly
+// the files nothing names in the old database, and from a release that still
+// counted them also by its templates and blocks.
+func (b before) leavesUnusedFilesOut(d difference, owners map[string]string) bool {
+	id := usageOwner(d, owners)
+	named := map[string]bool{}
+	for _, r := range b.rows["artifact_files"].rows {
+		if sha, _ := r["sha256"].(string); r["owner_id"] == id {
+			named[sha] = true
+		}
+	}
+	// Of a draft its list of files counts, not what its text says.
+	for name, column := range map[string]string{"drafts": "files", "deleted_artifacts": "snapshot", "copies": "content",
+		"templates": "definition", "blocks": "definition"} {
+		for _, r := range b.rows[name].rows {
+			if text, _ := r[column].(string); r["owner_id"] == id {
+				for _, sha := range fileHash.FindAllString(text, -1) {
+					named[sha] = true
+				}
+			}
+		}
+	}
+	size := 0
+	for _, r := range b.rows["files"].rows {
+		if sha, _ := r["sha256"].(string); r["owner_id"] == id && !named[sha] {
+			n, _ := r["size"].(int64)
+			size += int(n)
+		}
+	}
+	was, is := number(d.was), number(d.is)
+	return id != "" && size > 0 && is >= 0 && (was-is == size || was-is == size+b.definitions(id))
+}
+
+var fileHash = regexp.MustCompile(`[0-9a-f]{64}`)
+
+func usageOwner(d difference, owners map[string]string) string {
+	if person, ok := strings.CutSuffix(d.where, " /account/usage bytes"); ok {
+		return owners[person]
+	}
+	return d.itemID
+}
+
+// definitions is the size of an account's templates and blocks in the old database.
+func (b before) definitions(id string) int {
+	size := 0
+	for _, name := range []string{"templates", "blocks"} {
+		for _, r := range b.rows[name].rows {
+			if definition, _ := r["definition"].(string); r["owner_id"] == id {
+				size += len(definition)
+			}
+		}
+	}
+	return size
 }
 
 // countsPages says that an account may send fewer copies by exactly the public

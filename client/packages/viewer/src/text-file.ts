@@ -5,6 +5,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { h, viewerNote, whenVisible } from "./dom.ts";
 import { keepLine } from "./keep-line.ts";
 import { readText } from "./read-text.ts";
+import { keepTrying } from "./try-again.ts";
 import type { Ctx } from "./types.ts";
 
 /** Files larger than this only get their card. */
@@ -22,8 +23,10 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
   const box = h(ctx.doc, "div", { class: "cz-text-preview" });
   box.append(card);
   whenVisible(ctx, box, () => {
-    readText(ctx, f)
-      .then((text) => {
+    keepTrying(
+      ctx,
+      (again) => readText(ctx, f, again),
+      (text) => {
         if (!text.trim()) return;
         const shown = clipChars(text, MAX_CHARS);
         const more = shown.length < text.length;
@@ -38,8 +41,8 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
           ),
         );
         ctx.cleanups.push(keepLine(pre));
-      })
-      .catch(() => undefined);
+      },
+    );
   });
   return box;
 }

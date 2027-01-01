@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -31,6 +32,71 @@ func TestUpgradeCountsOnlyNewDraftsOfThatAccount(t *testing.T) {
 		}
 		if _, open := d.sort(from("v0.3.12", b.upgradeAnswers())); len(open) != 1 {
 			t.Errorf("%s: allowed a second change", tc.path)
+		}
+	}
+}
+
+// Usage may go down by exactly the account's own templates and blocks.
+func TestUsageMayLeaveOutOnlyItsOwnTemplates(t *testing.T) {
+	b := before{
+		seen: map[string][]byte{"mai /me": []byte(`{"owner_id":"o_m"}`), "mai /drafts": []byte(`{}`)},
+		rows: tables{
+			"templates": {rows: map[string]row{"a": {"owner_id": "o_m", "definition": "é12"}, "b": {"owner_id": "o_z", "definition": "123456"}}},
+			"blocks":    {rows: map[string]row{"c": {"owner_id": "o_m", "definition": "123"}}},
+		},
+	}
+	list := `{"accounts":[{"id":"%s","usage":{"bytes":%d}}]}`
+	for name, c := range map[string]struct {
+		asked, body, id string
+		is, problems    int
+	}{
+		"both":                 {"mai /account/usage", "", "", 93, 0},
+		"as admins see it":     {"owner /accounts", list, "o_m", 93, 0},
+		"a byte more":          {"mai /account/usage", "", "", 92, 1},
+		"a byte less":          {"mai /account/usage", "", "", 94, 1},
+		"more than before":     {"mai /account/usage", "", "", 107, 1},
+		"somebody else's":      {"owner /accounts", list, "o_z", 93, 1},
+		"somebody without any": {"owner /accounts", list, "o_o", 99, 1},
+	} {
+		body := func(n int) map[string][]byte {
+			if c.body != "" {
+				return map[string][]byte{c.asked: fmt.Appendf(nil, c.body, c.id, n)}
+			}
+			return map[string][]byte{c.asked: fmt.Appendf(nil, `{"bytes":%d}`, n)}
+		}
+		d := compareAnswers(body(100), body(c.is))
+		if _, open := d.sort(from("v0.4.1", b.upgradeAnswers())); len(open) != c.problems {
+			t.Errorf("%s: %d problems, want %d", name, len(open), c.problems)
+		}
+		if _, open := d.sort(from("v0.4.2", b.upgradeAnswers())); len(open) != 1 {
+			t.Errorf("%s: allowed a second time", name)
+		}
+	}
+}
+
+// Usage goes down by the files nothing names, and by nothing else.
+func TestUsageLeavesOutOnlyFilesNothingNeeds(t *testing.T) {
+	sha := func(c string) string { return strings.Repeat(c, 64) }
+	b := before{
+		seen: map[string][]byte{"mai /me": []byte(`{"owner_id":"o_m"}`), "mai /drafts": []byte(`{}`)},
+		rows: tables{
+			"files": {rows: map[string]row{
+				"a": {"owner_id": "o_m", "sha256": sha("a"), "size": int64(10)}, "b": {"owner_id": "o_m", "sha256": sha("b"), "size": int64(20)},
+				"c": {"owner_id": "o_m", "sha256": sha("c"), "size": int64(30)}, "z": {"owner_id": "o_z", "sha256": sha("a"), "size": int64(5)},
+			}},
+			"artifact_files": {rows: map[string]row{"a": {"owner_id": "o_m", "sha256": sha("a")}}},
+			"drafts":         {rows: map[string]row{"b": {"owner_id": "o_m", "files": `[{"sha256":"` + sha("b") + `"}]`, "body": "only words: " + sha("c")}}},
+			"blocks":         {rows: map[string]row{"d": {"owner_id": "o_m", "definition": "1234567"}}},
+		},
+	}
+	for is, c := range map[int]struct {
+		release  string
+		problems int
+	}{70: {"v0.4.1", 0}, 63: {"v0.3.28", 0}, 71: {"v0.4.1", 1}, 40: {"v0.4.1", 1}, 90: {"v0.4.1", 1}} {
+		d := compareAnswers(map[string][]byte{"mai /account/usage": []byte(`{"bytes":100}`)},
+			map[string][]byte{"mai /account/usage": fmt.Appendf(nil, `{"bytes":%d}`, is)})
+		if _, open := d.sort(from(c.release, b.upgradeAnswers())); len(open) != c.problems {
+			t.Errorf("%d from %s: %d problems, want %d", is, c.release, len(open), c.problems)
 		}
 	}
 }

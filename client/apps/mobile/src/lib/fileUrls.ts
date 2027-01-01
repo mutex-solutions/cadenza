@@ -21,15 +21,20 @@ export class FileUrlCache {
     private readonly now: () => number = steadyNow,
   ) {}
 
-  /** of: somebody else's artifact the file is in. */
-  async get(sha256: string, name?: string, of?: string): Promise<string> {
+  /** of: somebody else's artifact the file is in. again: a new link, as what the last one gave didn't come. */
+  async get(sha256: string, name?: string, of?: string, again = false): Promise<string> {
     const key = `${of ?? ""}/${sha256}/${name ?? ""}`;
+    // A request nobody answers is left to end by itself.
+    if (again) {
+      this.urls.delete(key);
+      this.inflight.delete(key);
+    }
     const hit = this.urls.get(key);
     if (hit && hit.end - URL_MARGIN_MS > this.now()) return hit.url;
     if (hit) this.urls.delete(key);
     const running = this.inflight.get(key);
     if (running) return running;
-    const p = this.fetchUrl(sha256, name, of)
+    const p: Promise<string> = this.fetchUrl(sha256, name, of)
       .then((u) => {
         const cutoff = this.now() + URL_MARGIN_MS;
         for (const [k, link] of this.urls) if (link.end <= cutoff) this.urls.delete(k);
@@ -41,7 +46,9 @@ export class FileUrlCache {
         }
         return u.url;
       })
-      .finally(() => this.inflight.delete(key));
+      .finally(() => {
+        if (this.inflight.get(key) === p) this.inflight.delete(key);
+      });
     this.inflight.set(key, p);
     return p;
   }

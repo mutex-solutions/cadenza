@@ -163,15 +163,22 @@ func (d *during) WriteBlob(ctx context.Context, sha string, size int64, r io.Rea
 	return d.Blobs.WriteBlob(ctx, sha, size, r)
 }
 
-// Two files that each fit in what is left don't both get in when they are
-// opened, or exported, at the same time.
-func TestFilesStoredAtOnceStayWithinTheLimit(t *testing.T) {
+// storesAtOnce is a server where something else can happen while a file is
+// being stored, and a member of it.
+func storesAtOnce(t *testing.T) (*side, *during, kernel.OwnerID) {
 	s := newSide(t, 7)
 	s.Public(t)
 	blobs := &during{Blobs: s.Blobs}
 	s.share = fileshare.NewService(fileshare.Deps{Library: s.Library, Files: s.Files, Blobs: blobs, Settings: s.Store.Settings(),
 		Clock: s.Clock, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32)), Quota: s.Accounts, TempDir: t.TempDir()})
 	bob, _ := s.Member(t, "bob@example.com", account.RoleMember)
+	return s, blobs, bob
+}
+
+// Two files that each fit in what is left don't both get in when they are
+// opened at the same time.
+func TestFilesStoredAtOnceStayWithinTheLimit(t *testing.T) {
+	s, blobs, bob := storesAtOnce(t)
 	const big = 1 << 20
 	var in []fileshare.OpenFileInput
 	var inner []string
@@ -202,16 +209,22 @@ func TestFilesStoredAtOnceStayWithinTheLimit(t *testing.T) {
 	if _, ok := s.Blobs.Get(inner[0]); ok {
 		t.Error("the refused file's bytes are still stored")
 	}
+}
 
-	if err := s.Accounts.SetQuota(ctx, s.owner, bob, account.QuotaInput{MaxBytes: 100 * big}); err != nil {
-		t.Fatal(err)
-	}
+// Exports are held to the limit of the files nothing uses, also two at once.
+func TestExportsAtOnceStayWithinTheirLimit(t *testing.T) {
+	s, blobs, bob := storesAtOnce(t)
+	const big = 1 << 20
 	noise := uploadAs(t, s, bob, "noise.bin", media.TypeOctetStream, incompressible(big))
 	up, err := s.Library.Upload(ctx, bob, library.UploadArtifactInput{Title: "Noise", Files: []media.FileRef{noise}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	limit = used(t, s, bob) + big + big/2
+	stored, err := s.Store.Account().Usage(ctx, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := stored.KeptBytes + big + big/2 // of the files nothing uses, as exports are
 	if err := s.Accounts.SetQuota(ctx, s.owner, bob, account.QuotaInput{MaxBytes: limit}); err != nil {
 		t.Fatal(err)
 	}
@@ -223,8 +236,8 @@ func TestFilesStoredAtOnceStayWithinTheLimit(t *testing.T) {
 	if _, err := s.share.Export(ctx, bob, up.ArtifactID, fileshare.ExportFileInput{SenderName: "Two"}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Errorf("the other export: %v", err)
 	}
-	if n := used(t, s, bob); n > limit {
-		t.Errorf("after the exports %d bytes stored, the limit is %d", n, limit)
+	if u, err := s.Store.Account().Usage(ctx, bob); err != nil || u.KeptBytes > limit {
+		t.Errorf("after the exports %+v is stored, the limit is %d: %v", u, limit, err)
 	}
 }
 

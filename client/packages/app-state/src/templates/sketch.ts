@@ -1,6 +1,8 @@
 // What the small picture of a template or block is made of, read from the sample the catalog sends with each card.
 // Each app draws it with its own views.
+import { readJson, written } from "@cadenza/app-transport";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
+import { changeInPercent } from "./change.ts";
 
 /** One part of a page: its heading, which block draws it, and what is in it. */
 export interface Part {
@@ -92,7 +94,7 @@ export function partsOfEntry(e: Card): Part[] {
 function read(text: string): unknown {
   if (!/^\s*[[{]/.test(text)) return text;
   try {
-    return JSON.parse(text);
+    return readJson(text);
   } catch {
     return text;
   }
@@ -145,15 +147,13 @@ function numberWords(n: number): string {
 }
 /** A value as a reader sees it; "" for one that isn't words or a number. */
 export const said = (v: unknown): string =>
-  typeof v === "number" ? numberWords(v) : typeof v === "string" || typeof v === "boolean" ? String(v) : "";
+  typeof v === "number" ? numberWords(v) : typeof v === "string" || typeof v === "boolean" ? String(written(v)) : "";
 export const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? v.filter(isRow) : []);
 export const linesOf = (v: unknown): string[] => (Array.isArray(v) ? v.map(said).filter(Boolean) : []);
 
 /** How far a number moved since before, and whether that is good: "" when nobody said. */
 export function changeOf({ value, before, good }: Row): { change: string; tone: "" | "good" | "bad" } {
-  const number = (v: unknown) => parseFloat(said(v).replace(/,/g, ""));
-  const [now, was] = [number(value), number(before)];
-  const by = was ? Math.round(((now - was) / Math.abs(was)) * 100) : NaN;
+  const by = Math.round(changeInPercent(value, before) ?? 0);
   if (!Number.isFinite(by) || !by) return { change: "", tone: "" };
   const change = `${by > 0 ? "+" : "−"}${Math.abs(by)}%`;
   return { change, tone: good === "up" || good === "down" ? (by > 0 === (good === "up") ? "good" : "bad") : "" };

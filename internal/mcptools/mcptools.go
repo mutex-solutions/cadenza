@@ -1,6 +1,7 @@
 package mcptools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,13 +21,24 @@ import (
 // 60 s. The agent calls wait again to keep waiting.
 const MaxWait = 45 * time.Second
 
+// AsWritten is an object whose numbers stay as they were written: a table can
+// hold an account number no float has all digits of.
+type AsWritten map[string]any
+
+// UnmarshalJSON reads the object.
+func (o *AsWritten) UnmarshalJSON(b []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	return dec.Decode((*map[string]any)(o))
+}
+
 // ShowArgs is the post tool's input.
 type ShowArgs struct {
 	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47; omit to keep"`
 	Title       string          `json:"title"`
 	Summary     string          `json:"summary,omitempty" jsonschema:"1-2 Markdown sentences"`
 	Template    string          `json:"template,omitempty"`
-	Data        map[string]any  `json:"data,omitempty" jsonschema:"template slots or standalone pages"`
+	Data        AsWritten       `json:"data,omitempty" jsonschema:"template slots or standalone pages"`
 	Files       []string        `json:"files,omitempty" jsonschema:"attachment paths (local only)"`
 	FileRefs    []media.FileRef `json:"file_refs,omitempty"`
 	ThreadID    string          `json:"thread_id,omitempty" jsonschema:"artifact to update"`
@@ -99,7 +111,7 @@ func NotAnArtifact(id string) error {
 
 // MakeTemplateArgs is the make-template tool's input.
 type MakeTemplateArgs struct {
-	Definition map[string]any `json:"definition" jsonschema:"name, use_for, guide, slots of blocks, example"`
+	Definition AsWritten `json:"definition" jsonschema:"name, use_for, guide, slots of blocks, example"`
 }
 
 // WaitArgs is the wait tool's input.

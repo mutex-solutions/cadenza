@@ -11,8 +11,15 @@ export { ApiError };
 /** Every call known here: those of the web app's first screen, and what was added. */
 const known = new Map<string, Endpoint>(Object.entries(endpoints));
 
-/** Makes these calls known to every client. The code that makes them adds them; until then no client has them. */
-export function addEndpoints(more: Readonly<Record<string, Endpoint>>): void {
+/** How bodies are read and written. No call of the first screen has a number with more digits than JSON.parse keeps. */
+let json: { parse(text: string): unknown; stringify(v: unknown): string } = JSON;
+
+/**
+ * Makes these calls known to every client. The code that makes them adds them; until then no client has them. Calls that
+ * hold an artifact's data come with what keeps every digit of its numbers (exactJson), so none is read without it.
+ */
+export function addEndpoints(more: Readonly<Record<string, Endpoint>>, exact = json): void {
+  json = exact;
   for (const [name, endpoint] of Object.entries(more)) known.set(name, endpoint);
 }
 
@@ -351,7 +358,7 @@ async function readOutput<N extends EndpointName>(name: N, res: globalThis.Respo
   });
   if (!text) return undefined as Output<N>;
   try {
-    return JSON.parse(text) as Output<N>;
+    return json.parse(text) as Output<N>;
   } catch {
     throw answeredByAnother(name);
   }
@@ -366,10 +373,10 @@ function authorCalls(opts: ClientOptions, request: <N extends EndpointName>(name
 
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
     const o = (args[0] ?? {}) as CallParts;
-    const json = endpointOf(name).method !== "GET" && o.body !== undefined;
-    const encoded = (more?: object) => (json ? JSON.stringify(more ? { ...(o.body as object), ...more } : o.body) : undefined);
+    const hasBody = endpointOf(name).method !== "GET" && o.body !== undefined;
+    const encoded = (more?: object) => (hasBody ? json.stringify(more ? { ...(o.body as object), ...more } : o.body) : undefined);
     const last = o.last && (() => ({ body: encoded(o.last?.()) }));
-    const send = () => request(name, { ...o, body: encoded(), contentType: json ? "application/json" : undefined, last });
+    const send = () => request(name, { ...o, body: encoded(), contentType: hasBody ? "application/json" : undefined, last });
     const said = saysAuthors;
     try {
       return await send();

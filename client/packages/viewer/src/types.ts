@@ -117,8 +117,10 @@ export interface ViewerOptions {
   blockRoot?: HTMLElement | null;
   /** When the host offers conversion, the original stays where it is. */
   editDiagram?: (source: string) => HTMLElement;
-  /** Returns a signed URL for a stored file. */
-  resolveFile: (sha256: string, name?: string) => Promise<string>;
+  /** Returns a signed URL for a stored file; again: a new one, as what was there didn't load. */
+  resolveFile: (sha256: string, name?: string, again?: boolean) => Promise<string>;
+  /** Whether the server is known to be out of reach: a file that didn't load then waits for loadMissed. */
+  away?: () => boolean;
   /** The bytes of a file the host has and no server gives out yet: one just chosen for a page that is not made. */
   localFile?: (sha256: string) => Blob | undefined;
   /** Downloads text (webpages, previews); signal stops it when it takes too long. Default: fetch, UTF-8 or UTF-16. */

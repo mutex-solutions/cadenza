@@ -2,6 +2,7 @@
 // waits for it ends when the connection hangs.
 import { withTimeLimit } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
+import { linkOf } from "./try-again.ts";
 import type { Ctx } from "./types.ts";
 
 /** Half a minute, and longer for the file's size on a very slow connection. */
@@ -11,7 +12,7 @@ const BYTES_PER_MS = 16;
 /** Reads a link's text. A file saved as UTF-16, as Windows often does, starts with a mark that says so. */
 export async function fetchText(url: string, signal?: AbortSignal): Promise<string> {
   const res = await fetch(url, signal && { signal });
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
   return decoded(await res.arrayBuffer());
 }
 
@@ -21,11 +22,10 @@ function decoded(bytes: ArrayBuffer): string {
   return new TextDecoder(as).decode(bytes);
 }
 
-export function readText(ctx: Ctx, f: FileRef): Promise<string> {
+/** again: by a new link. */
+export function readText(ctx: Ctx, f: FileRef, again = false): Promise<string> {
   const own = ctx.opts.localFile?.(f.sha256);
   if (own) return own.arrayBuffer().then(decoded);
   const read = ctx.opts.fetchText ?? fetchText;
-  return withTimeLimit(BASE_MS + (f.size || 0) / BYTES_PER_MS, async (signal) =>
-    read(await ctx.opts.resolveFile(f.sha256, f.name), signal),
-  );
+  return withTimeLimit(BASE_MS + (f.size || 0) / BYTES_PER_MS, async (signal) => read(await linkOf(ctx, f, again), signal));
 }

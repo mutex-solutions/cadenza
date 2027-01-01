@@ -36,7 +36,10 @@ type Usage struct {
 	Artifacts int64 `json:"artifacts"`
 	Bytes     int64 `json:"bytes"`
 	// Definitions is the part of Bytes that is templates and blocks.
-	Definitions  int64 `json:"-"`
+	Definitions int64 `json:"-"`
+	// KeptBytes are the files that are stored and used by nothing: not in Bytes,
+	// and held to a limit of their own, as large as MaxBytes.
+	KeptBytes    int64 `json:"-"`
 	Machines     int64 `json:"machines"`
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`

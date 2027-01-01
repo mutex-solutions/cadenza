@@ -1,7 +1,7 @@
 import { h, plain } from "../dom.ts";
 import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx } from "../types.ts";
-import { arr, type Obj } from "./values.ts";
+import { arr, isNumber, type Obj } from "./values.ts";
 
 export function table(ctx: Ctx, o: Obj, label: string): HTMLElement {
   const d = ctx.doc;
@@ -10,9 +10,9 @@ export function table(ctx: Ctx, o: Obj, label: string): HTMLElement {
   // Numbers sit right, and so does the heading of a column that holds nothing else.
   const numeric = (i: number) => {
     const cells = rows.map((r) => arr(r)[i]).filter((v) => v !== undefined && v !== null && v !== "");
-    return cells.length > 0 && cells.every((v) => typeof v === "number");
+    return cells.length > 0 && cells.every(isNumber);
   };
-  const cell = (v: unknown) => h(d, "td", { text: plain(v), class: typeof v === "number" ? "cz-num" : "" });
+  const cell = (v: unknown) => h(d, "td", { text: plain(v), class: isNumber(v) ? "cz-num" : "" });
   const box = h(
     d,
     "div",

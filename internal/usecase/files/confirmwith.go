@@ -150,6 +150,9 @@ func (s *Service) checkNew(ctx context.Context, owner kernel.OwnerID, refs []med
 	if err != nil {
 		return nil, err
 	}
+	if s.quota != nil {
+		ctx = s.quota.OneChange(ctx)
+	}
 	var added []newFile
 	sizes := map[string]int64{} // of the new files
 	var room int64

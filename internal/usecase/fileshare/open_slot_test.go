@@ -16,7 +16,7 @@ import (
 // uploadedOnly are files that are all uploaded; nothing else of it is asked.
 type uploadedOnly struct{ Files }
 
-func (uploadedOnly) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
+func (uploadedOnly) ConfirmKept(context.Context, kernel.OwnerID, media.FileRef) error { return nil }
 
 // unreadable is storage that can't be read.
 type unreadable struct {

@@ -39,6 +39,11 @@ func (r *repo) EmailCodeAsked(ctx context.Context, c *access.EmailCode, since ti
 	return n > 0, wrap(err, "email code asked for")
 }
 
+func (r *repo) EmailCodeLive(ctx context.Context, attemptHash string) (bool, error) {
+	n, err := r.q.CountLiveEmailCodes(ctx, attemptHash)
+	return n > 0, wrap(err, "email code still live")
+}
+
 func (r *repo) TryEmailCode(ctx context.Context, attemptHash, purpose string, now time.Time, maxTries int) (*access.EmailCode, error) {
 	c, err := r.q.TryEmailCode(ctx, db.TryEmailCodeParams{AttemptHash: attemptHash, Purpose: purpose, Now: ms(now), MaxTries: int64(maxTries)})
 	r.returned(err, 1)

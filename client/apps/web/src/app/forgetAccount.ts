@@ -7,7 +7,7 @@ import { forgetUnsavedDrafts } from "../features/artifact/editor/unsavedDrafts.t
 import { keepKeysRoom } from "../features/keys/room.tsx";
 import { forgetRequests } from "../features/sharing/requestsWait.ts";
 import { fileResolver } from "./files.ts";
-import { ACCOUNT_KEY, PERSON_KEY, plainAddress, read, SAVES_KEY, write, type Person } from "./kept.ts";
+import { ACCOUNT_KEY, FEATURES, PERSON_KEY, plainAddress, read, SAVES_KEY, TOLD_KEY, write, type Person } from "./kept.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
 import { OWED_KEY } from "../features/sources/sourcesKept.ts";
 import { showsSending } from "./notificationShows.ts";
@@ -60,6 +60,9 @@ export async function forgetAccount(services: Services, another?: { account: str
   // The new account can have the name of the one before, whose sign-outs would then still be sent.
   if (another && !stays) write(OWED_KEY, null);
   write(SAVES_KEY, null);
+  write(TOLD_KEY, null);
+  // Another server may be here now.
+  for (const k of kept(FEATURES)) write(k, null);
   // The next person hasn't seen that agents can read along, nor chosen that they see new notes.
   everythingSeenPref.set(false);
   notesStartPref.set("owner");

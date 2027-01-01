@@ -1,3 +1,4 @@
+import { writeJson, written } from "@cadenza/app-transport";
 import { markdownTemplate } from "./markdown.ts";
 import type { Ctx } from "./types.ts";
 
@@ -97,9 +98,9 @@ export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
 export function plain(v: unknown): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString("en-US") : String(v);
-  if (typeof v === "string") return v;
+  if (typeof v === "string") return written(v);
   if (typeof v === "boolean") return v ? "yes" : "no";
-  return JSON.stringify(v);
+  return writeJson(v);
 }
 
 /** Runs `f` once the element is near the screen, or at once where there's no IntersectionObserver. */

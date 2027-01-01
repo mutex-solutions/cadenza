@@ -1,4 +1,5 @@
 /** What a chart says to people who hear the page: its title, its kind and its values as a table, which nobody sees. */
+import { readJson } from "@cadenza/app-transport";
 import { h, plain } from "../dom.ts";
 import { parseDelimited } from "../table-file.ts";
 import type { Ctx } from "../types.ts";
@@ -26,7 +27,7 @@ const KINDS: Record<string, string> = {
 };
 
 /** A chart and every view in it, from the outside in. */
-function views(spec: Obj, depth = 0): Obj[] {
+export function views(spec: Obj, depth = 0): Obj[] {
   if (depth > MAX_DEPTH) return [spec];
   const inner = ["layer", "concat", "hconcat", "vconcat"].flatMap((key) => arr(spec[key]));
   if (spec.spec) inner.push(spec.spec);
@@ -59,7 +60,7 @@ function rowsOf(data: Obj, sets: Obj): Obj[] {
       rows = lines.map((line) => Object.fromEntries(names.map((name, i) => [name, line[i]])));
     } else
       try {
-        rows = JSON.parse(rows) as unknown;
+        rows = readJson(rows);
       } catch {
         return [];
       }
