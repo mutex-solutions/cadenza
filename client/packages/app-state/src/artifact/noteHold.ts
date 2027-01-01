@@ -14,13 +14,14 @@ import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
 import { canvasLeft, discardDraft, dropDraft, type Left } from "./discardDraft.ts";
 import { fitted } from "./fileRoom.ts";
-import { checkNoteAccess, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
+import { checkNoteAccess, nextSaveId, refusedNote, saveAsMember, type NoteOwner } from "./memberNote.ts";
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { metDraft, metNote } from "./noteMeet.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { atLimit, keepLiveDraft, saveLiveDraft, storedTries, trying, wasTried, withoutMarks, type Tries } from "./noteSave.ts";
 import { findChange, findDraft, isAt, isUnkept, names, readNote, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { aheadOf, showAhead, withOwed, type NoteEditorText } from "./noteShow.ts";
+import { NoteTold } from "./noteTold.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
@@ -43,6 +44,7 @@ export class NoteHold {
   private savedOn: number | undefined;
   private ahead: Ahead | undefined;
   ownVersion: number | undefined; // The last version the server made of this editor's own text.
+  told = new NoteTold();
   unseen = false; // Nobody looks at the note. Then no file is left out of a text that has too many: it waits to be opened.
 
   constructor(
@@ -51,6 +53,7 @@ export class NoteHold {
     private readonly random = (bytes: number): Uint8Array => globalThis.crypto.getRandomValues(new Uint8Array(bytes)),
   ) {
     this.canvas = at.artifactId;
+    if (!this.canvas) this.told.know({ since: 0 });
     this.id = at.draftId;
     this.startsOnlyYou = at.onlyYou;
     this.member = at.member;
@@ -60,12 +63,9 @@ export class NoteHold {
   /** Goes on from what snapshot gave, after the page or the app was closed. */
   static from(client: Client, state: NoteHoldState, random?: (bytes: number) => Uint8Array): NoteHold {
     const hold = new NoteHold(client, state, random);
-    hold.newId = state.newId;
-    hold.revision = state.revision;
-    hold.baseVersion = state.baseVersion;
-    hold.base = state.base;
+    const { newId, revision, baseVersion, base, ahead } = state;
+    Object.assign(hold, { newId, revision, baseVersion, base, ahead, told: new NoteTold(state) });
     hold.tries = { unanswered: state.unanswered, unansweredFirst: state.unansweredFirst, tried: state.tried };
-    hold.ahead = state.ahead;
     return hold;
   }
 
@@ -85,6 +85,7 @@ export class NoteHold {
       ...(this.ahead && { ahead: this.ahead }),
       ...(this.startsOnlyYou !== undefined && { onlyYou: this.startsOnlyYou }),
       ...(this.member && { member: this.member }),
+      ...this.told.snapshot(),
     };
   }
 
@@ -212,7 +213,7 @@ export class NoteHold {
       const now = await this.readNow();
       if (this.isHere(now)) {
         // The same text may be a version by now.
-        this.baseVersion = now.draft?.base_version || now.version;
+        this.keptAs(now.draft?.base_version || now.version);
         return this.owe(mine, full);
       }
       met = this.merge(full.text, now);
@@ -229,10 +230,9 @@ export class NoteHold {
    * the next save has it all the same, and show asks again. Store the text and snapshot after it.
    */
   async show(editor: NoteEditorText): Promise<{ shown: boolean; strip?: NoteStrip }> {
-    if (!this.ahead) return { shown: true };
-    const out = await showAhead(editor, this.ahead);
+    const out = this.ahead ? await showAhead(editor, this.ahead) : { shown: true };
     if (out.shown) this.ahead = undefined;
-    return out;
+    return { ...out, strip: this.told.say(out.strip) };
   }
 
   /** The text a save gave is what is kept from here on, where no editor is open. */
@@ -248,6 +248,7 @@ export class NoteHold {
 
   /** The editor shows `mine`, and this hold goes on from the full text: the difference is kept until it is shown. */
   private owe(from: DraftText, { text, strip, other, unkept }: Full): NoteSaved {
+    if (strip) this.told.clash();
     this.ahead = aheadOf(from, { text, strip, other, unkept });
     return { text, ...(strip && { strip }) };
   }
@@ -269,11 +270,11 @@ export class NoteHold {
     // On tab exit only finish a first version for a draft this editor created and a revision it saved, not one it read.
     const first = reason === "hide" && !this.canvas;
     if (first && (this.id !== this.newId || this.savedOn !== 0)) return;
-    const out = await keepLiveDraft(this.client, id, revision, first);
+    const out = await keepLiveDraft(this.client, id, revision, first, this.told.writtenOn);
     if (after) await after;
     if (first && (this.canvas || this.id !== id || this.revision !== revision)) return;
     if (out?.artifact_id) this.canvas = out.artifact_id;
-    if (out?.version) this.ownVersion = this.baseVersion = out.version;
+    if (out?.version) this.keptAs(out.version, true);
   }
 
   /** A new note starts Hidden and Only you, or not. Too late once its first save is on the way. */
@@ -393,9 +394,9 @@ export class NoteHold {
       throw e;
     };
     if (this.member) {
-      this.baseVersion = await saveAsMember(this.client, this.canvas ?? "", text, this.baseVersion, this.newId).catch(notArrived);
-      this.ownVersion = this.baseVersion;
-      this.newId = madeUpId(this.random);
+      const { canvas = "", baseVersion, newId, told } = this;
+      this.keptAs(await saveAsMember(this.client, canvas, text, baseVersion, newId, told.writtenOn).catch(notArrived), true);
+      this.newId = nextSaveId(this.newId, this.random);
       return this.confirmed(text);
     }
     const { out, saved } = await saveLiveDraft(this.client, this.snapshot(), text).catch(notArrived);
@@ -406,8 +407,15 @@ export class NoteHold {
     this.id = out.id;
     this.revision = out.revision;
     if (out.artifact_id) this.canvas = out.artifact_id;
-    if (out.base_version) this.baseVersion = out.base_version;
+    if (out.base_version) this.keptAs(out.base_version);
     return this.confirmed(text);
+  }
+
+  /** The version that has this editor's text now. Without sent, a new number says that the server kept what it had of it. */
+  private keptAs(version: number, sent = false): void {
+    if (sent) this.ownVersion = version;
+    if (sent || version !== this.baseVersion) this.told.inVersion();
+    this.baseVersion = version;
   }
 
   private confirmed(text: DraftText): DraftText {
@@ -452,6 +460,7 @@ export class NoteHold {
   /** Mine with the note's text now, which this hold goes on from. */
   private merge(mine: DraftText, now: NoteNow, first = false): Met {
     const met = metNote(mine, now, this.snapshot(), this.savedOn, first);
+    this.told.met(met);
     this.follow(now);
     return met;
   }
@@ -472,7 +481,8 @@ export class NoteHold {
   /** Goes on from the server's text. A draft that is not live waits beside it. */
   private follow({ theirs, draft, version, old }: NoteNow): void {
     const live = draft?.live ? draft : undefined;
-    if (this.member || (this.id && live?.id !== this.id)) this.newId = madeUpId(this.random);
+    if (this.member) this.newId = nextSaveId(this.newId, this.random);
+    else if (this.id && live?.id !== this.id) this.newId = madeUpId(this.random);
     this.goOnFrom(theirs);
     this.waiting = old;
     this.id = live?.id;
@@ -484,7 +494,7 @@ export class NoteHold {
     if (this.member && this.canvas) await checkNoteAccess(this.client, this.canvas, this.member);
   }
 
-  private readNow(): Promise<NoteNow> {
-    return readNote(this.client, this.canvas ?? "", this.base, this.isHere, this.member);
+  private async readNow(): Promise<NoteNow> {
+    return this.told.read(await readNote(this.client, this.canvas ?? "", this.base, this.isHere, this.member), this.member);
   }
 }

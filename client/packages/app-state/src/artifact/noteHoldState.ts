@@ -2,10 +2,11 @@
 import { PlainError } from "@cadenza/app-transport";
 import type { DraftText } from "./draftTexts.ts";
 import type { NoteOwner } from "./memberNote.ts";
+import type { ToldState } from "./noteTold.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 /** What to store beside text kept on the device, to go on from it later. */
-export interface NoteHoldState {
+export interface NoteHoldState extends ToldState {
   artifactId?: string;
   draftId?: string;
   newId: string;

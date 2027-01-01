@@ -120,6 +120,8 @@ type PublishDraftInput struct {
 	// the app doesn't say: then the draft's own counts, and without that
 	// nothing is published when a version was added since the draft was begun.
 	BaseVersion int
+	// WrittenOn is NoteSave.WrittenOn, for a text that is kept.
+	WrittenOn int
 	// ClientID is the phone or browser that publishes, "" when not known.
 	ClientID string
 	// Keep: add the text as a version and leave the draft, for a canvas that

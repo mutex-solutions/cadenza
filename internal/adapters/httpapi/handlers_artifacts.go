@@ -110,12 +110,16 @@ func publishDraftInput(r *http.Request) (library.PublishDraftInput, error) {
 		return library.PublishDraftInput{}, err
 	}
 	base, err := queryNumber(q, "base_version")
+	if err != nil {
+		return library.PublishDraftInput{}, err
+	}
+	writtenOn, err := queryNumber(q, "written_on")
 	// Sent without a value it is a mistake: taken as false, the draft would go.
 	keep, sent := q.Get("keep"), q.Has("keep")
 	if err == nil && sent && keep != "true" && keep != "false" {
 		err = kernel.Invalid("keep is true or false, got %q", keep)
 	}
-	return library.PublishDraftInput{ID: r.PathValue("id"), Revision: revision, BaseVersion: int(base), Keep: keep == "true"}, err
+	return library.PublishDraftInput{ID: r.PathValue("id"), Revision: revision, BaseVersion: int(base), WrittenOn: int(writtenOn), Keep: keep == "true"}, err
 }
 
 // queryNumber is a whole number in the query, 0 for none.

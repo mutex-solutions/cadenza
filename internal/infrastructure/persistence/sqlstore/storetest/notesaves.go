@@ -21,6 +21,7 @@ func noteSaveTests() map[string]func(*testing.T, Store) {
 		"NoteSavesAtOnce":         testNoteSavesAtOnce,
 		"NoteSaveAndDraft":        testNoteSaveAndDraft,
 		"NoteSaveAfterOwner":      testNoteSaveAfterOwner,
+		"NoteWrittenOn":           testNoteWrittenOn,
 		"NoteSavesLimited":        testNoteSavesLimited,
 		"NoteSavesBothWays":       testNoteSavesBothWays,
 		"MemberAgentWriteOrClose": testMemberAgentWriteOrClose,
@@ -352,4 +353,42 @@ func testMemberUseAfterWaiting(t *testing.T, s Store) {
 	_, err = lib.PutBackAs(ctx, x, library.PutBackInput{Version: 1, BaseVersion: 2})
 	must(t, err)
 	counted("a version put back", 2)
+}
+
+// A version whose words were begun on an older one says so to everybody who
+// reads the note: who wrote the lines it replaced can then be told. One made
+// from the version right before it, or by an app that doesn't say, does not.
+func testNoteWrittenOn(t *testing.T, s Store) {
+	withAccounts(t, s)
+	lib := libraryOver(s.Library())
+	id := note(t, s, "Trip")
+	x := editor(t, s, owner, id, guest)
+	for _, in := range []library.NoteSave{
+		{BaseVersion: 1, Body: "two", WrittenOn: 1},
+		{BaseVersion: 2, Body: "three", WrittenOn: 1},
+		{BaseVersion: 3, Body: "four"},
+		{BaseVersion: 4, Body: "five", WrittenOn: 9},
+		{BaseVersion: 5, Body: "six", WrittenOn: -1},
+	} {
+		_, err := lib.SaveNote(ctx, x, in)
+		must(t, err)
+	}
+	d, err := lib.SaveDraft(ctx, owner, library.DraftInput{ArtifactID: id, BaseVersion: 6, Title: "Trip", Body: "seven", Live: true, Revision: new(int64)})
+	must(t, err)
+	_, err = lib.PublishDraft(ctx, owner, library.PublishDraftInput{ID: d.ID, Revision: d.Revision, Keep: true, WrittenOn: 4})
+	must(t, err)
+	want := []int{0, 0, 1, 0, 0, 0, 4}
+	mine, err := lib.ThreadView(ctx, owner, id)
+	must(t, err)
+	theirs, err := lib.OpenShared(ctx, x)
+	must(t, err)
+	for who, v := range map[string]library.ThreadView{"owner": mine, "guest": theirs} {
+		var got []int
+		for _, p := range v.Posts {
+			got = append(got, p.BaseVersion)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the %s reads versions made from %v, want %v", who, got, want)
+		}
+	}
 }

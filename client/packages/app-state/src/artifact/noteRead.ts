@@ -2,11 +2,12 @@
 import { PlainError, type Client } from "@cadenza/app-transport";
 import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { isGone, latestOf, sameBodyAndFiles, type DraftText } from "./draftTexts.ts";
-import { NoteClosed, type NoteOwner } from "./memberNote.ts";
+import { arrivedSave, NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
 import { fileSaid } from "./keptFiles.ts";
 import { lostLines } from "./noteEdits.ts";
 import { bothChanged } from "./noteMerge.ts";
+import { othersWrote } from "./noteTold.ts";
 import { mergeStrip } from "./noteWords.ts";
 import { triedBody, wasTried } from "./noteSave.ts";
 import type { NoteHoldState, OldDraft } from "./noteHoldState.ts";
@@ -97,6 +98,13 @@ export function arrivedText({ view }: NoteNow, state: NoteHoldState): (DraftText
   return undefined;
 }
 
+/** The version since this hold last knew that has what went out from here: its answer was lost, or the server kept the owner's draft by itself. */
+export function keptText(now: NoteNow, state: NoteHoldState): (DraftText & { version: number }) | undefined {
+  const saved = state.member && arrivedSave(now.view, state.baseVersion, state.newId);
+  if (saved) return { ...saved, version: state.baseVersion + 1 };
+  return arrivedText(now, state) ?? arrivedText(now, { ...state, unanswered: state.base });
+}
+
 /**
  * This text as one of the saves in between, of which only marks are kept. A mark has the title and the files together, so
  * under a title that is not known its files are not either: then it counts only when it has no file the base doesn't have.
@@ -168,15 +176,19 @@ export function heldStrip(
 
 /** What is said when lines of mine and of this version met. */
 export function stripOf(view: ThreadView, version: number, before: number, base: DraftText, member?: NoteOwner) {
+  const who = writersOf(view, member);
   if (version > before + 1) {
+    const others = view.posts.filter((p) => p.seq > before && p.seq <= version && othersWrote(p, who)).map((p) => p.seq);
+    // All of them your own, from another device.
+    if (!others.length) return mergeStrip(undefined, version);
     // Keeping the owner's draft can add a version before the agent writes. It changed no lines from our base.
     const kept = view.posts.find((p) => p.seq === version - 1);
     if (member || version !== before + 2 || !kept || kept.summary !== base.body || kept.title !== base.title) {
-      return mergeStrip(undefined, version, "Someone");
+      return mergeStrip(undefined, Math.max(...others), "Someone");
     }
   }
   const post = view.posts.find((p) => p.seq === version);
-  return mergeStrip(post?.made_by, version, writersOf(view, member)(post));
+  return mergeStrip(post?.made_by, version, who(post));
 }
 
 /** A save with no answer may already have made a draft under this id. */
