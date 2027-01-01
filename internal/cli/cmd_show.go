@@ -337,7 +337,7 @@ func withWarnings(v any, warnings []string) (any, error) {
 		return nil, fmt.Errorf("add warnings: %w", err)
 	}
 	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil || m == nil {
+	if err := decodeExact(b, &m); err != nil || m == nil {
 		return nil, fmt.Errorf("add warnings: %T is not a JSON object, so %d warnings would be lost", v, len(warnings))
 	}
 	m["warnings"] = warnings

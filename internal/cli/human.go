@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -48,9 +49,9 @@ func human(w io.Writer, v any) error {
 		return err
 	}
 	var m map[string]any
-	if json.Unmarshal(b, &m) != nil || m == nil {
+	if decodeExact(b, &m) != nil || m == nil {
 		var v any
-		if err := json.Unmarshal(b, &v); err != nil {
+		if err := decodeExact(b, &v); err != nil {
 			return err
 		}
 		writeValue(w, "", v)
@@ -71,6 +72,14 @@ func human(w io.Writer, v any) error {
 		fmt.Fprintf(w, "\nNext: %s\n", sentence(oneLine(next)))
 	}
 	return nil
+}
+
+// decodeExact is json.Unmarshal that keeps numbers as they were written: a table
+// can hold an account number no float has all digits of.
+func decodeExact(b []byte, to any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	return dec.Decode(to)
 }
 
 // headlineFor is the first line for the shapes a person meets most: pairing,
@@ -188,7 +197,7 @@ func writeFields(w io.Writer, at level, m map[string]any, name func(string) stri
 	keys := make([]string, 0, len(m))
 	width := 0
 	for k, v := range m {
-		if v == nil || v == "" || v == 0.0 && isTime(k) {
+		if v == nil || v == "" || v == json.Number("0") && isTime(k) {
 			continue
 		}
 		keys = append(keys, k)
@@ -255,9 +264,10 @@ func writeField(w io.Writer, at level, width int, k, name string, v any) {
 // lineOfVersion is a spot with the version beside its line, "5 of version 1".
 // One without a line keeps the version in a row of its own.
 func lineOfVersion(spot map[string]any) map[string]any {
-	line, _ := spot["line"].(float64)
-	version, _ := spot["version"].(float64)
-	if line == 0 || version == 0 {
+	line, _ := spot["line"].(json.Number)
+	number, _ := spot["version"].(json.Number)
+	version, _ := number.Int64()
+	if line == "" || line == "0" || version == 0 {
 		return spot
 	}
 	spot = maps.Clone(spot)
@@ -367,8 +377,10 @@ func isTime(k string) bool { return strings.HasSuffix(k, "_at") || k == "expires
 // scalar is the value of field k on one line: a time as this computer's
 // date and time, not milliseconds.
 func scalar(k string, v any) string {
-	if ms, ok := v.(float64); ok && isTime(k) {
-		return time.UnixMilli(int64(ms)).Format("2006-01-02 15:04")
+	if n, ok := v.(json.Number); ok && isTime(k) {
+		if ms, err := n.Int64(); err == nil {
+			return time.UnixMilli(ms).Format("2006-01-02 15:04")
+		}
 	}
 	return compact(v)
 }

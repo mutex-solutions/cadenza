@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { drawing } from "./drawing.ts";
 import "./iife.ts";
 
-const api = (window as unknown as { CadenzaViewer: { drawing?: typeof drawing } }).CadenzaViewer;
+const api = (window as unknown as { CadenzaViewer: { drawing?: typeof drawing; writtenNumbers?: boolean } }).CadenzaViewer;
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -39,4 +39,8 @@ it("offers the WebView one cleaned dark blob for reading and zoom", async () => 
   expect(bytes).not.toContain("outside.test");
   picture!.close();
   expect(revoke).toHaveBeenCalledWith("blob:picture");
+});
+
+it("tells the phone that it draws numbers as they were written", () => {
+  expect(api.writtenNumbers).toBe(true);
 });

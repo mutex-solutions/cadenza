@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readJson } from "@cadenza/app-transport";
 import { buildHostHtml } from "./hostHtml";
 
 type Loader = () => Promise<unknown>;
@@ -146,5 +147,31 @@ describe("the page's height", () => {
     cz.render([]);
     window.dispatchEvent(new Event("load"));
     expect(heights()).toEqual([{ type: "height", px: 640, k: "k" }]);
+  });
+});
+
+describe("numbers with more digits than a JavaScript number holds", () => {
+  const drawnBy = (viewer: object) => {
+    const page = boot();
+    const drawn: unknown[] = [];
+    Object.assign((window as unknown as { CadenzaViewer: object }).CadenzaViewer, viewer, {
+      renderPost: (_: unknown, attachments: unknown) => void drawn.push(attachments),
+    });
+    const text = `[{"index":1,"data":{"n":[9007199254740993,1e400,-0.0,-1.5e-400,5],"words":["12345678901234567890","\u2063\u2060no"]}}]`;
+    const attachments = readJson(text) as unknown[];
+    page.cz.render([{ id: "p1", attachments }]);
+    return [drawn[0], attachments, JSON.parse(text) as unknown] as const;
+  };
+
+  it("go as they were written to a viewer that knows them", () => {
+    const [drawn, given] = drawnBy({ writtenNumbers: true });
+    expect(drawn).toEqual(given);
+    expect(JSON.stringify(drawn)).toContain("9007199254740993");
+  });
+
+  it("go as plain numbers to one from an older server, as an older app gives them", () => {
+    const [drawn, , plain] = drawnBy({});
+    expect(JSON.stringify(drawn)).toBe(JSON.stringify(plain));
+    expect(JSON.stringify(drawn)).toContain("9007199254740992,null,0,0,5");
   });
 });

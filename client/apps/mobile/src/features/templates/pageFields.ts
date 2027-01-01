@@ -1,5 +1,5 @@
 // Descriptions from the source, never sample values. A slot can itself be a block with named fields.
-import { PlainError, type Client } from "@cadenza/app-transport";
+import { PlainError, exactNumber, readJson, type Client } from "@cadenza/app-transport";
 import { cellsData, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
 import type { CatalogEntry, FileRef } from "@cadenza/app-transport/api";
 
@@ -115,10 +115,10 @@ export function pageData(fields: PageField[], answers: Answers): Record<string, 
     } else if (typeof value !== "string") data[name] = type === "picture" ? value : { file: value };
     else if (type === "number") {
       if (!value.trim() || !Number.isFinite(Number(value))) throw new PlainError(`Enter a number for ${field.label || name}.`);
-      data[name] = Number(value);
+      data[name] = exactNumber(value.trim());
     } else if (type === "json") {
       try {
-        data[name] = JSON.parse(value);
+        data[name] = readJson(value);
       } catch {
         throw new PlainError(`Check the JSON for ${field.label || name}.`);
       }

@@ -1,4 +1,6 @@
 // A table or a chart as cells somebody types or pastes: the first row holds the names of the columns. Both apps use it.
+import { exactNumber, written } from "@cadenza/app-transport";
+
 type Cell = string | number | boolean | null;
 export interface Cells {
   /** What a chart draws; a table has none. */
@@ -9,7 +11,7 @@ export const MARKS = ["bar", "line", "point"];
 const MAX_COLUMNS = 30;
 const MAX_ROWS = 500;
 
-export const cellText = (c: Cell | undefined): string => String(c ?? "");
+export const cellText = (c: Cell | undefined): string => String(written(c) ?? "");
 const filled = (c: Cell | undefined) => cellText(c).trim() !== "";
 
 export const emptyCells = (block: string): Cells => ({
@@ -54,13 +56,18 @@ export const noCells = (cells: Cells): boolean => !trimmed(cells).length;
 /** Thousands in one country and a fraction in the next: "1.200" and "1,200". */
 const TWO_WAYS = /^[-+]?[1-9]\d{0,2}[.,]\d{3}$/;
 
+/** A cell without the commas between its thousands. */
+function plainAmount(c: Cell | undefined): string {
+  const text = cellText(c).trim();
+  return !TWO_WAYS.test(text) && /^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text;
+}
+
 /** A cell of a chart as a number: "1,200.5" is one, an empty cell is none (null), and words are NaN, like what can be read two ways. */
 export function amount(c: Cell | undefined): number | null {
   if (typeof c === "number") return c;
-  const text = cellText(c).trim();
+  const text = plainAmount(c);
   if (!text) return null;
-  if (TWO_WAYS.test(text)) return NaN;
-  return Number(/^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(text) ? text.replaceAll(",", "") : text);
+  return TWO_WAYS.test(text) ? NaN : Number(text);
 }
 
 /** The first column that holds something and has no name, or -1. A chart's first column needs none. */
@@ -88,7 +95,8 @@ function chart(mark: string, [names = [], ...rows]: Cell[][]) {
   const several = names.length > 2;
   const values = rows.flatMap((row) =>
     names.slice(1).flatMap((series, i) => {
-      const value = amount(row[i + 1]);
+      const n = amount(row[i + 1]);
+      const value = n === null ? n : exactNumber(plainAmount(row[i + 1]));
       return value === null ? [] : [{ label: cellText(row[0]), value, ...(several && { series: cellText(series) }) }];
     }),
   );

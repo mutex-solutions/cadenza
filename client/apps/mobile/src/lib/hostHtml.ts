@@ -197,7 +197,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         sec.className = "cz-host-post";
         if (post.lang) sec.lang = post.lang;
         sec.id = "post-" + post.id;
-        var attachments = post.attachments;
+        var attachments = post.attachments = forViewer(post.attachments);
         if (post.notice) {
           var note = document.createElement("p");
           note.className = "cz-host-notice";

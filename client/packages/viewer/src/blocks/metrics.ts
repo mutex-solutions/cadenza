@@ -1,4 +1,5 @@
 /** The metrics block: values with units and their change. */
+import { changeInPercent } from "@cadenza/app-state";
 import { h, plain } from "../dom.ts";
 import type { Ctx } from "../types.ts";
 import { num, obj, str } from "./values.ts";
@@ -17,13 +18,11 @@ export function metrics(ctx: Ctx, items: unknown[]): HTMLElement {
       if (o.before !== undefined || o.delta !== undefined) {
         let deltaText = o.delta !== undefined ? plain(o.delta) : "";
         let dir = 0;
-        const now = num(o.value);
-        const was = num(o.before);
+        const pct = changeInPercent(o.value, o.before);
         if (o.delta !== undefined) {
           const dn = num(o.delta);
           dir = dn === undefined ? 0 : Math.sign(dn);
-        } else if (now !== undefined && was !== undefined && was !== 0) {
-          const pct = ((now - was) / Math.abs(was)) * 100;
+        } else if (pct !== undefined) {
           dir = Math.sign(pct);
           deltaText = `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct) < 10 ? Math.abs(pct).toFixed(1) : Math.round(Math.abs(pct))}%`;
         }

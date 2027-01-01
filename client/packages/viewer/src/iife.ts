@@ -58,4 +58,6 @@ w.CadenzaViewer = {
   setLazyLoaders: api.setLazyLoaders,
   drawMissed: api.drawMissed,
   VERSION: api.VERSION,
+  /** Takes the longest numbers as they were written; the phone gives a viewer without this plain ones (hostParts.ts). */
+  writtenNumbers: true,
 };

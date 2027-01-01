@@ -56,6 +56,30 @@ func TestListAndOpenOverMCP(t *testing.T) {
 	}
 }
 
+// A long number is posted and opened as it was written.
+func TestNumbersStayAsWrittenOverMCP(t *testing.T) {
+	_, srv, key := setup(t)
+	cs := connect(t, srv.URL, key)
+	const rows = `[[12345678901234567890],[0.12345678901234567891]]`
+	out, isErr := call(t, cs, "post", map[string]any{"title": "Ids", "data": json.RawMessage(
+		`{"$pages":[{"id":"p","title":"P","blocks":[{"name":"t","block":"table","label":"T","value":{"columns":["N"],"rows":` + rows + `}}]}]}`)})
+	var show spec.ShowOutput
+	if isErr || json.Unmarshal([]byte(out), &show) != nil {
+		t.Fatalf("post: %s", out)
+	}
+	if out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID}); isErr || !strings.Contains(out, rows) {
+		t.Fatalf("open: %s", out)
+	}
+	out, isErr = call(t, cs, "add-template", map[string]any{"definition": json.RawMessage(`{"name":"ids","use_for":"Ids","guide":"Ids",` +
+		`"slots":[{"name":"t","block":"table","label":"T","required":true}],"example":{"t":{"columns":["N"],"rows":` + rows + `}}}`)})
+	if isErr {
+		t.Fatalf("template: %s", out)
+	}
+	if out, _ = call(t, cs, "templates", map[string]any{"name": "ids"}); !strings.Contains(out, rows) {
+		t.Fatalf("template: %s", out)
+	}
+}
+
 func TestOpenMarkdownOverMCP(t *testing.T) {
 	_, srv, key := setup(t)
 	cs := connect(t, srv.URL, key)
