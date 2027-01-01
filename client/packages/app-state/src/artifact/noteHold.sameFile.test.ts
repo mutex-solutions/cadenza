@@ -37,6 +37,96 @@ describe("a picture both devices replaced under its name", () => {
     expect(strip).toEqual(STRIP);
   });
 
+  it("the other device hears it from the version made of the other picture when its own save had got no answer", async () => {
+    const { a, b, lost } = await devices();
+    await lost(withPhoto("a"), true);
+    expect((await a.save(withPhoto("a"))).strip).toBeUndefined();
+    await b.save(withPhoto("b"));
+    // Whether the other device had seen this one's picture is not known yet.
+    expect(await a.refresh(withPhoto("a"))).toEqual({ text: withPhoto("b") });
+    await b.keep();
+    await a.refresh(withPhoto("b"));
+    expect(a.told.notice).toEqual(STRIP);
+  });
+
+  it("the other device hears it also when it types on, and the server has kept the winner's by then", async () => {
+    const { a, b, versions } = await devices();
+    await b.save(withPhoto("b"));
+    await a.save(withPhoto("a"));
+    const { text, strip } = await b.save(withPhoto("b", `${BODY}\n\nfrom b`));
+    expect(text).toEqual(withPhoto("a", `${BODY}\n\nfrom b`));
+    expect(versions.map((v) => v.files[0]?.sha256)).toEqual(["old", "b", "a"]);
+    expect(strip).toEqual(STRIP);
+  });
+
+  it("the other device hears it also when the app was closed in between", async () => {
+    const { client, a, b } = await devices();
+    await b.save(withPhoto("b"));
+    const again = NoteHold.from(client, JSON.parse(JSON.stringify(b.snapshot())));
+    await a.save(withPhoto("a"));
+    const { text, strip } = await again.refresh(withPhoto("b"));
+    expect(text).toEqual(withPhoto("a"));
+    expect(strip).toEqual(STRIP);
+  });
+
+  it("who replaced their own picture once more hears nothing when the other device only wrote words", async () => {
+    const { a, b } = await devices();
+    await b.save(withPhoto("b"));
+    await a.save(withPhoto("old", `${BODY}\n\nfrom a`));
+    const { text, strip } = await b.save(withPhoto("b2"));
+    expect(text).toEqual(withPhoto("b2", `${BODY}\n\nfrom a`));
+    expect(strip).toBeUndefined();
+  });
+
+  it("a device that only read the picture hears nothing when who had put it there puts another", async () => {
+    const { a, b } = await devices();
+    await a.save(withPhoto("a"));
+    await b.refresh(OLD);
+    b.shown();
+    await a.keep();
+    await a.save(withPhoto("a2"));
+    expect((await b.refresh(withPhoto("a"))).strip).toBeUndefined();
+  });
+
+  it("the other device hears it when it opens the note next, and once", async () => {
+    const { client, a, b } = await devices();
+    await b.save(withPhoto("b"));
+    const { strip } = await a.save(withPhoto("a"));
+    expect(strip).toEqual(STRIP);
+    a.shown();
+    await a.keep();
+    const open = async () => {
+      const page = new NoteHold(client, { artifactId: "t_1" });
+      page.told.know(b.told.snapshot());
+      await page.open();
+      return page.told.notice;
+    };
+    expect(await open()).toEqual(STRIP);
+    b.told.add(2);
+    expect(await open()).toBeUndefined();
+  });
+
+  it("the other device hears nothing when its picture was replaced long after, by somebody who saw it", async () => {
+    const { server, a, b } = await devices();
+    await b.save(withPhoto("b"));
+    await b.keep();
+    await a.refresh(OLD);
+    a.shown();
+    server.state.clock += 61_000;
+    await a.save(withPhoto("a"));
+    expect((await b.refresh(withPhoto("b"))).strip).toBeUndefined();
+  });
+
+  it("names the version with the other picture when one's own words were kept before it", async () => {
+    const { a, b, versions } = await devices();
+    await b.save(withPhoto("old", `${BODY}\n\nfrom b`));
+    await b.keep();
+    await b.save(withPhoto("b", `${BODY}\n\nfrom b`));
+    const { strip } = await a.save(withPhoto("a"));
+    expect(versions.map((v) => v.files[0]?.sha256)).toEqual(["old", "old", "b"]);
+    expect(strip).toEqual({ text: "Also changed on another device.", action: "Show version 3", version: 3 });
+  });
+
   it("only the device that comes back hears it when no version has the first picture", async () => {
     const { a, b } = await devices(note("alpha"));
     await b.save(OLD);
@@ -103,6 +193,28 @@ describe("nothing is said", () => {
     expect((await b.refresh(theirs)).strip).toBeUndefined();
   });
 
+  it("when the other device took the picture out, which a version has from here", async () => {
+    const { a, b } = await devices();
+    await a.save(withPhoto("a"));
+    await b.refresh(OLD);
+    b.shown();
+    await b.save(note("alpha\n\ndelta"));
+    const { text, strip } = await a.refresh(withPhoto("a"));
+    expect(text).toEqual(note("alpha\n\ndelta"));
+    expect(strip).toBeUndefined();
+  });
+
+  it("when a save that arrived without its answer was replaced by both, here with another picture", async () => {
+    const { a, b, lost, versions } = await devices();
+    await lost(withPhoto("a"), true);
+    await b.save(withPhoto("b"));
+    expect(versions.map((v) => v.files[0]?.sha256)).toEqual(["old", "a"]);
+    // The strip names the other device's version, never the one with the picture that was given up here.
+    const { text, strip } = await a.save(withPhoto("a2"));
+    expect(text).toEqual(withPhoto("a2"));
+    expect(strip).not.toMatchObject({ version: 2 });
+  });
+
   it("when the other device wrote words and never replaced the picture it had added, which no version has yet", async () => {
     const { a, b } = await devices(note("alpha"));
     await b.save(OLD);
@@ -160,4 +272,15 @@ it("an own save that arrived without its answer was replaced by the other device
   expect(text).toEqual(withPhoto("b"));
   expect(server.text("t_1")).toBe(BODY);
   expect(strip).toEqual(STRIP);
+});
+
+it("a file no line names was taken out by an own save without an answer, and both put in another: no strip names the version without one", async () => {
+  const listed = (sha256: string) => withPhoto(sha256, "alpha");
+  const { a, b, lost, versions } = await devices(listed("old"));
+  await lost(note("alpha"), true);
+  await b.save(listed("b"));
+  expect(versions[1]?.files).toEqual([]);
+  const { text, strip } = await a.save(listed("a"));
+  expect(text.files).toEqual([file("a", "photo-2.webp"), file("b")]);
+  expect(strip).toBeUndefined();
 });

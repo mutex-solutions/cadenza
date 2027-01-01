@@ -40,8 +40,7 @@ export class NoteHold {
   private readonly member: NoteOwner | undefined;
   private waiting: WaitingDraft | undefined;
   private tries: Tries = {};
-  /** While the base is a text this editor saved and not one it read: the latest version then. */
-  private savedOn: number | undefined;
+  private savedOn: number | undefined; // NoteHoldState has what it is.
   private ahead: Ahead | undefined;
   ownVersion: number | undefined; // The last version the server made of this editor's own text.
   told = new NoteTold();
@@ -63,8 +62,8 @@ export class NoteHold {
   /** Goes on from what snapshot gave, after the page or the app was closed. */
   static from(client: Client, state: NoteHoldState, random?: (bytes: number) => Uint8Array): NoteHold {
     const hold = new NoteHold(client, state, random);
-    const { newId, revision, baseVersion, base, ahead } = state;
-    Object.assign(hold, { newId, revision, baseVersion, base, ahead, told: new NoteTold(state) });
+    const { newId, revision, baseVersion, base, savedOn, ahead } = state;
+    Object.assign(hold, { newId, revision, baseVersion, base, savedOn, ahead, told: new NoteTold(state) });
     hold.tries = { unanswered: state.unanswered, unansweredFirst: state.unansweredFirst, tried: state.tried };
     return hold;
   }
@@ -81,6 +80,7 @@ export class NoteHold {
       revision: this.revision,
       baseVersion: this.baseVersion,
       base: this.base,
+      ...(this.savedOn !== undefined && { savedOn: this.savedOn }),
       ...storedTries(this.tries, next && this.full(next).text),
       ...(this.ahead && { ahead: this.ahead }),
       ...(this.startsOnlyYou !== undefined && { onlyYou: this.startsOnlyYou }),
@@ -248,7 +248,7 @@ export class NoteHold {
 
   /** The editor shows `mine`, and this hold goes on from the full text: the difference is kept until it is shown. */
   private owe(from: DraftText, { text, strip, other, unkept }: Full): NoteSaved {
-    if (strip) this.told.clash();
+    if (strip) this.told.clash(this.unseen ? strip : undefined);
     this.ahead = aheadOf(from, { text, strip, other, unkept });
     return { text, ...(strip && { strip }) };
   }
@@ -459,7 +459,7 @@ export class NoteHold {
 
   /** Mine with the note's text now, which this hold goes on from. */
   private merge(mine: DraftText, now: NoteNow, first = false): Met {
-    const met = metNote(mine, now, this.snapshot(), this.savedOn, first);
+    const met = metNote(mine, now, this.snapshot(), first);
     this.told.met(met);
     this.follow(now);
     return met;

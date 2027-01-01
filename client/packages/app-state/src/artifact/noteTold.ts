@@ -18,6 +18,8 @@ export interface ToldState {
   told?: number[];
   /** The newest version when this device first read the note, 0 when it was begun here: what was replaced up to it is not told. */
   since?: number;
+  /** The version a strip named that nobody saw, for no page showed the note; 0 when none has the other text. */
+  missed?: number;
   /** The version these words were begun on, when a newer one came in while they were in no version. */
   begunOn?: number;
   /** Lines of both were changed since, and these stayed. */
@@ -34,13 +36,16 @@ export interface Begun {
 
 const words = (post?: PostView) => (post?.summary ?? "").split("\n").filter((line) => line.trim());
 
-/** Whether everything of version a is in b: its lines, its files and its title. only: of what this version has, too. */
+/** Its files, without the picture a drawing is shown by: that one comes and goes with its drawing. */
+const filesOf = (post?: PostView) =>
+  (post?.attachments ?? []).flatMap(({ file }) => (file && !/^drawing-[0-9a-f]{64}\.(png|webp)$/.test(file.name) ? file : []));
+
+/** What somebody can have replaced: its lines, and its files with their bytes. */
+const made = (post?: PostView) => [...words(post), ...filesOf(post).map(fileSaid)];
+
+/** Whether everything of version a is in b: its lines, its files by name, and its title. only: of what this version has, too. */
 function hasAll(b?: PostView, a?: PostView, only?: PostView): boolean {
-  const parts = (p?: PostView) => [
-    `# ${p?.title}`,
-    ...words(p),
-    ...(p?.attachments ?? []).flatMap(({ file }) => (file ? fileSaid(file) : [])),
-  ];
+  const parts = (p?: PostView) => [`# ${p?.title}`, ...words(p), ...filesOf(p).map((f) => `](${f.name})`)];
   const there = new Set(parts(b));
   const asked = only && new Set(parts(only));
   return parts(a).every((part) => there.has(part) || asked?.has(part) === false);
@@ -57,11 +62,17 @@ const ownEarlier = (p: PostView, by: PostView, member?: NoteOwner) =>
     ? sameHold(p, by)
     : !byAgent(p) && !byAgent(by) && p.author?.id === by.author?.id && p.author?.handle === by.author?.handle;
 
+/** What whoever wrote over the lines of this version reads. */
+export function stripAbout(view: ThreadView, version: number, member?: NoteOwner): NoteStrip {
+  const p = view.posts.find((post) => post.seq === version);
+  return mergeStrip(!p || isMine(p, member) ? undefined : p.made_by, version, writersOf(view, member)(p));
+}
+
 /** @internal Exported for its tests. The newest version whose lines were replaced by somebody who began before it, and that `told` doesn't have. */
 export function replacedIn(view: ThreadView, told: readonly number[], member?: NoteOwner, since = 0): NoteStrip | undefined {
   const at = new Map(view.posts.map((p) => [p.seq, p]));
   const latest = latestOf(view).version;
-  const now = new Set(words(at.get(latest)));
+  const now = new Set(made(at.get(latest)));
   const who = writersOf(view, member);
   const oldest = told.length < MOST_TOLD ? 0 : Math.min(...told);
   let wroteSince = false;
@@ -69,11 +80,11 @@ export function replacedIn(view: ThreadView, told: readonly number[], member?: N
     if (by.seq <= since) break;
     const from = by.base_version ?? 0;
     if (from && from < by.seq - 1 && by.made_by?.kind !== "agent") {
-      const kept = new Set(words(by));
-      const gone = words(at.get(by.seq - 1)).filter((line) => !kept.has(line));
+      const kept = new Set(made(by));
+      const gone = made(at.get(by.seq - 1)).filter((line) => !kept.has(line));
       const added = (seq: number) => {
-        const before = new Set(words(at.get(seq - 1)));
-        const own = new Set(words(at.get(seq)));
+        const before = new Set(made(at.get(seq - 1)));
+        const own = new Set(made(at.get(seq)));
         return gone.filter((line) => own.has(line) && !before.has(line));
       };
       const between = view.posts
@@ -91,7 +102,7 @@ export function replacedIn(view: ThreadView, told: readonly number[], member?: N
         if (ownEarlier(p, by, member)) continue;
         // A strip that named a later version of these spoke of all before it.
         if (p.seq <= oldest || told.includes(p.seq) || (isMine(by, member) && told.some((v) => v > p.seq && v < by.seq))) continue;
-        if (isMine(by, member)) return mergeStrip(isMine(p, member) ? undefined : p.made_by, p.seq, who(p));
+        if (isMine(by, member)) return stripAbout(view, p.seq, member);
         // Between two others: who wrote in the note since has seen it.
         if (isMine(p, member) || !wroteSince) return replacedStrip(who(by), p.seq, isMine(p, member) ? undefined : p.made_by, who(p));
       }
@@ -109,33 +120,40 @@ export class NoteTold {
   constructor(private state: ToldState = {}) {}
 
   snapshot(): ToldState {
-    const { told, since, begunOn, clashed } = this.state;
+    const { told, since, missed, begunOn, clashed } = this.state;
     return {
       ...(told?.length && { told }),
       ...(since !== undefined && { since }),
+      ...(missed !== undefined && { missed }),
       ...(begunOn && { begunOn, ...(clashed && { clashed }) }),
     };
   }
 
-  /** The versions told about, with those this device remembers from before. */
+  /** The versions told about, with those this device remembers from before. 0 is a strip that named none. */
   add(...versions: (number | undefined)[]): number[] {
     const told = [...new Set([...(this.state.told ?? []), ...versions.flatMap((v) => v || [])])].sort((a, b) => a - b).slice(-MOST_TOLD);
     this.state = { ...this.state, told };
-    if (this.notice?.version && told.includes(this.notice.version)) this.notice = undefined;
+    const { version = 0 } = this.notice ?? {};
+    // Whatever the note said as it opened was about what met while nobody saw it, too.
+    if (this.notice && (version ? told : versions).includes(version)) {
+      this.notice = undefined;
+      this.state = { ...this.state, missed: undefined };
+    }
     return told;
   }
 
   /** What this device remembers of the note from before. */
-  know({ told = [], since }: ToldState): void {
-    if (since !== undefined) this.state = { ...this.state, since };
+  know({ told = [], since, missed = this.state.missed }: ToldState): void {
+    this.state = { ...this.state, since: since ?? this.state.since, missed };
     this.add(...told);
   }
 
   /** The note was read. */
   read<T extends { view: ThreadView }>(now: T, member?: NoteOwner): T {
-    const { told = [], since = latestOf(now.view).version } = this.state;
+    const { told = [], since = latestOf(now.view).version, missed } = this.state;
     this.state = { ...this.state, since };
-    this.notice = replacedIn(now.view, told, member, since);
+    // The versions know better whose lines were replaced than the save that met them.
+    this.notice = replacedIn(now.view, told, member, since) ?? (missed === undefined ? undefined : stripAbout(now.view, missed, member));
     return now;
   }
 
@@ -145,7 +163,9 @@ export class NoteTold {
     if (begunOn) this.state = { ...this.state, begunOn: this.state.begunOn ?? begunOn };
   }
 
-  clash(): void {
+  /** Lines of both met. unsaid: what no page shows now: the note says it when it opens next. */
+  clash(unsaid?: NoteStrip): void {
+    if (unsaid) this.state = { ...this.state, missed: unsaid.version ?? 0 };
     if (this.state.begunOn) this.state = { ...this.state, clashed: true };
   }
 
@@ -163,7 +183,8 @@ export class NoteTold {
 
   /** The words are a version. */
   inVersion(): void {
-    this.state = { told: this.state.told, since: this.state.since };
+    const { told, since, missed } = this.state;
+    this.state = { told, since, missed };
   }
 }
 

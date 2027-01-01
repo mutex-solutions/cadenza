@@ -2,7 +2,7 @@
 import { sameText, type DraftText } from "./draftTexts.ts";
 import type { Ahead, Full } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
-import type { NoteStrip } from "./noteWords.ts";
+import { backStrip, type NoteStrip } from "./noteWords.ts";
 
 /** An editor as showing needs it. */
 export interface NoteEditorText {
@@ -13,8 +13,8 @@ export interface NoteEditorText {
 
 /** The editor's text now with what it doesn't show yet, and what to say about lines both sides changed. */
 function withAhead(now: DraftText, ahead: Ahead): { text: DraftText; strip?: NoteStrip } {
-  const { text, clashes } = mergeNote(ahead.from, now, ahead.text, ahead.unkept);
-  return { text, strip: ahead.strip ?? (clashes && !ahead.unkept ? ahead.other : undefined) };
+  const { text, clashes, back } = mergeNote(ahead.from, now, ahead.text, ahead.unkept);
+  return { text, strip: ahead.strip ?? (clashes && !ahead.unkept ? (back ? backStrip(ahead.other) : ahead.other) : undefined) };
 }
 
 /** What is owed to an editor that shows `from`; nothing when it has it all. */

@@ -104,7 +104,7 @@ it("offers three choices after another save", async () => {
   const look = vi.spyOn(window, "open").mockReturnValue(null);
   try {
     fireEvent.click(screen.getByText(/^Look at /));
-    expect(look).toHaveBeenCalledWith("/a/t1", "_blank", "noopener");
+    expect(look).toHaveBeenCalledWith("/a/t1?post=p_1", "_blank", "noopener");
   } finally {
     look.mockRestore();
   }

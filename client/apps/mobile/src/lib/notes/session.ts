@@ -305,7 +305,7 @@ export class NoteSession {
 
   /** The person had the strip before them, also one that another takes the place of: it isn't said again. */
   seen(): void {
-    if (!this.closed) this.d.link?.seen?.(this.state.strip?.version);
+    if (!this.closed) this.d.link?.seen?.(this.state.strip && (this.state.strip.version ?? 0));
   }
 
   dismissStrip(): void {

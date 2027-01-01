@@ -145,7 +145,10 @@ export function BlockForm({
           id={target.id}
           view={newer}
           keep={(newest) => void submit(newest)}
-          use={() => {
+          use={async () => {
+            // A newer one than the person chose is asked about first.
+            const now = await client.call("thread-view", { params: { id: target.id } }).catch(() => newer);
+            if (now.posts.at(-1)?.id !== newer.posts.at(-1)?.id) return meet(now);
             target.refresh();
             done();
           }}

@@ -183,6 +183,55 @@ describe("lines that another's took the place of", () => {
     for (const who of ["long", "lea", "mai"] as const) expect(said(who, [], ...versions)).toBeUndefined();
   });
 
+  /** One picture under one name: whose bytes each version has. */
+  const pictures = (reader: Who, shas: string[], ...versions: Made[]) => {
+    const now = view(reader, versions);
+    now.posts.forEach((p, i) => {
+      p.attachments = [{ index: 0, file: { sha256: shas[i] ?? "", size: 1, type: "image/png", name: "map.png" } }];
+    });
+    return (told: number[] = []) => replacedIn(now, told, reader === "long" ? undefined : LONG);
+  };
+
+  it("a picture replaced by somebody who had not seen it is told of, also when words were written since", () => {
+    const versions: Made[] = [
+      ["long", "one"],
+      ["long", "one"],
+      ["mai", "one", 1],
+      ["mai", "one\ntwo"],
+    ];
+    const said = pictures("long", ["old", "a", "b", "b"], ...versions);
+    expect(said()).toEqual({ text: "Mai changed lines you were writing.", action: "Show version 2", version: 2 });
+    expect(said([2])).toBeUndefined();
+  });
+
+  it("names the version with the picture that is gone, not one with the picture that stayed", () => {
+    const versions: Made[] = [
+      ["long", "one"],
+      ["long", "one"],
+      ["long", "one", 1],
+      ["long", "one\ntwo", 1],
+    ];
+    const said = pictures("long", ["old", "a", "b", "b"], ...versions);
+    expect(said()).toEqual({ text: "Also changed on another device.", action: "Show version 2", version: 2 });
+    expect(said([2])).toBeUndefined();
+  });
+
+  it("nobody is told that a drawing was drawn on and then written beside: the picture it is shown by has another name each time", () => {
+    const now = view("long", [
+      ["long", "one"],
+      ["long", "one"],
+      ["mai", "one\ntwo", 1],
+    ]);
+    ["a", "b", "b"].forEach((sha, i) => {
+      const drawn = [
+        { sha256: sha, name: "map.excalidraw", type: "application/json" },
+        { sha256: `png-${sha}`, name: `drawing-${sha.repeat(64)}.png`, type: "image/png" },
+      ];
+      now.posts[i]!.attachments = drawn.map((f, index) => ({ index, file: { ...f, size: 1 } }));
+    });
+    expect(replacedIn(now, [])).toBeUndefined();
+  });
+
   it("a picture taken out by one while the other wrote is told of, too", () => {
     const versions: Made[] = [
       ["long", "one"],
@@ -261,4 +310,49 @@ it("a version says what it was begun on only when lines met", () => {
   expect(new NoteTold(told.snapshot()).writtenOn).toEqual({ written_on: 3 });
   told.inVersion();
   expect(told.writtenOn).toEqual({});
+});
+
+describe("what met while no page showed the note", () => {
+  const AGENTS = { text: "Codex on vm-03 changed lines you were writing. Yours were kept.", action: "Show version 2", version: 2 };
+  const reads = (told: NoteTold, ...versions: Made[]) => {
+    told.read({ view: view("long", versions) });
+    return told.notice;
+  };
+
+  it("is still to be told when the words are a version, until somebody saw it", () => {
+    const told = new NoteTold({ since: 1 });
+    told.clash(AGENTS);
+    told.inVersion();
+    const next = new NoteTold(told.snapshot());
+    expect(reads(next, ["long", "one"], ["codex", "one, Codex"])).toEqual(AGENTS);
+    next.add();
+    expect(next.notice).toEqual(AGENTS);
+    next.add(2);
+    expect(next.snapshot().missed).toBeUndefined();
+  });
+
+  it("without a version stays until that very strip was seen", () => {
+    const told = new NoteTold({ since: 1 });
+    told.clash({ text: "Also changed on another device." });
+    expect(reads(told, ["long", "one"])).toEqual({ text: "Also changed on another device." });
+    told.add();
+    told.know({ told: [1] });
+    expect(told.notice).toBeDefined();
+    told.add(0);
+    expect(told.notice).toBeUndefined();
+    expect(told.snapshot()).toEqual({ told: [1], since: 1 });
+  });
+
+  it("is told by what the versions show, where they do, and not a second time", () => {
+    const versions: Made[] = [
+      ["long", "one"],
+      ["codex", "one\ntwo"],
+      ["long", "one, there\ntwo"],
+      ["long", "one, here\ntwo", 1],
+    ];
+    const told = new NoteTold({ since: 1, missed: 2 });
+    expect(reads(told, ...versions)).toEqual({ text: "Also changed on another device.", action: "Show version 3", version: 3 });
+    told.add(3);
+    expect(reads(new NoteTold(told.snapshot()), ...versions)).toBeUndefined();
+  });
 });

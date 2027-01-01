@@ -6,6 +6,7 @@ import { arrivedSave, NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
 import { fileSaid } from "./keptFiles.ts";
 import { lostLines } from "./noteEdits.ts";
+import { filePlaced } from "./noteFiles.ts";
 import { bothChanged } from "./noteMerge.ts";
 import { othersWrote } from "./noteTold.ts";
 import { mergeStrip } from "./noteWords.ts";
@@ -137,19 +138,26 @@ const inBoth = (a: DraftText, b: DraftText) => a.files.filter((f) => b.files.som
 const AT_ONCE_MS = 60_000;
 
 /**
- * Whether lines or a file of `mine`, the last text saved here, are now only in the version that was kept when the other
- * side's save met it: `after` doesn't have them. before: the version mine was saved on.
+ * The version that was kept when the other side's save met `mine`, the last text saved here, and that alone has lines or
+ * a file of it now: `after` doesn't have them. before: the version mine was saved on. here: the files the editor still has.
  */
-function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: DraftText): boolean {
-  const { view, version, draft } = now;
-  const saved = versionOf(view, version);
-  if (version <= before || !draft || !isUnkept(now) || saved.body !== mine.body) return false;
-  const kept = view.posts.find((p) => p.seq === version)?.created_at ?? 0;
-  if (draft.updated_at - kept > AT_ONCE_MS) return false;
+function replacedAt(
+  { view, version, draft }: NoteNow,
+  mine: DraftText,
+  before: number,
+  after: DraftText,
+  here: DraftText,
+): number | undefined {
+  // Theirs is the draft, or a version by now when something was written here since. Of lines only the draft tells.
+  const at = draft?.dirty ? version : version - 1;
+  const kept = view.posts.find((p) => p.seq === at);
+  if (at <= before || !draft?.live || !kept || draft.updated_at - kept.created_at > AT_ONCE_MS) return undefined;
+  const there = versionOf(view, at);
+  if (there.body !== mine.body) return undefined;
   const old = versionOf(view, before);
-  if (bothChanged(old.files, inBoth(saved, mine), after.files)) return true;
+  if (bothChanged(old.files, inBoth(there, { ...mine, files: inBoth(mine, here) }), after.files)) return at;
   const still = new Set([...old.body.split("\n"), ...after.body.split("\n")]);
-  return mine.body.split("\n").some((line) => line.trim() && !still.has(line));
+  return draft.dirty && mine.body.split("\n").some((line) => line.trim() && !still.has(line)) ? at : undefined;
 }
 
 /** An edit in the unanswered save counts only while the editor still has it. */
@@ -170,7 +178,8 @@ export function heldStrip(
   savedOn?: number,
   arrived?: DraftText & { version: number },
 ) {
-  if (savedOn !== undefined && wereReplaced(now, base, savedOn, after)) return mergeStrip(undefined, now.version);
+  const at = savedOn === undefined ? undefined : replacedAt(now, base, savedOn, after, mine);
+  if (at) return mergeStrip(undefined, at);
   return arrived && lostEdit(base, arrived, mine, after) ? mergeStrip(undefined, arrived.version) : undefined;
 }
 
@@ -189,6 +198,15 @@ export function stripOf(view: ThreadView, version: number, before: number, base:
   }
   const post = view.posts.find((p) => p.seq === version);
   return mergeStrip(post?.made_by, version, who(post));
+}
+
+/** The newest version after `before` that changed one of these files, or took one out of the list or the text. */
+export function changedAt(view: ThreadView, before: number, names: string[]): number {
+  const at = (version: number) => {
+    const { files, body } = versionOf(view, version);
+    return names.map((name) => `${files.find((f) => f.name === name)?.sha256} ${filePlaced(name, files, body)}`).join();
+  };
+  return Math.max(0, ...view.posts.map((p) => p.seq).filter((seq) => seq > before && at(seq) !== at(seq - 1)));
 }
 
 /** A save with no answer may already have made a draft under this id. */

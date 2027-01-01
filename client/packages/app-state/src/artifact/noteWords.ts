@@ -38,6 +38,8 @@ export interface NoteStrip {
   version?: number;
 }
 
+const KEPT = " Yours were kept.";
+
 /**
  * by is who made the other text: an agent, another person in the note (who, from writersOf), or the same person
  * somewhere else. version holds it; 0 when none does.
@@ -46,8 +48,11 @@ export function mergeStrip(by: MadeBy | undefined, version: number, who = "You")
   const where = version ? { action: `Show version ${version}`, version } : {};
   if (by?.kind !== "agent" && !isAnothers(who)) return { text: "Also changed on another device.", ...where };
   const writer = by?.kind !== "agent" ? who : by.agent ? agentOn(by) : "An agent";
-  return { text: `${writer} changed lines you were writing. Yours were kept.`, ...where };
+  return { text: `${writer} changed lines you were writing.${KEPT}`, ...where };
 }
+
+/** The same when nothing of yours was kept: what you took out is back. */
+export const backStrip = (strip?: NoteStrip): NoteStrip | undefined => strip && { ...strip, text: strip.text.replace(KEPT, "") };
 
 /** The same for everybody but who wrote the lines that stayed: other and by say whose are in `version`, unless they are yours. */
 export function replacedStrip(who: string, version: number, by?: MadeBy, other = "You"): NoteStrip {
