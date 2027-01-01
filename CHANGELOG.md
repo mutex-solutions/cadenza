@@ -3,6 +3,33 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.3
+
+Repairs only. From v0.3.28 or later the database doesn't change.
+
+This version includes security fixes. If you switched passwords and keys for agents on, update the server and `cadenza` on each agent's computer.
+
+### What you notice
+
+- **What didn't load in an artifact** is asked for again some seconds after the server answers, and a page, picture or video has a **Try again** button. The phone saves it for reading offline then, too.
+- **In a shared note,** you are told once when somebody changed a line you were writing, with the version that has yours.
+- **A picture, drawing or file** changed on one device and taken out on another stays in the note. The note says so once and opens the version that has it.
+- **Long numbers,** such as account numbers, are shown and saved as they were written. Key numbers show a percentage only when both values can be compared.
+- **Settings sync** says who is signed in at the other server, asks before it uses another account than last time, and says why it went off by itself.
+- **In the browser, without a connection,** a new drawing can be started right after opening Cadenza, and one that isn't sent yet opens from its row.
+- **On the phone, without a connection,** **New note** opens the note page also before you ever opened a note.
+- A pasted email address in capitals stays one link.
+- **Files that nothing needs any more,** such as a thrown-away draft or a picture taken out, no longer count toward your storage limit. They have a limit of their own.
+
+### Passwords and keys for agents
+
+- No key goes to a program, script or setting that lies in `/proc`, `/sys` or `/dev`, or is a link there. `/dev/null`, `/dev/shm` and naming such a file openly, as in `cat /proc/meminfo`, work as before. A script over 256 MB gets no key.
+- A script for `node` is checked by where its links really lead.
+
+### If you run your own server
+
+- **Emails about something shared, and sign-in codes,** are tried again for up to ten minutes when the mail server is away for a moment. Codes to one address arrive in order. An email that waits isn't sent any more once what it says has ended.
+
 ## v0.4.2
 
 One repair for the phone app. The database doesn't change.
