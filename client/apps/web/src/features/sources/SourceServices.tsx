@@ -15,6 +15,11 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
   const home = useServices();
   const services = useMemo<Services>(() => {
     const resolve = fileResolver(scope.client);
+    const own = async (given: string) => {
+      const link = await ownFileLink(scope.client, given);
+      sawFile(scope.source.url, link);
+      return link;
+    };
     return {
       ...home,
       home,
@@ -22,11 +27,8 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
       source: scope.source,
       sync: scope.sync,
       library: scope.library,
-      resolveFile: async (sha256, name, of) => {
-        const link = await ownFileLink(scope.client, await resolve(sha256, name, of));
-        sawFile(scope.source.url, link);
-        return link;
-      },
+      resolveFile: async (...asked) => own(await resolve(...asked)),
+      newLink: async (...asked) => own(await fileResolver(scope.client)(...asked)),
       upload: (files) => home.uploadTo(scope.client, files),
       onChange: (f) => scope.sync.onChange(f),
       unauthorized: { handler: () => {} },

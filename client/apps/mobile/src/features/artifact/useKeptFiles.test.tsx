@@ -1,10 +1,10 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
 import { Text } from "react-native";
 import { act } from "@testing-library/react-native";
 import type { AttachmentView } from "@cadenza/app-transport/api";
 import type { AppContextValue } from "../../context";
-import { renderInApp } from "../../test/artifact";
+import { fakeSync, renderInApp } from "../../test/artifact";
 import { openLocalFile } from "../../native/shareFile";
 import { useKeptFiles } from "./useKeptFiles";
 
@@ -75,5 +75,93 @@ describe("useKeptFiles", () => {
     await renderInApp(<Probe attachments={ATTACHMENTS} />, { files });
     expect(await kept?.readKept(A)).toBe("kept text");
     expect(files.text).toHaveBeenCalledWith(A, HINTS);
+  });
+
+  /** A source that can go away and come back. */
+  function source(connection: string) {
+    const sync = fakeSync();
+    let state = { ...sync.getState(), connection } as ReturnType<typeof sync.getState>;
+    const heard = new Set<() => void>();
+    Object.assign(sync, {
+      getState: () => state,
+      subscribe: (f: () => void) => (heard.add(f), () => heard.delete(f)),
+    });
+    const is = (now: string) =>
+      act(async () => {
+        state = { ...state, connection: now } as typeof state;
+        heard.forEach((f) => f());
+      });
+    return { sync, is };
+  }
+
+  /** Longer than every wait. */
+  const LATER = 16_000;
+  const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+
+  describe("once more", () => {
+    beforeEach(() => void jest.useFakeTimers());
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it("tries the files that weren't saved a while after the source answers again, and then no longer names them", async () => {
+      jest.spyOn(Math, "random").mockReturnValue(0.5);
+      const files = fakeFiles(["shot.png"]);
+      const { sync, is } = source("offline");
+      await renderInApp(<Probe attachments={ATTACHMENTS} />, { files, sync });
+      expect(kept?.notKept).toEqual(["shot.png"]);
+      expect(kept?.away).toBe(true);
+      files.keep.mockClear();
+      await is("connecting");
+      expect(kept?.away).toBe(true);
+      files.notKept.mockResolvedValue([]);
+      await is("polling");
+      expect(kept?.away).toBe(false);
+      await is("live");
+      await pass(11_900);
+      expect(files.keep).not.toHaveBeenCalled();
+      await pass(200);
+      expect(files.keep.mock.calls).toEqual([[HINTS, true]]);
+      expect(kept?.notKept).toEqual([]);
+      await pass(600_000);
+      expect(files.keep).toHaveBeenCalledTimes(1);
+    });
+
+    it("tries them in one go when files come that hadn't, though nobody knew that the source was away", async () => {
+      const files = fakeFiles(["shot.png"]);
+      await renderInApp(<Probe attachments={ATTACHMENTS} />, { files });
+      files.keep.mockClear();
+      files.notKept.mockResolvedValue([]);
+      for (let i = 0; i < 8; i++) {
+        await act(async () => void (await kept?.resolveFile(i % 2 ? A : B, true)));
+        await pass(900);
+      }
+      expect(files.get).toHaveBeenCalledWith(A, HINTS, true);
+      await pass(LATER);
+      expect(files.keep.mock.calls).toEqual([[HINTS, true]]);
+      expect(kept?.notKept).toEqual([]);
+    });
+
+    it("tries nothing more by itself while the file still doesn't come", async () => {
+      const files = fakeFiles(["shot.png"]);
+      files.get.mockRejectedValue(new Error("offline"));
+      await renderInApp(<Probe attachments={ATTACHMENTS} />, { files });
+      await act(async () => void (await kept?.resolveFile(A, true).catch(() => undefined)));
+      await pass(LATER);
+      expect(files.keep).toHaveBeenCalledTimes(1);
+      expect(kept?.notKept).toEqual(["shot.png"]);
+    });
+
+    it("tries nothing more once the artifact is left", async () => {
+      const files = fakeFiles(["shot.png"]);
+      const { sync, is } = source("offline");
+      const { unmount } = await renderInApp(<Probe attachments={ATTACHMENTS} />, { files, sync });
+      files.keep.mockClear();
+      await is("live");
+      await unmount();
+      await pass(LATER);
+      expect(files.keep).not.toHaveBeenCalled();
+    });
   });
 });

@@ -392,6 +392,67 @@ describe("kept files", () => {
     expect(url).toHaveBeenCalledWith(A, "report.pdf", undefined);
   });
 
+  it("asks for a new link for a file that didn't come, and offline gives the kept copy or says that there is none", async () => {
+    const { files, url, disk, state } = setup();
+    expect(await files.get(A, HINTS, true)).toBe(link(A));
+    expect(url).toHaveBeenLastCalledWith(A, undefined, undefined, true);
+    state.offline = state.fail = true;
+    await expect(files.get(A, HINTS, true)).rejects.toMatchObject({ status: 0 });
+    state.offline = state.fail = false;
+    disk.remote = { [link(A)]: "full" };
+    await files.keep(HINTS);
+    state.offline = state.fail = true;
+    expect(await files.get(A, HINTS, true)).toBe(`data:image/png;base64,${btoa("full")}`);
+  });
+
+  it("saves a file whose link got no answer the first time when it is asked to keep them again", async () => {
+    const { files, disk, state } = setup();
+    disk.remote = { [link(A)]: "full" };
+    const hints = { [A]: { type: "image/png", size: 4, name: "shot.png" } };
+    state.fail = true;
+    await files.keep(hints);
+    expect(await files.notKept(hints)).toEqual(["shot.png"]);
+    state.fail = false;
+    await files.keep(hints);
+    expect(await files.notKept(hints)).toEqual([]);
+  });
+
+  it("leaves out a file the server refused when it tries the missing ones again, until it has come or is opened anew", async () => {
+    const { files, url, disk } = setup();
+    disk.remote = { [link(A)]: "full", [link(C)]: "page" };
+    // B has no size: that is asked for before it is kept.
+    const hints = { [A]: { type: "image/png", size: 4, name: "a.png" }, [B]: { type: "image/png", name: "b.png" } };
+    const answer = { a: 0, b: 404 };
+    url.mockImplementation(async (sha) => {
+      const status = sha === A ? answer.a : answer.b;
+      if (sha !== C && status !== 200) throw new ApiError("x", "no", status);
+      return link(sha);
+    });
+    const asked = () => url.mock.calls.splice(0).map(([sha]) => sha);
+    await files.keep(hints);
+    expect(asked()).toEqual([A, B, B]);
+    await files.keep(hints, true);
+    expect(asked()).toEqual([A]);
+    answer.a = 503;
+    await files.keep(hints, true);
+    expect(asked()).toEqual([A]);
+    // The reader's own try is refused: that counts too.
+    answer.a = 403;
+    await files.get(A, hints, true).catch(() => undefined);
+    asked();
+    await files.keep(hints, true);
+    expect(asked()).toEqual([]);
+    expect(await files.notKept(hints)).toEqual(["a.png", "b.png"]);
+    answer.a = 200;
+    await files.get(A, hints, true);
+    asked();
+    await files.keep(hints, true);
+    expect(asked()).toEqual([A]);
+    expect(await files.notKept(hints)).toEqual(["b.png"]);
+    await files.keep(hints);
+    expect(asked()).toEqual([B, B]);
+  });
+
   it("asks for every file of somebody else's artifact, to show and to keep, through that artifact", async () => {
     const { files, url, disk } = setup();
     disk.remote = { [link(A)]: "full", [link(B)]: "pre" };

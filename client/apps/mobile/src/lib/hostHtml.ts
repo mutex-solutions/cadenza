@@ -142,17 +142,23 @@ ${LOOK_SCRIPT}${PARTS_SCRIPT}
       }
     };
   }
-  function ask(type, sha256) {
+  // Whether the app knows that the server is out of reach.
+  var away = false;
+  function ask(type, sha256, again) {
     var id = nextId++;
     return new Promise(function (resolve, reject) {
       pending[id] = { resolve: resolve, reject: reject };
-      send({ type: type, id: id, sha256: sha256 });
+      var m = { type: type, id: id, sha256: sha256 };
+      if (again) m.again = true;
+      send(m);
     });
   }
   var KEPT = "cadenza-kept:";
   var opts = {
     pageFrame: "${PAGE_FRAME}",
-    resolveFile: function (sha256) { return ask("resolve", sha256); },
+    // An older viewer knows neither again nor away: a file that failed then stays so until the artifact is opened anew.
+    resolveFile: function (sha256, name, again) { return ask("resolve", sha256, again); },
+    away: function () { return away; },
     // The page can't read the phone's files: the text of a kept one comes from the app.
     fetchText: function (url, signal) {
       if (String(url).indexOf(KEPT) === 0) return ask("read", String(url).slice(KEPT.length));
@@ -268,11 +274,21 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
     part: function (name, text) {
       if (parts[name]) parts[name](text);
     },
-    resolved: function (id, answer) {
+    // The app says when the server is out of reach and when it answers again: what didn't load is asked for then.
+    server: function (isAway) {
+      var back = away && !isAway;
+      away = isAway;
+      if (back && V && V.loadMissed) V.loadMissed();
+    },
+    // status: the server's, when it refused the file.
+    resolved: function (id, answer, status) {
       var p = pending[id];
       if (!p) return;
       delete pending[id];
-      if (typeof answer === "string") p.resolve(answer); else p.reject(new Error("file unavailable"));
+      if (typeof answer === "string") { p.resolve(answer); return; }
+      var e = new Error("file unavailable");
+      if (status) e.status = status;
+      p.reject(e);
     },
     pick: function (postId) {
       var v = viewers[postId];

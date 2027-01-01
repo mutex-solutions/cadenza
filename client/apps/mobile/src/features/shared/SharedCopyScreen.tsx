@@ -4,6 +4,7 @@ import { newestOnly, ownFileAddress, parseAppLink, postPages, receivedLine, type
 import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
+import { useSourceAway } from "../../app/useWhenBack";
 import { errorText, useApp } from "../../context";
 import { hostPosts } from "../../lib/hostPosts";
 import { MONO, useTheme } from "../../theme";
@@ -89,6 +90,7 @@ function useCopy(slug: string) {
 export function SharedCopyScreen(props: { slug: string; /** The page its link names. */ place?: PagePlace; onBack: () => void }) {
   const { colors } = useTheme();
   const { client, serverUrl, viewer, sourceId } = useApp();
+  const away = useSourceAway();
   const remove = useRemoveReceived(client, sourceId);
   const { copy, failure, load } = useCopy(props.slug);
   const [reporting, setReporting] = useState(false);
@@ -154,6 +156,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
             posts={posts}
             markers={NO_MARKERS}
             resolveFile={resolveFile}
+            away={away}
             viewer={viewerJs}
             part={(name) => viewer.part(name)}
             {...out}

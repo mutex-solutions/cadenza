@@ -9,6 +9,7 @@ afterEach(() => {
 });
 
 vi.mock("@cadenza/viewer", () => ({
+  loadMissed: () => undefined,
   loadThrough: () => undefined,
   commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement) => {

@@ -345,6 +345,7 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
                 posts={posts}
                 markers={markers}
                 resolveFile={kept.resolveFile}
+                away={kept.away}
                 viewer={kept.viewer}
                 part={kept.part}
                 openKept={(sha256) => void kept.openKept(sha256)}

@@ -7,6 +7,7 @@ import { libItem, libPage, makeServices, renderWith, thread, type Routes } from 
 import "./test/screens.ts";
 
 vi.mock("@cadenza/viewer", () => ({
+  loadMissed: () => undefined,
   loadThrough: () => undefined,
   commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement) => {

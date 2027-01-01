@@ -8,7 +8,7 @@ export { commentHeadings, type HeadingButtons } from "./comment-buttons.ts";
 export { frameText } from "./frameDocument.ts";
 export { glide } from "./dom.ts";
 export { downloadFile } from "./media.ts";
-export { renderPost } from "./core.ts";
+export { loadMissed, renderPost } from "./core.ts";
 export { prepareMarkdownTables } from "./table-scroll.ts";
 export { pagesInAddress } from "./address.ts";
 export { backCloses } from "./back.ts";

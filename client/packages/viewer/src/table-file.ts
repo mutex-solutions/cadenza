@@ -3,6 +3,7 @@
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
+import { keepTrying } from "./try-again.ts";
 import { watchTableScroll } from "./table-scroll.ts";
 import type { Ctx } from "./types.ts";
 
@@ -87,18 +88,15 @@ export function tableFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement 
   if (!delim || f.size > MAX_BYTES) return card;
   const box = h(ctx.doc, "div", { class: "cz-table-preview" });
   box.append(card);
-  let active = true;
-  ctx.cleanups.push(() => {
-    active = false;
-  });
   whenVisible(ctx, box, () => {
-    readText(ctx, f)
-      .then((text) => {
-        if (!active) return;
+    keepTrying(
+      ctx,
+      (again) => readText(ctx, f, again),
+      (text) => {
         const rows = parseDelimited(text, delim, MAX_ROWS + 2);
         if (rows.length > 1) box.append(table(ctx, rows.slice(0, MAX_ROWS + 1), rows.length > MAX_ROWS + 1, f.name));
-      })
-      .catch(() => undefined);
+      },
+    );
   });
   return box;
 }

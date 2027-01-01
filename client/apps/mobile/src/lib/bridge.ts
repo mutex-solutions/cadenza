@@ -8,7 +8,8 @@ import { QUESTION_ACTS, type QuestionAct } from "./hostQuestions";
 /** Messages from the WebView to the app. */
 export type BridgeMessage =
   | { type: "ready" }
-  | { type: "resolve"; id: number; sha256: string }
+  /** again: by a new link, as what the last one gave didn't come. */
+  | { type: "resolve"; id: number; sha256: string; again?: true }
   | { type: "open"; url: string }
   /** A file the phone kept, offered by the viewer as a cadenza-kept: link: it opens from the phone. */
   | { type: "openKept"; sha256: string }
@@ -172,7 +173,7 @@ function parseMessage(v: Record<string, unknown>): BridgeMessage | null {
     case "saveFile":
     case "sendFile":
       if (!isInt(v.id) || typeof v.sha256 !== "string" || !SHA.test(v.sha256)) return null;
-      return { type: v.type, id: v.id, sha256: v.sha256 };
+      return { type: v.type, id: v.id, sha256: v.sha256, ...(v.type === "resolve" && v.again === true ? { again: true } : {}) };
     case "open":
       if (typeof v.url === "string" && KEPT.test(v.url)) return { type: "openKept", sha256: v.url.slice(KEPT_SCHEME.length) };
       if (typeof v.url !== "string" || v.url.length > 4096 || !/^(https?:\/\/|mailto:)/i.test(v.url)) return null;
@@ -261,6 +262,7 @@ export function jsCall(
     | "markers"
     | "comments"
     | "screen"
+    | "server"
     | "leaveFullScreen"
     | "commented"
     | "scrolled"

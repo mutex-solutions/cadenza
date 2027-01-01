@@ -6,6 +6,7 @@ import { access, key, openArtifact, ownView, question, request, threadView } fro
 afterEach(() => singleKeysPref.set(true));
 
 vi.mock("@cadenza/viewer", () => ({
+  loadMissed: () => undefined,
   loadThrough: () => undefined,
   commentHeadings: () => ({ labels: [], show() {}, remove() {} }),
   renderPost: (el: HTMLElement, attachments: unknown[], opts: { followsLook?: boolean }) => {

@@ -19,6 +19,7 @@ import { usePageComments } from "./useBlockComments";
 import { useDrawnPosts, type GoTo } from "./useDrawnPosts";
 import { useAfterFirstFrame } from "./useAfterFirstFrame";
 import { useFlood } from "./useFlood";
+import { linkFor, statusOf, useTellAway } from "./pageFiles";
 import { usePageLook } from "./usePageLook";
 import { usePageMoves } from "./usePageMoves";
 import { usePageQuestions } from "./usePageQuestions";
@@ -37,7 +38,10 @@ interface Props {
   posts: HostPost[];
   /** Comment markers per post id. */
   markers: Record<string, HostMarker[]>;
-  resolveFile: (sha256: string) => Promise<string>;
+  /** again: by a new link, as what the last one gave didn't come. */
+  resolveFile: (sha256: string, again?: boolean) => Promise<string>;
+  /** The source is known to be out of reach; files that didn't load are asked for again when it isn't any more. */
+  away?: boolean;
   /** The viewer's script as the phone kept it, if it did; without one the page loads it from the server. */
   viewer?: () => Promise<string | undefined>;
   /** A part of the viewer (charts, diagrams) as the phone kept it or the server gives it; without it the page asks the server. */
@@ -169,6 +173,7 @@ export function PostWebView(props: Props) {
     if (ready) web.current?.injectJavaScript(jsCall("screen", screen));
   }, [ready, loads, screen]);
 
+  useTellAway(web, { ready, loads }, !!props.away);
   const { full, inject } = props;
   useEffect(() => {
     if (!inject) return;
@@ -184,7 +189,7 @@ export function PostWebView(props: Props) {
   // Before drawing: the page draws the buttons with the post.
   usePageComments(web, { ready, loads }, props.comments);
   const lit = useContext(LitContext);
-  const { drawn, fileFailed, pageOf } = useDrawnPosts(web, { ready, loads }, { ...props, comments: !!props.comments?.write });
+  const { drawn, filesMissing, pageOf } = useDrawnPosts(web, { ready, loads }, { ...props, comments: !!props.comments?.write });
 
   const highlighted = useRef(false);
   useEffect(() => {
@@ -253,12 +258,9 @@ export function PostWebView(props: Props) {
         pageReady();
         break;
       case "resolve":
-        props.resolveFile(m.sha256).then(
+        linkFor(m, props.resolveFile, filesMissing.current).then(
           (url) => answerFile(m.id, html, m.sha256, url),
-          () => {
-            fileFailed.current = true;
-            web.current?.injectJavaScript(jsCall("resolved", m.id, null));
-          },
+          (e: unknown) => web.current?.injectJavaScript(jsCall("resolved", m.id, null, ...statusOf(e))),
         );
         break;
       case "open":
