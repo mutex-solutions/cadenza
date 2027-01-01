@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -160,13 +161,41 @@ func (l *looking) completed(name string) {
 	}
 }
 
-// ownStreams are other files for each process.
-var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/(?:self|thread-self)/|proc/[^/]+/fd/)`)
+// systems is where a Linux or a Mac shows itself as files. What is in them, or where
+// their links lead, may be another thing for each process or at each look.
+var systems = regexp.MustCompile(`^/(?:proc|sys|dev)(?:/|$)`)
 
-// throughItself reports whether a link on the way leads to what is another file for
-// each process, such as /proc/self/cwd/x: looked at from here it is not the one that
-// the program gets.
-func throughItself(path string) bool {
+// likeFiles are in there, and yet as good as files: a disk in the computer's memory,
+// where people keep their own, and the one that is always empty.
+var likeFiles = regexp.MustCompile(`^/dev/(?:shm(?:/|$)|null$)`)
+
+// isSystem is kindOfSystem. Tests put their own in its place, for a mount needs root.
+var isSystem = kindOfSystem
+
+// bySystem reports whether a path ends at such a file, or goes through one of their
+// links: then it can't be told from here what a program gets, or for how long.
+func bySystem(path string) bool {
+	_, is := intoSystem(path)
+	return is
+}
+
+// saysItself are texts that the system writes, of itself or of the process that reads
+// them. No agent has a hand in them, as it has in those of another process.
+var saysItself = regexp.MustCompile(`^/proc/(?:self/)?[a-z]+$`)
+
+// onlySays is such a text that a path ends at, "" if it doesn't. /etc/mtab does on many
+// computers. /proc/self/cwd is a way back to the files of a disk.
+func onlySays(path string) string {
+	if at, _ := intoSystem(path); saysItself.MatchString(at) && isSystem(path) {
+		return at
+	}
+	return ""
+}
+
+// intoSystem is where a path first comes to such a file or link, with what is written
+// behind it, "" where that is mounted elsewhere.
+func intoSystem(path string) (string, bool) {
+	shows := func(at string) bool { return systems.MatchString(at) && !likeFiles.MatchString(at) }
 	at, rest := "/", strings.Split(path, "/")
 	for links := 0; len(rest) > 0; {
 		name := rest[0]
@@ -181,28 +210,49 @@ func throughItself(path string) bool {
 			at = next
 			continue
 		}
-		if links++; links > mostLinks || ownStreams.MatchString(next+"/") {
-			return true
+		if shows(next) {
+			return strings.Join(append([]string{next}, rest...), "/"), true
+		}
+		if isSystem(at) {
+			return "", true
+		}
+		if links++; links > mostLinks {
+			return "", false // nobody can open it
 		}
 		if filepath.IsAbs(to) {
 			at = "/"
 		}
 		rest = append(strings.Split(to, "/"), rest...)
 	}
-	return false
+	if shows(at) {
+		return at, true
+	}
+	return "", at != os.DevNull && isSystem(path) // a Mac has that one among its devices
 }
 
 // compared remembers the file at path by its contents, or that there is none.
-// It is true if there is one.
+// It is true if there is one. One of the system's isn't compared where the word says
+// so, as /proc/meminfo or /dev/fd/63 do. With a ".." in it a word says nothing: that may
+// stand behind a link. Where it doesn't say so nothing is asked, but for a text that only
+// the system writes: no interpreter is given that either, for it may be what that runs.
 func (l *looking) compared(path string) bool {
-	if ownStreams.MatchString(filepath.Clean(path)) || throughItself(path) {
+	clean := filepath.Clean(path)
+	if systems.MatchString(clean) && !likeFiles.MatchString(clean) && !slices.Contains(strings.Split(path, "/"), "..") {
+		return false
+	}
+	if bySystem(path) {
+		if at := onlySays(path); at == "" || l.interprets {
+			l.hidden = cmp.Or(l.hidden, path)
+		} else if !l.knows(path) {
+			l.files = append(l.files, File{Path: path, System: at})
+		}
 		return false
 	}
 	if regular(path) && l.add(path, File{Started: runs(path)}) {
 		return true
 	}
 	if !l.tooLarge && !l.knows(path) {
-		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path)})
+		l.files = append(l.files, File{Path: path, Gone: true, Nothing: nothingAt(path), Kind: kindAt(path)})
 	}
 	return false
 }
@@ -266,12 +316,19 @@ func (l *looking) oneFile(path, word string) bool {
 	if other, err := filepath.EvalSymlinks(tidy); err != nil || other != whole || asNode(tidy) != whole || !l.compared(path) || !l.compared(tidy) {
 		return false
 	}
+	l.leadTo(whole, path, false)
+	l.leadTo(whole, tidy, true)
+	return true
+}
+
+// leadTo remembers of the file at path where its links lead, and whether node reads
+// the path as it stands. What an earlier look found out stays.
+func (l *looking) leadTo(whole, path string, tidied bool) {
 	for i, f := range l.files {
-		if !f.Gone && (f.Path == path || f.Path == tidy) {
-			l.files[i].Whole, l.files[i].Tidied = whole, f.Path == tidy
+		if !f.Gone && f.Path == path {
+			l.files[i].Whole, l.files[i].Tidied = whole, f.Tidied || tidied
 		}
 	}
-	return true
 }
 
 // asNode is where a tidied path leads for node, "" if that doesn't end. It tidies what

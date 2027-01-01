@@ -252,28 +252,18 @@ func TestAFileOfTwoPathsIsReadOnce(t *testing.T) {
 	}
 }
 
-// What is written to a file after it was counted isn't read, and it isn't the
-// same file any more.
+// A file that grows while it is read can't be remembered, and no more of it is read
+// than was counted, but for a byte.
 func TestAFileThatGrowsStaysWithinTheLimit(t *testing.T) {
 	dir := t.TempDir()
 	path := file(t, dir, "log", "counted")
-	counted := File{}
 	f, ok := lookAt(path, nil, func(info os.FileInfo) bool {
-		counted.Size = info.Size()
 		file(t, dir, "log", "counted, and more")
-		return true
+		return info.Size() == 7
 	}, false)
-	if !ok {
-		t.Fatal("not there")
-	}
-	defer f.held.Close()
-	want, _ := lookAt(file(t, dir, "before", "counted"), nil, always, false)
-	defer want.held.Close()
-	if counted.Size != 7 || f.Size != 7 || f.Sum != want.Sum {
-		t.Errorf("counted %d bytes, read others: %+v", counted.Size, f)
-	}
-	if f.same() {
-		t.Error("nobody noticed what was added")
+	if ok {
+		f.held.Close()
+		t.Errorf("remembered as %+v", f)
 	}
 }
 

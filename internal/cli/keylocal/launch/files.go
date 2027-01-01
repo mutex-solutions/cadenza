@@ -36,6 +36,8 @@ type File struct {
 	Folder  bool   `json:",omitempty"` // the one that the command runs in: only which one it is counts
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
 	Nothing bool   `json:",omitempty"` // of one that is Gone: nothing else was there either, no folder and no link
+	Kind    uint32 `json:",omitempty"` // and what it was instead: a folder, a device
+	System  string `json:",omitempty"` // it leads to this text, which only the system writes, and has to go on doing that
 	Whole   string `json:",omitempty"` // of a script for node: its path without links, which has to stay that
 	Tidied  bool   `json:",omitempty"` // node reads Path as it stands, so it has to lead there for node too
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
@@ -76,6 +78,9 @@ func Look(plan keywire.Request) (Files, error) {
 		l.beside = own
 	}
 	err := l.all(plan, path)
+	if err == nil && l.hidden != "" {
+		err = &UnsureStartError{Word: l.hidden, Why: BySystem}
+	}
 	if l.tooLarge {
 		err = ErrTooLarge
 	}
@@ -96,6 +101,8 @@ type looking struct {
 	settling       bool // what comes now is a setting
 	settled        room
 	tooLarge       bool
+	interprets     bool   // an interpreter gets the words
+	hidden         string // a path that leads to a file of the system's and doesn't say so
 }
 
 func (l *looking) all(plan keywire.Request, pathEnv string) error {
@@ -141,7 +148,7 @@ func (l *looking) knows(path string) bool {
 // add remembers the file at path, with what is known of how it was found.
 func (l *looking) add(path string, as File) bool {
 	if as.Name == "" {
-		at := slices.IndexFunc(l.files, func(f File) bool { return f.Path == path && f.Name == "" && !f.Gone })
+		at := slices.IndexFunc(l.files, func(f File) bool { return f.Path == path && f.Name == "" && !f.Gone && f.System == "" })
 		if at >= 0 {
 			l.files[at].Started = l.files[at].Started || as.Started
 			l.files[at].By = l.files[at].By || as.By
@@ -188,10 +195,20 @@ func (l *looking) runner(path, word string) error {
 	if !l.follow(path) {
 		return unclear(path)
 	}
-	if line, is, _ := firstLine(path); is && l.namesNode(line) && !l.oneFile(path, word) {
+	line, is, _ := firstLine(path)
+	if is && !l.readWhole(path) {
+		return unclear(path)
+	}
+	if is && l.namesNode(line) && !l.oneFile(path, word) {
 		return &UnsureStartError{Word: path, Why: OddPath}
 	}
 	return nil
+}
+
+// readWhole reports whether the contents of a script were read. Those of a larger one may
+// change while its times stay.
+func (l *looking) readWhole(path string) bool {
+	return slices.ContainsFunc(l.files, func(f File) bool { return f.Path == path && f.Sum != "" })
 }
 
 // follow remembers what a first line names, by the search that the command gets.
@@ -250,6 +267,8 @@ func (f File) same() bool {
 	switch {
 	case f.Folder:
 		return f.sameFolder()
+	case f.System != "":
+		return onlySays(f.Path) == f.System
 	case f.Name == gitHooks:
 		return sumOfHooks(f.Above, new(room).fits) == f.Sum
 	case f.Above != "":
@@ -274,8 +293,19 @@ func (f File) staysGone() bool {
 		return nothingAt(f.Path)
 	}
 	info, err := os.Stat(f.Path)
-	return f.Path == "" || err != nil || !info.Mode().IsRegular()
+	return f.Path == "" || err != nil || !info.Mode().IsRegular() && kindOf(info) == f.Kind && !bySystem(f.Path)
 }
+
+// kindAt is what lies at a path where that is no file, 0 if nothing can be opened there.
+func kindAt(path string) uint32 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return kindOf(info)
+}
+
+func kindOf(info os.FileInfo) uint32 { return uint32(info.Mode().Type()) }
 
 func nothingAt(path string) bool {
 	_, err := os.Lstat(path)
@@ -286,11 +316,11 @@ func (f File) sameContents() bool {
 	if whole, err := filepath.EvalSymlinks(f.Path); f.Whole != "" && (err != nil || whole != f.Whole) {
 		return false
 	}
-	if f.Tidied && asNode(f.Path) != f.Whole {
+	if f.Tidied && asNode(f.Path) != f.Whole || bySystem(f.Path) {
 		return false
 	}
 	info, err := os.Stat(f.Path)
-	if err != nil {
+	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
 	return f.stays(info)
@@ -303,7 +333,8 @@ func (f File) stays(info os.FileInfo) bool {
 	if f.Unread || f.Sum == "" {
 		return f.is(info)
 	}
-	return info.Size() == f.Size && sumOf(f.Path, info) == f.Sum
+	sum, ok := sumOf(f.Path, info)
+	return ok && info.Size() == f.Size && sum == f.Sum
 }
 
 // folder is the open folder that the command runs in, nil if it isn't held.
@@ -317,25 +348,27 @@ func (all Files) folder() *os.File {
 }
 
 // sumOf is the sum of what is in the file that info is about, "" where that
-// isn't read, or where another one lies there by now. Of one that grows no more
-// is read than info says: it isn't the same any more, whatever comes after that.
-func sumOf(path string, info os.FileInfo) string {
+// isn't read, or where another one lies there by now. ok is false where it is longer or
+// shorter than info says, for it grows or is none of a disk: a byte more is read than
+// that, and never more.
+func sumOf(path string, info os.FileInfo) (sum string, ok bool) {
 	if info.Size() > mostRead {
-		return ""
+		return "", true
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return ""
+		return "", true
 	}
 	defer f.Close()
 	if now, err := f.Stat(); err != nil || !os.SameFile(now, info) {
-		return ""
+		return "", true
 	}
 	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(f, info.Size())); err != nil {
-		return ""
+	n, err := io.Copy(h, io.LimitReader(f, info.Size()+1))
+	if err != nil {
+		return "", true
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil)), n == info.Size()
 }
 
 // Close lets go of them.
@@ -372,7 +405,12 @@ func lookAt(path string, known Files, fits func(os.FileInfo) bool, guess bool) (
 	if twin := known.twin(info); twin != nil {
 		f.Sum = twin.Sum
 	} else if fits(info) {
-		f.Sum = sumOf(path, info)
+		sum, ok := sumOf(path, info)
+		if !ok {
+			_ = held.Close()
+			return File{}, false
+		}
+		f.Sum = sum
 	} else if f.Unread = guess; !guess {
 		_ = held.Close()
 		return File{}, false

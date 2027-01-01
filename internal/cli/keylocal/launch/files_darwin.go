@@ -20,3 +20,9 @@ func hold(path string) (*os.File, error) {
 func become(path string, _ *os.File, argv, env []string) error {
 	return syscall.Exec(path, argv, env)
 }
+
+// kindOfSystem reports whether a file is none of a disk, but a device.
+func kindOfSystem(path string) bool {
+	var st unix.Statfs_t
+	return unix.Statfs(path, &st) == nil && unix.ByteSliceToString(st.Fstypename[:]) == "devfs"
+}

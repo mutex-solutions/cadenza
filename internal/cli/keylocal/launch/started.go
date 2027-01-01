@@ -66,6 +66,7 @@ const (
 	FromFolder  Why = "module"   // python would look for a module in the folder too
 	CodeImports Why = "imports"  // and for those that its code needs
 	NotGiven    Why = "refused"  // it is one that nothing is given to
+	BySystem    Why = "system"   // it is a file in which the system shows itself
 	OddPath     Why = "path"     // node may read the path of the script as another one
 
 	BehindCode Why = "behind" // the interpreter may do something else for a word behind the code
@@ -103,8 +104,11 @@ func notGiven(program, word string) error {
 			return &UnsureStartError{Word: "bunx", By: "bunx", Why: NotGiven}
 		}
 	}
-	if !whole || throughItself(program) {
+	if !whole {
 		return &UnsureStartError{Word: filepath.Base(program)}
+	}
+	if bySystem(program) {
+		return &UnsureStartError{Word: program, Why: BySystem}
 	}
 	return nil
 }
@@ -256,6 +260,7 @@ func (l *looking) started(plan keywire.Request) error {
 	if name == "" {
 		return nil
 	}
+	l.interprets = true
 	return l.script(words, name, program)
 }
 
@@ -298,7 +303,7 @@ func (l *looking) passedOn(name string, words []string) (program string, rest []
 	if !strings.Contains(word, "/") {
 		path = lookup(word, l.search, runs)
 	}
-	if word == "" || word[0] == '-' || name == "env" && strings.Contains(word, "=") || !runs(path) || ownStreams.MatchString(filepath.Clean(path)) {
+	if word == "" || word[0] == '-' || name == "env" && strings.Contains(word, "=") || !runs(path) {
 		return "", nil, &UnsureStartError{Word: word}
 	}
 	return path, words[1:], nil
@@ -348,10 +353,10 @@ func (l *looking) script(words []string, interpreter, program string) error {
 		}
 	}
 	path := l.ways(words[at])[0]
-	if throughItself(path) {
-		return &UnsureStartError{Word: words[at], By: interpreter}
+	if bySystem(path) {
+		return &UnsureStartError{Word: words[at], By: interpreter, Why: BySystem}
 	}
-	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
+	if _, _, ok := firstLine(path); !ok || !l.compared(path) || !l.readWhole(path) {
 		return unclear(path)
 	}
 	if isNode(interpreter) && !l.oneFile(path, words[at]) {
