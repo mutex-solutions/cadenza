@@ -30,7 +30,8 @@ function saysOther(label: string, to: string): boolean {
   const said = words.match(ADDRESS)?.[0] ?? (BARE_ADDRESS.test(words) ? words : "");
   if (!said) return false;
   const scheme = /^(https?|mailto):/i.test(said) ? "" : /^[^/]+@/.test(said) ? "mailto:" : "https://";
-  const start = (address: string) => address.replace(/^https?:\/\/(www\.)?/, "");
+  // A mail address is the same in capitals.
+  const start = (address: string) => (/^mailto:/i.test(address) ? address.toLowerCase() : address.replace(/^https?:\/\/(www\.)?/, ""));
   const shown = start(webOrMail(scheme + ended(said)));
   return !shown || !`${start(to)}/`.startsWith(shown);
 }

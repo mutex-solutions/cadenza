@@ -75,6 +75,8 @@ describe("a link whose words are an address themselves", () => {
     ["https://x.test", "https://x.test@y.test/", "https://x.test (https://x.test@y.test/)"],
     ["me@x.test", "mailto:me@y.test", "me@x.test (mailto:me@y.test)"],
     ["me@x.test", evil, `me@x.test (${evil})`],
+    ["Me@X.test", "mailto:me@x.test", "[Me@X.test](mailto:me@x.test)"],
+    ["Me@X.test", "mailto:me@y.test", "Me@X.test (mailto:me@y.test)"],
     ["me@x.test", "mailto:me@x.test?subject=a", "[me@x.test](mailto:me@x.test?subject=a)"],
     ["y.test/log…", evil, `[y.test/log…](${evil})`],
     ["http://www.y.test", evil, `[http://www.y.test](${evil})`],
