@@ -360,6 +360,22 @@ func TestAWordWithALinkBeforeItsDotsIsCompared(t *testing.T) {
 	}
 }
 
+func TestTheTextsThatAnOrdinaryProgramGetsByALink(t *testing.T) {
+	dir := wholeDir(t)
+	link := filepath.Join(dir, "l")
+	for _, name := range strings.Fields("mounts self/mounts self/mountinfo meminfo cpuinfo version uptime loadavg stat filesystems") {
+		if err := os.Symlink("/proc/"+name, link); err != nil {
+			t.Fatal(err)
+		}
+		if files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", "l"}, Folder: dir}); !files.Same() {
+			t.Errorf("%s: not the same, and nothing has changed", name)
+		}
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A link that only passes through there ends at a file of the agent's, and another
 // process says what it likes. No program is given one: it may be awk's -f or make's.
 func TestALinkThroughTheSystemsIsRefused(t *testing.T) {
@@ -369,6 +385,8 @@ func TestALinkThroughTheSystemsIsRefused(t *testing.T) {
 	parent := "/proc/" + strconv.Itoa(os.Getppid())
 	for _, to := range []string{
 		"/proc/self/cwd/own", "/proc/self/cwd", "/proc/self/exe", "/proc/self/fd/0", "/proc/thread-self/cwd/own", "/proc/self/root" + dir + "/own",
+		"/proc/self/environ", "/proc/self/cmdline", "/proc/self/comm", "/proc/self", "/proc/self/status", "/proc/sys", "/proc/sys/kernel/hostname", "/proc/version/",
+		"/sys", "/sys/kernel/mm/transparent_hugepage/enabled", "/dev/mem", "/dev/zero",
 		"/proc/self/root" + parent + "/cmdline", "/proc/self/.." + "/" + strconv.Itoa(os.Getppid()) + "/cmdline", parent + "/cmdline", parent + "/comm", parent + "/cwd",
 	} {
 		if err := os.Symlink(to, link); err != nil {
@@ -404,7 +422,7 @@ func TestWhatIsTheSystemsStandsForNothingElse(t *testing.T) {
 	if l.add(link, File{Started: true}) {
 		t.Error("it is taken for a program that was looked at")
 	}
-	if err := errors.Join(os.Remove(link), os.Symlink("/proc/self/status", link)); err != nil {
+	if err := errors.Join(os.Remove(link), os.Symlink("/proc/meminfo", link)); err != nil {
 		t.Fatal(err)
 	}
 	if l.files.Same() {
