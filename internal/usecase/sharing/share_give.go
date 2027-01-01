@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -57,7 +56,7 @@ func (s *Service) Give(ctx context.Context, c library.Caller, artifactID string,
 		return Given{}, err
 	}
 	var out gift
-	var mail *account.Mail
+	var mail *sharedEmail
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := g.lock(ctx, r); err != nil {
 			return err
@@ -72,7 +71,7 @@ func (s *Service) Give(ctx context.Context, c library.Caller, artifactID string,
 		from, err := s.goLive(ctx, r, g.owner, g.as)
 		mail = nil
 		if err == nil && out.mail {
-			mail, err = s.givenMail(ctx, r, from, g, out.token)
+			mail, err = s.givenMail(ctx, r, from, g, out.stands)
 		}
 		return err
 	})
@@ -85,12 +84,12 @@ func (s *Service) Give(ctx context.Context, c library.Caller, artifactID string,
 	return Given{With: out.with, NoMail: s.noMail()}, nil
 }
 
-// gift is what giving stored: the owner's line, and whether an email says so,
-// with the token of its link ("" for a handle).
+// gift is what giving stored: the owner's line, and whether an email says so
+// and about what.
 type gift struct {
-	with  SharedWith
-	mail  bool
-	token string
+	with   SharedWith
+	mail   bool
+	stands givenAs
 }
 
 func (s *Service) checkGive(ctx context.Context, c library.Caller, artifactID string, in GiveInput) (giving, error) {
@@ -209,7 +208,7 @@ func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g givin
 	}
 	with, _, err := s.sharedWith(ctx, r, &p, g.viewer, true)
 	repeat := had.open(g.now) && had.Role == g.role
-	return gift{with: with, mail: shown && !repeat && !had.CreatedAt.After(g.now.Add(-mailAgain))}, err
+	return gift{with: with, mail: shown && !repeat && !had.CreatedAt.After(g.now.Add(-mailAgain)), stands: standsAs(&p, had.asLink(), g.now)}, err
 }
 
 // notBlockedBy refuses to send something by @name to a person owner blocked.
@@ -468,32 +467,4 @@ func offered(p *SharePerson, l *MailedLink, now time.Time) string {
 		return l.Role
 	}
 	return higher(l.Role, role)
-}
-
-// givenMail is the email about an artifact, nil when none goes out. With a
-// token it opens only for the account with the address it is sent to. It has no
-// title, as every email about something shared.
-func (s *Service) givenMail(ctx context.Context, r Repo, from sharingdomain.Profile, g giving, token string) (*account.Mail, error) {
-	if g.to.email == "" || g.to.stopped {
-		return nil, nil
-	}
-	may := "You can view it after you accept."
-	if g.role == librarydomain.RoleEdit {
-		may = "You can view and edit it after you accept."
-	}
-	if token != "" {
-		sign, first := "Sign in or sign up", ""
-		if !g.to.canJoin {
-			sign, first = "Sign in", accountFirst
-		}
-		return s.sharedMail(from, nil, g.to.email, may+"\n\n"+sign+" with this email to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+first+
-			"The invitation expires on "+g.ends.UTC().Format("2 January 2006 UTC")+".\n\nStop all invites to this address: "+
-			s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
-	}
-	stop, token := sharingdomain.NewStopLink(g.owner, g.to.email, g.artifactID, g.now)
-	if err := r.CreateShareInvite(ctx, stop); err != nil {
-		return nil, err
-	}
-	return s.sharedMail(from, nil, g.to.email, may+"\n\nOpen Shared with you: "+s.d.WebURL()+"/shared\n\nYou choose who can send to you in Settings → People.\n\n"+
-		"Don't want these emails? Stop them and all invitations to this email: "+s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 }

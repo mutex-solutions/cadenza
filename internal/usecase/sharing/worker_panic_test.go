@@ -19,7 +19,7 @@ func (brokenMailer) Send(context.Context, account.Mail) error { panic("private m
 func TestMailPanicIsLoggedAfterTheReply(t *testing.T) {
 	var out bytes.Buffer
 	s := NewService(Deps{Mailer: brokenMailer{}, Log: slog.New(slog.NewTextHandler(&out, nil))})
-	s.mailTo(t.Context(), delivered{mail: &account.Mail{}})
+	s.mailTo(t.Context(), delivered{mail: &sharedEmail{}})
 	s.FinishMail()
 	if out.Len() == 0 || strings.Contains(out.String(), "private mail") {
 		t.Fatalf("mail log: %q", out.String())

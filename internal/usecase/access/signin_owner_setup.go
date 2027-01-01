@@ -27,10 +27,14 @@ func (s *Signin) ClaimByEmail() bool { return s.d.OwnerEmail != "" && !s.localMo
 // OwnerUnclaimed reports whether ClaimByEmail applies and the server has no
 // owner yet.
 func (s *Signin) OwnerUnclaimed(ctx context.Context) (bool, error) {
+	return s.ownerUnclaimed(ctx, s.d.Store)
+}
+
+func (s *Signin) ownerUnclaimed(ctx context.Context, r Repo) (bool, error) {
 	if !s.ClaimByEmail() {
 		return false, nil
 	}
-	err := s.noOwnerYet(ctx)
+	err := s.noOwnerYet(ctx, r)
 	if kernel.Is(err, kernel.KindConflict) {
 		return false, nil
 	}
@@ -109,7 +113,7 @@ func (s *Signin) SetupEmailLink(ctx context.Context, c Client, email string) (Em
 		return EmailCodeSent{}, kernel.Forbidden("this server is set up with the setup token from its log, not by email").
 			WithFix("enter the setup token on the setup page")
 	}
-	if err := s.noOwnerYet(ctx); err != nil {
+	if err := s.noOwnerYet(ctx, s.d.Store); err != nil {
 		return EmailCodeSent{}, err
 	}
 	addr, err := NormalizeEmail(email)
@@ -122,7 +126,7 @@ func (s *Signin) SetupEmailLink(ctx context.Context, c Client, email string) (Em
 	if c.Binding == "" {
 		return EmailCodeSent{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	a := emailAttempt{purpose: CodeOwnerSetup, email: addr, bindingHash: bindingHash(c.Binding), deliver: addr == s.d.OwnerEmail}
+	a := emailAttempt{purpose: CodeOwnerSetup, email: addr, bindingHash: bindingHash(c.Binding), deliver: addr == s.d.OwnerEmail, still: s.noOwnerYet}
 	return s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
 		// The address rides in the fragment, which never reaches a server, so
 		// the page the link opens can say where future sign-in emails will go.
@@ -201,8 +205,8 @@ func (s *Signin) OwnerEmailDiffers(ctx context.Context) (string, error) {
 }
 
 // noOwnerYet refuses once first-run setup is done.
-func (s *Signin) noOwnerYet(ctx context.Context) error {
-	_, err := s.d.Store.GetOwner(ctx)
+func (s *Signin) noOwnerYet(ctx context.Context, r Repo) error {
+	_, err := r.GetOwner(ctx)
 	if err == nil {
 		return OwnerAlreadySet()
 	}

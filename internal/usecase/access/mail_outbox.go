@@ -43,6 +43,8 @@ type queuedMail struct {
 	// attempt is the code's attempt (its stored hash), "" for an email without
 	// one: once the attempt ended the email isn't sent.
 	attempt string
+	// still is emailAttempt.still.
+	still func(context.Context, Repo) error
 }
 
 // outboxPlace is a place taken in the outbox; release gives it back unused.
@@ -79,8 +81,8 @@ func (p outboxPlace) release() {
 // those to one address one after the other. An email that meets a mail server
 // that is away is tried again while its code works; failed hears of each one
 // given up (the person asks for a new one). An email whose code ended or was
-// replaced while it waited is not sent. unsent is how many others were still
-// waiting when ctx ended.
+// replaced while it waited, or wouldn't be sent now, is not sent. unsent is how
+// many others were still waiting when ctx ended.
 func (s *Signin) RunMail(ctx context.Context, failed func(error)) (unsent int) {
 	s.out.running.Store(true)
 	defer s.out.running.Store(false)
@@ -106,11 +108,16 @@ func (s *Signin) RunMail(ctx context.Context, failed func(error)) (unsent int) {
 		}
 	}
 	sending.Wait()
+	var away error // one that can't be asked isn't asked for each of them
 	for {
 		select {
 		case q := <-s.out.queue:
 			<-s.out.places
-			if q.deliver && !s.mailOver(ctx, q) {
+			over := !q.deliver
+			if q.deliver && away == nil {
+				over, away = s.mailOver(ctx, q)
+			}
+			if !over {
 				left.Add(1)
 			}
 		default:
@@ -134,26 +141,56 @@ func (s *Signin) sendQueued(ctx context.Context, q queuedMail, turn *account.Mai
 			return account.ErrMailStopped
 		}
 		free()
-		if !q.deliver || s.mailOver(ctx, q) {
+		if !q.deliver {
+			return nil
+		}
+		// Asked again: it may have waited for a worker.
+		if over, err := s.mailOver(ctx, q); err != nil {
+			return errors.Join(account.ErrTryLater, err)
+		} else if over {
 			return nil
 		}
 		job, end := tracework.Linked(ctx, "job.mail", q.cause)
 		defer end()
 		return s.d.Mailer.Send(job, q.m)
-	}, func() bool { return q.deliver && s.mailOver(ctx, q) })
+	}, func() (bool, error) {
+		if !q.deliver {
+			return false, nil
+		}
+		over, err := s.mailOver(ctx, q)
+		if err != nil {
+			free() // it may wait for minutes
+		}
+		return over, err
+	})
 }
 
-// mailOver reports whether what q says no longer holds: its time is up, or its
-// code ended or was replaced by a newer one.
-func (s *Signin) mailOver(ctx context.Context, q queuedMail) bool {
+// mailOver reports whether what q says no longer holds: its time is up, its
+// code ended or was replaced by a newer one, or one asked for now wouldn't be
+// sent. An error says that it can't be told.
+func (s *Signin) mailOver(ctx context.Context, q queuedMail) (over bool, err error) {
 	if !s.d.Clock.Now().Before(q.until) {
-		return true
+		return true, nil
 	}
 	if q.attempt == "" {
-		return false
+		return false, nil
 	}
-	live, err := s.d.Store.EmailCodeLive(context.WithoutCancel(ctx), q.attempt)
-	return err == nil && !live
+	ctx, end := context.WithTimeout(context.WithoutCancel(ctx), account.MailAsks)
+	defer end()
+	err = s.d.Store.InRead(ctx, func(r Repo) error {
+		live, err := r.EmailCodeLive(ctx, q.attempt)
+		if err != nil || !live {
+			over = err == nil
+			return err
+		}
+		err = q.still(ctx, r)
+		over = kernel.Is(err, kernel.KindForbidden) || kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindConflict)
+		if over {
+			return nil
+		}
+		return err
+	})
+	return over, err
 }
 
 // mail sends q in the place p took, or, when it isn't to be delivered, goes

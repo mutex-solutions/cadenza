@@ -20,6 +20,10 @@ var ErrMailStopped = errors.New("the server stopped before the email was sent")
 // ten minutes a sign-in code works.
 var mailPauses = [...]time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute}
 
+// MailAsks is how long one look at the database takes at most that decides whether an
+// email still goes out: a database that hangs doesn't hold up the server's stop.
+const MailAsks = 10 * time.Second
+
 const (
 	// mailKeeps is how long after it joined the line an email is tried again.
 	mailKeeps = 10 * time.Minute
@@ -78,9 +82,10 @@ func (l *MailLine) Join(to string) *MailTurn {
 
 // Send waits for the turn and calls send until it succeeds, fails for good or
 // the pauses are used up. An email that is over is left out; whether it is
-// gets asked before each try and when a newer email to the address joins. Once
-// ctx ends nothing is tried again.
-func (t *MailTurn) Send(ctx context.Context, send func() error, over func() bool) error {
+// gets asked before each try and when a newer email to the address joins.
+// While that can't be told nothing is sent: the email waits for its next try.
+// Once ctx ends nothing is tried again.
+func (t *MailTurn) Send(ctx context.Context, send func() error, over func() (bool, error)) error {
 	defer t.leave()
 	if before := t.before; before != nil {
 		<-before.done
@@ -90,9 +95,16 @@ func (t *MailTurn) Send(ctx context.Context, send func() error, over func() bool
 			return ErrMailStopped
 		}
 	}
-	for try := 0; !over(); try++ {
-		err := send()
-		if !errors.Is(err, ErrTryLater) || try == len(mailPauses) {
+	for try := 0; ; try++ {
+		gone, err := over()
+		if gone && err == nil {
+			return nil
+		}
+		asked := err == nil
+		if asked {
+			err = send()
+		}
+		if asked && !errors.Is(err, ErrTryLater) || try == len(mailPauses) {
 			return err
 		}
 		if !t.pause(ctx, mailPauses[try], over) {
@@ -103,11 +115,10 @@ func (t *MailTurn) Send(ctx context.Context, send func() error, over func() bool
 			return fmt.Errorf("%w: %w", ErrMailStopped, err)
 		}
 	}
-	return nil
 }
 
 // pause waits before the next try; false when there is none.
-func (t *MailTurn) pause(ctx context.Context, d time.Duration, over func() bool) bool {
+func (t *MailTurn) pause(ctx context.Context, d time.Duration, over func() (bool, error)) bool {
 	l := t.line
 	l.mu.Lock()
 	if l.pausing == mailPausing || time.Now().Add(d).After(t.until) {
@@ -127,14 +138,17 @@ func (t *MailTurn) pause(ctx context.Context, d time.Duration, over func() bool)
 		l.mu.Lock()
 		joined := t.lane.joined
 		l.mu.Unlock()
-		if over() {
+		if ctx.Err() != nil {
+			return false
+		}
+		if gone, err := over(); gone && err == nil {
 			return true
 		}
 		select {
 		case <-ctx.Done():
 			return false
 		case <-timer.C:
-			return true
+			return ctx.Err() == nil // both may be there
 		case <-joined:
 		}
 	}

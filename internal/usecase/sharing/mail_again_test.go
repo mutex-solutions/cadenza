@@ -21,7 +21,7 @@ func sharesByMail(t *testing.T, does func(n int) string) (s *Service, server *ma
 	logs = &bytes.Buffer{}
 	s = NewService(Deps{Mailer: mailer, Log: slog.New(slog.NewTextHandler(logs, nil))})
 	return s, server, func(to, subject string) {
-		s.mailTo(t.Context(), delivered{mail: &account.Mail{To: to, Subject: subject, Text: "made-up"}})
+		s.mailTo(t.Context(), delivered{mail: &sharedEmail{Mail: account.Mail{To: to, Subject: subject, Text: "made-up"}}})
 	}, logs
 }
 

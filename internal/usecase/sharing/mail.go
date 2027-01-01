@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
@@ -26,7 +27,7 @@ func mailHandle(handle string) string {
 
 // sharedMail is an email to to about c, nil for an artifact itself, with rest
 // after the opening.
-func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest string) *account.Mail {
+func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest string) account.Mail {
 	who := "Someone on " + s.server()
 	if handle := mailHandle(from.Handle); handle != "" {
 		who = "@" + handle + " on " + s.server()
@@ -39,7 +40,7 @@ func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest strin
 	if name := from.MailName(); name != "" {
 		text += "Name on their profile: " + name + "\n"
 	}
-	return &account.Mail{To: to, Subject: subject, Text: text + "\n" + rest}
+	return account.Mail{To: to, Subject: subject, Text: text + "\n" + rest}
 }
 
 // accountFirst is said where signing in makes nobody an account.
@@ -47,7 +48,7 @@ const accountFirst = "New here? You need an account on this server first. Ask it
 
 // inviteMail is the email to an address without an account. A public page
 // opens at once; the invite only keeps it in their Cadenza.
-func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string, expires time.Time) *account.Mail {
+func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c *Copy, to target, token string, expires time.Time) *sharedEmail {
 	sign, first := "Sign up", ""
 	if !to.canJoin {
 		sign, first = "Sign in", accountFirst
@@ -56,15 +57,16 @@ func (s *Service) inviteMail(ctx context.Context, from sharingdomain.Profile, c 
 	if c.Audience == sharingdomain.AudiencePublic {
 		rest = "Open it: " + s.link(ctx, c) + "\n\n" + sign + " with this email to keep it in your Cadenza: "
 	}
-	return s.sharedMail(from, c, to.email, rest+fmt.Sprintf("%s/invites/%s\n\n"+first+
+	m := s.sharedMail(from, c, to.email, rest+fmt.Sprintf("%s/invites/%s\n\n"+first+
 		"The invitation expires on %s.\n\nStop all invites to this address: %s/invites/stop?token=%s\n",
 		s.d.BaseURL, token, expires.UTC().Format("2 January 2006 UTC"), s.d.BaseURL, token))
+	return &sharedEmail{Mail: m, about: &mailAbout{sender: c.Owner, invite: kernel.HashSecret(token), copyID: c.ID, path: c.path()}}
 }
 
 // notice is the email to somebody with an account who was just sent c, nil
 // when they have no confirmed address, stopped emails to it or are suspended.
-// Its stop link is the one invites have.
-func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile, c *Copy, to target) (*account.Mail, error) {
+// Its stop link is the one invites have. state is where c stands for them.
+func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile, c *Copy, to target, state string) (*sharedEmail, error) {
 	if to.email == "" || to.stopped || s.suspended(to.person.Owner) {
 		return nil, nil
 	}
@@ -72,9 +74,10 @@ func (s *Service) notice(ctx context.Context, r Repo, from sharingdomain.Profile
 	if err := r.CreateShareInvite(ctx, stop); err != nil {
 		return nil, err
 	}
-	return s.sharedMail(from, c, to.email, "Open it: "+s.link(ctx, c)+"\n\nIt is also in your Cadenza, under Shared with you.\n\n"+
+	m := s.sharedMail(from, c, to.email, "Open it: "+s.link(ctx, c)+"\n\nIt is also in your Cadenza, under Shared with you.\n\n"+
 		"You choose who can send to you in Settings → People.\n\nDon't want these emails? Stop them and all invitations to this email: "+
-		s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
+		s.d.BaseURL+"/invites/stop?token="+token+"\n")
+	return &sharedEmail{Mail: m, about: &mailAbout{sender: c.Owner, person: to.person.Owner, copyID: c.ID, path: c.path(), state: state}}, nil
 }
 
 // noMail reports whether this server sends no email.
@@ -83,7 +86,8 @@ func (s *Service) noMail() bool { return s.d.Mailer == nil || !s.d.Mailer.Enable
 // mailTo sends the email about a delivery after its transaction committed. It
 // goes out behind the answer, which takes as long for everybody, and after the
 // emails to the same address before it: the newest invitation arrives last. A
-// mail server that is away for a moment gets it some minutes later.
+// mail server that is away for a moment gets it some minutes later, if it still
+// holds then (mail_still.go).
 func (s *Service) mailTo(ctx context.Context, d delivered) {
 	if d.mail != nil {
 		turn := s.mailing.Join(d.mail.To)
@@ -111,13 +115,13 @@ func (s *Service) FinishMail() {
 }
 
 // sendMail sends one email. A failure is logged: what was shared stands.
-func (s *Service) sendMail(ctx context.Context, turn *account.MailTurn, m *account.Mail) {
+func (s *Service) sendMail(ctx context.Context, turn *account.MailTurn, m *sharedEmail) {
 	err := turn.Send(s.trying, func() error { //nolint:contextcheck // trying ends when the server stops, not with the request
 		if s.d.Mailer == nil {
 			return nil
 		}
-		return s.d.Mailer.Send(ctx, *m)
-	}, func() bool { return false })
+		return s.d.Mailer.Send(ctx, m.Mail)
+	}, func() (bool, error) { return s.mailOver(ctx, m) })
 	switch {
 	case errors.Is(err, account.ErrMailStopped):
 		s.unsent.Add(1)
