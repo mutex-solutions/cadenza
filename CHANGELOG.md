@@ -3,6 +3,12 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.4.2
+
+One repair for the phone app. The database doesn't change.
+
+- Phone: **Open a .cadenza file** closes when you leave the phone's file screen without choosing a file. On Android, **Back** leads straight back to the library.
+
 ## v0.4.1
 
 Repairs only. The database doesn't change.
