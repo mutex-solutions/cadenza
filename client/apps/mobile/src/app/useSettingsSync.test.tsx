@@ -119,7 +119,7 @@ describe("useSettingsSync", () => {
     const server = fakeServer({ sources: { "acme.example": { v: { url: acme.url, name: "Acme" }, t: 5, by: "laptop" } } });
     const { ref, sources, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
-    let asked = true;
+    let asked: boolean | "empty" = true;
     await act(async () => {
       asked = await ref.current!.turnOn(home.url, ["appearance", "notifications", "sources"]);
     });
@@ -137,7 +137,7 @@ describe("useSettingsSync", () => {
     const server = fakeServer({ appearance: { appearance: { v: "dark", t: 5, by: "laptop" } } });
     const { ref, setAppearance, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
-    let asked = false;
+    let asked: boolean | "empty" = false;
     await act(async () => {
       asked = await ref.current!.turnOn(home.url, ["appearance"]);
     });
@@ -281,7 +281,7 @@ describe("useSettingsSync", () => {
     const server = fakeServer({ appearance: { appearance: { v: "light", t: 5, by: "browser" } } });
     const { ref, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
-    let asked = false;
+    let asked: boolean | "empty" = false;
     await act(async () => {
       asked = await ref.current!.turnOn(home.url, ["appearance"]);
     });
@@ -323,6 +323,95 @@ describe("useSettingsSync", () => {
     expect(server.sent.sources).toEqual([]);
     expect(ref.current!.choice).toEqual(SYNC_OFF);
     await view.unmount();
+  });
+
+  describe("the account at the source isn't the one of last time", () => {
+    async function next(restart: boolean) {
+      const server = fakeServer();
+      const made = setup(server, [home]);
+      const view = await render(<made.Probe list={[home]} />);
+      await act(async () => void (await made.ref.current!.turnOn(home.url, ["appearance"])));
+      await act(() => made.ref.current!.syncNow());
+      expect(made.ref.current!.stoppedAt).toBeUndefined();
+      server.who.account = "ben";
+      server.docs.appearance = {};
+      server.sent.appearance = [];
+      await act(() => made.ref.current!.syncNow());
+      if (restart) {
+        await view.unmount();
+        await render(<made.Probe list={[home]} />);
+      }
+      return { ...made, server };
+    }
+
+    it.each([true, false])("asks before anything is sent, also when it has no settings yet (app started again: %s)", async (restart) => {
+      const { ref, server } = await next(restart);
+      expect(ref.current!.stoppedAt).toBe(home.id);
+      const turnOn = async () => {
+        let asked: unknown;
+        await act(async () => void (asked = await ref.current!.turnOn(home.url, ["appearance"])));
+        return asked;
+      };
+      expect(await turnOn()).toBe("empty");
+      await act(() => ref.current!.syncNow());
+      expect(server.sent.appearance).toEqual([]);
+      expect(ref.current!.choice.on).toBe(false);
+      await act(() => ref.current!.join("mine"));
+      expect(ref.current!.stoppedAt).toBeUndefined();
+      await act(() => ref.current!.syncNow());
+      expect(server.docs.appearance).toHaveProperty("style");
+      // Ben is the person of last time now, also when his copy is deleted.
+      await act(() => ref.current!.setChoice({ ...ref.current!.choice, on: false, joined: false }));
+      server.docs.appearance = {};
+      expect(await turnOn()).toBe(false);
+    });
+
+    it("asks when sync was turned off by hand before", async () => {
+      const server = fakeServer();
+      const { ref, Probe } = setup(server, [home]);
+      await render(<Probe list={[home]} />);
+      await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));
+      await act(() => ref.current!.setChoice({ ...ref.current!.choice, on: false }));
+      server.who.account = "ben";
+      let asked: unknown;
+      await act(async () => void (asked = await ref.current!.turnOn(home.url, ["appearance"])));
+      expect(asked).toBe("empty");
+      expect(ref.current!.proposal).toMatchObject({ through: home.url, empty: true });
+      expect(server.sent.appearance).toBeUndefined();
+      expect(ref.current!.stoppedAt).toBeUndefined();
+    });
+
+    it("asks the next person of a source that an older version of the app synced through, after another source was used", async () => {
+      const server = fakeServer();
+      const { ref, sources, Probe } = setup(server, [home, acme]);
+      Object.assign(sources.conns[acme.id]!, { signedIn: true });
+      mockKept.set(STORE_KEYS.settingsSync, JSON.stringify({ on: false, joined: true, through: home.url, categories: ["appearance"] }));
+      mockKept.set(STORE_KEYS.settingsSyncStamps, JSON.stringify({ account: "ana" }));
+      await render(<Probe list={[home, acme]} />);
+      const turnOn = async (through: string) => {
+        let asked: unknown;
+        await act(async () => void (asked = await ref.current!.turnOn(through, ["appearance"])));
+        return asked;
+      };
+      server.who.account = "ana at acme";
+      expect(await turnOn(acme.url)).toBe(false);
+      server.who.account = "ben";
+      expect(await turnOn(home.url)).toBe("empty");
+    });
+
+    it("doesn't ask the same person, also when the server didn't say its id last time or doesn't now", async () => {
+      const server = fakeServer();
+      const { ref, Probe } = setup(server, [home]);
+      await render(<Probe list={[home]} />);
+      for (const id of [undefined, "srv_1", undefined]) {
+        server.who.server = id;
+        let asked: unknown;
+        await act(async () => void (asked = await ref.current!.turnOn(home.url, ["appearance"])));
+        expect(asked).toBe(false);
+        await act(() => ref.current!.setChoice({ ...ref.current!.choice, on: false }));
+        expect(ref.current!.stoppedAt).toBeUndefined();
+      }
+    });
   });
 
   /** Every home server calls its owner the same; its own id tells it from the next one. */

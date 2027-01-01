@@ -16,7 +16,11 @@ async function show(
   on: boolean,
   opts: {
     appearanceOnly?: boolean;
-    asks?: boolean | Promise<boolean>;
+    asks?: boolean | "empty" | Promise<boolean>;
+    who?: string;
+    stoppedAt?: string;
+    /** The question is open already, as after adding a server with sync. */
+    proposal?: { empty: boolean };
     hosted?: boolean;
     duplicate?: boolean;
     homeOut?: boolean;
@@ -24,12 +28,17 @@ async function show(
     last?: number;
   } = {},
 ) {
-  const call = jest.fn<Call>().mockResolvedValue(undefined);
-  const hostedCall = jest.fn<Call>().mockResolvedValue(undefined);
+  const says = (name?: string) => async (route: unknown) => (route === "me" && name ? { name } : undefined);
+  const call = jest.fn<Call>(says(opts.who));
+  const hostedCall = jest.fn<Call>(says(opts.who && `${opts.who} at Hosted`));
   const setChoice = jest.fn();
   const nav = jest.fn();
   const cancel = jest.fn();
-  const turnOn = jest.fn(async (_through: string, _categories: string[]) => opts.asks ?? false);
+  const turnOn = jest.fn(async (through: string, _categories: string[]) => {
+    // As the app does while the question is open.
+    if (opts.who) Object.assign(shell.settingsSync!, { proposal: { ...choice, on: true, through, joined: false } });
+    return opts.asks ?? false;
+  });
   const join = jest.fn(async (_mode: string) => undefined);
   const home = { source: { id: "home", name: "Home", url: HOME, addedAt: 0 }, signedIn: !opts.homeOut, client: { call } };
   const hosted = { source: { id: "hosted", name: "Hosted", url: HOSTED, addedAt: 0 }, signedIn: true, client: { call: hostedCall } };
@@ -42,10 +51,21 @@ async function show(
     through: on ? HOME : "",
     joined: on && !opts.unanswered,
   };
+  const proposal = opts.proposal && { ...choice, ...opts.proposal, on: true, through: HOME };
   const shell = {
     nav,
     sources: { conns, list: Object.values(conns).map((c) => c.source) },
-    settingsSync: { choice, last: opts.last ?? 0, setChoice, syncNow: jest.fn(), turnOn, join, cancel },
+    settingsSync: {
+      choice,
+      proposal,
+      last: opts.last ?? 0,
+      stoppedAt: opts.stoppedAt,
+      setChoice,
+      syncNow: jest.fn(),
+      turnOn,
+      join,
+      cancel,
+    },
   } as unknown as Shell;
   const view = await render(
     <ShellContext.Provider value={shell}>
@@ -83,6 +103,55 @@ describe("Settings sync", () => {
     expect(screen.getByText(/has settings from another device\. Both server lists will be combined\.$/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Use synced settings"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("theirs"));
+  });
+
+  it("names who is signed in at the server, above the switch and in the question", async () => {
+    await show(false, { asks: true, who: "Bee", appearanceOnly: true });
+    expect(await screen.findByText("Signed in at Home as Bee")).toBeTruthy();
+    expect(screen.getByTestId("sync-who")).toHaveStyle({ paddingBottom: 8 });
+    await press("settings-sync");
+    expect(await screen.findByText("Home, signed in as Bee, has settings from another device.")).toBeTruthy();
+  });
+
+  it("names nobody until one of several servers is chosen, and then the one there", async () => {
+    await show(false, { asks: true, who: "Bee", hosted: true });
+    expect(screen.queryByText(/Signed in at/)).toBeNull();
+    await press("settings-sync");
+    await fireEvent.press(screen.getByRole("radio", { name: "Hosted" }));
+    expect(await screen.findByText(/^Hosted, signed in as Bee at Hosted, has settings from another device\./)).toBeTruthy();
+  });
+
+  it("says of no server lists that they are combined when there are no settings yet", async () => {
+    await show(false, { asks: "empty", who: "Bee" });
+    await press("settings-sync");
+    expect(await screen.findByText("Home, signed in as Bee, has no settings yet.")).toBeTruthy();
+  });
+
+  it("asks also when the account there has no settings yet, and offers only this phone's", async () => {
+    const { join } = await show(false, { asks: "empty", who: "Bee", appearanceOnly: true });
+    await press("settings-sync");
+    expect(await screen.findByText("Home, signed in as Bee, has no settings yet.")).toBeTruthy();
+    expect(screen.queryByText("Use synced settings")).toBeNull();
+    await fireEvent.press(screen.getByText("Use this phone's"));
+    await waitFor(() => expect(join).toHaveBeenCalledWith("mine"));
+  });
+
+  it.each([true, false])("asks the same when a server just added is asked about (empty: %s)", async (empty) => {
+    await show(false, { proposal: { empty }, who: "Bee", appearanceOnly: true });
+    const what = empty ? "no settings yet" : "settings from another device";
+    expect(await screen.findByText(`Home, signed in as Bee, has ${what}.`)).toBeTruthy();
+    expect(screen.queryAllByText("Use synced settings")).toHaveLength(empty ? 0 : 1);
+  });
+
+  it("leaves no empty line for a screen reader while nobody is named", async () => {
+    await show(false);
+    expect(screen.queryByText("\u00a0")).toBeNull();
+    expect(screen.getByText("\u00a0", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("says why sync went off by itself", async () => {
+    await show(false, { stoppedAt: "home" });
+    expect(screen.getByText("Off since somebody else signed in at Home.")).toBeTruthy();
   });
 
   it("stays off when nobody answers whose settings to use", async () => {
@@ -184,7 +253,7 @@ describe("Settings sync", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep syncing" })).toBeTruthy();
-    expect(call).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalledWith("synced-settings-clear");
     call.mockRejectedValueOnce(new PlainError("Offline"));
     await fireEvent.press(screen.getByText("Stop and delete"));
     expect(await screen.findByText("Offline.")).toBeTruthy();
