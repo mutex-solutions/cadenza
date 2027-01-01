@@ -100,7 +100,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 // sendMail sends the waiting sign-in emails and logs what the mail server refuses.
 func (s *Server) sendMail(ctx context.Context) {
-	s.signinSvc.RunMail(ctx, func(err error) {
+	unsent := s.signinSvc.RunMail(ctx, func(err error) {
 		// The mail server's own words can repeat the address: log the step, the code and our word for the cause only.
 		if errors.Is(err, smtpmail.ErrNoTLS) {
 			s.log.Error("no email can be sent: the mail server offers no TLS and isn't on this computer; "+
@@ -110,6 +110,9 @@ func (s *Server) sendMail(ctx context.Context) {
 		reason, code := smtpmail.Summary(err)
 		s.log.Warn("sending a sign-in email failed", "reason", reason, "smtp_code", code, "cause", smtpmail.Cause(err))
 	})
+	if unsent > 0 {
+		s.log.Warn("the server stopped before sign-in emails were sent", "emails", unsent)
+	}
 }
 
 // prepareUpdateCheck stores that the update check is off, if it is, also when

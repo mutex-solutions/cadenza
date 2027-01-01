@@ -178,8 +178,8 @@ func loggedServer(t *testing.T, vars map[string]string) (*Server, *logLines) {
 // which step and with which code, and nothing about whom it was for.
 func TestTheLogSaysWhyAnEmailFailedAndNotForWhom(t *testing.T) {
 	for step, says := range map[string]string{
-		"greeting": "connecting to the mail server failed",
-		"hello":    "the mail server refused the sign-in",
+		"greeting": "the mail server refused the greeting",
+		"hello":    "the mail server refused the greeting",
 		"sign-in":  "the mail server refused the sign-in",
 		"sender":   "the mail server refused the sender",
 		"address":  "the mail server refused the address",

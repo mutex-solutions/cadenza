@@ -127,6 +127,17 @@ func (q *Queries) CountEmailSent(ctx context.Context, arg CountEmailSentParams) 
 	return i, err
 }
 
+const countLiveEmailCodes = `-- name: CountLiveEmailCodes :one
+SELECT COUNT(*) FROM email_codes WHERE attempt_hash = ?1 AND used_at IS NULL
+`
+
+func (q *Queries) CountLiveEmailCodes(ctx context.Context, attemptHash string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveEmailCodes, attemptHash)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createEmailCode = `-- name: CreateEmailCode :exec
 INSERT INTO email_codes (attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_hash, data, created_at, expires_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,

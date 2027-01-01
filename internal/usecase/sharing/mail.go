@@ -2,8 +2,8 @@ package sharing
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -82,13 +82,12 @@ func (s *Service) noMail() bool { return s.d.Mailer == nil || !s.d.Mailer.Enable
 
 // mailTo sends the email about a delivery after its transaction committed. It
 // goes out behind the answer, which takes as long for everybody, and after the
-// emails to the same address before it: the newest invitation arrives last.
+// emails to the same address before it: the newest invitation arrives last. A
+// mail server that is away for a moment gets it some minutes later.
 func (s *Service) mailTo(ctx context.Context, d delivered) {
 	if d.mail != nil {
-		wait, done := s.mailing.turn(d.mail.To)
+		turn := s.mailing.Join(d.mail.To)
 		s.mails.Go(func() {
-			defer done()
-			wait()
 			// The reply is already on its way. As with a send error, log the
 			// failure without including anything the mailer may have seen.
 			defer func() {
@@ -96,51 +95,33 @@ func (s *Service) mailTo(ctx context.Context, d delivered) {
 					s.log.ErrorContext(ctx, "sending an email about something shared panicked")
 				}
 			}()
-			s.sendMail(context.WithoutCancel(ctx), d.mail)
+			s.sendMail(context.WithoutCancel(ctx), turn, d.mail)
 		})
 	}
 }
 
-// mailOrder is the last email on its way to each address.
-type mailOrder struct {
-	mu   sync.Mutex
-	last map[string]chan struct{}
-}
-
-// turn takes the next place for an email to an address: wait returns once the
-// one before it is done, and done lets the next one go.
-func (o *mailOrder) turn(to string) (wait, done func()) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.last == nil {
-		o.last = map[string]chan struct{}{}
-	}
-	before, mine := o.last[to], make(chan struct{})
-	o.last[to] = mine
-	wait = func() {
-		if before != nil {
-			<-before
-		}
-	}
-	return wait, func() {
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		if o.last[to] == mine {
-			delete(o.last, to)
-		}
-		close(mine)
+// FinishMail waits for the emails that are still going out. From then on none
+// is tried again; the log says how many were given up for that.
+func (s *Service) FinishMail() {
+	s.endTries()
+	s.mails.Wait()
+	if n := s.unsent.Swap(0); n > 0 {
+		s.log.Warn("the server stopped before emails about something shared were sent", "emails", n)
 	}
 }
 
-// FinishMail waits for the emails that are still going out.
-func (s *Service) FinishMail() { s.mails.Wait() }
-
-// sendMail sends one email. A failure is logged: what was sent stands.
-func (s *Service) sendMail(ctx context.Context, m *account.Mail) {
-	if m == nil || s.d.Mailer == nil {
-		return
-	}
-	if err := s.d.Mailer.Send(ctx, *m); err != nil {
+// sendMail sends one email. A failure is logged: what was shared stands.
+func (s *Service) sendMail(ctx context.Context, turn *account.MailTurn, m *account.Mail) {
+	err := turn.Send(s.trying, func() error { //nolint:contextcheck // trying ends when the server stops, not with the request
+		if s.d.Mailer == nil {
+			return nil
+		}
+		return s.d.Mailer.Send(ctx, *m)
+	}, func() bool { return false })
+	switch {
+	case errors.Is(err, account.ErrMailStopped):
+		s.unsent.Add(1)
+	case err != nil:
 		s.log.WarnContext(ctx, "sending an email about something shared failed", "error", err)
 	}
 }

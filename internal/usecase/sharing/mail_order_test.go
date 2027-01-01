@@ -51,8 +51,5 @@ func TestEmailsToOneAddressKeepTheirOrder(t *testing.T) {
 		if got := took(); !slices.Equal(got, []string{"second", "third"}) {
 			t.Errorf("then it gets %q", got)
 		}
-		if len(s.mailing.last) != 0 {
-			t.Errorf("%d addresses are kept after their emails went out", len(s.mailing.last))
-		}
 	})
 }

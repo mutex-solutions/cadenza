@@ -138,7 +138,7 @@ func (s *Signin) sendEmailCode(ctx context.Context, c Client, a emailAttempt, ma
 		return EmailCodeSent{}, err
 	}
 	until := time.UnixMilli(is.sent.Expires)
-	return is.sent, s.mail(ctx, slot, mail(is), a.deliver, until)
+	return is.sent, s.mail(ctx, slot, queuedMail{m: mail(is), deliver: a.deliver, until: until, attempt: kernel.HashSecret(is.sent.Attempt)})
 }
 
 // issueEmailCode stores a new attempt in one transaction: it counts the
