@@ -44,11 +44,16 @@ type Library interface {
 // Quota refuses new or exported files over an account's storage limit.
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
+	// AllowKept is for files nothing uses, which have a limit of their own.
+	AllowKept(ctx context.Context, owner kernel.OwnerID, add int64) error
 }
 
 // Files records the owner's stored files and signs links to them.
 type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// ConfirmKept is Confirm for a .cadenza file that is opened or looked at:
+	// nothing uses it, only what is inside it.
+	ConfirmKept(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error
 	// Recorded says which files the owner has on record at just their size.
 	Recorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (map[string]bool, error)
 	// LockFiles keeps files from being dropped as unused until its unlock.
@@ -56,8 +61,8 @@ type Files interface {
 	// DropWritten deletes the bytes the server wrote of the files nobody has on
 	// record or is uploading.
 	DropWritten(ctx context.Context, sha256s []string) error
-	// Adopt records files whose bytes the server wrote for the owner, within
-	// their storage limit.
+	// Adopt records files whose bytes the server wrote for the owner and that
+	// nothing uses, within the limit of those.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	// AdoptWith is Adopt together with the change that uses the files, which
 	// takes text more bytes of the account's room: store records them in its own

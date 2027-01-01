@@ -97,7 +97,7 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	if err != nil {
 		return List{}, err
 	}
-	usage, err := s.d.Store.AllUsage(ctx)
+	usage, err := s.allUsage(ctx)
 	if err != nil {
 		return List{}, err
 	}
@@ -111,9 +111,7 @@ func (s *Service) Accounts(ctx context.Context) (List, error) {
 	}
 	out := List{Accounts: make([]View, 0, len(all))}
 	for _, a := range all {
-		u := usage[a.ID]
-		q := s.Limits(a.ID)
-		u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
+		u := s.againstLimits(a.ID, usage[a.ID])
 		status := StatusActive
 		if a.Suspended() {
 			status = StatusDisabled

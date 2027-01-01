@@ -76,8 +76,8 @@ func (s *Service) storeOne(ctx context.Context, owner kernel.OwnerID, ref media.
 	return err
 }
 
-// pack writes the file to a temporary file while hashing it, charges its
-// size against the owner's storage quota, then stores it. What is too large is
+// pack writes the file to a temporary file while hashing it, checks its size
+// against the limit of the files nothing uses, then stores it. What is too large is
 // refused before a file is read, or as soon as the packed bytes show it.
 func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.PrivateKey, m cadenzafile.Manifest, ex library.Exported,
 	src cadenzafile.Source) (media.FileRef, error) {
@@ -138,7 +138,7 @@ func (s *Service) storeExport(ctx context.Context, owner kernel.OwnerID, tmp *os
 	}
 	ref := media.FileRef{Name: name, SHA256: hash, Size: size, Type: media.TypeOctetStream}
 	if s.d.Quota != nil {
-		if err := s.d.Quota.AllowBytes(ctx, owner, size); err != nil {
+		if err := s.d.Quota.AllowKept(ctx, owner, size); err != nil {
 			return media.FileRef{}, err
 		}
 	}

@@ -80,7 +80,7 @@ func TestOpeningAFileCountsAgainstTheQuota(t *testing.T) {
 		t.Fatalf("the opened files count as the owner's: %d bytes", once)
 	}
 	// Opening it again takes only the text, not another copy of data.bin.
-	text := once - ref.Size - big.Size
+	text := once - big.Size
 	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: once + text}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,9 +92,9 @@ func TestOpeningAFileCountsAgainstTheQuota(t *testing.T) {
 	}
 }
 
-// Exporting stores a packed .cadenza file as one of the owner's files, so
-// it counts against the same storage quota as opening one.
-func TestExportCountsAgainstTheQuota(t *testing.T) {
+// An export is stored as one of the owner's files that nothing uses: it takes
+// no room of the others and is held to a limit of its own, as large.
+func TestExportsHaveALimitOfTheirOwn(t *testing.T) {
 	s := sharedServer(t)
 	bob, _ := s.Member(t, "bob@example.com", account.RoleMember)
 	big := uploadAs(t, s, bob, "data.bin", media.TypeOctetStream, incompressible(2<<20))
@@ -130,8 +130,11 @@ func TestExportCountsAgainstTheQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if afterAllowed.Bytes < before.Bytes+out.File.Size {
-		t.Fatalf("the exported file was not counted: %d, want at least %d", afterAllowed.Bytes, before.Bytes+out.File.Size)
+	if afterAllowed.Bytes != before.Bytes {
+		t.Fatalf("the export takes room of the files in use: %d, before %d", afterAllowed.Bytes, before.Bytes)
+	}
+	if u, err := s.Store.Account().Usage(ctx, bob); err != nil || u.KeptBytes != out.File.Size {
+		t.Fatalf("files nothing uses: %+v %v, want the export's %d bytes", u, err, out.File.Size)
 	}
 }
 

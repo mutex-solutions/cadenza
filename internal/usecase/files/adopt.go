@@ -8,21 +8,24 @@ import (
 )
 
 // Adopt records files whose bytes the server itself wrote for the owner
-// (an export, or the files inside a .cadenza file the owner opened), after
-// checking they are stored at their size. All are recorded or, when the new
-// ones don't fit in the account, none.
+// and nothing uses (an export), after checking they are stored at their size.
+// All are recorded or, when there is no room for the new ones, none.
 func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
-	return s.AdoptWith(ctx, owner, refs, 0, func(record RecordFiles) error {
-		return record(ctx, s.repo)
-	})
+	allow := func(add int64) error { return s.quota.AllowKept(ctx, owner, add) }
+	return s.adopt(ctx, owner, refs, 0, allow, func(record RecordFiles) error { return record(ctx, s.repo) })
 }
 
-// AdoptWith is Adopt for a change that is stored whole or not at all with the
-// files it uses: store passes its transaction to the function it gets, before
+// AdoptWith is Adopt for the files inside a .cadenza file and the change that
+// uses them, stored whole or not at all: store passes its transaction to the function it gets, before
 // it stores a use of the files. text is how many bytes of the account's room
 // the change takes beside the files. Until store returns no sweep drops their bytes
 // and nothing else uses up the room they were checked against.
 func (s *Service) AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, text int64, store func(RecordFiles) error) error {
+	allow := func(add int64) error { return s.quota.AllowBytes(ctx, owner, add) }
+	return s.adopt(ctx, owner, refs, text, allow, store)
+}
+
+func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, text int64, allow func(int64) error, store func(RecordFiles) error) error {
 	if err := checkRefs(refs); err != nil {
 		return err
 	}
@@ -45,7 +48,7 @@ func (s *Service) AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []me
 	}
 	if s.quota != nil {
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.allowNew(ctx, owner, once, sizes, text); err != nil {
+		if err := s.allowNew(ctx, owner, once, sizes, text, allow); err != nil {
 			return err
 		}
 	}
@@ -80,7 +83,7 @@ func notStored(sha256 string) error { return kernel.Invalid("file %s is not stor
 
 // allowNew checks that the files the owner has no record of, and text more
 // bytes, fit in the account. The caller holds the owner's quota lock until they are recorded.
-func (s *Service) allowNew(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, sizes map[string]int64, text int64) error {
+func (s *Service) allowNew(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, sizes map[string]int64, text int64, allow func(int64) error) error {
 	records, err := s.copyRecords(ctx, owner, refs)
 	if err != nil {
 		return err
@@ -94,5 +97,5 @@ func (s *Service) allowNew(ctx context.Context, owner kernel.OwnerID, refs []med
 	if add == 0 {
 		return nil
 	}
-	return s.quota.AllowBytes(ctx, owner, add)
+	return allow(add)
 }

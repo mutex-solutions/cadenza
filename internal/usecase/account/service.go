@@ -78,6 +78,9 @@ type Service struct {
 	exports   map[kernel.OwnerID][]*lastExport // oldest first (remember)
 	exporting map[kernel.OwnerID]string        // the id of the export running now (StartExport)
 	deleting  map[kernel.OwnerID]bool          // accounts deleting themselves now (startDeleteSelf)
+	// used and allUsed are the running readings of what accounts use (usage).
+	used    readings[Usage]
+	allUsed readings[map[kernel.OwnerID]Usage]
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
 	// rereading orders the reads that keep suspended and quotas as stored

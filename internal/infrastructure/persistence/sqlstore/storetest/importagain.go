@@ -206,13 +206,13 @@ func testImportSkipsStoredFiles(t *testing.T, s Store) {
 	}
 	to := &byteBlobs{objs: map[string]string{old.SHA256: "old photo"}}
 	keep(old)
-	wantNoRoom(t, "one new file with a byte too little", importOf(w.limited(old.Size+late.Size-1, to), both.Bytes()))
-	if u := usageNow(t, s); u.Bytes != old.Size {
+	wantNoRoom(t, "one new file with a byte too little", importOf(w.limited(late.Size-1, to), both.Bytes()))
+	if u := usageNow(t, s); u.KeptBytes != old.Size {
 		t.Errorf("a refused import left %+v", u)
 	}
 	for range 2 { // the second adds nothing
-		must(t, importOf(w.limited(old.Size+late.Size, to), both.Bytes()))
-		if u := usageNow(t, s); u.Bytes != old.Size+late.Size {
+		must(t, importOf(w.limited(late.Size+1, to), both.Bytes()))
+		if u := usageNow(t, s); u.KeptBytes != old.Size+late.Size {
 			t.Errorf("the account stores %+v, want both files once", u)
 		}
 	}

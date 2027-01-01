@@ -13,7 +13,7 @@ import (
 )
 
 func TestAccountBytesUseReadPool(t *testing.T) {
-	if !isRead(StoredBytesByAccountSQL(SQLite)) {
+	if files, _ := fileBytesSQL(SQLite, ""); !isRead(TextBytesByAccountSQL(SQLite)) || !isRead(files) {
 		t.Fatal("listing account usage must leave the SQLite writer free")
 	}
 }

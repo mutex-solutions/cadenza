@@ -45,7 +45,7 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if err != nil {
 		return OpenFileOutput{}, err
 	}
-	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{in.File}); err != nil {
+	if err := s.d.Files.ConfirmKept(ctx, owner, in.File); err != nil {
 		return OpenFileOutput{}, err
 	}
 	release, err := s.opening.takeInTime(ctx, owner)

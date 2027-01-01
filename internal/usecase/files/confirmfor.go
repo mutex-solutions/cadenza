@@ -38,6 +38,9 @@ func (s *Service) ConfirmFor(ctx context.Context, by, owner kernel.OwnerID, refs
 // newTo are the records of by's files that owner has none of, checked against
 // the owner's room, which confirmWith holds. sizes are those of the files by has no record of yet.
 func (s *Service) newTo(ctx context.Context, by, owner kernel.OwnerID, refs []media.FileRef, sizes map[string]int64) ([]*Record, error) {
+	if s.quota != nil {
+		ctx = s.quota.OneChange(ctx)
+	}
 	var out []*Record
 	var room int64
 	seen := map[string]bool{}
