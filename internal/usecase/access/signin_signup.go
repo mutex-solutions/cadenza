@@ -53,8 +53,8 @@ func (s *Signin) OnSignUp(f func(ctx context.Context, id kernel.OwnerID) error) 
 // joinable reports whether a new address may sign up now: only once the
 // server has its owner. Before the owner (CADENZA_OWNER_EMAIL) claims it,
 // nobody else makes an account.
-func (s *Signin) joinable(ctx context.Context) (bool, error) {
-	err := s.noOwnerYet(ctx)
+func (s *Signin) joinable(ctx context.Context, r Repo) (bool, error) {
+	err := s.noOwnerYet(ctx, r)
 	switch {
 	case kernel.Is(err, kernel.KindConflict):
 		return true, nil
@@ -164,7 +164,7 @@ func (s *Signin) signUp(ctx context.Context, email string) (*Account, error) {
 	if s.d.Invites == nil {
 		return nil, kernel.Unavailable("sign-up is not available on this server")
 	}
-	if err := s.emailSignInAllowed(ctx); err != nil {
+	if err := s.emailSignInAllowed(ctx, s.d.Store); err != nil {
 		return nil, err
 	}
 	created, err := s.d.Invites.SignUp(ctx, email)

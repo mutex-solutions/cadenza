@@ -36,7 +36,7 @@ func TestEmailsToOneAddressKeepTheirOrder(t *testing.T) {
 			return texts
 		}
 		send := func(to, text string) {
-			s.mailTo(t.Context(), delivered{mail: &account.Mail{To: to, Text: text}})
+			s.mailTo(t.Context(), delivered{mail: &sharedEmail{Mail: account.Mail{To: to, Text: text}}})
 			synctest.Wait()
 		}
 		send("bao@example.com", "first")

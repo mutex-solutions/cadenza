@@ -61,6 +61,9 @@ type emailAttempt struct {
 	// the configured owner): the attempt is stored, logged and answered the
 	// same way, so neither the answer nor its cost says which addresses exist.
 	deliver bool
+	// still refuses what wouldn't be emailed if it were asked for now, as r
+	// has it: asked again before each try.
+	still func(ctx context.Context, r Repo) error
 }
 
 // errEmailedAlready is the same client asking again within emailAttempt.once.
@@ -138,7 +141,7 @@ func (s *Signin) sendEmailCode(ctx context.Context, c Client, a emailAttempt, ma
 		return EmailCodeSent{}, err
 	}
 	until := time.UnixMilli(is.sent.Expires)
-	return is.sent, s.mail(ctx, slot, queuedMail{m: mail(is), deliver: a.deliver, until: until, attempt: kernel.HashSecret(is.sent.Attempt)})
+	return is.sent, s.mail(ctx, slot, queuedMail{m: mail(is), deliver: a.deliver, until: until, attempt: kernel.HashSecret(is.sent.Attempt), still: a.still})
 }
 
 // issueEmailCode stores a new attempt in one transaction: it counts the

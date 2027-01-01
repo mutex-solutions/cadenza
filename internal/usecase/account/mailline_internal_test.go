@@ -25,7 +25,7 @@ func TestOnlySoManyEmailsWaitForAnotherTry(t *testing.T) {
 					defer mu.Unlock()
 					tries++
 					return ErrTryLater
-				}, func() bool { return false })
+				}, func() (bool, error) { return false, nil })
 			})
 		}
 		synctest.Wait()

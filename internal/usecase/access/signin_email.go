@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -68,6 +69,7 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 	if err := s.addressee(ctx, c, &a); err != nil {
 		return EmailCodeSent{}, err
 	}
+	a.still = s.stillGets(addr, a.account)
 	return s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
 		link := ""
 		if !a.app {
@@ -82,7 +84,20 @@ func (s *Signin) EmailLink(ctx context.Context, c Client, email, appKey string) 
 // owner address before anyone claimed the server, or, on a server open to
 // sign-up, any other address. Either way the answer looks the same.
 func (s *Signin) addressee(ctx context.Context, c Client, a *emailAttempt) error {
-	acct, err := s.d.Store.AccountByEmail(ctx, a.email)
+	if err := s.whoGets(ctx, s.d.Store, a); err != nil {
+		return err
+	}
+	// The phone app's requests have the hour's caps (AppSignupsPerHour,
+	// AppSignupsPerAddress).
+	if a.app && a.data == any(emailLinkData{SignUp: true}) && !s.appJoins.allow(c.IP, a.email, s.d.Clock.Now()) {
+		a.deliver, a.data = false, emailLinkData{}
+	}
+	return nil
+}
+
+// whoGets is addressee as r has it, counting nothing.
+func (s *Signin) whoGets(ctx context.Context, r Repo, a *emailAttempt) error {
+	acct, err := r.AccountByEmail(ctx, a.email)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
@@ -91,7 +106,7 @@ func (s *Signin) addressee(ctx context.Context, c Client, a *emailAttempt) error
 		// signing in would be refused anyway.
 		return nil
 	}
-	st, err := s.settings(ctx, s.d.Store)
+	st, err := s.settings(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -99,34 +114,37 @@ func (s *Signin) addressee(ctx context.Context, c Client, a *emailAttempt) error
 	case acct != nil && st.Allows(MethodEmail, acct.Role):
 		a.account, a.deliver = acct.ID, true
 	case acct == nil && a.email == s.d.OwnerEmail && st.Allows(MethodEmail, AccountOwner):
-		unclaimed, err := s.OwnerUnclaimed(ctx)
+		unclaimed, err := s.ownerUnclaimed(ctx, r)
 		if err != nil {
 			return err
 		}
 		a.deliver, a.data = unclaimed, emailLinkData{ClaimOwner: unclaimed}
 	case acct == nil && s.SignupOpen() && st.Allows(MethodEmail, AccountMember):
-		return s.signUpAddressee(ctx, c, a)
+		// On an open server, once it has its owner.
+		ready, err := s.joinable(ctx, r)
+		if err != nil {
+			return err
+		}
+		a.deliver, a.data = ready, emailLinkData{SignUp: ready}
 	}
 	return nil
+}
+
+// stillGets refuses a sign-in code for email that wouldn't be sent now, or
+// whose account (whose), "" for none then, doesn't have the address any more.
+func (s *Signin) stillGets(email string, whose kernel.OwnerID) func(context.Context, Repo) error {
+	return func(ctx context.Context, r Repo) error {
+		now := emailAttempt{email: email}
+		err := s.whoGets(ctx, r, &now)
+		if err == nil && (!now.deliver || whose != "" && now.account != whose) {
+			err = kernel.Forbidden("this address gets no code now")
+		}
+		return err
+	}
 }
 
 func (s *Signin) disabled(acct *Account) bool {
 	return acct != nil && s.d.Gate != nil && s.d.Gate.Suspended(acct.ID)
-}
-
-// signUpAddressee decides whether a new address on an open server gets a
-// sign-up code: once the server has its owner, and for the phone app's
-// requests within the hour's caps (AppSignupsPerHour, AppSignupsPerAddress).
-func (s *Signin) signUpAddressee(ctx context.Context, c Client, a *emailAttempt) error {
-	ready, err := s.joinable(ctx)
-	if err != nil {
-		return err
-	}
-	if ready && a.app {
-		ready = s.appJoins.allow(c.IP, a.email, s.d.Clock.Now())
-	}
-	a.deliver, a.data = ready, emailLinkData{SignUp: ready}
-	return nil
 }
 
 // CanAcceptInvites checks the same email policy as the invite page.
@@ -158,12 +176,12 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) er
 	if c.Binding == "" {
 		return kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	if err := s.emailSignInAllowed(ctx); err != nil {
+	if err := s.emailSignInAllowed(ctx, s.d.Store); err != nil {
 		return err
 	}
 	inviteToken := strings.TrimSpace(token)
 	a := emailAttempt{purpose: CodeInvite, email: email, bindingHash: bindingHash(c.Binding), data: emailLinkData{InviteToken: inviteToken}, deliver: true,
-		once: emailCodeResend}
+		once: emailCodeResend, still: s.stillInvited(inviteToken)}
 	_, err = s.sendEmailCode(ctx, c, a, func(is issuedCode) Mail {
 		link := s.d.WebURL + EmailLinkPath + "#token=" + is.link + "&invite=" + url.QueryEscape(inviteToken)
 		return Mail{To: email, Subject: "Make your Cadenza account", Text: inviteLinkText(link, s.d.WebURL)}
@@ -176,8 +194,8 @@ func (s *Signin) InviteEmailLink(ctx context.Context, c Client, token string) er
 
 // emailSignInAllowed refuses email-link sign-in when an admin turned it off
 // or left SSO as the only way in.
-func (s *Signin) emailSignInAllowed(ctx context.Context) error {
-	st, err := s.settings(ctx, s.d.Store)
+func (s *Signin) emailSignInAllowed(ctx context.Context, r Repo) error {
+	st, err := s.settings(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -185,6 +203,18 @@ func (s *Signin) emailSignInAllowed(ctx context.Context) error {
 		return kernel.Forbidden("this server does not allow signing in this way").WithFix("use the sign-in your admin set up")
 	}
 	return nil
+}
+
+// stillInvited refuses the email with an invite's link once the invite is used
+// or over, or people can't sign in by email.
+func (s *Signin) stillInvited(token string) func(context.Context, Repo) error {
+	return func(ctx context.Context, r Repo) error {
+		if err := s.emailSignInAllowed(ctx, r); err != nil {
+			return err
+		}
+		_, err := account.OpenInvite(ctx, r, kernel.HashSecret(token), s.d.Clock.Now())
+		return err
+	}
 }
 
 // EmailLinkFinish signs in with a link's token, in the browser that asked.
@@ -239,7 +269,7 @@ func (s *Signin) acceptInvite(ctx context.Context, token, email string) (*Accoun
 	// Re-check before AcceptInvite creates the account and closes the
 	// invite: otherwise a server switched to SSO-only or with email links
 	// off between sending and opening the link would strand the account.
-	if err := s.emailSignInAllowed(ctx); err != nil {
+	if err := s.emailSignInAllowed(ctx, s.d.Store); err != nil {
 		return nil, err
 	}
 	created, err := s.d.Invites.AcceptInvite(ctx, token, email, "")
