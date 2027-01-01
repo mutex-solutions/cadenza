@@ -179,14 +179,14 @@ func bySystem(path string) bool {
 	return is
 }
 
-// saysItself are texts that the system writes, of itself or of the process that reads
-// them. No agent has a hand in them, as it has in those of another process.
-var saysItself = regexp.MustCompile(`^/proc/(?:self/)?[a-z]+$`)
+// saysItself are texts of Linux about the computer and its disks. Others, such as
+// /proc/self/environ, say what an agent wrote.
+var saysItself = regexp.MustCompile(`^/proc/(?:mounts|self/mounts|self/mountinfo|meminfo|cpuinfo|version|uptime|loadavg|stat|filesystems)$`)
 
 // onlySays is such a text that a path ends at, "" if it doesn't. /etc/mtab does on many
 // computers. /proc/self/cwd is a way back to the files of a disk.
 func onlySays(path string) string {
-	if at, _ := intoSystem(path); saysItself.MatchString(at) && isSystem(path) {
+	if at, _ := intoSystem(path); saysItself.MatchString(at) && isSystem(path) && regular(path) {
 		return at
 	}
 	return ""
