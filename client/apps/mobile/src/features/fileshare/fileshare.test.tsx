@@ -185,17 +185,24 @@ const oneSource = (client: ReturnType<typeof fakeClient>) => {
 };
 
 describe("OpenFileSheet", () => {
-  it("ignores cancellation but explains a wrong file before reading or uploading it", async () => {
-    jest
-      .mocked(pickFiles)
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ uri: "f", name: "plan.txt", type: "text/plain" }]);
-    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell: oneSource(fakeClient({})) });
-    const choose = screen.getByTestId("open-file-choose");
-    await fireEvent.press(choose);
+  it("closes when no file was chosen", async () => {
+    jest.mocked(pickFiles).mockResolvedValueOnce([]);
+    const onClose = jest.fn();
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={onClose} />, { shell: oneSource(fakeClient({})) });
+    await fireEvent.press(screen.getByTestId("open-file-choose"));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Choose a .cadenza file.")).toBeNull();
-    await fireEvent.press(choose);
+    expect(readFiles).not.toHaveBeenCalled();
+    expect(uploadFiles).not.toHaveBeenCalled();
+  });
+
+  it("stays and explains a wrong file before reading or uploading it", async () => {
+    jest.mocked(pickFiles).mockResolvedValueOnce([{ uri: "f", name: "plan.txt", type: "text/plain" }]);
+    const onClose = jest.fn();
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={onClose} />, { shell: oneSource(fakeClient({})) });
+    await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(screen.getByText("Choose a .cadenza file.")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
     expect(readFiles).not.toHaveBeenCalled();
     expect(uploadFiles).not.toHaveBeenCalled();
   });

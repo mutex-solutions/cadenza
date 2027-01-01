@@ -79,7 +79,8 @@ export function OpenFileSheet(props: { visible: boolean; from: string | undefine
 
   async function pick(at: Place) {
     const first = cadenzaFile(await pickFiles());
-    if (!first) return;
+    // Android's Back in the phone's file screen leads to the library, not to a sheet that asks again.
+    if (!first) return props.onClose();
     const [ref] = await uploadTo(at.client, await readFiles([first], sharpChoice(at.client)));
     if (ref) await open(at, ref, false, true);
   }
