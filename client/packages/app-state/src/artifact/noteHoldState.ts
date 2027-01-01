@@ -14,6 +14,8 @@ export interface NoteHoldState extends ToldState {
   baseVersion: number;
   /** The last text the server confirmed to this editor. */
   base: DraftText;
+  /** While that is a text saved here and not one that was read: the latest version then. */
+  savedOn?: number;
   /** The text of the last save that got no answer: it may be on the server, and then it is this editor's own. */
   unanswered?: DraftText;
   /** The first of several such saves, when that was another text. */

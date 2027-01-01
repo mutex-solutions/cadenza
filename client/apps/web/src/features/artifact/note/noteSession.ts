@@ -299,7 +299,7 @@ export class NoteSession {
 
   /** The person had the strip before them: it isn't said again. */
   seen(): void {
-    keepTold(this.hold, this.strip?.version);
+    keepTold(this.hold, this.strip && (this.strip.version ?? 0));
   }
 
   /** The one before was read, when somebody looks at the page. */

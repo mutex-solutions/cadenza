@@ -4,7 +4,7 @@
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachedFile } from "./attached.ts";
 import type { DraftText } from "./draftTexts.ts";
-import { nameAdditions } from "./noteFiles.ts";
+import { filePlaced, nameAdditions } from "./noteFiles.ts";
 
 /** @internal Exported for its tests. */
 export interface LineMerge {
@@ -17,6 +17,10 @@ export interface LineMerge {
 export interface NoteMerge {
   text: DraftText;
   clashes: number;
+  /** All that clashed is what I took out and they changed: it is back. */
+  back?: boolean;
+  /** The files of the base that clashed, when nothing else did. */
+  met?: string[];
 }
 
 /** Above this many pairs of lines to compare, the middle of two texts counts as one changed place. */
@@ -157,7 +161,7 @@ function putBack(out: number[], mine: number[], texts: string[], addedPics: File
  * The same for a whole note: the title as one value, the text by line, the files by name. keepTheirs is for a text
  * of theirs that is in no version: nothing else would hold the lines mine replace, so they stay, a title as a line.
  * arrived: the body of a save of mine that got no answer, when a version shows that it arrived. own: the files of such
- * saves; theirs with one of them did not change it.
+ * saves; theirs with one of them did not change it. A file one side changed and the other took out stays, in its place.
  */
 export function mergeNote(
   base: DraftText,
@@ -167,20 +171,77 @@ export function mergeNote(
   arrived?: string,
   own: FileRef[] = [],
 ): NoteMerge {
-  const local = nameAdditions(base, mine, theirs);
+  // What is changed here wins, so nothing of theirs comes back in its place: that is told as a file both changed.
+  const outHere = takenOut(base, mine, theirs, own).filter((name) => !changedIn(base.files, mine.files, name));
+  const outThere = takenOut(base, theirs, mine);
+  const local = nameAdditions(base, withPlaces(base, mine, outHere), theirs);
   const added = theirs.files.filter((f) => !base.files.some((b) => b.name === f.name));
-  const body = mergeLines(base.body, local.body, theirs.body, keepTheirs, arrived, added);
+  const body = mergeLines(base.body, local.body, withPlaces(base, theirs, outThere).body, keepTheirs, arrived, added);
   const changed = mine.title.normalize() !== base.title.normalize();
   const titleClash = changed && theirs.title.normalize() !== base.title.normalize() && mine.title.normalize() !== theirs.title.normalize();
   const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
+  const inBoth = mine.files.filter((f) => bothChanged(base.files, [f], theirs.files, own)).map((f) => f.name);
+  const lines = body.clashes + (titleClash ? 1 : 0);
+  const other = lines + inBoth.length + outThere.length;
+  const met = [...inBoth, ...outThere, ...outHere];
   return {
     text: {
       title: changed ? mine.title : theirs.title,
       body: theirTitle + body.text,
       files: mergeFiles(base.files, local.files, theirs.files),
     },
-    clashes: body.clashes + (titleClash ? 1 : 0) + (bothChanged(base.files, mine.files, theirs.files, own) ? 1 : 0),
+    clashes: other + outHere.length,
+    ...(!other && outHere.length && { back: true }),
+    ...(!lines && met.length && { met }),
   };
+}
+
+/** Whether the file of this name is there with other bytes than in the base. */
+const changedIn = (base: FileRef[], files: FileRef[], name: string): boolean =>
+  files.some((f) => f.name === name && !base.some((b) => b.name === name && b.sha256 === f.sha256));
+
+/** The files of the base that `side` took out of its text, or out of its list, and `other` has with other bytes. */
+function takenOut(base: DraftText, side: DraftText, other: DraftText, own: FileRef[] = []): string[] {
+  const out = base.files.filter(({ name }) => {
+    const there = other.files.find((f) => f.name === name);
+    if (!there || !changedIn(base.files, other.files, name)) return false;
+    if (own.some((f) => f.name === name && f.sha256 === there.sha256)) return false;
+    const placed = (t: DraftText) => filePlaced(name, t.files, t.body);
+    if (placed(base) && !placed(other)) return false;
+    return !side.files.some((f) => f.name === name) || (placed(base) && !placed(side));
+  });
+  return out.map((f) => f.name);
+}
+
+/** side with the lines of the base that name these files, where they were. What else it changed there stays changed. */
+function withPlaces(base: DraftText, side: DraftText, names: string[]): DraftText {
+  if (!names.length) return side;
+  const texts: string[] = [""];
+  const numbered = numbering(texts);
+  const b = numbered(base.body);
+  const empty = (n = 0) => !texts[n]?.trim();
+  const placing = (n: number) => names.some((name) => filePlaced(name, base.files, texts[n] ?? ""));
+  const out: number[] = [];
+  let at = 0;
+  for (const { from, to, lines } of changes(b, numbered(side.body))) {
+    add(out, b, at, from);
+    at = to;
+    const gone = b.slice(from, to);
+    const back = gone.filter(placing);
+    // Only their paragraphs were deleted: all is as it was.
+    if (back.length && !lines.length && gone.every((n) => empty(n) || back.includes(n))) {
+      add(out, gone);
+      continue;
+    }
+    add(out, lines);
+    for (const n of back) {
+      if (!empty(out.at(-1))) out.push(0);
+      out.push(n);
+    }
+    if (back.length && !empty(b[to])) out.push(0);
+  }
+  add(out, b, at);
+  return { ...side, body: out.map((n) => texts[n]).join("\n") };
 }
 
 /** Whether a file of the base has other bytes in both, and not the same. Under its name there is room for only one. */

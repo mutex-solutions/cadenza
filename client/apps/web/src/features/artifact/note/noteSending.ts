@@ -17,6 +17,7 @@ import type { DraftInput, DraftOutput, PublishDraftQuery } from "@cadenza/app-tr
 import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { cameIn } from "../../../app/kept.ts";
 import { behind, HOME, isAnother, noteServer, servers } from "../../../app/unsentWords.ts";
+import { keepTold } from "./toldHere.ts";
 
 /** What is kept in the browser for one editor. */
 export interface KeptNote {
@@ -137,6 +138,8 @@ async function sendOne(client: Client, scope: string, editor: string): Promise<v
   }
   dropUnsentNote(scope, editor, now.stored);
   await hold.keep();
+  // No page showed what met: the note says it when it opens next.
+  if (hold.told.snapshot().missed !== undefined) keepTold(hold);
 }
 
 /**

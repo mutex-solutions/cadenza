@@ -132,7 +132,7 @@ const edit = async () => {
 };
 
 /** Version 2 was stored without an answer, b was drawn after it, and then somebody else saved version 3. */
-async function backAfterTheirs() {
+async function theirsCame() {
   const { versions, open } = server(["old"]);
   const before = open();
   showPage(before.services);
@@ -152,8 +152,9 @@ async function backAfterTheirs() {
   const [lost] = before.f.of("POST", "/api/v1/artifacts/t1/drawing");
   expect(f.of("POST", "/api/v1/artifacts/t1/drawing").map((r) => r.body)).toEqual([lost?.body]);
   expect(versions).toEqual(["old", "old,a", "old,a,theirs"]);
-  return versions;
+  return { versions, services };
 }
+const backAfterTheirs = async () => (await theirsCame()).versions;
 
 it("asks when somebody saved after a save that was not answered, and keeps the newer strokes", async () => {
   const versions = await backAfterTheirs();
@@ -171,6 +172,67 @@ it("begins the next Edit from their version once it was chosen over the kept str
   expect((await edit()).dataset.shapes).toBe("old,a,theirs");
   expect(document.querySelector(".draw-bar [role=status]")?.textContent).toBe("Saved · version 3");
   expect(versions).toHaveLength(3);
+});
+
+it("looks at the version it named, and asks anew when a newer one came before that one was used", async () => {
+  const versions = await backAfterTheirs();
+  versions.push("old,a,theirs,again");
+  const look = vi.spyOn(window, "open").mockReturnValue(null);
+  try {
+    press("Look at version 3");
+    expect(look).toHaveBeenCalledWith("/a/t1?post=p_3", "_blank", "noopener");
+    press("Use version 3");
+    await screen.findByText("Keep mine as version 5");
+    expect(words.read("home", "drawing", "t1"), "nothing is given up before the answer").toContain('"b"');
+    press("Look at version 4");
+    expect(look).toHaveBeenLastCalledWith("/a/t1?post=p_4", "_blank", "noopener");
+  } finally {
+    look.mockRestore();
+  }
+  press("Use version 4");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull());
+  expect((await edit()).dataset.shapes).toBe("old,a,theirs,again");
+  expect(words.read("home", "drawing", "t1")).toBeNull();
+});
+
+/** The next look for the newest version waits: what is pressed or heard meanwhile comes first. */
+function slowLook({ client }: ReturnType<typeof makeServices>["services"]) {
+  const { call } = client;
+  let go = () => {};
+  const waits = new Promise<void>((done) => (go = done));
+  client.call = (async (name: string, ...args: never[]) => {
+    const out = await (call as (...all: unknown[]) => Promise<unknown>)(name, ...args);
+    if (name === "thread-view") await waits;
+    return out;
+  }) as typeof call;
+  return () => {
+    client.call = call;
+    return act(async () => go());
+  };
+}
+
+it("keeps what was drawn when Keep mine was pressed while Use still looked for a newer one", async () => {
+  const { versions, services } = await theirsCame();
+  const answer = slowLook(services);
+  press("Use version 3");
+  press("Keep mine as version 4");
+  await waitFor(() => expect(versions).toHaveLength(4));
+  await answer();
+  await screen.findByText("Saved · version 4");
+  expect(screen.getByRole("button", { name: "Draw" })).toBeTruthy();
+  expect(versions.at(-1)).toBe("old,a,b");
+});
+
+it("uses the version it named also when nobody can say whether there is a newer one", async () => {
+  const { client } = (await theirsCame()).services;
+  const { call } = client;
+  client.call = ((name: string, ...args: never[]) =>
+    name === "thread-view"
+      ? Promise.reject(new ApiError("offline", "The server didn't respond", 0))
+      : (call as (...all: unknown[]) => unknown)(name, ...args)) as typeof call;
+  press("Use version 3");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull());
+  expect(words.read("home", "drawing", "t1")).toBeNull();
 });
 
 /** Draws a and saves without an answer, draws b when `newer`, and closes the page. */
