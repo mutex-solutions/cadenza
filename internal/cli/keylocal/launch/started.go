@@ -245,7 +245,7 @@ func (l *looking) started(plan keywire.Request) error {
 		if !l.add(next, l.asFound(word)) {
 			return unclear(next)
 		}
-		if err := l.runner(next); err != nil {
+		if err := l.runner(next, startedBy(next, word)); err != nil {
 			return err
 		}
 		program, name, words = next, kind(next), rest
@@ -257,6 +257,14 @@ func (l *looking) started(plan keywire.Request) error {
 		return nil
 	}
 	return l.script(words, name, program)
+}
+
+// startedBy is the path that a passer starts: the word, or what it was found by.
+func startedBy(path, word string) string {
+	if strings.Contains(word, "/") {
+		return word
+	}
+	return path
 }
 
 func (l *looking) asFound(word string) File {
@@ -343,7 +351,7 @@ func (l *looking) script(words []string, interpreter, program string) error {
 	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
 		return unclear(path)
 	}
-	if isNode(interpreter) && !l.oneFile(path) {
+	if isNode(interpreter) && !l.oneFile(path, words[at]) {
 		return &UnsureStartError{Word: words[at], By: interpreter, Why: OddPath}
 	}
 	return nil
@@ -374,7 +382,7 @@ func (l *looking) perls(word string) error {
 	if !ok || another && !l.followLine(line) {
 		return unclear(path)
 	}
-	if another && l.namesNode(line) && !l.oneFile(path) {
+	if another && l.namesNode(line) && !l.oneFile(path, word) {
 		return &UnsureStartError{Word: word, Why: OddPath}
 	}
 	return nil

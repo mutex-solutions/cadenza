@@ -202,7 +202,7 @@ func TestNodeRunsTheScriptThatIsLookedAt(t *testing.T) {
 // the same in it.
 func TestALinkToAScriptStaysWhereItLeads(t *testing.T) {
 	dir := wholeDir(t)
-	node := file(t, folder(t, dir, "bin"), "node", "fixture")
+	node, perl := file(t, folder(t, dir, "bin"), "node", "fixture"), file(t, filepath.Join(dir, "bin"), "perl", "fixture")
 	for _, name := range []string{"s", "t"} {
 		file(t, dir, name, "#!"+node+"\none\n")
 	}
@@ -213,6 +213,7 @@ func TestALinkToAScriptStaysWhereItLeads(t *testing.T) {
 	for _, plan := range []keywire.Request{
 		{Program: node, Argv: []string{"node", "./link"}, Folder: dir},
 		{Program: link, Argv: []string{"link"}, Folder: dir},
+		{Program: perl, Argv: []string{"perl", "./link"}, Folder: dir},
 		{Program: "/usr/bin/env", Argv: []string{"env", "./link"}, Folder: dir},
 	} {
 		files := looked(t, plan)
