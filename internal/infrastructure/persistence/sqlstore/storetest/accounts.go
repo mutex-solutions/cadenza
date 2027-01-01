@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -103,10 +104,11 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('b'), 24)))
 	u, err := r.Usage(ctx, owner)
 	must(t, err)
-	if u.Bytes != 1024 || u.Machines != 1 || u.Artifacts != 0 {
-		t.Fatalf("usage = %+v", u)
+	if u.Bytes != 0 || u.KeptBytes != 1024 || u.Machines != 1 || u.Artifacts != 0 {
+		t.Fatalf("usage of files nothing uses = %+v", u)
 	}
-	must(t, s.Library().CreateDraft(ctx, &library.Draft{ID: "d_one", Owner: owner, Title: "Draft", CreatedAt: t0, UpdatedAt: t0}))
+	must(t, s.Library().CreateDraft(ctx, &library.Draft{ID: "d_one", Owner: owner, Title: "Draft", CreatedAt: t0, UpdatedAt: t0,
+		Files: []media.FileRef{{SHA256: sha('a'), Size: 1000}, {SHA256: sha('b'), Size: 24}}}))
 	u, err = r.Usage(ctx, owner)
 	must(t, err)
 	all, err := r.AllUsage(ctx)
@@ -114,7 +116,7 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if u.Artifacts != 1 || all[owner].Artifacts != u.Artifacts {
 		t.Errorf("draft slots: account=%d admin=%d", u.Artifacts, all[owner].Artifacts)
 	}
-	if all[owner].Bytes != 1024 || len(all) != 1 {
+	if all[owner].Bytes != 1024 || all[owner].KeptBytes != 0 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
 	testOpenedTextTakesRoom(t, s)
@@ -151,7 +153,7 @@ func testDefinitionsCount(t *testing.T, s Store) {
 	must(t, err)
 	n, err := r.StoredBytes(ctx)
 	must(t, err)
-	if u.Definitions != 28 || u.Bytes != 1084 || all[owner].Bytes != 1084 || all["o_2"].Bytes != 1000 || n != 2052 {
+	if u.Definitions != 28 || u.Bytes != 1084 || all[owner].Bytes != 1084 || all["o_2"].Bytes != 0 || all["o_2"].KeptBytes != 1000 || all[owner].Definitions != 28 || all["o_2"].Definitions != 0 || n != 2052 {
 		t.Errorf("usage %+v, admin %+v, all accounts %d", u, all, n)
 	}
 }

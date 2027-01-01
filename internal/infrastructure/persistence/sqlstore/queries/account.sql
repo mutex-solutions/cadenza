@@ -53,6 +53,7 @@ SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
 SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SumStoredBytes :one
+-- files are all on record, also those nothing uses (sqlstore/filebytes.go).
 SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS files,
   CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = sqlc.arg(owner_id)), 0)
     + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS definitions,
@@ -62,7 +63,8 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.ar
       SELECT owner_id, id FROM threads
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-    WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
+    WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened,
+  CAST((SELECT COUNT(*) FROM machines m WHERE m.owner_id = sqlc.arg(owner_id) AND m.removed_at IS NULL) AS BIGINT) AS machines;
 
 -- name: StoredKeys :many
 -- The files, templates and blocks an import finds in the account.
@@ -73,9 +75,6 @@ UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = sql
 -- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
   + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT);
-
--- name: CountMachines :one
-SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
 
 -- name: QuotaFor :one
 SELECT max_artifacts, max_bytes FROM quotas WHERE owner_id = sqlc.arg(owner_id);

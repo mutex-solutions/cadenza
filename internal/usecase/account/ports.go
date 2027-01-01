@@ -50,6 +50,10 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// MostBytes is all an account stores without its templates and blocks, also
+	// the files nothing uses: never less than what Usage counts of it, and
+	// quicker to add up.
+	MostBytes(ctx context.Context, id kernel.OwnerID) (int64, error)
 	// Heads reads the catalog names an import joins.
 	Heads(context.Context, kernel.OwnerID) ([]catalogdomain.Head, error)
 	// Stored is every file and every version of a template or block the

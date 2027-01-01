@@ -69,8 +69,8 @@ type Writer interface {
 	// means an older template exists even though it has no catalog head.
 	StartTemplate(context.Context, *Stored) (bool, error)
 	CreateBlock(context.Context, *Stored) error
-	// AccountBytes is all the owner stores: files, templates, blocks and what
-	// opened .cadenza files unfolded to.
+	// AccountBytes is all of the owner's that counts: the files something of
+	// theirs needs, templates, blocks and what opened .cadenza files unfolded to.
 	AccountBytes(context.Context, kernel.OwnerID) (int64, error)
 	// TemplatesWithout names the template versions that may use a block and
 	// don't say which version of it, without their definitions.

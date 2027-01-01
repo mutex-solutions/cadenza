@@ -205,7 +205,8 @@ file two accounts hold counts twice). Files deleted before the rise don't hide i
    their own.
 4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
 
-The number also holds templates and blocks, which are in the database, not in the bucket.
+The number also holds files that no longer count for anybody (they are kept) and templates and blocks, which are in the
+database, not in the bucket.
 Uploads that were started and never finished are not in it: compare it with the bucket's own size now and then.
 One account can leave at most its storage limit and 1 GB of them a day, and without a storage limit any amount. An S3
 store holds each upload to the size it was asked for.
