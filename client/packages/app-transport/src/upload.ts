@@ -3,7 +3,7 @@ import type { FileAt } from "./download.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { discard } from "./discard.ts";
-import { clipFileName } from "./letters.ts";
+import { clipFileName } from "./fileNames.ts";
 import { sha256 } from "./sha256.ts";
 import { isStored } from "./storedFiles.ts";
 import { withTimeLimit } from "./timeLimit.ts";

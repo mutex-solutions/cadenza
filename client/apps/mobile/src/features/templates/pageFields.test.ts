@@ -1,6 +1,6 @@
 // Exercise the catalog wire format without React Native.
 import { expect, it, vi } from "vitest";
-import type { Client } from "@cadenza/app-transport";
+import { createClient, type Client } from "@cadenza/app-transport";
 import { pageFields, pageData } from "./pageFields";
 
 it("presents structured slots as rows and fetches a repeated custom block once", async () => {
@@ -64,4 +64,20 @@ it("asks for the fields of the block version the template keeps", async () => {
   const form = await pageFields({ call } as unknown as Client, entry);
   expect(call.mock.calls[1]?.[1].query).toEqual({ version: 1 });
   expect(form[0]?.fields?.map((f) => f.name)).toEqual(["day"]);
+});
+
+it("sends a number with every digit that was typed", async () => {
+  let sent = "";
+  const fetch = (async (_: unknown, init: RequestInit) => {
+    sent = init.body as string;
+    return new Response("{}");
+  }) as typeof globalThis.fetch;
+  const typed = (value: string) => pageData([{ name: "n", type: "number" }], { n: value });
+  const send = (value: string) =>
+    createClient({ fetch, csrf: () => "value" }).call("page-preview", { body: { template: "t", data: typed(value) } });
+  for (const n of ["12345678901234567890", "0.12345678901234567891", "12", "-0.5"]) {
+    await send(n);
+    expect(sent).toContain(`"data":{"n":${n}}`);
+  }
+  for (const bad of ["1e400", "x"]) expect(() => typed(bad)).toThrow("Enter a number for n.");
 });

@@ -1,9 +1,11 @@
 /** Charts and diagrams: their heavy renderers load when the block scrolls into view. */
+import { writeJson } from "@cadenza/app-transport";
 import { h, whenVisible } from "../dom.ts";
 import { loadChart, loadDiagram } from "../lazy.ts";
 import { watchTableScroll } from "../table-scroll.ts";
 import type { Ctx, DiagramModule, DiagramReader } from "../types.ts";
 import { themedConfig } from "./chartLook.ts";
+import { drawable } from "./chartNumbers.ts";
 import { chartWords } from "./chartWords.ts";
 import { namedColor, withReadableWords } from "./diagramColors.ts";
 import { fitDiagram, rulesFor } from "./diagramRules.ts";
@@ -78,14 +80,15 @@ function whenClosed(ctx: Ctx): AbortSignal {
 
 export function chart(ctx: Ctx, spec: unknown, label: string): HTMLElement {
   const { words, whole } = chartWords(ctx, spec, label);
+  const drawn = drawable(spec);
   const block = lazyBlock(
     ctx,
-    JSON.stringify(spec, null, 2) ?? "",
+    writeJson(spec, 2) ?? "",
     "chart",
     loadChart,
     async (canvas, m, closed) => {
       if (whole) canvas.dataset.said = "";
-      await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas, spec), closed), closed);
+      await drawInLook(ctx, canvas, () => m.renderChart(canvas, drawn, () => themedConfig(canvas, spec), closed), closed);
     },
     whole,
   );

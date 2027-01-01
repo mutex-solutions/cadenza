@@ -325,8 +325,15 @@ func pageSaveKey(postID, saveID string) string { return "page:" + postID + ":" +
 // sameView compares what two views hold: a database can store the same one
 // with other spaces.
 func sameView(a, b json.RawMessage) bool {
-	var x, y any
-	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+	read := func(view json.RawMessage) (v any, err error) {
+		dec := json.NewDecoder(bytes.NewReader(view))
+		dec.UseNumber() // two long numbers can be the same float
+		err = dec.Decode(&v)
+		return v, err
+	}
+	x, errX := read(a)
+	y, errY := read(b)
+	return errX == nil && errY == nil && reflect.DeepEqual(x, y)
 }
 
 func (s *Service) commitPage(ctx context.Context, owner kernel.OwnerID, id, saveID string, latest int, old *Post) (NoteSaved, error) {

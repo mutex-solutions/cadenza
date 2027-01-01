@@ -64,3 +64,20 @@ describe("the values of a picture", () => {
     expect(diffLines("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same")).toEqual(["-old", "+new", " same"]);
   });
 });
+
+it("shows a number with many digits as it was written, also on a card's picture", () => {
+  const html = `${style}<section><b>table</b><br>{"columns":["Id"],"rows":[[12345678901234567890]]}</section>`;
+  const [part] = template(html);
+  const { rows } = part!.value as { rows: unknown[][] };
+  expect(said(rows[0]![0])).toBe("12345678901234567890");
+});
+
+it.each([
+  ["500,00 €", "1.000,00 €", "−50%"],
+  ["007", "006", ""],
+  ["09:30", "10:00", ""],
+  ["2024-01-02", "2025-06-01", ""],
+  ["1 MB", "500 KB", ""],
+])("a card's picture says of %s after %s: %j", (value, before, change) => {
+  expect(changeOf({ value, before }).change).toBe(change);
+});

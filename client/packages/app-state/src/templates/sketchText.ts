@@ -1,4 +1,5 @@
 // The little of Markdown, charts and diagrams that a still sample shows. Real pages are drawn by the viewer.
+import { written } from "@cadenza/app-transport";
 import { isRow, type Row } from "./sketch.ts";
 
 export interface Run {
@@ -48,7 +49,7 @@ export function chartShape(spec: Row): { line: boolean; points: number[] } {
     const field = isRow(axis) && typeof axis.field === "string" ? axis.field : "";
     return (Array.isArray(data.values) ? data.values.slice(0, 24) : []).map((v) => {
       const value: unknown = isRow(v) ? v[field] : v;
-      return typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+      return typeof value === "number" || typeof value === "string" ? Number(written(value)) : NaN;
     });
   };
   const found = [encoding.y, encoding.x].map(numbers).find((n) => n.length && n.every(Number.isFinite)) ?? [3, 5, 4, 7, 6];

@@ -1,7 +1,7 @@
 // The definition describes inputs. The sample is never a starting value.
-import type { Client } from "@cadenza/app-transport";
+import { readJson, writeJson, written, type Client } from "@cadenza/app-transport";
 import type { CatalogItem } from "@cadenza/app-transport/api";
-import { cellsData, cellsOf, cellsProblem, noCells, plainName, type Cells } from "@cadenza/app-state";
+import { cellText, cellsData, cellsOf, cellsProblem, noCells, plainName, type Cells } from "@cadenza/app-state";
 import { drawableCells } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 export interface Field {
@@ -160,7 +160,7 @@ export function valuesFor(fields: Field[], data: Values): Values {
         values[f.name] = cellsOf(f.type, v);
         break;
       case "json":
-        values[f.name] = JSON.stringify(v);
+        values[f.name] = writeJson(v);
         break;
       case "lines":
         // One line each, as they are typed: a line break inside an item would make two of it.
@@ -189,7 +189,7 @@ export function dataFor(fields: Field[], values: Values): Values {
         data[f.name] = cellsData(v as Cells);
         break;
       case "json":
-        data[f.name] = JSON.parse(String(v));
+        data[f.name] = readJson(String(v));
         break;
       case "figure":
         // "120" is a number and "₫412M" is words; both are drawn as they stand.
@@ -221,9 +221,9 @@ export function asLines(fields: Field[], values: Values): string {
       const name = f.label || plainName(f.name);
       if (f.type === "record") return [asLines(f.fields ?? [], v as Values)];
       if (f.type === "list") return (v as Values[]).map((row) => asLines(f.fields ?? [], row));
-      if (GRIDS.includes(f.type)) return [`${name}:\n${(v as Cells).grid.map((row) => row.join("\t")).join("\n")}`];
+      if (GRIDS.includes(f.type)) return [`${name}:\n${(v as Cells).grid.map((row) => row.map(cellText).join("\t")).join("\n")}`];
       if (FILES.includes(f.type)) return [`${name}: ${(v as { name?: string }).name ?? ""}`];
-      return [`${name}: ${typeof v === "string" ? v : JSON.stringify(v)}`];
+      return [`${name}: ${typeof v === "string" ? written(v) : JSON.stringify(v)}`];
     })
     .filter(Boolean)
     .join("\n");

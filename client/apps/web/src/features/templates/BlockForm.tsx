@@ -6,7 +6,7 @@ import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { complete, dataFor, valueOf, type Field, type Values } from "./fields.ts";
 import type { KeptForm } from "./keptForm.ts";
-import { newId } from "./keptPlace.ts";
+import { newId, plainly } from "./keptPlace.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { Newer } from "./Newer.tsx";
 import { partsOf, refill, templateOf, type Part, type Target } from "./refill.ts";
@@ -66,7 +66,8 @@ export function BlockForm({
     kept.keep({ values, was: before?.was ?? was, ...(tried && { retry, tried }) });
   }, [kept, values, first, before, was, retry, tried]);
   // Kept from a time when this part said something else: somebody has changed it since.
-  const stale = !note && !tried && before?.was !== undefined && before.was !== was;
+  // An earlier version of the app kept that with plain numbers.
+  const stale = !note && !tried && before?.was !== undefined && before.was !== was && !(was && before.was === plainly(was));
   useEffect(() => {
     if (stale && target.id) void client.call("thread-view", { params: { id: target.id } }).then(meet, (e) => fail(errorLine(e)));
   }, [client, stale, target.id]);
