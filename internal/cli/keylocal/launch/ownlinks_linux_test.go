@@ -350,7 +350,7 @@ func TestAWordWithALinkBeforeItsDotsIsCompared(t *testing.T) {
 	if clean := filepath.Join(dir, word); clean != "/proc/s" {
 		t.Fatalf("it reads like %s", clean)
 	}
-	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh", "-c", ". " + word}, Folder: dir})
+	files := looked(t, keywire.Request{Program: "/bin/sh", Argv: []string{"sh", file(t, dir, "own", "one"), word}, Folder: dir})
 	if !files.Same() {
 		t.Fatal("not the same, and nothing has changed")
 	}
