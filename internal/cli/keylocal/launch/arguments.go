@@ -222,28 +222,60 @@ func (l *looking) whole() string {
 // system, and remembers where its links lead. node reads a path as an address, also
 // the one that a link leads to: it takes a ".." away with a link before it, and
 // blanks and control characters from the end, and has only UTF-8.
-func (l *looking) oneFile(path string) bool {
-	tidy := filepath.Clean(path)
-	if rest, ok := strings.CutPrefix(path, l.folder+"/"); ok {
-		tidy = filepath.Join(l.whole(), rest)
+// word is the path as node gets it.
+func (l *looking) oneFile(path, word string) bool {
+	tidy := filepath.Clean(word)
+	if !filepath.IsAbs(word) {
+		tidy = filepath.Join(l.whole(), word)
 	}
 	whole, err := filepath.EvalSymlinks(path)
 	if err != nil || oddPath(path) || oddPath(tidy) || oddPath(whole) {
 		return false
 	}
-	given, err := os.Stat(path)
-	if err != nil {
+	// Not only the same file: it may have two names, and a link to each.
+	if asNode(tidy) != whole || !l.compared(path) || !l.compared(tidy) {
 		return false
 	}
-	if info, err := os.Stat(tidy); err != nil || !os.SameFile(given, info) || !l.compared(tidy) {
-		return false
-	}
-	for i := range l.files {
-		if l.files[i].Path == path && !l.files[i].Gone {
-			l.files[i].Whole = whole
+	for i, f := range l.files {
+		if !f.Gone && (f.Path == path || f.Path == tidy) {
+			l.files[i].Whole, l.files[i].Tidied = whole, f.Path == tidy
 		}
 	}
 	return true
+}
+
+// asNode is where a tidied path leads for node, "" if that doesn't end. It tidies what
+// is written in a link too, before it follows the next one, and has only UTF-8.
+func asNode(path string) string {
+	for range mostLinks + 1 {
+		next := pastLink(path)
+		if next == path {
+			return path
+		}
+		if !utf8.ValidString(next) {
+			return ""
+		}
+		path = next
+	}
+	return ""
+}
+
+// pastLink puts what is written in the first link of a path in its place.
+func pastLink(path string) string {
+	for i := 1; i <= len(path); i++ {
+		if i < len(path) && path[i] != '/' {
+			continue
+		}
+		to, err := os.Readlink(path[:i])
+		if err != nil {
+			continue
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Dir(path[:i]) + "/" + to
+		}
+		return filepath.Clean(to + path[i:])
+	}
+	return path
 }
 
 func oddPath(path string) bool {

@@ -37,6 +37,7 @@ type File struct {
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
 	Nothing bool   `json:",omitempty"` // of one that is Gone: nothing else was there either, no folder and no link
 	Whole   string `json:",omitempty"` // of a script for node: its path without links, which has to stay that
+	Tidied  bool   `json:",omitempty"` // node reads Path as it stands, so it has to lead there for node too
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
 	By      bool   `json:",omitempty"` // a first line led to it
 
@@ -104,7 +105,7 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 	if err := notGiven(plan.Program, slices.Concat(plan.Argv, []string{plan.Program})[0]); err != nil {
 		return err
 	}
-	if err := l.runner(plan.Program); err != nil {
+	if err := l.runner(plan.Program, plan.Program); err != nil {
 		return err
 	}
 	if err := l.inFolder(); err != nil {
@@ -181,12 +182,13 @@ func (r *room) fits(info os.FileInfo) bool {
 	return *r <= MostSettings
 }
 
-// runner remembers what runs a program, where that is a script.
-func (l *looking) runner(path string) error {
+// runner remembers what runs a program, where that is a script. word is what it is
+// started by.
+func (l *looking) runner(path, word string) error {
 	if !l.follow(path) {
 		return unclear(path)
 	}
-	if line, is, _ := firstLine(path); is && l.namesNode(line) && !l.oneFile(path) {
+	if line, is, _ := firstLine(path); is && l.namesNode(line) && !l.oneFile(path, word) {
 		return &UnsureStartError{Word: path, Why: OddPath}
 	}
 	return nil
@@ -282,6 +284,9 @@ func nothingAt(path string) bool {
 
 func (f File) sameContents() bool {
 	if whole, err := filepath.EvalSymlinks(f.Path); f.Whole != "" && (err != nil || whole != f.Whole) {
+		return false
+	}
+	if f.Tidied && asNode(f.Path) != f.Whole {
 		return false
 	}
 	info, err := os.Stat(f.Path)
