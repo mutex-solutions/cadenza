@@ -167,13 +167,19 @@ func (s *Service) standsBetween(ctx context.Context, inv *sharingdomain.Invite) 
 // also once Unpublish switched it off, and after they left while it is open.
 func (s *Service) brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
 	if !kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
-		c, err := r.GetCopy(ctx, inv.CopyID)
-		if kernel.Is(err, kernel.KindNotFound) {
-			return false, nil
-		}
-		return err == nil && !c.Removed() && !s.TakenDown(c), err
+		c, err := s.copyThere(ctx, r, inv.CopyID)
+		return c != nil, err
 	}
 	return s.linkBrings(ctx, r, inv.CopyID, now)
+}
+
+// copyThere is a copy, nil once it was removed or an admin took it down.
+func (s *Service) copyThere(ctx context.Context, r Repo, id string) (*Copy, error) {
+	c, err := r.GetCopy(ctx, id)
+	if err != nil || c.Removed() || s.TakenDown(c) {
+		return nil, unlessGone(err)
+	}
+	return c, nil
 }
 
 // linkBrings is brings for the link in an email about an artifact.

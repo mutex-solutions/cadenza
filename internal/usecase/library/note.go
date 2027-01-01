@@ -98,6 +98,7 @@ type noteRender struct {
 	read        *Draft
 	title, html string
 	at          time.Time
+	writtenOn   int // NoteSave.WrittenOn
 }
 
 func (s *Service) renderNote(d *Draft, now time.Time) noteRender {
@@ -121,7 +122,7 @@ func (s *Service) keepIn(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	}
 	var out kept
 	var err error
-	v := version{draftSeq: d.MentionSeq, title: view.title, body: d.Body, html: view.html, files: d.Files, at: view.at, kept: true}
+	v := version{draftSeq: d.MentionSeq, title: view.title, body: d.Body, html: view.html, files: d.Files, at: view.at, kept: true, writtenOn: view.writtenOn}
 	if t != nil {
 		v.title = cmp.Or(v.title, untitled)
 	}

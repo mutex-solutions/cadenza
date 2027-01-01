@@ -1,4 +1,5 @@
 import { RECENT_KEY, dropPictureSpace, linkOpened, pagesOf, parseRecent, rememberOpened, serializeRecent } from "@cadenza/app-state";
+import { readJson } from "@cadenza/app-transport";
 import { pagesInAddress } from "./address.ts";
 import { backCloses } from "./back.ts";
 import { opensPicture, opensVideo } from "./opener.ts";
@@ -21,7 +22,7 @@ function hasScripts(html: string): boolean {
 function listOf(doc: Document, id: string): AttachmentView[] {
   const script = doc.getElementById(id);
   if (script?.localName !== "script" || script.getAttribute("type") !== "application/json") return [];
-  const list = JSON.parse(script.textContent || "[]") as unknown;
+  const list = readJson(script.textContent || "[]");
   return Array.isArray(list) ? (list as AttachmentView[]) : [];
 }
 

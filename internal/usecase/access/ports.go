@@ -181,6 +181,8 @@ type Store interface {
 	Repo
 	CountActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error)
 	InTx(ctx context.Context, fn func(Repo) error) error
+	// InRead runs fn's reads on what is stored at one moment; fn can't write.
+	InRead(ctx context.Context, fn func(Repo) error) error
 }
 
 // Publisher carries a transaction's events to the live bus in sequence order:

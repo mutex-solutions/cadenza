@@ -152,10 +152,23 @@ describe("the first load", () => {
     expect(Object.keys(endpoints).filter((name) => !made.has(name))).toEqual([]);
   });
 
+  it("asks for no artifact's data: what reads every digit of its numbers comes with the later calls", () => {
+    const ids = (c) => Object.entries(c.modules).flatMap(([id, m]) => (m.renderedLength > 0 ? [id] : []));
+    const holds = (file) => later.filter((c) => ids(c).some((id) => id.endsWith(file))).map((c) => c.name);
+    expect(holds("/app-transport/src/exactNumbers.ts")).toEqual(["afterStart"]);
+    expect(holds("/src/app/laterCalls.ts")).toEqual(["afterStart"]);
+    const sources = startup.flatMap(ids).filter((id) => /\/client\/.*\/src\/.*\.tsx?$/.test(id));
+    const asks = sources.flatMap((id) => readFileSync(id, "utf8").match(/call\("thread-view".*/g) ?? []);
+    expect(asks.length).toBeGreaterThan(0);
+    // Only the heading, which holds none.
+    expect(asks.filter((ask) => !ask.includes('query: { view: "summary" }'))).toEqual([]);
+  });
+
   it("leaves out what only later screens call, draw or say", () => {
     const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
     const later = [
       "/app-transport/src/api.later.gen.ts",
+      "/app-transport/src/fileNames.ts",
       "/app-state/src/artifact/access.ts",
       "/app-state/src/exactFormat.ts",
       "/app-state/src/library/filterOptions.ts",

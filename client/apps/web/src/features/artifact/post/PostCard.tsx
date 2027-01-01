@@ -12,6 +12,7 @@ import {
   commentHeadings,
   glide,
   drawing,
+  loadMissed,
   loadThrough,
   pagesInAddress,
   renderPost,
@@ -27,6 +28,7 @@ import { untilLoaded } from "../../../app/staleChunks.ts";
 import { Html } from "./Html.tsx";
 import { inlineNames, placeInlineFiles } from "./inlineFiles.ts";
 import { barBottom, watchBars } from "./pagesHost.ts";
+import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import type { Pictures } from "../usePictures.tsx";
 import { ReplyItem } from "./ReplyItem.tsx";
@@ -109,6 +111,7 @@ export function PostCard({
   const resolveFile = useFileLinks();
   const mode = useAppTheme();
   const app = useServices();
+  useRetryWhenBack(true, loadMissed);
   const actions = useContext(DrawingActions);
   const convert = actions?.convert;
   const source = sceneOf(post, !!actions?.drawing);
@@ -180,7 +183,9 @@ export function PostCard({
       : undefined;
     const v = renderPost(el, picture?.attachments ?? shown, {
       resolveFile:
-        picture?.resolveFile ?? ((hash, name) => inlinePreviews.current.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name)),
+        picture?.resolveFile ??
+        ((hash, name, again) => inlinePreviews.current.get(hash)?.resolveFile(hash, name, again) ?? resolveFile(hash, name, again)),
+      away: () => app.sync.getState().connection === "offline",
       staticBlocks,
       blockRoot: text,
       pageFrame: "/page-frame.html",

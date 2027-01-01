@@ -43,7 +43,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 		return PublishOutput{}, draftMovedOn()
 	}
 	if in.Keep {
-		return s.keepNow(ctx, d, in.BaseVersion)
+		return s.keepNow(ctx, d, in)
 	}
 	if err := d.publishable(); err != nil {
 		return PublishOutput{}, err
@@ -75,8 +75,9 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 
 // keepNow keeps a live draft's text as a version because its app asks, when
 // the owner leaves the canvas. The draft stays. read is the draft as the
-// caller saw it, base the version the app made it from, 0 when it doesn't say.
-func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOutput, error) {
+// caller saw it, in.BaseVersion the version the app made it from, 0 when it
+// doesn't say.
+func (s *Service) keepNow(ctx context.Context, read *Draft, in PublishDraftInput) (PublishOutput, error) {
 	if !read.Live {
 		if read.ArtifactID == "" {
 			// It isn't kept because there is no place for it (updatedDraft).
@@ -92,6 +93,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 	}
 	now := s.clock.Now()
 	view := s.renderNote(read, now)
+	view.writtenOn = in.WrittenOn
 	var out kept
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, d, err := lockNote(ctx, r, read.Owner, read.ID)
@@ -112,7 +114,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 			}
 			return nil
 		}
-		if t != nil && base != 0 && base != t.Version() {
+		if base := in.BaseVersion; t != nil && base != 0 && base != t.Version() {
 			return notFromLatest(t, base)
 		}
 		out, err = s.keepIn(ctx, r, rec, t, d, view)
@@ -207,6 +209,8 @@ type version struct {
 	// kept: the server keeps it by itself (Thread.KeepVersion).
 	kept     bool
 	draftSeq int64
+	// writtenOn is NoteSave.WrittenOn.
+	writtenOn int
 }
 
 // attachments are the version's files in order, around its filled
@@ -247,7 +251,7 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 	}
 	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
 	post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: t.Title, Lang: v.lang, Summary: v.body, SummaryHTML: v.html, CreatedAt: now,
-		Attachments: v.attachments(), draftSeq: v.draftSeq}
+		Attachments: v.attachments(), draftSeq: v.draftSeq, BaseSeq: begunOn(v.writtenOn, seq)}
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}

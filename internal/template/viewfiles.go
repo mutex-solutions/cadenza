@@ -43,8 +43,9 @@ func CheckViewFiles(raw json.RawMessage, check func(media.FileRef) error) error 
 // it is a layout, whose blocks name themselves. What a file is made of stands
 // only in the View: the data is as somebody sent it.
 func DataFiles(view, data json.RawMessage) []media.FileRef {
-	var slots map[string]any
-	if json.Unmarshal(data, &slots) != nil {
+	value, err := decodeJSON(data)
+	slots, _ := value.(map[string]any)
+	if err != nil || slots == nil {
 		return nil
 	}
 	var fs foundFiles
@@ -65,8 +66,8 @@ func EachFile(view, data json.RawMessage, fn func(media.FileRef)) {
 			visit.block(s.Block, s.Value)
 		}
 	}
-	var slots map[string]any
-	if json.Unmarshal(data, &slots) == nil {
+	if value, err := decodeJSON(data); err == nil {
+		slots, _ := value.(map[string]any)
 		visit.data(view, slots)
 	}
 }

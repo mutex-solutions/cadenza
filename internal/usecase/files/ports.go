@@ -77,6 +77,15 @@ type ProofKeeper interface {
 // Quota refuses new files over an account's storage limit (package account).
 type Quota interface {
 	AllowBytes(ctx context.Context, owner kernel.OwnerID, add int64) error
+	// AllowAfter is AllowBytes for a file of a change whose earlier files, before
+	// bytes, are on record and not used yet.
+	AllowAfter(ctx context.Context, owner kernel.OwnerID, before, add int64) error
+	// OneChange is a context for the checks of one change's files, one after the
+	// other, which then read what the account uses only once.
+	OneChange(ctx context.Context) context.Context
+	// AllowKept refuses files that nothing uses when they are stored: they take
+	// no room of those in use and have a limit of their own.
+	AllowKept(ctx context.Context, owner kernel.OwnerID, add int64) error
 	// StorageLimit is the most bytes the account may store; 0 for no limit.
 	StorageLimit(owner kernel.OwnerID) int64
 }

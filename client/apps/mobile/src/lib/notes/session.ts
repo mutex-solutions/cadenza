@@ -102,8 +102,8 @@ export class NoteSession {
       const got = await link.open(this.state.loaded ? (this.confirmed ?? EMPTY) : undefined);
       this.again.over();
       this.confirmed = got.text;
-      if (this.state.loaded) await this.show(link);
-      else this.set({ loaded: true, text: got.text, owner: link.owner });
+      if (!this.state.loaded) this.set({ loaded: true, text: got.text, owner: link.owner });
+      await this.show(link);
       const { artifactId, version, owner } = link;
       this.set({ status: "saved", error: undefined, old: got.old, artifactId, version, owner, closed: undefined });
       if (this.news) await this.look();
@@ -231,6 +231,7 @@ export class NoteSession {
    */
   async leave(): Promise<void> {
     if (this.moved) return;
+    this.seen();
     this.idle.stop();
     await this.flush();
     this.closed = true;
@@ -302,7 +303,13 @@ export class NoteSession {
     await this.keepLocal();
   }
 
+  /** The person had the strip before them, also one that another takes the place of: it isn't said again. */
+  seen(): void {
+    if (!this.closed) this.d.link?.seen?.(this.state.strip && (this.state.strip.version ?? 0));
+  }
+
   dismissStrip(): void {
+    this.seen();
     this.set({ strip: undefined });
   }
 
@@ -469,7 +476,10 @@ export class NoteSession {
   /** Brings what the link has and the editor doesn't into the editor. What isn't taken now is offered again soon. */
   private async show(link: NoteLink, said?: NoteSaved["strip"]): Promise<void> {
     const { shown, strip = said } = await link.show(this.editor);
-    if (strip) this.set({ strip });
+    if (strip && (!this.state.strip || strip.version !== this.state.strip.version)) {
+      this.seen();
+      this.set({ strip });
+    }
     if (shown || this.closed) return;
     this.idle.set(() => this.changed(), SHOW_AGAIN_MS);
   }

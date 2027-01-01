@@ -33,11 +33,13 @@ func (s *Service) giveEmail(ctx context.Context, r Repo, rec *recorder, g giving
 	if err := s.gave(ctx, r, rec, g, line); err != nil {
 		return gift{}, err
 	}
-	reaches, err := s.askByMail(ctx, r, rec, had, g, &link)
+	p, reaches, err := s.askByMail(ctx, r, rec, had, g, &link)
 	if err != nil {
 		return gift{}, err
 	}
-	return gift{with: s.mailedWith(ctx, &link), mail: reaches, token: token}, nil
+	stands := standsAs(&p, &link, g.now)
+	stands.token, stands.linkID = token, link.ID
+	return gift{with: s.mailedWith(ctx, &link), mail: reaches, stands: stands}, nil
 }
 
 // mailedBefore answers for an address the owner's list has already.
@@ -96,13 +98,13 @@ func (s *Service) mailLink(ctx context.Context, r Repo, g giving) (l MailedLink,
 }
 
 // askByMail asks the account behind an address, if there is one and it didn't
-// stop all invites; reaches is whether the email goes out.
-func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had SharePerson, g giving, l *MailedLink) (reaches bool, err error) {
+// stop all invites; p is their row then, and reaches whether the email goes out.
+func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had SharePerson, g giving, l *MailedLink) (p SharePerson, reaches bool, err error) {
 	if g.to.person.Owner == "" || g.to.stopped {
-		return true, nil
+		return p, true, nil
 	}
 	if had.State == librarydomain.ShareIn {
-		return true, nil // the link gives them its role, if that is more
+		return had, true, nil // the link gives them its role, if that is more
 	}
 	if had.open(g.now) {
 		// Invited by their handle already: one answer is for both, and gives the
@@ -112,11 +114,12 @@ func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had Shar
 		if had.CameBy == CameByEmail && had.EndsAt.Before(l.EndsAt) {
 			had.EndsAt = l.EndsAt
 		}
-		return had.State == librarydomain.ShareInvited && had.Role != g.role, r.PutSharePerson(ctx, had)
+		return had, had.State == librarydomain.ShareInvited && had.Role != g.role, r.PutSharePerson(ctx, had)
 	}
-	p := g.row(CameByEmail)
+	p = g.row(CameByEmail)
 	p.LinkID, p.SentToSealed = l.ID, l.SentToSealed
-	return s.ask(ctx, r, rec, &p, had, g)
+	reaches, err = s.ask(ctx, r, rec, &p, had, g)
+	return p, reaches, err
 }
 
 // mailedWith is the line of an address in the owner's list.

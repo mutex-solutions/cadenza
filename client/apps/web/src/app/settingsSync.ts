@@ -22,7 +22,6 @@ import {
   syncNotifications,
   toSynced,
   type JoinMode,
-  type Stamps,
   type SyncChoice,
   type Values,
 } from "@cadenza/app-state";
@@ -44,7 +43,8 @@ import {
   stamps,
 } from "./settingsHere.ts";
 import { showsSending } from "./notificationShows.ts";
-import { SIGNED_IN } from "./kept.ts";
+import { SIGNED_IN, write } from "./kept.ts";
+import { type Kept, type Session, type Stored, waits } from "./syncSession.ts";
 import { compareOwner, isNamed, ownerOf, syncSourceId, type SyncSources } from "./syncOwner.ts";
 import { followSetting, readingOtherTab } from "./otherTabs.ts";
 import { textSizePref } from "./prefs.ts";
@@ -55,32 +55,23 @@ const CHOICE = "cadenza.settings-sync";
 const LAST = "cadenza.settings-sync.last";
 
 let choice: SyncChoice = parseSyncChoice(load(CHOICE));
+/** Whose settings went through each source last, by its address: anybody else there is asked first. */
+let people: Record<string, string> = {};
+/** The source where sync went off by itself, until the switch is used again. */
+let stoppedAt: string | undefined;
 
-// A first answer belongs to one choice and source, including automatic retries until its category succeeds.
-interface Session {
-  offered?: string;
-  signed?: string | null;
-  owner?: string;
-  prepare?: { mode: JoinMode; added?: Category; was: Record<Category, Stamps>; now: number };
-  answers?: Partial<Record<Category, JoinMode>>;
-  /** Categories turned on while an answer waits: whose settings to use for them is asked once it is settled. */
-  later?: Category[];
-  attempt?: symbol;
-  completed?: symbol;
-  joining?: boolean;
-}
 const owner = () => ownerOf(choice.through);
-/** Whether an answer hasn't been carried out everywhere yet. */
-const waits = ({ prepare, answers }: Session) => !!prepare || Object.keys(answers ?? {}).length > 0;
 /** Whether sync waits for its person at the other source, and this browser doesn't know who is signed in there. */
 const unnamed = () => !!session.owner && compareOwner(session.owner, owner()) === "nobody";
 const current = (start: Session) => session === start && start.signed === load(SIGNED_IN) && (!start.owner || start.owner === owner());
-type Stored = Pick<Session, "answers" | "prepare" | "owner" | "later">;
 function resume(): Session {
-  const kept = loadJSON<{ owner?: string; pending?: Stored }>(CHOICE);
+  const kept = loadJSON<Kept>(CHOICE);
   const stored: Stored = { ...kept?.pending, owner: kept?.owner ?? kept?.pending?.owner };
   // Another tab may have changed it, and this one not have heard yet.
   if (kept) choice = parseSyncChoice(load(CHOICE));
+  people = { ...kept?.people };
+  if (stored.owner) people[choice.through] = stored.owner;
+  stoppedAt = kept?.stoppedAt;
   const signed = load(SIGNED_IN);
   const here = owner();
   let moved = false;
@@ -91,6 +82,7 @@ function resume(): Session {
     if (now === "nobody") return { ...stored, signed };
     if (now === "someone else") {
       // Someone else's settings are there: sync is off until it is turned on for them, and whose to use is asked again.
+      if (choice.on) stoppedAt = choice.through;
       choice = { ...choice, on: false, joined: false };
       remember({});
       return { signed };
@@ -112,7 +104,8 @@ function resume(): Session {
 function remember(start = session) {
   const { answers, prepare, owner, later } = start;
   const pending = waits(start) || later?.length ? { answers, prepare, owner, later } : undefined;
-  save(CHOICE, JSON.stringify({ ...choice, owner, pending }));
+  if (owner) people[choice.through] = owner;
+  save(CHOICE, JSON.stringify({ ...choice, owner, pending, people, stoppedAt }));
 }
 let session: Session = resume();
 let last = Number(load(LAST) ?? 0);
@@ -253,10 +246,10 @@ function sendPrefs(via: Client | null) {
 
 /**
  * turnOn turns sync on through via. When that source already holds settings (the first time through it), or ones
- * that differ from this browser's (later), it answers true and nothing syncs until join gets the answer; otherwise
- * it joins at once.
+ * that differ from this browser's (later), it answers true and nothing syncs until join gets the answer. It answers
+ * "empty" when it holds none, but the account there isn't the one of last time. Otherwise it joins at once.
  */
-export async function turnOn(home: Client, via: Client, through = choice.through): Promise<boolean> {
+export async function turnOn(home: Client, via: Client, through = choice.through): Promise<boolean | "empty"> {
   const start = session;
   const who = ownerOf(through);
   const first = !choice.joined || choice.through !== through || (!!start.owner && start.owner !== who);
@@ -268,7 +261,10 @@ export async function turnOn(home: Client, via: Client, through = choice.through
     if (!still()) return false;
     if (asksWhose(first, local, remote)) return true;
   }
-  if (still()) await join(home, via, undefined, undefined, undefined, through);
+  if (!still()) return false;
+  const before = people[through];
+  if (before && compareOwner(before, who) !== "same") return "empty";
+  await join(home, via, undefined, undefined, undefined, through);
   return false;
 }
 
@@ -311,6 +307,7 @@ export async function join(home: Client, via: Client, mode?: JoinMode, attempt?:
   const categories = added ? [...others, added] : others;
   const was = { appearance: stamps(STAMPS), notifications: stamps(NOTIFY_STAMPS), notes: stamps(NOTES_STAMPS) };
   choice = { ...choice, through, on: true, joined: true, categories };
+  stoppedAt = undefined;
   // Keep the answer before the first read: the source may be away already.
   session = {
     later,
@@ -451,6 +448,8 @@ export function setSyncChoice(next: SyncChoice) {
     ? { later, answers, owner: session.owner, prepare: prepare?.added && !next.categories.includes(prepare.added) ? undefined : prepare }
     : { owner: same ? session.owner : undefined };
   session.signed = load(SIGNED_IN);
+  // Choosing another source while sync is off is not using the switch.
+  if (next.on || next.through === choice.through) stoppedAt = undefined;
   choice = next;
   remember();
   changed();
@@ -458,15 +457,11 @@ export function setSyncChoice(next: SyncChoice) {
 
 /** Someone else uses this browser now: sync is off, and nothing the last person's settings said is left to send. */
 export function forgetSync() {
-  for (const k of [CHOICE, STAMPS, LAST, NOTIFY_STAMPS, NOTIFY_SEEN, NOTES_STAMPS]) {
-    try {
-      localStorage.removeItem(k);
-    } catch {
-      // storage blocked: nothing kept
-    }
-  }
+  for (const k of [CHOICE, STAMPS, LAST, NOTIFY_STAMPS, NOTIFY_SEEN, NOTES_STAMPS]) write(k, null);
   session = { signed: load(SIGNED_IN) };
   choice = parseSyncChoice(null);
+  people = {};
+  stoppedAt = undefined;
   last = 0;
   changed();
 }
@@ -483,11 +478,13 @@ const view = () => ({
   later: session.later ?? NONE,
   settled: !waits(session),
   unnamed: unnamed(),
+  stoppedAt,
 });
 let snap = view();
 /**
  * The sync choice, last sync time and the answer that finished in this session. later: categories whose question comes
- * once settled, when no answer waits. unnamed: sync waits until the person signs in at the source again.
+ * once settled, when no answer waits. unnamed: sync waits until the person signs in at the source again. stoppedAt: the
+ * source where it went off by itself.
  */
 export function useSyncChoice(): typeof snap {
   return useSyncExternalStore(subscribe, () => {

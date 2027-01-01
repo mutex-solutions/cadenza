@@ -1,6 +1,16 @@
 import type { Client } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
-import { askServerHas, askVersion, heardHas, lastHeard, readVersion, serverHas, whenHeard } from "./serverFeatures.ts";
+import {
+  askServerHas,
+  askVersion,
+  heardFeatures,
+  heardHas,
+  lastHeard,
+  readVersion,
+  serverHas,
+  whenHas,
+  whenHeard,
+} from "./serverFeatures.ts";
 import { whenServerSays } from "./whenServerSays.ts";
 
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Pick<Client, "call">;
@@ -137,4 +147,22 @@ describe("what a server can do", () => {
     expect(c.call).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
+});
+
+it("tells each time the server answers whether it has one feature, and nothing when it gave no answer", async () => {
+  const answers: (() => Promise<unknown>)[] = [
+    async () => ({ features: ["notes"] }),
+    async () => Promise.reject(new Error("offline")),
+    async () => ({}),
+  ];
+  const client = { call: () => answers.shift()!() } as unknown as Parameters<typeof readVersion>[0];
+  const told: boolean[] = [];
+  const stop = whenHas(client, "notes", (has) => void told.push(has));
+  await readVersion(client);
+  await readVersion(client).catch(() => undefined);
+  await readVersion(client);
+  expect(told).toEqual([true, false]);
+  stop();
+  heardFeatures(client, ["notes"]);
+  expect(told).toEqual([true, false]);
 });

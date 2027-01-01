@@ -5,6 +5,7 @@ import type { Client } from "@cadenza/app-transport";
 import { forgottenMark, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { signInAt } from "../../../app/unsentWords.ts";
 import { claim, isNew, send, sendingEnded, tabLocks, untilForgotten, type KeptNote } from "./noteSending.ts";
+import { keepTold, knowTold } from "./toldHere.ts";
 
 /** An id of this browser's own. Not randomUUID: a page over plain HTTP has none. */
 export function editorId(): string {
@@ -35,7 +36,7 @@ function goOn(client: Client, scope: string, editor: string, release: () => void
   const now = unsentNote<KeptNote>(scope, editor);
   if (!now) return undefined;
   const { kept, owner } = now.entry;
-  const hold = NoteHold.from(untilForgotten(client, scope, mark), kept.state);
+  const hold = knowTold(NoteHold.from(untilForgotten(client, scope, mark), kept.state));
   return {
     hold,
     text: kept.text,
@@ -96,7 +97,7 @@ export async function startNote(
   }
   // Known before a letter is typed: what is written in somebody else's note must never become a draft of one's own.
   const member = at.artifactId ? await noteOwner(client, at.artifactId) : undefined;
-  const hold = new NoteHold(untilForgotten(client, scope, mark), { ...at, member });
+  const hold = knowTold(new NoteHold(untilForgotten(client, scope, mark), { ...at, member }));
   // Whose text it will be, on another source. Not knowing it doesn't keep the page from opening.
   const who =
     scope === "home"
@@ -106,6 +107,7 @@ export async function startNote(
           () => undefined,
         );
   const { text } = await hold.open();
+  keepTold(hold);
   const owner = await who;
   const editor = makeId();
   return {

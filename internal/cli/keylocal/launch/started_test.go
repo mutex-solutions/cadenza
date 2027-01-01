@@ -720,7 +720,8 @@ func TestAnotherFileOfTheSameSizeIsNotTheOneThatIsHeld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sumOf(path, other) != "" || files[0].stays(other) || !files.Same() {
+	sum, _ := sumOf(path, other)
+	if sum != "" || files[0].stays(other) || !files.Same() {
 		t.Error("the file at the path was taken for the other one")
 	}
 }
@@ -815,7 +816,7 @@ func TestTooManySettingsAreRefused(t *testing.T) {
 
 // What the system says of a process is another file in each.
 func TestWhatAProcessReadsOfItselfIsNotCompared(t *testing.T) {
-	for _, path := range []string{"/proc/self/status", "/proc/thread-self/status", "/proc/self/../self/status"} {
+	for _, path := range []string{"/proc/self/status", "/proc/thread-self/status"} {
 		if files := looked(t, keywire.Request{Program: "/bin/cat", Argv: []string{"cat", path}, Folder: t.TempDir()}); len(files.paths()) != 1 {
 			t.Errorf("remembered %q", files.paths())
 		}

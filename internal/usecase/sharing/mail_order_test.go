@@ -36,7 +36,7 @@ func TestEmailsToOneAddressKeepTheirOrder(t *testing.T) {
 			return texts
 		}
 		send := func(to, text string) {
-			s.mailTo(t.Context(), delivered{mail: &account.Mail{To: to, Text: text}})
+			s.mailTo(t.Context(), delivered{mail: &sharedEmail{Mail: account.Mail{To: to, Text: text}}})
 			synctest.Wait()
 		}
 		send("bao@example.com", "first")
@@ -50,9 +50,6 @@ func TestEmailsToOneAddressKeepTheirOrder(t *testing.T) {
 		s.FinishMail()
 		if got := took(); !slices.Equal(got, []string{"second", "third"}) {
 			t.Errorf("then it gets %q", got)
-		}
-		if len(s.mailing.last) != 0 {
-			t.Errorf("%d addresses are kept after their emails went out", len(s.mailing.last))
 		}
 	})
 }

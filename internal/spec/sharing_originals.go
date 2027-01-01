@@ -77,6 +77,9 @@ type NoteSaveInput struct {
 	// Files are all files of the note after the save. New ones are uploaded to
 	// your own account first, and are pictures.
 	Files []media.FileRef `json:"files,omitempty"`
+	// WrittenOn is the version these words were begun on, when lines in them took
+	// the place of lines of a newer one: PostView.BaseVersion says it from then on.
+	WrittenOn int `json:"written_on,omitempty"`
 }
 
 // NoteSaved is the version that holds the text: a new one, or the latest when

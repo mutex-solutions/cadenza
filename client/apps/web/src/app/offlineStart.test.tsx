@@ -7,6 +7,7 @@ import { App } from "./App.tsx";
 import { ACCOUNT_KEY, SIGNED_IN } from "./kept.ts";
 import { fakeFetch, libItem, libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
 import "./test/screens.ts";
+import { words } from "./unsentStore.ts";
 
 const refused = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
 const routes: Routes = {
@@ -51,8 +52,20 @@ describe("the app opened while its server is away", () => {
     b.at.away = true;
     b.open();
     expect(await row()).toBeTruthy();
-    expect(screen.getByText("Can't reach the server.")).toBeTruthy();
+    expect(screen.getByText("Can't reach the server. Showing what was loaded before.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull();
+  });
+
+  it("shows a drawing that only this browser has, also when it saw nothing else in the library", async () => {
+    const b = browser();
+    b.at.routes = { ...routes, "GET /api/v1/library": () => libPage([]) };
+    b.open();
+    await screen.findByText("Nothing here yet.");
+    words.keep("home", "drawing", "new", JSON.stringify({ title: "Train map", scene: { elements: [], files: {} } }));
+    b.at.away = true;
+    b.open();
+    expect(await screen.findByRole("button", { name: "Train map, not saved" })).toBeTruthy();
+    expect(await away()).toBeTruthy();
   });
 
   it("does the same when the server answers but its database is away, and goes on once it is back", async () => {
@@ -92,7 +105,7 @@ describe("the app opened while its server is away", () => {
     expect((await row()) === saved).toBe(true);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
-    expect(screen.queryByText("Can't reach the server.")).toBeNull();
+    expect(screen.queryByText("Can't reach the server. Showing what was loaded before.")).toBeNull();
     await waitFor(() => expect(services.sources.getState().enabled).toBe(true));
   });
 
@@ -112,7 +125,7 @@ describe("the app opened while its server is away", () => {
     );
     renderWith(<App />, services);
     expect(await row()).toBeTruthy();
-    expect(screen.queryByText("Can't reach the server.")).toBeNull();
+    expect(screen.queryByText("Can't reach the server. Showing what was loaded before.")).toBeNull();
     expect(asked).toBe(2);
   });
 

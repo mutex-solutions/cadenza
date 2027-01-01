@@ -189,7 +189,9 @@ func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to t
 		if n.shown, err = s.showPage(ctx, r, rec, c, to.person, now); err != nil {
 			return "", d, err
 		}
-		n.shown = n.shown && !waits // an invite that waits at their address has the link already
+		if waits {
+			n.shown = "" // an invite that waits at their address has the link already
+		}
 	}
 	if !to.byEmail && !before {
 		if err = r.TellByHandle(ctx, c.ID, person, now); err != nil {
@@ -275,26 +277,26 @@ func (s *Service) checkPublishHour(ctx context.Context, r Repo, owner kernel.Own
 
 // showPage puts c into p's Shared with you as p's consent says, unless it is
 // there or they turned it down. The caller holds the sender's lock, as for reach.
-func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) (shown bool, err error) {
+func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) (shown string, err error) {
 	had, err := r.GetPageReader(ctx, c.ID, p.Owner)
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return false, err
+		return "", err
 	}
 	if had != nil && !had.TellAgain() {
-		return false, nil
+		return "", nil
 	}
 	st, err := r.Standing(ctx, p.Owner, c.Owner)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	d := sharingdomain.Deliver(p, st.Contact, st.Closed())
 	if had != nil && d == sharingdomain.Drop {
-		return false, nil // it stays hidden, and the row keeps what Undo brings back
+		return "", nil // it stays hidden, and the row keeps what Undo brings back
 	}
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, st.Closed(), now)
 	rc.Page = true
 	if err := r.SavePageReader(ctx, c.Owner, rc); err != nil {
-		return false, err
+		return "", err
 	}
-	return rc.Visible(), tellArrived(ctx, rec, c, rc, d, now)
+	return seenAs(rc), tellArrived(ctx, rec, c, rc, d, now)
 }

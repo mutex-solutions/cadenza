@@ -587,6 +587,10 @@ SELECT COUNT(*) FROM invites WHERE invited_by = $1 AND created_at >= $2
 SELECT COUNT(*) FROM pairings
 WHERE source = $1 AND status = 'pending' AND expires_at > $2 AND private_origin = TRUE
 `
+	case "CountLiveEmailCodes":
+		return `-- name: CountLiveEmailCodes :one
+SELECT COUNT(*) FROM email_codes WHERE attempt_hash = $1 AND used_at IS NULL
+`
 	case "CountLiveMachines":
 		return `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines
@@ -601,10 +605,6 @@ SELECT COUNT(*) FROM pairings WHERE code = $1 AND expires_at > $2
 		return `-- name: CountLiveSessions :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM agent_sessions s JOIN machines m ON m.owner_id = s.owner_id AND m.id = s.machine_id
 WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS NULL
-`
-	case "CountMachines":
-		return `-- name: CountMachines :one
-SELECT COUNT(*) FROM machines WHERE owner_id = $1 AND removed_at IS NULL
 `
 	case "CountMachinesByAccount":
 		return `-- name: CountMachinesByAccount :many
@@ -3449,7 +3449,8 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0)
       SELECT owner_id, id FROM threads
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-    WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
+    WHERE t.owner_id = $1), 0) AS BIGINT) AS opened,
+  CAST((SELECT COUNT(*) FROM machines m WHERE m.owner_id = $1 AND m.removed_at IS NULL) AS BIGINT) AS machines
 `
 	case "SyncAgentLink":
 		return `-- name: SyncAgentLink :execrows

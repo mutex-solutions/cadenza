@@ -27,7 +27,6 @@ import {
   type JoinMode,
   type SeenChoices,
   type Source,
-  type Stamps,
   type SyncCategory,
   type SyncChoice,
   type SyncedSource,
@@ -35,6 +34,7 @@ import {
 } from "@cadenza/app-state";
 import { knownPrefs, type LookPrefs } from "../lib/palette";
 import { STORE_KEYS } from "../lib/storeKeys";
+import { isSomebodyElse, peopleOf, save, type Kept } from "./syncKept";
 import { syncNotes, noteValues } from "./syncNotes";
 import { notePrefs, onNoteChoice } from "../native/notePrefs";
 import { secureStore } from "../native/secureStore";
@@ -50,15 +50,23 @@ function appearanceValues(appearance: Appearance, look: LookPrefs): Values {
   return { appearance, style: look.style, scheme: look.scheme, font: look.font, textSize: look.textSize };
 }
 
+type Proposal = SyncChoice & { empty?: boolean };
+
 export interface SettingsSync {
   choice: SyncChoice;
   last: number;
-  proposal?: SyncChoice;
+  /** What the open question is about. empty: the source holds no settings of the account there yet. */
+  proposal?: Proposal;
+  /** The id of the source where sync went off by itself, until the switch is used again. */
+  stoppedAt?: string;
   cancel(): void;
   setChoice(c: SyncChoice): void;
   syncNow(): Promise<void>;
-  /** Turns sync on through a source; true when it must first ask whose settings to use (then call join). */
-  turnOn(through: string, categories: SyncCategory[]): Promise<boolean>;
+  /**
+   * Turns sync on through a source; true when it must first ask whose settings to use (then call join), "empty" when it
+   * must ask although that source holds none: the account there isn't the one of last time.
+   */
+  turnOn(through: string, categories: SyncCategory[]): Promise<boolean | "empty">;
   /** Answers the first-time question and starts syncing. */
   join(mode: JoinMode): Promise<void>;
 }
@@ -74,31 +82,13 @@ interface Deps {
   ready: boolean;
 }
 
-interface Kept {
-  appearance?: Stamps;
-  /** The first-time answer, for each category that hasn't synced with it yet. */
-  joins?: Partial<Record<SyncCategory, JoinMode>>;
-  sources?: Stamps;
-  notifications?: Stamps;
-  /** The notification choices the last sync saw. */
-  seen?: Values;
-  notes?: Stamps;
-  /** The choices about notes the last sync saw. */
-  notesSeen?: Values;
-  /** The account these were synced with. */
-  account?: string;
-  /** The id of the server that account is on: every home server calls its owner the same. */
-  server?: string;
-}
-
-const save = (k: Kept) => secureStore.setItemAsync(STORE_KEYS.settingsSyncStamps, JSON.stringify(k)).catch(() => undefined);
-
 export function useSettingsSync(d: Deps): SettingsSync {
   const [last, setLast] = useState(0);
   const deps = useRef(d);
   deps.current = d;
-  const { kept, key, bySync } = useKeptStamps(d);
-  const { choice, setChoice, active } = useSyncChoice(kept);
+  const [stoppedAt, setStoppedAt] = useState<string>();
+  const { kept, key, bySync } = useKeptStamps(d, setStoppedAt);
+  const { choice, setChoice, active } = useSyncChoice(kept, setStoppedAt);
 
   const conn = useCallback(
     (through: string) => Object.values(deps.current.sources.conns).find((c) => c.source.url === through && c.signedIn),
@@ -118,11 +108,13 @@ export function useSettingsSync(d: Deps): SettingsSync {
     const server = server_id || was.server;
     if ((was.account && was.account !== account) || (was.server && was.server !== server)) {
       // Someone else signed in to the source, or another server is there: what the last person chose must not reach their account.
-      kept.current = {};
-      await save(kept.current);
-      return setChoice(SYNC_OFF);
+      const { id } = c.source;
+      setChoice(SYNC_OFF);
+      kept.current = { stoppedAt: id, people: { ...was.people, [id]: { account: was.account, server: was.server } } };
+      setStoppedAt(id);
+      return void (await save(kept.current));
     }
-    kept.current = { ...was, account, server };
+    kept.current = { ...was, account, server, people: { ...was.people, [c.source.id]: { account, server } } };
     if (was.server !== server) await save(kept.current);
     if (!(await syncRound(c, choice.categories, deps.current, bySync, { kept, current })) || !current()) return;
     await save(kept.current);
@@ -156,12 +148,12 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const { turnOn, join, proposal, cancel } = useFirstTime({ active, setChoice, conn, kept, deps });
 
   return useMemo(
-    () => ({ choice, last, setChoice, syncNow, turnOn, join, proposal, cancel }),
-    [choice, last, setChoice, syncNow, turnOn, join, proposal, cancel],
+    () => ({ choice, last, stoppedAt, setChoice, syncNow, turnOn, join, proposal, cancel }),
+    [choice, last, stoppedAt, setChoice, syncNow, turnOn, join, proposal, cancel],
   );
 }
 
-function useSyncChoice(kept: { current: Kept }) {
+function useSyncChoice(kept: { current: Kept }, showStopped: (id: string | undefined) => void) {
   const [choice, setChoiceState] = useState<SyncChoice>(SYNC_OFF);
   const active = useRef<SyncChoice | null>(SYNC_OFF);
   useEffect(() => {
@@ -188,11 +180,16 @@ function useSyncChoice(kept: { current: Kept }) {
         kept.current = { ...kept.current, joins: left.length ? Object.fromEntries(left) : undefined };
         void save(kept.current);
       }
+      if (kept.current.stoppedAt) {
+        kept.current = { ...kept.current, stoppedAt: undefined };
+        void save(kept.current);
+        showStopped(undefined);
+      }
       active.current = c;
       setChoiceState(c);
       void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
     },
-    [kept],
+    [kept, showStopped],
   );
   return { choice, setChoice, active };
 }
@@ -218,7 +215,7 @@ interface BySync {
 }
 
 /** Loads the stamps kept on this phone and stamps what changes here, so the newest choice wins wherever it was made. */
-function useKeptStamps(d: Deps) {
+function useKeptStamps(d: Deps, showStopped: (id: string | undefined) => void) {
   const kept = useRef<Kept>({});
   const [bySync] = useState<BySync>(() => ({ appearance: {}, sources: {} }));
   const before = useRef<{ appearance: Values; list: Source[] } | null>(null);
@@ -231,13 +228,14 @@ function useKeptStamps(d: Deps) {
           if (appearanceJoin) loaded.joins = { appearance: appearanceJoin, ...loaded.joins };
           // Sources listed before this loaded were stamped 0; what was kept wins.
           kept.current = { ...kept.current, ...loaded, sources: { ...kept.current.sources, ...loaded.sources } };
+          showStopped(loaded.stoppedAt);
         } catch {
           // unreadable: start over
         }
       },
       () => undefined,
     );
-  }, []);
+  }, [showStopped]);
 
   useEffect(
     () =>
@@ -286,11 +284,12 @@ function useFirstTime(p: {
   const { conn, setChoice, kept, deps, active } = p;
   // The proposal lives only until the page closes. The last confirmed choice keeps syncing.
   const pending = useRef<{ before: SyncChoice; next: SyncChoice; c: SourceConn }>(undefined);
-  const [proposal, show] = useState<SyncChoice>();
+  const [proposal, show] = useState<Proposal>();
   const cancel = useCallback(() => {
     pending.current = undefined;
     show(undefined);
   }, []);
+  const lastTime = useCallback((before: SyncChoice) => peopleOf(kept.current, deps.current.sources.list, before.through), [kept, deps]);
   const join = useCallback(
     async (mode?: JoinMode) => {
       const request = pending.current;
@@ -302,7 +301,7 @@ function useFirstTime(p: {
       const was = kept.current;
       const joins: Kept["joins"] = {};
       const { owner_id: account, server_id: server } = await c.client.call("me");
-      const next: Kept = { ...was, account, server, joins };
+      const next: Kept = { ...was, account, server, joins, people: { ...lastTime(before), [c.source.id]: { account, server } } };
       for (const [category, local] of await localValues(c, ch.categories, deps.current, next)) {
         const remote = await fetchSynced(c.client, category);
         if (!current()) return;
@@ -325,9 +324,9 @@ function useFirstTime(p: {
       kept.current = next;
       cancel();
       setChoice({ ...ch, on: true, joined: true }, true);
-      await save(next);
+      await save(kept.current);
     },
-    [conn, setChoice, kept, deps, active, cancel],
+    [conn, setChoice, kept, deps, active, cancel, lastTime],
   );
 
   const turnOn = useCallback(
@@ -335,25 +334,40 @@ function useFirstTime(p: {
       const before = active.current,
         c = conn(through);
       if (!before || !c) return false;
-      const first = !before.joined || before.through !== through;
       const next = { ...before, on: true, through, categories, joined: false };
       const request = { before, next, c };
       pending.current = request;
-      for (const [category, local] of await localValues(c, categories, deps.current, kept.current)) {
-        if (category === "sources") continue;
-        const remote = await fetchSynced(c.client, category);
-        if (pending.current !== request || active.current !== before || conn(through) !== c) return false;
-        if (asksWhose(first, local, remote)) {
-          show(next);
-          return true;
-        }
+      const current = () => pending.current === request && active.current === before && conn(through) === c;
+      const other = isSomebodyElse(lastTime(before)[c.source.id], await c.client.call("me"));
+      const first = other || !before.joined || before.through !== through;
+      const whose = await holdsOthers(c, first, await localValues(c, categories, deps.current, kept.current), current);
+      if (whose === undefined) return false;
+      if (whose || other) {
+        show(whose ? next : { ...next, empty: true });
+        return whose || "empty";
       }
-      if (pending.current === request) await join();
+      await join();
       return false;
     },
-    [conn, join, kept, deps, active],
+    [conn, join, kept, deps, active, lastTime],
   );
   return { turnOn, join, proposal, cancel };
+}
+
+/** Whether the source holds settings to ask about before these join; undefined when nobody wants to know any more. */
+async function holdsOthers(
+  c: SourceConn,
+  first: boolean,
+  here: [SyncCategory, Values][],
+  current: () => boolean,
+): Promise<boolean | undefined> {
+  for (const [category, local] of here) {
+    if (category === "sources") continue;
+    const remote = await fetchSynced(c.client, category);
+    if (!current()) return undefined;
+    if (asksWhose(first, local, remote)) return true;
+  }
+  return current() ? false : undefined;
 }
 
 const syncsNotes = async (c: SourceConn, categories: SyncCategory[]) =>

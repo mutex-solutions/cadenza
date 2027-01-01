@@ -1,13 +1,17 @@
 package httpapi_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Templates and blocks count for the account's room. One that is over it
@@ -22,8 +26,9 @@ func TestTemplatesCountForTheAccountsRoom(t *testing.T) {
 		return map[string]any{"definition": map[string]any{"name": "week", "use_for": useFor, "guide": guide,
 			"slots": []any{map[string]any{"name": "main", "block": "card", "required": true}}, "example": map[string]any{"main": map[string]string{"day": "Monday"}}}}
 	}
-	usage := func() (u spec.Usage) {
-		w.mustCall(t, "GET", "/api/v1/account/usage", w.maiToken, nil, &u)
+	usage := func() account.Usage {
+		u, err := w.Store.Account().Usage(ctx, w.mai)
+		w.must(t, err)
 		return u
 	}
 	before := usage().Bytes
@@ -65,4 +70,51 @@ func TestTemplatesCountForTheAccountsRoom(t *testing.T) {
 
 	w.must(t, w.Accounts.SetQuota(ctx, w.ana, w.mai, account.QuotaInput{MaxBytes: 1 << 20}))
 	w.mustCall(t, "POST", "/api/v1/templates", key, page("Another week"), nil)
+}
+
+// The usage page and the list for admins show what the storage limit holds
+// files to: with templates stored too, a file goes in exactly when the page
+// has room for it.
+func TestUsageShowsTheRoomFilesHave(t *testing.T) {
+	w := newTogetherAt(t)
+	shown := func() int64 {
+		t.Helper()
+		var u spec.Usage
+		w.mustCall(t, "GET", "/api/v1/account/usage", w.maiToken, nil, &u)
+		var all spec.AccountList
+		w.mustCall(t, "GET", "/api/v1/accounts", w.anaToken, nil, &all)
+		for _, a := range all.Accounts {
+			if a.ID == string(w.mai) && a.Usage.Bytes != u.Bytes {
+				t.Errorf("mai sees %d bytes, admins see %d", u.Bytes, a.Usage.Bytes)
+			}
+		}
+		return u.Bytes
+	}
+	add := func(size int64) error {
+		data := []byte(strings.Repeat("a", int(size)))
+		sum := sha256.Sum256(data)
+		ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: size, Type: media.TypeOctetStream, Name: "a.bin"}
+		if _, err := w.Files.PrepareUpload(ctx, w.mai, []media.FileRef{ref}); err != nil {
+			return err
+		}
+		w.Blobs.Put(ref.SHA256, data)
+		_, err := w.Library.Upload(ctx, w.mai, library.UploadArtifactInput{Title: "A", Files: []media.FileRef{ref}})
+		return err
+	}
+	w.mustCall(t, "POST", "/api/v1/templates", w.maiToken, map[string]any{"definition": map[string]any{"name": "card", "guide": strings.Repeat("Say what changed. ", 200),
+		"fields": []any{map[string]string{"name": "day", "type": "text"}}, "html": "<b>{{day}}</b>", "sample": map[string]string{"day": "Monday"}}}, nil)
+	const limit = 3000 // less than the template takes
+	w.must(t, w.Accounts.SetQuota(ctx, w.ana, w.mai, account.QuotaInput{MaxBytes: limit}))
+	w.must(t, add(1000))
+	room := limit - shown()
+	if room != 2000 {
+		t.Errorf("after a file of 1,000 bytes the page has room for %d, want 2,000", room)
+	}
+	if err := add(2001); !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), ": 1 of 2.9 KB used") {
+		t.Errorf("a file of a byte more than the room: %v", err)
+	}
+	w.must(t, add(2000))
+	if got := shown(); got != limit {
+		t.Errorf("full, the page shows %d of %d", got, limit)
+	}
 }

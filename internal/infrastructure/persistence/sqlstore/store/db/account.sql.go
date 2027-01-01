@@ -266,17 +266,6 @@ func (q *Queries) CountInvitesSince(ctx context.Context, arg CountInvitesSincePa
 	return count, err
 }
 
-const countMachines = `-- name: CountMachines :one
-SELECT COUNT(*) FROM machines WHERE owner_id = ?1 AND removed_at IS NULL
-`
-
-func (q *Queries) CountMachines(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countMachines, ownerID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countMachinesByAccount = `-- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id
 `
@@ -1064,19 +1053,27 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = ?1), 0)
       SELECT owner_id, id FROM threads
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-    WHERE t.owner_id = ?1), 0) AS BIGINT) AS opened
+    WHERE t.owner_id = ?1), 0) AS BIGINT) AS opened,
+  CAST((SELECT COUNT(*) FROM machines m WHERE m.owner_id = ?1 AND m.removed_at IS NULL) AS BIGINT) AS machines
 `
 
 type SumStoredBytesRow struct {
 	Files       int64
 	Definitions int64
 	Opened      int64
+	Machines    int64
 }
 
+// files are all on record, also those nothing uses (sqlstore/filebytes.go).
 func (q *Queries) SumStoredBytes(ctx context.Context, ownerID string) (SumStoredBytesRow, error) {
 	row := q.db.QueryRowContext(ctx, sumStoredBytes, ownerID)
 	var i SumStoredBytesRow
-	err := row.Scan(&i.Files, &i.Definitions, &i.Opened)
+	err := row.Scan(
+		&i.Files,
+		&i.Definitions,
+		&i.Opened,
+		&i.Machines,
+	)
 	return i, err
 }
 

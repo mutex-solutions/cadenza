@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { PlainError } from "@cadenza/app-transport";
 import { sourceHint, sourceWords, sourceId, whenShort, type JoinMode, type SyncCategory, type SyncChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -14,6 +15,7 @@ import { Gap, SettingPage } from "../../ui/SettingPage";
 import { SettingRow } from "../../ui/SettingRow";
 import { AskSheet, SettingSheet } from "../../ui/SettingSheet";
 import { syncPausedFor } from "./syncPaused";
+import { useSignedInThere } from "./useSignedInThere";
 
 const W = S.phoneSettings;
 
@@ -35,6 +37,8 @@ export function SyncPage() {
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [asking, setAsking] = useState(!!sync?.proposal);
+  /** Whether the source asked about holds no settings yet; it stays as it is while the question slides away. */
+  const [empty, setEmpty] = useState(!!sync?.proposal?.empty);
   const cancel = sync?.cancel;
   useEffect(() => cancel, [cancel]);
   const [picking, setPicking] = useState(false);
@@ -50,13 +54,18 @@ export function SyncPage() {
     void start(sync.choice.through);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the source picked is signed in
   }, [waitingOn]);
-  if (!sync) return null;
-  const choice = sync.proposal ?? sync.choice;
+  const choice = sync?.proposal ?? sync?.choice;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
+  // While sync is off the only source is the one it would use; one of several is still to be chosen.
+  const there = choice?.on ? signedIn.find((c) => c.source.url === choice.through) : signedIn.length === 1 ? signedIn[0] : undefined;
+  const who = useSignedInThere(there?.client, !!choice?.on);
+  if (!sync || !choice) return null;
   // Never another source in place of the one picked: a signed-out pick pauses sync.
   const paused = syncPausedFor(choice, sources) !== undefined;
   const picked = (sources.list ?? []).find((s) => s.url === choice.through);
   const name = picked ? sourceWords(sources.list, picked) : sourceId(choice.through);
+  const { stoppedAt } = sync;
+  const stopped = (sources.list ?? []).find((s) => s.id === stoppedAt);
   const run = async (f: () => Promise<void>) => {
     setError("");
     setBusy(true);
@@ -73,7 +82,10 @@ export function SyncPage() {
       resumed.current = true;
       before.current = was;
       try {
-        if (await sync.turnOn(url, categories)) setAsking(true);
+        const ask = await sync.turnOn(url, categories);
+        if (!ask) return;
+        setEmpty(ask === "empty");
+        setAsking(true);
       } catch (e) {
         if (was) sync.setChoice(was);
         throw e;
@@ -110,6 +122,17 @@ export function SyncPage() {
   const choices = signedIn.length > 1 || (paused && signedIn.length > 0);
   return (
     <SettingPage title={W.sync} onBack={() => nav({ type: "pop" })} testID="sync-page">
+      {/* Its room is kept, so that the switch stays where it is when the name comes. */}
+      {there ? (
+        <View
+          testID="sync-who"
+          style={styles.who}
+          accessibilityElementsHidden={!who}
+          importantForAccessibility={who ? "auto" : "no-hide-descendants"}
+        >
+          <Note>{who ? W.signedInAt(sourceWords(sources.list, there.source), who) : "\u00a0"}</Note>
+        </View>
+      ) : null}
       <CellGroup>
         <SettingSwitch
           title={W.syncPhone}
@@ -119,6 +142,7 @@ export function SyncPage() {
           testID="settings-sync"
         />
       </CellGroup>
+      {!choice.on && stoppedAt ? <Note>{W.offSince(stopped ? sourceWords(sources.list, stopped) : stoppedAt)}</Note> : null}
       {choice.on ? (
         <>
           <Gap />
@@ -179,7 +203,7 @@ export function SyncPage() {
         testID="sync-choose"
       />
       <SettingSheet
-        visible={asking}
+        visible={asking && who !== undefined}
         title={W.whoseSettings}
         close={W.cancel}
         onClose={() => {
@@ -190,13 +214,15 @@ export function SyncPage() {
         testID="sync-join"
         act={
           <>
-            <Button title={W.useSynced} kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />
+            {empty ? null : (
+              <Button title={W.useSynced} kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />
+            )}
             <Button title={W.usePhones} disabled={busy} onPress={() => void answer("mine")} testID="sync-join-mine" />
           </>
         }
       >
         {error ? <Note tone="error">{error}</Note> : null}
-        <Note>{W.whoseLine(name, choice.categories.includes("sources"))}</Note>
+        <Note>{W.whoseLine(name, who ?? "", empty, choice.categories.includes("sources"))}</Note>
       </SettingSheet>
       <AskSheet
         visible={deleting}
@@ -212,3 +238,6 @@ export function SyncPage() {
     </SettingPage>
   );
 }
+
+/** As much room under the name as a note has above it. */
+const styles = StyleSheet.create({ who: { paddingBottom: 8 } });

@@ -1,4 +1,6 @@
-// The place in this browser where the words of one form stand, and what stands there.
+// The place in this browser where the words of one form stand, and what stands there. Its longest numbers stand there as
+// the JSON numbers they are: a tab with an earlier version of the app reads them as it always did.
+import { readJson, writeJson } from "@cadenza/app-transport";
 import { words } from "../../app/unsentStore.ts";
 import { markOf, signInAt } from "../../app/unsentWords.ts";
 import type { Values } from "./fields.ts";
@@ -23,11 +25,17 @@ interface Writer {
   left?: 0 | 1;
   at?: number;
 }
-export const written = (text: string) => JSON.parse(text) as Kept & Writer;
+export const written = (text: string) => readJson(text) as Kept & Writer & { wasExact?: string };
 export const wordsOf = (text: string): Kept => {
-  const { page: _, left: __, at: ___, ...form } = written(text);
-  return form;
+  const { page: _, left: __, at: ___, wasExact, ...form } = written(text);
+  return { ...form, ...(wasExact && { was: wasExact }) };
 };
+/** The part as it stood, as an earlier version keeps and compares it: with plain numbers. */
+export const plainly = (was: string) => JSON.stringify(JSON.parse(writeJson(JSON.parse(was))));
+function textOf(form: Kept & Writer): string {
+  const was = form.was && plainly(form.was);
+  return writeJson(was === form.was ? form : { ...form, was, wasExact: form.was });
+}
 
 /** Without locks: another place, for when somebody else writes in this one, and who hears what was kept where. */
 export interface Alone {
@@ -46,11 +54,11 @@ export function keptPlace(source: string, key: string, alone?: Alone) {
     alone?.kept(key);
   };
   const write = (form: Kept): boolean => {
-    if (!alone) return put(JSON.stringify(form));
+    if (!alone) return put(textOf(form));
     const there = words.read(source, "form", key);
     if (there !== null && written(there).page !== PAGE) key = alone.place();
     // First, so that mark() finds its own "left" and no field's.
-    const text = JSON.stringify({ page: PAGE, left: 0, at: Date.now(), ...form });
+    const text = textOf({ page: PAGE, left: 0, at: Date.now(), ...form });
     alone.kept(key, text);
     return put(text);
   };

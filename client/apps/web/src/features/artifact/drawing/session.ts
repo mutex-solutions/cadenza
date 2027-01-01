@@ -69,7 +69,8 @@ export class Session {
   blocked = false;
   /** The shape to delete before this can be saved: selected on the board each time it is refused. */
   refused?: { id: string };
-  conflict?: { version: number; name?: string };
+  /** The newest version when one was saved meanwhile; post: what its address names it by. */
+  conflict?: { version: number; post?: string; name?: string };
   store: ReturnType<typeof device>;
   private timer?: ReturnType<typeof setTimeout>;
   private idle?: ReturnType<typeof setTimeout>;
@@ -168,6 +169,26 @@ export class Session {
   discard() {
     this.dirty = false;
     this.forget();
+  }
+  private async newest(id: string): Promise<NonNullable<Session["conflict"]>> {
+    const { posts } = await this.app.client.call("thread-view", { params: { id } });
+    const post = posts.at(-1);
+    return {
+      version: versionOnScreen(posts),
+      post: post?.id,
+      name: post?.author?.name || (post?.made_by?.agent ? agentLabel(post.made_by.agent) : undefined),
+    };
+  }
+  /** Whether the version the person chose over this drawing is still the newest. Else they are asked about the newer one. */
+  async mayUse(): Promise<boolean> {
+    const { conflict, draft } = this;
+    const now = conflict && draft.id ? await this.newest(draft.id).catch(() => undefined) : undefined;
+    // Chosen otherwise, or lost, while this was asked.
+    if (this.conflict !== conflict || this.lost) return false;
+    if (!now || now.version === conflict?.version) return true;
+    this.conflict = now;
+    this.notify();
+    return false;
   }
   /** Whether closing the editor now would lose strokes: not saved, and this device can't keep them. Tries to first. */
   loses(): boolean {
@@ -354,12 +375,7 @@ export class Session {
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) this.lost = true;
       else if (e instanceof ApiError && e.reason === "stale" && d.id) {
         try {
-          const view = await client.call("thread-view", { params: { id: d.id } });
-          const post = view.posts.at(-1);
-          this.conflict = {
-            version: versionOnScreen(view.posts),
-            name: post?.author?.name || (post?.made_by?.agent ? agentLabel(post.made_by.agent) : undefined),
-          };
+          this.conflict = await this.newest(d.id);
         } catch {
           this.error = S.drawing.lost;
         }

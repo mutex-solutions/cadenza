@@ -9,7 +9,7 @@ import (
 )
 
 func TestAccountBytesLookUpOnlyArtifactsOpenedFromFiles(t *testing.T) {
-	plan := planOf(t, openMemory(t), sqlstore.StoredBytesByAccountSQL(dialect))
+	plan := planOf(t, openMemory(t), sqlstore.TextBytesByAccountSQL(dialect))
 	if !strings.Contains(plan, "SEARCH settings USING COVERING INDEX") ||
 		!strings.Contains(plan, "SEARCH p USING INDEX posts_thread") || strings.Contains(plan, "SCAN p") {
 		t.Fatalf("account bytes must not walk the library:\n%s", plan)

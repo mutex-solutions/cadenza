@@ -1,6 +1,7 @@
 package publicpage
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -139,10 +140,13 @@ func blockHTML(b *strings.Builder, block string, raw json.RawMessage, on *drawnP
 	}
 }
 
-// decode reads a block's value; a value of another shape reads as empty.
+// decode reads a block's value, its numbers as they were written; a value of
+// another shape reads as empty.
 func decode[T any](raw json.RawMessage) T {
 	var v T
-	_ = json.Unmarshal(raw, &v)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	_ = dec.Decode(&v)
 	return v
 }
 
@@ -292,13 +296,12 @@ func choicesHTML(b *strings.Builder, raw json.RawMessage, heading string) {
 
 // metricsHTML draws key numbers: label, value and unit, and the value before.
 func metricsHTML(b *strings.Builder, raw json.RawMessage) {
-	var items []struct {
+	items := decode[[]struct {
 		Label  string `json:"label"`
 		Value  any    `json:"value"`
 		Before any    `json:"before"`
 		Unit   string `json:"unit"`
-	}
-	_ = json.Unmarshal(raw, &items)
+	}](raw)
 	b.WriteString(`<dl class="metrics">`)
 	for _, m := range items {
 		fmt.Fprintf(b, `<div class="metric"><dt>%s</dt><dd><span class="value">%s</span>`, esc(m.Label), esc(cell(m.Value)))
@@ -317,13 +320,12 @@ func metricsHTML(b *strings.Builder, raw json.RawMessage) {
 // or as a list of each row's named values where the table is larger than
 // template.MaxChartCells or than what the charts before it left of the page's.
 func chartHTML(b *strings.Builder, raw json.RawMessage, on *drawnPage) {
-	var spec struct {
+	spec := decode[struct {
 		Title any `json:"title"`
 		Data  struct {
 			Values []map[string]any `json:"values"`
 		} `json:"data"`
-	}
-	_ = json.Unmarshal(raw, &spec)
+	}](raw)
 	if t, ok := spec.Title.(string); ok && t != "" {
 		fmt.Fprintf(b, `<p class="meta">%s</p>`, esc(t))
 	}
@@ -444,8 +446,8 @@ func cell(v any) string {
 		return ""
 	case string:
 		return x
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
+	case json.Number:
+		return x.String()
 	case bool:
 		return strconv.FormatBool(x)
 	}

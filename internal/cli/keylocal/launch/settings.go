@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -46,6 +47,9 @@ func (l *looking) settings() error {
 		l.setting(name, homeFolder())
 	}
 	hooks := sumOfHooks(l.folder, l.fits)
+	if hooks == ofSystem {
+		return &UnsureStartError{Word: gitFolder(l.folder, true) + "/hooks", Why: BySystem}
+	}
 	if hooks == notListed {
 		return &UnclearError{Script: gitFolder(l.folder, true) + "/hooks", Shut: true}
 	}
@@ -55,6 +59,9 @@ func (l *looking) settings() error {
 
 func (l *looking) setting(name, above string) {
 	path := settingsAt(name, above)
+	if path != "" && bySystem(path) {
+		l.hidden = cmp.Or(l.hidden, path)
+	}
 	if path == "" || !l.add(path, File{Name: name, Above: above}) {
 		l.files = append(l.files, File{Name: name, Above: above, Gone: true})
 	}
@@ -120,8 +127,8 @@ func gitFolder(folder string, common bool) string {
 }
 
 // tooMany stands for the sum of hooks that don't fit, notListed for that of
-// hooks that can't be listed.
-const tooMany, notListed = "too many", "not listed"
+// hooks that can't be listed, ofSystem where one is a file of the system's.
+const tooMany, notListed, ofSystem = "too many", "not listed", "the system's"
 
 // sumOfHooks is of the names and contents of what git starts by itself, "" if
 // there is nothing.
@@ -129,6 +136,9 @@ func sumOfHooks(folder string, fits func(os.FileInfo) bool) string {
 	git := gitFolder(folder, true)
 	if git == "" {
 		return ""
+	}
+	if !nothingAt(git+"/hooks") && bySystem(git+"/hooks") {
+		return ofSystem
 	}
 	entries, err := os.ReadDir(git + "/hooks")
 	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
@@ -139,6 +149,9 @@ func sumOfHooks(folder string, fits func(os.FileInfo) bool) string {
 	}
 	h := sha256.New()
 	for _, e := range entries {
+		if bySystem(git + "/hooks/" + e.Name()) {
+			return ofSystem
+		}
 		info, err := os.Stat(git + "/hooks/" + e.Name())
 		if err != nil {
 			continue
@@ -148,7 +161,11 @@ func sumOfHooks(folder string, fits func(os.FileInfo) bool) string {
 			if !fits(info) {
 				return tooMany
 			}
-			contents = sumOf(git+"/hooks/"+e.Name(), info)
+			sum, ok := sumOf(git+"/hooks/"+e.Name(), info)
+			if !ok {
+				return notListed
+			}
+			contents = sum
 		}
 		if contents == "" {
 			contents = fmt.Sprint(stampOf(info))
@@ -187,7 +204,13 @@ func regular(path string) bool {
 
 // nearest is the file called name in folder or the nearest one above it, "" if
 // there is none.
-func nearest(name, folder string) string { return above(name, folder, regular) }
+func nearest(name, folder string) string {
+	// One of the system's counts as there: it is none that was looked at.
+	return above(name, folder, func(path string) bool {
+		_, err := os.Lstat(path)
+		return err == nil && (regular(path) || bySystem(path))
+	})
+}
 
 // above is the nearest path of that name that is one. Programs look for it above
 // the folder that a link leads to.

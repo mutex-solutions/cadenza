@@ -23,6 +23,8 @@ the phone loads it as `viewer.js` inside a locked-down WebView.
   Back. The window itself is `src/lazy/media*.ts` (`media-stage.ts` has the
   fingers, wheel and zoom), loaded once a picture comes near the screen. The
   host's side is `ViewerOptions.media`; without it a picture opens its link.
+- `src/try-again.ts`: a file that didn't load is asked for again, by itself, a moment after the host calls `loadMissed`,
+  and with Try again. A host says in `ViewerOptions.away` that the server is out of reach, and gives a new link for `again`.
 - `src/lazy.ts`, `src/lazy/`: charts (Vega-Lite) and diagrams (Mermaid),
   loaded only when scrolled into view; pages (`pages*.ts`: Contents, Find,
   links, folds, Back), loaded only when a post has a page map and the host

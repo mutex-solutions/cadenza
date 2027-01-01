@@ -3,9 +3,19 @@ import { drawingConflict } from "@cadenza/app-state/web";
 import { agentLabel, versionOnScreen } from "@cadenza/app-state";
 import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { artifactPath } from "../../app/router.tsx";
+import { foundPath } from "../../app/router.tsx";
 
-export function Newer({ id, view, keep, use }: { id: string; view: ThreadView; keep: (newest: PostView) => void; use: () => void }) {
+export function Newer({
+  id,
+  view,
+  keep,
+  use,
+}: {
+  id: string;
+  view: ThreadView;
+  keep: (newest: PostView) => void;
+  use: () => Promise<void>;
+}) {
   const newest = view.posts.at(-1);
   if (!newest) return null;
   const n = versionOnScreen(view.posts);
@@ -17,10 +27,10 @@ export function Newer({ id, view, keep, use }: { id: string; view: ThreadView; k
       <button type="button" className="btn pri" onClick={() => keep(newest)}>
         {S.drawing.keep} {n + 1}
       </button>
-      <button type="button" className="btn" onClick={use}>
+      <button type="button" className="btn" onClick={() => void use()}>
         Use {other}
       </button>
-      <button type="button" className="btn" onClick={() => window.open(artifactPath(id), "_blank", "noopener")}>
+      <button type="button" className="btn" onClick={() => window.open(foundPath(id, newest.id), "_blank", "noopener")}>
         Look at {other}
       </button>
     </div>

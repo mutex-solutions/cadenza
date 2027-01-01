@@ -11,7 +11,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -293,15 +292,15 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 // the email about it.
 type delivered struct {
 	person kernel.OwnerID
-	mail   *account.Mail
+	mail   *sharedEmail
 }
 
 // news is what a delivery gives an email to say: the token of an invite, or
-// that an account sees something new.
+// that an account sees something new, and as what (Recipient.State).
 type news struct {
 	invitedAt time.Time
 	token     string
-	shown     bool
+	shown     string
 }
 
 // deliveredTo is where c went, with the email about it from from.
@@ -310,8 +309,8 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	switch {
 	case n.token != "":
 		d.mail = s.inviteMail(ctx, from, c, to, n.token, n.invitedAt.Add(sharingdomain.InviteTTL))
-	case n.shown:
-		d.mail, err = s.notice(ctx, r, from, c, to)
+	case n.shown != "":
+		d.mail, err = s.notice(ctx, r, from, c, to, n.shown)
 	}
 	return d, err
 }
@@ -363,7 +362,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err := r.CreateCopy(ctx, c); err != nil {
 		return delivered{}, err
 	}
-	token, shown := "", false
+	token, shown := "", ""
 	if to.byEmail {
 		if token, err = s.invite(ctx, r, c, to, now); err != nil {
 			return delivered{}, err
@@ -403,9 +402,9 @@ type reader struct {
 
 // reach delivers c to p as p's consent says. The caller holds the sender's
 // lock (LockOwner), which every answer to a sender's copies takes too, so an
-// answer and a copy that arrives with it can't miss each other. shown is
-// whether p sees something new.
-func (c *Copy) reach(ctx context.Context, r Repo, rec *recorder, p reader, now time.Time, prior []Received) (shown bool, err error) {
+// answer and a copy that arrives with it can't miss each other. shown is the
+// state p sees something new in, "" when they don't.
+func (c *Copy) reach(ctx context.Context, r Repo, rec *recorder, p reader, now time.Time, prior []Received) (shown string, err error) {
 	contact, blocked := p.standing.Contact, p.standing.Closed()
 	d := sharingdomain.Deliver(p.Profile, contact, blocked)
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
@@ -415,20 +414,31 @@ func (c *Copy) reach(ctx context.Context, r Repo, rec *recorder, p reader, now t
 	if prior == nil {
 		prior, err = r.ReceivedCopies(ctx, p.Owner, c.Owner)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 	}
 	if err := answerAsBefore(prior, c, rc, now); err != nil {
-		return false, err
+		return "", err
 	}
 	if err := r.CreateRecipient(ctx, rc); err != nil {
-		return false, err
+		return "", err
 	}
 	has := hasVersion(prior, c)
 	if has && d == sharingdomain.Accept {
-		return false, nil
+		return "", nil
 	}
-	return rc.Visible() && !has, tellArrived(ctx, rec, c, rc, d, now)
+	if !has {
+		shown = seenAs(rc)
+	}
+	return shown, tellArrived(ctx, rec, c, rc, d, now)
+}
+
+// seenAs is the state rc's person sees it in, "" when they don't.
+func seenAs(rc *sharingdomain.Recipient) string {
+	if !rc.Visible() {
+		return ""
+	}
+	return rc.State
 }
 
 // tellArrived tells the apps of rc's person what just arrived, if they see it.

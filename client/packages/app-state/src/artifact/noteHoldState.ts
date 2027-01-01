@@ -2,10 +2,11 @@
 import { PlainError } from "@cadenza/app-transport";
 import type { DraftText } from "./draftTexts.ts";
 import type { NoteOwner } from "./memberNote.ts";
+import type { ToldState } from "./noteTold.ts";
 import type { NoteStrip } from "./noteWords.ts";
 
 /** What to store beside text kept on the device, to go on from it later. */
-export interface NoteHoldState {
+export interface NoteHoldState extends ToldState {
   artifactId?: string;
   draftId?: string;
   newId: string;
@@ -13,6 +14,8 @@ export interface NoteHoldState {
   baseVersion: number;
   /** The last text the server confirmed to this editor. */
   base: DraftText;
+  /** While that is a text saved here and not one that was read: the latest version then. */
+  savedOn?: number;
   /** The text of the last save that got no answer: it may be on the server, and then it is this editor's own. */
   unanswered?: DraftText;
   /** The first of several such saves, when that was another text. */

@@ -26,6 +26,7 @@ interface NoteSaveBody {
   base_version: number;
   body: string;
   files?: FileRef[];
+  written_on?: number;
 }
 
 interface DraftRow {
@@ -42,6 +43,7 @@ interface DraftRow {
 }
 
 interface Version {
+  written_on?: number;
   save_id?: string;
   title: string;
   body: string;
@@ -106,7 +108,7 @@ class NoteServer {
   }
 
   /** Keeps a live draft's text as the next version when it is new. True when it made one. */
-  private keep(d: DraftRow): boolean {
+  private keep(d: DraftRow, written_on = 0): boolean {
     if (!d.live || d.kept === d.revision) return false;
     d.kept = d.revision;
     if (!d.title.trim() && !d.body.trim()) return false;
@@ -117,7 +119,13 @@ class NoteServer {
     const note = this.notes.get(d.artifact_id)!;
     const last = note.versions.at(-1);
     if (last && last.title === d.title && last.body === d.body && JSON.stringify(last.files) === JSON.stringify(d.files)) return false;
-    note.versions.push({ title: d.title || d.body.split("\n")[0]!.replace(/^#+\s*/, ""), body: d.body, files: d.files, by: HUMAN });
+    note.versions.push({
+      title: d.title || d.body.split("\n")[0]!.replace(/^#+\s*/, ""),
+      body: d.body,
+      files: d.files,
+      by: HUMAN,
+      written_on,
+    });
     d.base_version = note.versions.length;
     return true;
   }
@@ -181,6 +189,11 @@ class NoteServer {
   private saveNote(id: string, b: NoteSaveBody): Reply {
     const note = this.notes.get(id);
     if (!note || note.deleted) return refuse(404, "not_found");
+    const d = this.reader && this.draftOf(id)?.[1];
+    if (d && d.live && d.kept !== d.revision) {
+      if (this.state.ownerWrites) return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this note now" });
+      this.keep(d);
+    }
     const last = note.versions.at(-1);
     const files = b.files ?? [];
     const same = last?.body === b.body && JSON.stringify(last.files) === JSON.stringify(files);
@@ -189,15 +202,41 @@ class NoteServer {
     if (!same && this.state.ownerWrites)
       return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this note now" });
     if (!same) {
-      note.versions.push({ title: last?.title ?? "", body: b.body, files, save_id: b.save_id, by: { kind: "person" }, author: YOU });
+      note.versions.push({
+        title: last?.title ?? "",
+        body: b.body,
+        files,
+        save_id: b.save_id,
+        by: { kind: "person" },
+        author: this.names[this.reader ?? ""] ?? YOU,
+        written_on: b.written_on,
+      });
+      if (d) Object.assign(d, { body: b.body, files, revision: d.revision + 1, kept: d.revision + 1, base_version: note.versions.length });
     }
     return { status: 201, body: { artifact_id: id, post_id: `p_${note.versions.length}`, version: note.versions.length } };
+  }
+
+  /** Whose request is answered, when several people are in the notes: "" is the owner. Without it "you" is Mai. */
+  private reader: string | undefined;
+  private names: Record<string, Author> = {};
+
+  /** The server as one of several people reaches it: the owner, or who the owner lets edit. */
+  as(handle: string, name = ""): typeof globalThis.fetch {
+    if (handle) this.names[handle] = { id: "", handle, name, server: "" };
+    return (...args) => {
+      this.reader = handle;
+      // It answers before it gives its promise back.
+      const out = this.fetch(...args);
+      this.reader = undefined;
+      return out;
+    };
   }
 
   private view(id: string): Reply {
     const note = this.notes.get(id);
     if (!note || note.deleted) return refuse(404, "not_found");
-    const there = this.draftOf(id);
+    const { reader } = this;
+    const there = reader ? undefined : this.draftOf(id);
     const d = there?.[1];
     return {
       body: {
@@ -210,8 +249,9 @@ class NoteServer {
           attachments: v.files.map((file) => ({ file })),
           created_at: i + 1,
           made_by: v.by,
-          save_id: v.save_id,
-          ...(v.author && { author: v.author }),
+          save_id: reader === undefined || reader === v.author?.handle ? v.save_id : undefined,
+          ...(v.written_on && v.written_on < i && { base_version: v.written_on }),
+          ...(v.author && { author: reader === undefined ? v.author : { ...v.author, you: v.author.handle === reader } }),
         })),
         questions: [],
         replies: [],
@@ -244,7 +284,7 @@ class NoteServer {
         this.drafts.delete(id);
       } else {
         if (!d.live) return refuse(400, "invalid");
-        this.keep(d);
+        this.keep(d, Number(call.query.get("written_on")));
       }
       const version = this.latest(d.artifact_id);
       return { status: 201, body: { artifact_id: d.artifact_id, post_id: version ? `p_${version}` : "", version } };
@@ -302,6 +342,10 @@ class NoteServer {
     if (draft) return this.oneDraft(call, draft[1]!, draft[2]);
     const thread = /^\/api\/v1\/threads\/([^/]+)$/.exec(path);
     if (thread && method === "GET") return this.view(thread[1]!);
+    if (this.reader !== undefined && path === "/api/v1/version")
+      return { body: { version: "0.4.1", features: ["editing", "notes", "share"] } };
+    if (this.reader !== undefined && path.endsWith("/sharing"))
+      return { body: { role: this.reader ? "edit" : "owner", owner: { handle: "long", name: "Long" }, people: [] } };
     if (path === "/api/v1/version") return { body: { version: "0.3.7", features: ["editing", "notes"] } };
     return refuse(404, "not_found");
   }

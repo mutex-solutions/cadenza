@@ -21,6 +21,7 @@ import { KeptText } from "./keptText.ts";
 import { DeletedElsewhere, isWriting, noteKey, tabLocks, type KeptNote } from "./noteSending.ts";
 import type { NoteStart } from "./noteStart.ts";
 import { heldFiles, type NotePaper, type NoteView } from "./noteView.ts";
+import { keepTold } from "./toldHere.ts";
 import type { GoneNote } from "./undoDelete.ts";
 
 /** @internal Exported for its tests. */
@@ -65,6 +66,7 @@ export class NoteSession {
     this.files = start.text.files;
     this.here = new KeptText(start);
     this.going.of(this.files, start.text.body);
+    this.strip = start.hold.told.notice;
     this.dirty = start.unsent;
     if (start.closed) {
       this.requireSave();
@@ -178,7 +180,7 @@ export class NoteSession {
     if (this.needsSave || this.failed instanceof NoteClosed || this.over) return;
     try {
       const { text, strip } = await this.hold.refresh(this.current(), false);
-      if (strip) this.strip = strip;
+      this.say(strip);
       await this.takeIn(text);
     } catch (e) {
       // Else the save meets it.
@@ -295,7 +297,20 @@ export class NoteSession {
     return this.here.take();
   }
 
+  /** The person had the strip before them: it isn't said again. */
+  seen(): void {
+    keepTold(this.hold, this.strip && (this.strip.version ?? 0));
+  }
+
+  /** The one before was read, when somebody looks at the page. */
+  private say(strip: NoteStrip | undefined): void {
+    if (!strip || (strip.version && strip.version === this.strip?.version)) return;
+    if (document.visibilityState !== "hidden" && !this.closed) this.seen();
+    this.strip = strip;
+  }
+
   hideStrip(): void {
+    this.seen();
     this.strip = undefined;
     this.render();
   }
@@ -374,7 +389,7 @@ export class NoteSession {
       const out = wasDirty ? await this.hold.save(mine) : await this.hold.refresh(mine);
       this.busy--;
       this.sending = false;
-      if (out.strip) this.strip = out.strip;
+      this.say(out.strip);
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
       this.retries.over();
@@ -428,7 +443,7 @@ export class NoteSession {
         return true;
       },
     });
-    if (strip) this.strip = strip;
+    this.say(strip);
     if (!shown) {
       // Until it is in the editor, the note isn't saved as it looks here.
       this.dirty = true;

@@ -3,6 +3,7 @@ package smtpmail
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -26,39 +27,51 @@ func stopsAt(t *testing.T, step, answer string) (addr string) {
 			return
 		}
 		defer c.Close()
-		say := func(line string) { _, _ = c.Write([]byte(line + "\r\n")) }
-		say("220 here")
-		inMessage := false
-		for in := bufio.NewScanner(c); in.Scan(); {
-			said, _, _ := strings.Cut(in.Text(), " ")
-			if inMessage && said != "." {
-				continue
-			}
-			switch {
-			case said == step && answer == "":
-				return
-			case said == step && answer == "...":
-			case said == step:
-				say(answer)
-			case said == "EHLO":
-				say("250-here\r\n250 AUTH PLAIN")
-			case said == "AUTH":
-				say("235 ok")
-			case said == "DATA":
-				say("354 go on")
-			default:
-				say("250 ok")
-			}
-			inMessage = said == "DATA" && step != "DATA"
-		}
+		converse(c, step, answer)
 	}()
 	return l.Addr().String()
+}
+
+// converse is stopsAt's side of one connection.
+func converse(c net.Conn, step, answer string) {
+	say := func(line string) { _, _ = c.Write([]byte(line + "\r\n")) }
+	usual := map[string]string{"greeting": "220 here", "EHLO": "250-here\r\n250 AUTH PLAIN", "AUTH": "235 ok", "DATA": "354 go on"}
+	// at answers one step; false when the line drops there.
+	at := func(said string) bool {
+		ok, known := usual[said]
+		switch {
+		case said != step && known:
+			say(ok)
+		case said != step:
+			say("250 ok")
+		case answer != "" && answer != "...":
+			say(answer)
+		}
+		return said != step || answer != ""
+	}
+	if !at("greeting") {
+		return
+	}
+	inMessage := false
+	for in := bufio.NewScanner(c); in.Scan(); {
+		said, _, _ := strings.Cut(in.Text(), " ")
+		if inMessage && said != "." {
+			continue
+		}
+		if said == "HELO" {
+			said = "EHLO" // What a client says when EHLO was refused.
+		}
+		if !at(said) {
+			return
+		}
+		inMessage = said == "DATA" && step != "DATA"
+	}
 }
 
 // Only a final reply is a refusal: an admin who reads "refused the sign-in"
 // changes a password, which was right if the server only hung.
 func TestOnlyAFinalReplyIsARefusal(t *testing.T) {
-	steps := map[string]string{"AUTH": "sign-in", "MAIL": "sender", "RCPT": "address", "DATA": "message", ".": "message"}
+	steps := map[string]string{"greeting": "greeting", "EHLO": "greeting", "AUTH": "sign-in", "MAIL": "sender", "RCPT": "address", "DATA": "message", ".": "message"}
 	for step, what := range steps {
 		for answer, want := range map[string]string{
 			"550 5.7.1 no":    "smtp: the mail server refused the " + what,
@@ -71,6 +84,11 @@ func TestOnlyAFinalReplyIsARefusal(t *testing.T) {
 			err := m.Send(context.Background(), account.Mail{To: "a@example.com", Subject: "s", Text: "t"})
 			if got, _ := Summary(err); got != want {
 				t.Errorf("%s answered %q: %q, want %q", step, answer, got, want)
+			}
+			// Without an answer at the end the server may have the message.
+			later := answer != "550 5.7.1 no" && (step != "." || answer == "451 4.7.1 later")
+			if errors.Is(err, account.ErrTryLater) != later {
+				t.Errorf("%s answered %q: %v, to be tried again: want %v", step, answer, err, later)
 			}
 		}
 	}

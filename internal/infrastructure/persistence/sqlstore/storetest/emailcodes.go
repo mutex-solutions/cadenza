@@ -72,10 +72,19 @@ func testEmailCodeAsked(t *testing.T, a access.Store) {
 	// Ending older attempts leaves the one that is found.
 	must(t, a.RetireEmailCodes(ctx, c, before, t0))
 	asked(true, same, before)
+	live := func(attempt string, want bool) {
+		t.Helper()
+		if got, err := a.EmailCodeLive(ctx, attempt); err != nil || got != want {
+			t.Fatalf("%s is live = %v %v, want %v", attempt, got, err, want)
+		}
+	}
+	live("asked", true)
+	live("nowhere", false)
 	if ok, err := a.UseEmailCode(ctx, "asked", t0); err != nil || !ok {
 		t.Fatalf("use = %v %v", ok, err)
 	}
 	asked(false, same, before)
+	live("asked", false)
 }
 
 // testEmailCodeEnds: the code ends the link and the link the code; the link

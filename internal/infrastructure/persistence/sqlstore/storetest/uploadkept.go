@@ -201,12 +201,15 @@ func (w *keptWorld) share(t *testing.T, f fileshare.Files) *fileshare.Service {
 }
 
 // parcel is a .cadenza file with the world's file in it.
-func (w *keptWorld) parcel(t *testing.T) []byte {
+func (w *keptWorld) parcel(t *testing.T) []byte { return w.parcelBy(t, 1) }
+
+// parcelBy is parcel, signed by one of several senders.
+func (w *keptWorld) parcelBy(t *testing.T, sender byte) []byte {
 	t.Helper()
 	var out bytes.Buffer
 	m := cadenzafile.Manifest{CreatedAt: 1, Sender: cadenzafile.Sender{Name: "Alex Le"},
 		Artifact: cadenzafile.Artifact{ID: "t_1", Title: "Plan", Kind: "upload", Version: 1, Files: []media.FileRef{w.ref}}}
-	must(t, cadenzafile.Write(ctx, &out, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+	must(t, cadenzafile.Write(ctx, &out, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{sender}, 32)),
 		func(context.Context, string) (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader(w.data)), nil
 		}))

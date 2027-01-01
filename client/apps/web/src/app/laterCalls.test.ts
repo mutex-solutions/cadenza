@@ -23,6 +23,26 @@ it("a later file has the addresses of its calls the first time it is there", asy
   expect(asked).toEqual(["https://home.example/api/v1/artifacts/a_1/sharing"]);
 });
 
+it("a later file reads and sends every digit of a number the first time it is there", async () => {
+  const { createClient, untilLoaded } = await newPage();
+  const data = `{"posts":[{"data":{"n":12345678901234567890}}]}`;
+  const sent: unknown[] = [];
+  const answer: typeof fetch = async (_, init) => {
+    if (init?.method !== "GET") sent.push(init?.body);
+    return new Response(data);
+  };
+  // As in the app: the client is there before any later file.
+  const client = createClient({ fetch: answer, csrf: () => "value" });
+  const screen = await untilLoaded(async () => ({
+    copy: async () => {
+      const view: unknown = await client.call("thread-view", { params: { id: "a_1" } });
+      await client.call("page-preview", { body: { template: "t", data: view as object } });
+    },
+  }));
+  await screen.copy();
+  expect(sent).toEqual([`{"template":"t","data":${data}}`]);
+});
+
 it("a file that can't load says why, not that the calls are missing", async () => {
   const { untilLoaded } = await newPage();
   await expect(untilLoaded(() => Promise.reject(new Error("broken")))).rejects.toThrow("broken");

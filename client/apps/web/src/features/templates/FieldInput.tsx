@@ -2,6 +2,7 @@
 import { useId } from "react";
 import { S } from "@cadenza/strings";
 import { plainName, type Cells } from "@cadenza/app-state";
+import { exactNumber, written } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { CellsInput } from "./CellsInput.tsx";
 import { FileField } from "./FileField.tsx";
@@ -23,7 +24,7 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
     className: "in",
     placeholder: f.hint,
     required: f.required,
-    value: typeof value === "string" || typeof value === "number" ? value : "",
+    value: typeof value === "string" || typeof value === "number" ? written(value) : "",
     onChange: (e: { target: { value: string } }) => change(e.target.value),
   };
   function children(values: Values, update: (v: Values) => void) {
@@ -74,7 +75,12 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
         );
       case "number":
         return (
-          <input {...attrs} type="number" step="any" onChange={(e) => change(e.target.value === "" ? undefined : e.target.valueAsNumber)} />
+          <input
+            {...attrs}
+            type="number"
+            step="any"
+            onChange={(e) => change(e.target.value === "" ? undefined : exactNumber(e.target.value))}
+          />
         );
       default:
         return <input {...attrs} type={f.type === "link" ? "url" : f.type === "date" ? "date" : "text"} maxLength={f.max || undefined} />;

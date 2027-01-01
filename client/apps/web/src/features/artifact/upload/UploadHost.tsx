@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { S } from "@cadenza/strings";
 import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
@@ -10,7 +10,6 @@ import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 
 // The dialog loads on first use: the host sits in the shell, which must stay small.
-const KeptDrawing = lazy(() => import("../drawing/KeptDrawing.tsx"));
 const UploadDialog = lazy(() => import("./UploadDialog.tsx"));
 
 /** In the dialog's place while it loads. That the server is away, the shared message says. */
@@ -58,11 +57,7 @@ export function UploadHost() {
           Drop to upload
         </div>
       )}
-      {drawing && (
-        <Suspense fallback={null}>
-          <KeptDrawing drawing={drawing} onClose={() => setDrawing(undefined)} />
-        </Suspense>
-      )}
+      {drawing && <drawing.Window drawing={drawing} onClose={() => setDrawing(undefined)} />}
       {files && (
         <LoadingBoundary fallback={<Waiting files={files} />}>
           <UploadDialog key={nth} files={files} onClose={close} />

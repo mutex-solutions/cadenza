@@ -3,6 +3,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { keepFromCrashing } from "../src/firefox.ts";
 import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
+import { startPeopleServer } from "../src/seed-people.ts";
 import { startServer, type OwnServer } from "../src/server.ts";
 
 const MERGE = "**/api/v1/settings-sync/notifications";
@@ -287,3 +288,56 @@ for (const picks of [
     await expect(page.getByRole("radio", { name: new RegExp(`^${picks[2]}`) })).toBeChecked();
     await expect(page.getByText(/^Not saved/)).toHaveCount(0);
   });
+
+test("somebody else signed in at the source: the page says who and why sync is off, and sends nothing before the answer", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const source = await startPeopleServer();
+  try {
+    const ana = await source.join("ana", "Ana");
+    const bee = await source.join("bee", "Bee");
+    const page = await openBrowser(browser, "/settings/web-sources");
+    /** The person at the source's own web app in this browser lets this app sign in as them. */
+    const approve = async (token: string, press: () => Promise<void>) => {
+      await page.context().addCookies([{ name: sessionCookie, value: token, url: source.server.url }]);
+      await press();
+      await page.getByRole("button", { name: "Sign in the app" }).click(slow);
+      await expect(page).toHaveURL(`${at.url}/`, slow);
+    };
+    await approve(ana.token, async () => {
+      await page.getByRole("button", { name: "Add server" }).click();
+      await page.getByRole("textbox", { name: "Address" }).fill(source.server.url);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Add and sign in" }).click();
+    });
+    await page.goto("/settings/sync");
+    await page.getByLabel("Sync through").selectOption(source.server.url);
+    await expect(page.getByText(/^Signed in at .+ as Ana$/)).toBeVisible(slow);
+    await syncSwitch(page).click();
+    await expect(page.getByText(/Synced through .* just now/)).toBeVisible(slow);
+
+    await page.goto("/settings/web-sources");
+    await page
+      .getByRole("button")
+      .filter({ hasText: new URL(source.server.url).host })
+      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Sign out", exact: true }).click();
+    await approve(bee.token, () => page.getByRole("dialog").getByRole("button", { name: "Sign in again" }).click(slow));
+    await page.goto("/settings/sync");
+    await expect(page.getByText(/^Signed in at .+ as Bee$/)).toBeVisible(slow);
+    await expect(syncSwitch(page)).not.toBeChecked();
+    await expect(page.getByText(/^Off since somebody else signed in at /)).toBeVisible();
+    await syncSwitch(page).click();
+    const ask = page.getByRole("dialog", { name: "Which settings?" });
+    await expect(ask).toContainText(", signed in as Bee, has no settings yet.", slow);
+    const hers = async () => (await bee.client.call("synced-settings", { params: { category: "appearance" } })).settings;
+    expect(await hers()).toEqual({});
+    await ask.getByRole("button", { name: "Use this browser's" }).click();
+    await expect(page.getByText(/Synced through .* just now/)).toBeVisible(slow);
+    expect(await hers()).toHaveProperty("appearance");
+    await expect(page.getByText(/^Off since/)).toHaveCount(0);
+  } finally {
+    await source.stop();
+  }
+});

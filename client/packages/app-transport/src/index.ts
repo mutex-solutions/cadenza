@@ -9,9 +9,11 @@ export type { Client, Input, Output, ParamNames, RequestSession } from "./client
 export { createClient } from "./everyCall.ts";
 export { clockError, hearServer, leftOf, serverNow, steadyNow } from "./serverClock.ts";
 export { errorFromResponse } from "./errorResponse.ts";
+export { exactJson, exactNumber, isExact, readJson, writeJson, written } from "./exactNumbers.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
-export { clipChars, clipFileName, clipNameTitle, clipTitle, seenLetters } from "./letters.ts";
+export { clipFileName, clipNameTitle } from "./fileNames.ts";
+export { clipChars, clipTitle, seenLetters } from "./letters.ts";
 export { shortened, titleFits } from "./titleWords.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./download.ts";

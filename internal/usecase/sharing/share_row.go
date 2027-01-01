@@ -25,6 +25,14 @@ func (p *SharePerson) mailed() bool {
 	return p.State != librarydomain.ShareIn && p.CameBy == CameByEmail && p.LinkID != ""
 }
 
+// asLink is the emailed invitation of a row that stands for one, for offered.
+func (p *SharePerson) asLink() *MailedLink {
+	if !p.mailed() {
+		return &MailedLink{Closed: true}
+	}
+	return &MailedLink{Role: p.Role, EndsAt: p.EndsAt}
+}
+
 // shownByName reports whether the owner's list has a line for the row.
 func (p *SharePerson) shownByName(now time.Time) bool {
 	return p.State == librarydomain.ShareIn || p.open(now) && !p.mailed()

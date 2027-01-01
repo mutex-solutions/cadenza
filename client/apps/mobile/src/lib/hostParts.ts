@@ -39,6 +39,14 @@ export const PARTS_SCRIPT = `
     if (V && V.setLazyLoaders) V.setLazyLoaders({ chart: drawnWith("chart", "renderChart"), diagram: drawnWith("diagram", "renderDiagram"), pages: function () { return part("pages"); }, inpage: function () { return part("inpage"); }, media: function () { return part("media"); } });
   }
   start();
+  // A viewer from an older server takes the longest numbers, which come as marked text (exactNumbers.ts), for words: it
+  // gets them as JSON.parse reads them.
+  function forViewer(attachments) {
+    if (V.writtenNumbers) return attachments;
+    return JSON.parse(JSON.stringify(attachments, function (_, v) {
+      return typeof v === "string" && /^\\u2063\\u2060-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$/.test(v) ? Number(v.slice(2)) : v;
+    }));
+  }
   // The app says when (useViewerAgain): the server refused the viewer, or the part a chart or diagram needs.
   var asking = false;
   function again() {

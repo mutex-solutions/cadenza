@@ -75,10 +75,12 @@ func TestKeyAdviceOfAnUnclearCommandWorks(t *testing.T) {
 		"bin/node":    `echo "node $*"; exit 6`,
 		"bin/python3": `echo "python3 $*"; exit 6`,
 		"server":      "exit 9",
+		"server ":     "exit 9",
 	}, []advised{
 		variable("GOFLAGS", "-mod=mod"), variable("PYTHONUNBUFFERED", "1"), variable("CC", "clang"), variable("PATH", "/no/such"),
 		{refused: []string{"node", "server"}, says: "node may have a command of its own called server", lines: "exec BIN/node server", instead: []string{"sh", "script"}, prints: "node server"},
 		{refused: []string{"node", "server", "--port", "1"}, says: "For the file write ./server.", instead: []string{"node", "./server", "--port", "1"}, prints: "node ./server --port 1"},
+		{refused: []string{"node", "./server "}, says: "node may run another file than ./server : a link stands before a \"..\" in this path or in a link on its way, or it, or where a link leads, ends with a blank or a control character or isn't UTF-8. Your human was not asked. Name the script by a plain path.", instead: []string{"node", "./server"}, prints: "node ./server"},
 		{refused: []string{"python3", "-m", "pytest", "-q"}, says: "Write -Im instead, as in python3 -Im NAME.", instead: []string{"python3", "-Im", "pytest", "-q"}, prints: "python3 -Im pytest -q"},
 		{refused: []string{"python3", "-c", "1"}, says: "Write -Ic instead, as in python3 -Ic CODE.", instead: []string{"python3", "-Ic", "1"}, prints: "python3 -Ic 1"},
 		{refused: []string{"python3", "-mvenv", "x"}, says: "Write -Im instead, as in python3 -Im NAME.", instead: []string{"python3", "-Im", "venv", "x"}, prints: "python3 -Im venv x"},

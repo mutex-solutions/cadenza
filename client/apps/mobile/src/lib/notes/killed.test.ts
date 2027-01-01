@@ -155,11 +155,15 @@ it("a picture both devices added under one name stays with the other's, when thi
   }
 });
 
-it("a picture both devices replaced under its name: this phone's stays, and the strip names the version with the other", async () => {
-  const picture = (sha256: string): DraftText => ({
-    ...T("base\n\n![Picture](photo.webp)\n"),
-    files: [{ name: "photo.webp", sha256, size: 1, type: "image/webp" }],
-  });
+const picture = (sha256: string): DraftText => ({
+  ...T("base\n\n![Picture](photo.webp)\n"),
+  files: [{ name: "photo.webp", sha256, size: 1, type: "image/webp" }],
+});
+it.each([
+  ["both devices replaced under its name: this phone's stays", picture("here"), picture("there"), picture("here")],
+  ["replaced on this phone and taken out elsewhere stays in its place", picture("here"), T("base\n"), picture("here")],
+  ["taken out on this phone and replaced elsewhere is back", { ...picture("old"), body: "base\n" }, picture("there"), picture("there")],
+])("a picture %s, and the strip names the other's version", async (_, mine, theirs, after) => {
   const server = noteServer();
   server.note("t_1", picture("old").body);
   server.notes.get("t_1")!.versions[0]!.files = picture("old").files;
@@ -171,12 +175,12 @@ it("a picture both devices replaced under its name: this phone's stays, and the 
   const other = new NoteHold(client, { artifactId: "t_1" });
   await other.open();
   offline = true;
-  n.editor.text = picture("here");
+  n.editor.text = mine;
   n.session.typed(n.editor.text);
   await n.session.flush();
   await settle();
   offline = false;
-  await other.save(picture("there"));
+  await other.save(theirs);
 
   // The app was closed meanwhile and goes on from its file.
   const record = JSON.parse(disk.files.get("n1.json") ?? "null") as NoteRecord;
@@ -184,9 +188,104 @@ it("a picture both devices replaced under its name: this phone's stays, and the 
   await again.session.start();
   await again.session.flush();
   await settle();
-  expect([...server.drafts.values()].map((d) => d.files)).toEqual([picture("here").files]);
-  expect(server.notes.get("t_1")?.versions[1]?.files).toEqual(picture("there").files);
+  expect([...server.drafts.values()].map(({ title, body, files }) => ({ title, body, files }))).toEqual([after]);
+  expect(again.editor.text).toEqual(after);
+  expect(server.notes.get("t_1")?.versions[1]).toMatchObject({ body: theirs.body, files: theirs.files });
   expect(again.session.state.strip).toEqual({ text: "Also changed on another device.", action: "Show version 2", version: 2 });
+});
+
+for (const versions of ["a version is made of it", "the source makes no version of it"] as const)
+  for (const first of ["the picture was replaced elsewhere", "the line was changed elsewhere"] as const)
+    it(`a note sent while it was closed says once, when it opens next, that ${first}: ${versions}`, async () => {
+      const line = first.startsWith("the line");
+      const was = line ? T("one") : picture("old");
+      const mine = line ? T("one here") : picture("here");
+      const server = noteServer();
+      server.note("t_1", was.body);
+      server.notes.get("t_1")!.versions[0]!.files = was.files;
+      const net = { offline: false, keeps: versions === "a version is made of it" };
+      const client = createClient({
+        fetch: (...args) =>
+          net.offline || (!net.keeps && String(args[0]).includes("/publish"))
+            ? Promise.reject(new TypeError("network"))
+            : server.fetch(...args),
+      });
+      const disk = memoryDisk();
+      const n = phone(client, disk, new NoteHold(client, { artifactId: "t_1" }));
+      await n.session.start();
+      const other = new NoteHold(client, { artifactId: "t_1" });
+      await other.open();
+      net.offline = true;
+      n.editor.text = mine;
+      n.session.typed(mine);
+      await n.session.leave();
+      await settle();
+      net.offline = false;
+      await other.save(line ? T("one there") : picture("there"));
+
+      const record = () => JSON.parse(disk.files.get("n1.json") ?? "null") as NoteRecord;
+      const link = (r: NoteRecord, unseen = false) => {
+        const hold = NoteHold.from(client, r.state as NoteHoldState);
+        hold.unseen = unseen;
+        return Object.assign(hold, { seen: (version?: number) => void hold.told.add(version) });
+      };
+      const store = new NoteStore(disk);
+      expect(await sendWaiting(store, { open: () => false, link: (r) => link(r, true), away: () => false })).toBe(1);
+      const open = async () => {
+        const page = phone(client, disk, link(record()), record());
+        page.editor.text = record().text;
+        await page.session.start();
+        await settle();
+        const { strip } = page.session.state;
+        await page.session.leave();
+        await settle();
+        return strip;
+      };
+      expect(await open()).toEqual({ text: "Also changed on another device.", action: "Show version 2", version: 2 });
+      expect(await open()).toBeUndefined();
+    });
+
+it("a new note sent while it was closed, which another device had gone on from, says so until it was seen", async () => {
+  const server = noteServer();
+  let offline = false;
+  const client = createClient({ fetch: (...args) => (offline ? Promise.reject(new TypeError("network")) : server.fetch(...args)) });
+  const disk = memoryDisk();
+  const n = phone(client, disk, new NoteHold(client));
+  await n.session.start();
+  server.state.loseAnswer = true;
+  n.type("one");
+  await n.session.flush();
+  await settle();
+  offline = true;
+  n.type("one here");
+  await n.session.leave();
+  await settle();
+  offline = false;
+  const [draftId] = server.drafts.keys();
+  const other = new NoteHold(client, { draftId });
+  await other.open();
+  await other.save(T("one there"));
+  await other.keep();
+
+  const record = () => JSON.parse(disk.files.get("n1.json") ?? "null") as NoteRecord;
+  const link = (r: NoteRecord, unseen = false) => {
+    const hold = NoteHold.from(client, r.state as NoteHoldState);
+    hold.unseen = unseen;
+    return Object.assign(hold, { seen: (version?: number) => void hold.told.add(version) });
+  };
+  expect(await sendWaiting(new NoteStore(disk), { open: () => false, link: (r) => link(r, true), away: () => false })).toBe(1);
+  expect(server.text("t_1")).toBe("one here\none there");
+  const said = [];
+  for (let i = 0; i < 2; i++) {
+    const page = phone(client, disk, link(record()), record());
+    page.editor.text = record().text;
+    await page.session.start();
+    await settle();
+    said.push(page.session.state.strip);
+    await page.session.leave();
+    await settle();
+  }
+  expect(said).toEqual([{ text: "Also changed on another device." }, undefined]);
 });
 
 for (const what of ["discarded", "used", "published"] as const)

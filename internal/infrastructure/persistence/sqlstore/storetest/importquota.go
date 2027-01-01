@@ -50,7 +50,10 @@ func testImportLastPlace(t *testing.T, s Store) {
 		must(t, err)
 		draft = d.ID
 	})
-	attempt(account.Quota{MaxBytes: ref.Size}, func() { w.stored(t, "new photo") })
+	attempt(account.Quota{MaxBytes: ref.Size}, func() {
+		_, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{ID: draft, Title: "Plan", Body: "keep", Files: []media.FileRef{w.stored(t, "new photo")}})
+		must(t, err)
+	})
 	u, err := svc.Usage(ctx, owner)
 	must(t, err)
 	kept, err := w.lib.Draft(ctx, owner, draft)
@@ -101,8 +104,8 @@ type afterRoom struct {
 	then func()
 }
 
-func (q *afterRoom) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) error {
-	err := q.Service.AllowBytes(ctx, id, add)
+func (q *afterRoom) AllowAfter(ctx context.Context, id kernel.OwnerID, before, add int64) error {
+	err := q.Service.AllowAfter(ctx, id, before, add)
 	if then := q.then; then != nil && err == nil {
 		q.then = nil
 		then()
@@ -148,6 +151,7 @@ func testImportAndUploadShareRoom(t *testing.T, s Store) {
 	if err := <-imported; !kernel.Is(err, kernel.KindForbidden) {
 		t.Errorf("an import beside an upload that took the last room: %v, want it refused", err)
 	}
+	w.artifact(t, photo)
 	u, err := svc.Usage(ctx, owner)
 	must(t, err)
 	if u.Bytes != ref.Size {

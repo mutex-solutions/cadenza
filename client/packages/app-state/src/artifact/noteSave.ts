@@ -23,9 +23,9 @@ export async function saveLiveDraft(client: Client, state: NoteHoldState, text: 
   return { out, saved: renamed ? { ...text, title: out.title ?? text.title } : text };
 }
 
-export async function keepLiveDraft(client: Client, id: string, revision: number, keepalive: boolean) {
+export async function keepLiveDraft(client: Client, id: string, revision: number, keepalive: boolean, written: { written_on?: number }) {
   try {
-    return await client.call("draft-publish", { params: { id }, query: { revision, keep: true }, keepalive, skipProbe: true });
+    return await client.call("draft-publish", { params: { id }, query: { revision, keep: true, ...written }, keepalive, skipProbe: true });
   } catch {
     // Kept after five quiet minutes all the same.
     return undefined;

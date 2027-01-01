@@ -30,7 +30,8 @@ export function useDrawnPosts(
   // Drawing again reloads web pages and starts a paged post over, so what arrives in full screen waits, a new reply only
   // changes the pins, and a post is drawn again only when it changed or one of its files didn't load.
   const drawn = useRef<(Pick<Drawn, "posts" | "markers"> & { json: string; comments: boolean }) | null>(null);
-  const fileFailed = useRef(false);
+  /** The files that didn't load and haven't come since. */
+  const filesMissing = useRef(new Set<string>());
   /** The page each post was on last, to draw it there again. */
   const pageOf = useRef<Record<string, PagePlace>>({});
   const went = useRef<GoTo | null>(null);
@@ -55,7 +56,7 @@ export function useDrawnPosts(
       return;
     }
     const json = last?.posts === posts ? last.json : JSON.stringify(posts);
-    const redraw = !last || last.json !== json || last.comments !== comments || (last.posts !== posts && fileFailed.current);
+    const redraw = !last || last.json !== json || last.comments !== comments || (last.posts !== posts && filesMissing.current.size > 0);
     const to = go && go !== went.current && posts.some((p) => p.id === go.postId) ? go : null;
     if (to) {
       went.current = to;
@@ -63,7 +64,7 @@ export function useDrawnPosts(
       pageOf.current[to.postId] = to.place;
     }
     if (redraw) {
-      fileFailed.current = false;
+      filesMissing.current.clear();
       const at = posts.flatMap((p) => {
         const place = pageOf.current[p.id];
         return place ? [[p.id, place] as const] : [];
@@ -83,5 +84,5 @@ export function useDrawnPosts(
     wasCommenting.current = !!commenting;
   }, [web, commenting]);
 
-  return { drawn, fileFailed, pageOf };
+  return { drawn, filesMissing, pageOf };
 }

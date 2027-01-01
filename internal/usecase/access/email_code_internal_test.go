@@ -77,7 +77,7 @@ func TestOutboxSendsOffTheRequest(t *testing.T) {
 	if err != nil || p.held {
 		t.Fatalf("without RunMail: %+v %v", p, err)
 	}
-	if err := s.mail(context.Background(), p, Mail{To: "now@example.com"}, true, later); !errors.Is(err, m.fail) {
+	if err := s.mail(context.Background(), p, queuedMail{m: Mail{To: "now@example.com"}, deliver: true, until: later}); !errors.Is(err, m.fail) {
 		t.Fatalf("without RunMail: %v", err)
 	}
 	if got := <-m.got; got.To != "now@example.com" {
@@ -99,7 +99,7 @@ func TestOutboxSendsOffTheRequest(t *testing.T) {
 		if err != nil || !p.held {
 			t.Fatalf("reserve: %+v %v", p, err)
 		}
-		if err := s.mail(context.Background(), p, Mail{To: to}, deliver, until); err != nil {
+		if err := s.mail(context.Background(), p, queuedMail{m: Mail{To: to}, deliver: deliver, until: until}); err != nil {
 			t.Fatal(err)
 		}
 	}

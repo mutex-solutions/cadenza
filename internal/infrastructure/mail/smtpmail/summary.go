@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // Summary describes a failed Send for the server's log without the mail
@@ -38,7 +39,34 @@ func Summary(err error) (reason string, code int) {
 // cause is why a step failed. Its text is ours, so it can go into a log
 // whole: the mail server's reply code, or a name for what went wrong, never
 // the mail server's own words.
-type cause struct{ err error }
+type cause struct {
+	err error
+	// final is a failure after which the email must not be sent again.
+	final bool
+}
+
+// Is says whether the email may be tried again (account.ErrTryLater): the
+// server deferred it, hung up or didn't answer.
+func (c *cause) Is(target error) bool {
+	if target != account.ErrTryLater || c.final {
+		return false
+	}
+	if reply := c.reply(); reply != nil {
+		return reply.Code >= 400 && reply.Code < 500
+	}
+	return noAnswer(c.err)
+}
+
+func (c *cause) reply() *textproto.Error {
+	reply, _ := errors.AsType[*textproto.Error](c.err)
+	return reply
+}
+
+// noAnswer reports whether the server hung, dropped the line or isn't there.
+func noAnswer(err error) bool {
+	_, lost := errors.AsType[net.Error](err)
+	return lost || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+}
 
 // Cause is why the step that Summary names failed, "" when err isn't a Send's.
 func Cause(err error) string {

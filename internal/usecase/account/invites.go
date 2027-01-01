@@ -238,11 +238,17 @@ func (s *Service) usableInvite(ctx context.Context, r inviteReader, token string
 
 // usableInviteOf is usableInvite by the stored hash of the token.
 func (s *Service) usableInviteOf(ctx context.Context, r inviteReader, hash string) (*Invite, error) {
+	return OpenInvite(ctx, r, hash, s.d.Clock.Now())
+}
+
+// OpenInvite is the invite with this hash while its link works, and a NotFound
+// error after that.
+func OpenInvite(ctx context.Context, r inviteReader, hash string, now time.Time) (*Invite, error) {
 	inv, err := r.GetInviteByToken(ctx, hash)
 	if err == nil && inv.AcceptedBy != "" {
 		return nil, InviteUsed("this invite link is not valid any more")
 	}
-	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
+	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(now)) {
 		return nil, errInviteOver()
 	}
 	return inv, err
@@ -302,11 +308,21 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 // InvitesStopped reports whether email asked for no more invites; share
 // invites (the sharing context) honour the same list.
 func (s *Service) InvitesStopped(ctx context.Context, email string) (bool, error) {
+	return AddressStopped(ctx, s.d.Store, email)
+}
+
+// StopReader reads the list of stopped addresses.
+type StopReader interface {
+	InviteStopped(ctx context.Context, email string) (bool, error)
+}
+
+// AddressStopped is InvitesStopped as r reads it.
+func AddressStopped(ctx context.Context, r StopReader, email string) (bool, error) {
 	email = stopAddress(email)
 	if email == "" {
 		return false, nil
 	}
-	return s.d.Store.InviteStopped(ctx, email)
+	return r.InviteStopped(ctx, email)
 }
 
 // stopAddress is an address as the list of stopped invites keeps it. Sharing

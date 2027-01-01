@@ -7,6 +7,7 @@ import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { words } from "../../app/unsentStore.ts";
 import { HOME, unsavedKept } from "../../app/unsentWords.ts";
+import KeptDrawing from "../artifact/drawing/KeptDrawing.tsx";
 import { openKeptDrawing } from "../artifact/drawing/keptRequests.ts";
 import { editPath, NEW_CANVAS_PATH } from "../artifact/paths.ts";
 import { noteOf, onKeptDrawings } from "../artifact/drawing/keptInNote.ts";
@@ -75,7 +76,7 @@ export function NewDrawingRow({
     const path = note && (await notePath(app.client, note));
     if (path) navigate(base + path);
     // Its note is gone, or never was: it becomes a drawing of its own.
-    else openKeptDrawing({ name, app, base });
+    else openKeptDrawing({ name, app, base, Window: KeptDrawing });
   };
   const shown = title.trim() || S.drawing.untitled;
   return (

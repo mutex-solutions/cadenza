@@ -142,7 +142,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     return { ...link, url };
   });
   const files = new KeptFiles({
-    url: (sha256, name, of) => urls.get(sha256, name, of),
+    url: (...asked) => urls.get(...asked),
     size: (url) => sizeAt(url, takes),
     disk,
     offline,
