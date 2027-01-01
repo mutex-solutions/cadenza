@@ -30,7 +30,8 @@
     "./test/notes": "./src/test/noteServer.ts",
     "./test/links": "./src/test/links.ts",
     "./test/mentions": "./src/test/mentions.ts",
-    "./test/names": "./src/test/nameServer.ts"
+    "./test/names": "./src/test/nameServer.ts",
+    "./test/together": "./src/test/together.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

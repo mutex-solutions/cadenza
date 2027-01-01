@@ -67,6 +67,7 @@ module.exports = {
           "^packages/key-card/src/test/(fake|helper|stories|stub|trusting)\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
+          "^packages/app-state/src/test/together\\.ts$",
           "^packages/app-state/src/test/nameServer\\.ts$",
           "^packages/app-state/src/test/links\\.ts$",
           "^packages/app-state/src/test/mentions\\.ts$",

@@ -4,8 +4,9 @@ import { sameText, type DraftText } from "./draftTexts.ts";
 import { arrivedSave } from "./memberNote.ts";
 import type { Met, NoteHoldState } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
-import { arrivedText, begunBody, heldStrip, isUnkept, stripOf, type NoteNow } from "./noteRead.ts";
+import { arrivedText, begunBody, heldStrip, isUnkept, keptText, stripOf, type NoteNow } from "./noteRead.ts";
 import { triedFiles, wasTried } from "./noteSave.ts";
+import type { Begun } from "./noteTold.ts";
 import { mergeStrip } from "./noteWords.ts";
 
 /** Mine with the text of a draft without a version: nothing else holds that text. */
@@ -22,7 +23,7 @@ export function metNote(
   savedOn: number | undefined,
   first = false,
   unkept = first || isUnkept(now),
-): Met {
+): Met & Begun {
   const { theirs, version, view } = now;
   const receipt = state.member && arrivedSave(view, state.baseVersion, state.newId);
   const arrived = arrivedText(now, state);
@@ -35,5 +36,8 @@ export function metNote(
   const other = unkept ? undefined : stripOf(view, version, state.baseVersion, state.base, state.member);
   const held = heldStrip(now, mine, text, state.base, savedOn, arrived);
   const strip = held ?? (clashes ? (other ?? mergeStrip(undefined, 0)) : undefined);
-  return { text, same: sameText(text, theirs), strip, other, unkept };
+  const same = sameText(text, theirs);
+  const kept = keptText(now, state);
+  const waits = !same && !sameText(mine, kept ?? state.base);
+  return { text, same, strip, other, unkept, kept: !!kept, begunOn: waits ? (kept?.version ?? state.baseVersion) : undefined };
 }

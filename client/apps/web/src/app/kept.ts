@@ -64,6 +64,9 @@ export const OWED_KEY = "cadenza.signout-owed";
 export const SAVES_KEY = "cadenza.saves";
 export const keptSaves = { read: () => read(SAVES_KEY), write: (text: string) => write(SAVES_KEY, text) };
 
+/** The versions of notes whose replaced lines this browser told about (toldHere.ts). */
+export const TOLD_KEY = "cadenza.notes.told";
+
 /** Who came in last in this page: known also when the browser keeps nothing, or its storage was cleared. */
 export const cameIn = new WeakMap<object, string>();
 

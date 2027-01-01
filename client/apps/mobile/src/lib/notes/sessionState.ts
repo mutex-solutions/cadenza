@@ -19,6 +19,8 @@ export interface NoteLink {
   save(mine: DraftText): Promise<NoteSaved>;
   /** send: false brings in what is new and sends nothing. */
   refresh(mine: DraftText, send?: boolean): Promise<NoteSaved>;
+  /** The person had before them what was said about this version. */
+  seen?(version: number | undefined): void;
   /** Brings what these gave into the editor. Until it is shown, the snapshot has it and every save brings it along. */
   show(editor: NoteEditorText): Promise<{ shown: boolean; strip?: NoteStrip }>;
   keep(): Promise<void>;

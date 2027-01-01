@@ -138,6 +138,8 @@ type PublishDraftQuery struct {
 	// that saves itself (a live draft). Text the latest version holds adds
 	// nothing. Without it the draft is deleted after the publish.
 	Keep bool `json:"keep,omitempty"`
+	// WrittenOn is NoteSaveInput.WrittenOn, with keep.
+	WrittenOn int `json:"written_on,omitempty"`
 }
 
 // DiscardDraftQuery names the draft's text to discard.

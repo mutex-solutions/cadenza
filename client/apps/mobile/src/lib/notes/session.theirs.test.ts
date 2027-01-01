@@ -61,6 +61,21 @@ describe("somebody else's note", () => {
     expect(link.saved).toEqual([T("Plan", "one two\nLea")]);
   });
 
+  it("going back to the text from before another's version is a change that goes out", async () => {
+    const link = theirs();
+    const n = open({ link });
+    await n.session.start();
+    n.type(T("Plan", "one two"));
+    link.answer = async () => ({ text: T("Plan", "one two\nLea") });
+    n.session.changed();
+    await settle();
+    expect(n.editor.text).toEqual(T("Plan", "one two\nLea"));
+    link.answer = undefined;
+    n.type(T("Plan", "one"));
+    await n.pause(MEMBER_SAVE_AFTER_MS);
+    expect(link.saved).toEqual([T("Plan", "one")]);
+  });
+
   it("that is closed to you keeps on this phone what was not sent, and says so", async () => {
     const link = theirs();
     link.answer = async () => {

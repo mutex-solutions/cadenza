@@ -49,6 +49,13 @@ export function mergeStrip(by: MadeBy | undefined, version: number, who = "You")
   return { text: `${writer} changed lines you were writing. Yours were kept.`, ...where };
 }
 
+/** The same for everybody but who wrote the lines that stayed: other and by say whose are in `version`, unless they are yours. */
+export function replacedStrip(who: string, version: number, by?: MadeBy, other = "You"): NoteStrip {
+  const agent = by?.agent ? agentOn(by) : "an agent";
+  const whose = !by ? "you were" : `${by.kind === "agent" ? agent : other} was`;
+  return { text: `${who} changed lines ${whose} writing.`, action: `Show version ${version}`, version };
+}
+
 /** "v7 · you", "v8 · Codex on vm-03", "v9 · Mai". who names the people (writersOf). */
 export function versionLine(version: number, by?: MadeBy, who = "You"): string {
   const person = isAnothers(who) ? who : "you";

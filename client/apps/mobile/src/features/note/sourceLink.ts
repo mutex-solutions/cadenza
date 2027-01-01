@@ -62,6 +62,7 @@ export function sourceLink(
     isAbout: (e) => hold.isAbout(e),
     show: (editor) => hold.show(editor),
     shown: () => hold.shown(),
+    seen: (version) => void hold.told.add(version),
     has: (text) => hold.has(text),
     async open(mine) {
       await whose();
