@@ -163,10 +163,39 @@ func (l *looking) completed(name string) {
 // ownStreams are other files for each process.
 var ownStreams = regexp.MustCompile(`^/(?:dev/(?:std(?:in|out|err)$|fd/)|proc/(?:self|thread-self)/|proc/[^/]+/fd/)`)
 
+// throughItself reports whether a link on the way leads to what is another file for
+// each process, such as /proc/self/cwd/x: looked at from here it is not the one that
+// the program gets.
+func throughItself(path string) bool {
+	at, rest := "/", strings.Split(path, "/")
+	for links := 0; len(rest) > 0; {
+		name := rest[0]
+		rest = rest[1:]
+		if name == ".." {
+			at = filepath.Dir(at)
+			continue
+		}
+		next := filepath.Join(at, name)
+		to, err := os.Readlink(next)
+		if err != nil {
+			at = next
+			continue
+		}
+		if links++; links > mostLinks || ownStreams.MatchString(next+"/") {
+			return true
+		}
+		if filepath.IsAbs(to) {
+			at = "/"
+		}
+		rest = append(strings.Split(to, "/"), rest...)
+	}
+	return false
+}
+
 // compared remembers the file at path by its contents, or that there is none.
 // It is true if there is one.
 func (l *looking) compared(path string) bool {
-	if ownStreams.MatchString(filepath.Clean(path)) {
+	if ownStreams.MatchString(filepath.Clean(path)) || throughItself(path) {
 		return false
 	}
 	if regular(path) && l.add(path, File{Started: runs(path)}) {
@@ -232,8 +261,9 @@ func (l *looking) oneFile(path, word string) bool {
 	if err != nil || oddPath(path) || oddPath(tidy) || oddPath(whole) {
 		return false
 	}
-	// Not only the same file: it may have two names, and a link to each.
-	if asNode(tidy) != whole || !l.compared(path) || !l.compared(tidy) {
+	// Not only the same file: it may have two names, and a link to each. Some versions
+	// of node tidy only the word, and follow what is written in a link as the system does.
+	if other, err := filepath.EvalSymlinks(tidy); err != nil || other != whole || asNode(tidy) != whole || !l.compared(path) || !l.compared(tidy) {
 		return false
 	}
 	for i, f := range l.files {
