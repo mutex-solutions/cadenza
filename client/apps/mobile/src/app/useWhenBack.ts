@@ -8,6 +8,15 @@ export function useSourceHere(): boolean {
   return connection === "live" || connection === "polling";
 }
 
+/** Whether the source is known to be out of reach: from when it was lost until it has answered again. */
+export function useSourceAway(): boolean {
+  const { connection } = useSync();
+  const [was, setWas] = useState(false);
+  const away = connection === "offline" || (was && connection === "connecting");
+  if (away !== was) setWas(away);
+  return away;
+}
+
 /** Runs once the source answers, and each time the connection is back. back stays the same function. */
 export function useWhenBack(back: () => void): void {
   const here = useSourceHere();

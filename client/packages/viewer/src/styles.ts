@@ -140,6 +140,7 @@ figcaption{font-size:calc(13*var(--_u));color:var(--_muted);margin-top:6px}
 .cz-webpage.cz-fullscreen .cz-page-line .cz-button{min-height:44px;font-size:calc(14*var(--_u));color:var(--_text)}
 .cz-webpage.cz-fullscreen>.cz-note{display:none}
 .cz-overlay{position:absolute;inset:0;display:none;cursor:crosshair}
+.cz-lost{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;padding-bottom:4px}.cz-lost .cz-button{margin-inline-start:12px;min-height:44px}.cz-pick-area:has(>.cz-lost)>:is(.cz-pin,.cz-pin-rect){display:none}
 .cz-loading,.cz-unavailable{color:var(--_muted);font-size:calc(14*var(--_u));padding:12px;margin:0}
 .cz-page>.cz-loading{padding:12px 0}
 .cz-choices{display:grid;gap:10px}

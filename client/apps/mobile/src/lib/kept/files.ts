@@ -106,8 +106,8 @@ function keptAs(h: FileHint, l: Limits): "page" | "open" | undefined {
 }
 
 interface Options {
-  /** The server's signed link for a file, which downloads as name; of: somebody else's artifact it is in. */
-  url: (sha256: string, name?: string, of?: string) => Promise<string>;
+  /** The server's signed link for a file, which downloads as name; of: somebody else's artifact it is in; again: a new one. */
+  url: (sha256: string, name?: string, of?: string, again?: boolean) => Promise<string>;
   disk: Disk;
   /** How big the file at a signed link is, when the server says. */
   size: (url: string) => Promise<number | undefined>;
@@ -117,9 +117,17 @@ interface Options {
   limits?: Limits;
 }
 
+/** Whether the server said no to a file, which asking again doesn't change. */
+function saidNo(e: unknown): boolean {
+  const status = e instanceof ApiError ? e.status : 0;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 export class KeptFiles {
   /** True sizes of files whose artifact gives none, as the server or a download told them. */
   private readonly sizes = new Map<string, number>();
+  /** The files the server refused when last asked, by their name on the phone. */
+  private readonly refused = new Set<string>();
   private have: Promise<Set<string>> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -129,14 +137,14 @@ export class KeptFiles {
     this.limits = o.limits ?? LIMITS;
   }
 
-  /** A link the viewer can load: the server's signed link, or the kept copy when the server can't be reached. */
-  async get(sha256: string, hints: FileHints = {}): Promise<string> {
+  /** A link the viewer can load: the server's signed link, or the kept copy when the server can't be reached. again: a new link. */
+  async get(sha256: string, hints: FileHints = {}, again = false): Promise<string> {
     if (this.o.offline()) {
       const kept = await this.local(sha256, hints);
       if (kept) return kept;
     }
     try {
-      return await this.o.url(sha256, hints[sha256]?.name, hints[sha256]?.of);
+      return await this.link(sha256, hints[sha256], again);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : undefined;
       // A kept copy stands in only for a server out of reach; a file the server no longer gives is dropped.
@@ -144,6 +152,19 @@ export class KeptFiles {
       const kept = status === 0 ? await this.local(sha256, hints) : undefined;
       if (kept) return kept;
       throw err;
+    }
+  }
+
+  /** The server's link for a file; whether it refused is remembered. */
+  private async link(sha256: string, hint: Pick<FileHint, "name" | "of"> = {}, again = false): Promise<string> {
+    const name = nameOf(sha256, hint.of);
+    try {
+      const url = await this.o.url(sha256, hint.name, hint.of, ...(again ? [true] : []));
+      this.refused.delete(name);
+      return url;
+    } catch (e) {
+      if (saidNo(e)) this.refused.add(name);
+      throw e;
     }
   }
 
@@ -201,9 +222,11 @@ export class KeptFiles {
       .catch(() => undefined);
   }
 
-  /** Keeps the files worth keeping that aren't kept yet, one at a time. */
-  keep(hints: FileHints): Promise<void> {
-    this.queue = this.queue.then(() => this.keepNow(hints)).catch(() => undefined);
+  /** Keeps the files worth keeping that aren't kept yet, one at a time. again: another try, without those the server refused. */
+  keep(hints: FileHints, again = false): Promise<void> {
+    const wanted = () =>
+      again ? Object.fromEntries(Object.entries(hints).filter(([sha256, { of }]) => !this.refused.has(nameOf(sha256, of)))) : hints;
+    this.queue = this.queue.then(() => this.keepNow(wanted())).catch(() => undefined);
     return this.queue;
   }
 
@@ -220,9 +243,10 @@ export class KeptFiles {
   }
 
   /** One file missing (deleted on the server, a link that fails) doesn't stop the others. */
-  private async keepOne(sha256: string, { name, of }: FileHint, max: number, have: Set<string>): Promise<boolean> {
+  private async keepOne(sha256: string, hint: FileHint, max: number, have: Set<string>): Promise<boolean> {
+    const { of } = hint;
     try {
-      const size = await this.o.disk.download(await this.o.url(sha256, name, of), nameOf(sha256, of));
+      const size = await this.o.disk.download(await this.link(sha256, hint), nameOf(sha256, of));
       this.sizes.set(sha256, size);
       // A preview's size is only known once it is here.
       if (size > max) await this.o.disk.remove(nameOf(sha256, of));
@@ -289,10 +313,9 @@ export class KeptFiles {
     }
   }
 
-  private async ask(sha256: string, { name, of }: FileHint): Promise<number | undefined> {
+  private async ask(sha256: string, hint: FileHint): Promise<number | undefined> {
     if (this.o.offline()) return undefined;
-    const known = await this.o
-      .url(sha256, name, of)
+    const known = await this.link(sha256, hint)
       .then((url) => this.o.size(url))
       .catch(() => undefined);
     if (known !== undefined) this.sizes.set(sha256, known);

@@ -44,6 +44,8 @@ export interface Services {
   toaster: Toaster;
   /** of: somebody else's artifact that holds the file. */
   resolveFile: (sha256: string, name?: string, of?: string) => Promise<string>;
+  /** On another source's screens: a link that isn't the one remembered (useFileLinks). */
+  newLink?: Services["resolveFile"];
   /** Converts picked files (photos to WebP) and stores them; returns refs to send. */
   upload: (files: File[], how?: UploadHow) => Promise<FileRef[]>;
   /** The same, to another server. */

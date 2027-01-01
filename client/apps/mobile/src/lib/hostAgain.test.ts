@@ -3,11 +3,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildHostHtml } from "./hostHtml";
 
-type Sent = { type: string; message?: string; name?: string };
+type Sent = { type: string; message?: string; name?: string; id?: number; again?: boolean };
 interface Bridge {
   render: (posts: { id: string; attachments: unknown[] }[]) => void;
   part: (name: string, text: string | null) => void;
   again: () => void;
+  server: (away: boolean) => void;
+  resolved: (id: number, answer: string | null, status?: number) => void;
 }
 const REFUSED = "Couldn't load the viewer from the server. Check your connection and open the artifact again.";
 const w = window as unknown as Record<string, unknown>;
@@ -109,5 +111,61 @@ describe("a refused part of the viewer", () => {
     }
     cz.again();
     expect(drawMissed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a file that didn't load", () => {
+  interface Opts {
+    resolveFile: (sha256: string, name?: string, again?: boolean) => Promise<string>;
+    away: () => boolean;
+  }
+  /** The page with a viewer that only keeps what it is given. */
+  function drawn(more: object) {
+    let opts: Opts | undefined;
+    const renderPost = (_: unknown, __: unknown, o: Opts) => {
+      opts = o;
+      return { destroy: () => undefined };
+    };
+    w.CadenzaViewer = { renderPost, setLazyLoaders: () => undefined, ...more };
+    const page = boot(Infinity, {});
+    page.cz.render([{ id: "p1", attachments: [] }]);
+    return { ...page, opts: opts! };
+  }
+
+  it("is asked for by a new link where the viewer wants one, and its refusal keeps the server's status", async () => {
+    const { cz, sent, opts } = drawn({});
+    const first = opts.resolveFile("a", "page.html");
+    const second = opts.resolveFile("a", "page.html", true);
+    const asked = sent.filter((m) => m.type === "resolve");
+    expect(asked.map((m) => m.again)).toEqual([undefined, true]);
+    cz.resolved(asked[0]!.id!, null);
+    cz.resolved(asked[1]!.id!, null, 404);
+    expect(await first.catch((e: { status?: number }) => e.status)).toBeUndefined();
+    expect(await second.catch((e: { status?: number }) => e.status)).toBe(404);
+  });
+
+  it("is asked for when the app says that the server answers again, once each time", () => {
+    const loadMissed = vi.fn();
+    const { cz, opts } = drawn({ loadMissed });
+    expect(opts.away()).toBe(false);
+    cz.server(false);
+    cz.server(true);
+    cz.server(true);
+    expect(opts.away()).toBe(true);
+    expect(loadMissed).not.toHaveBeenCalled();
+    cz.server(false);
+    cz.server(false);
+    expect(opts.away()).toBe(false);
+    expect(loadMissed).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays as it was with a viewer from an older server, and without one", () => {
+    const { cz } = drawn({});
+    cz.server(true);
+    expect(() => cz.server(false)).not.toThrow();
+    delete w.CadenzaViewer;
+    const none = boot(Infinity, {});
+    none.cz.server(true);
+    expect(() => none.cz.server(false)).not.toThrow();
   });
 });

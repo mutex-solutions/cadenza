@@ -4,6 +4,7 @@ import * as ReactNative from "react-native";
 import { Dimensions, Linking, Platform } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
 import { EMPTY_PAGE } from "../../lib/hostFrames";
+import { ApiError } from "@cadenza/app-transport";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import type { HostQuestion } from "../../lib/hostQuestions";
 import { PostWebView } from "./PostWebView";
@@ -35,7 +36,7 @@ function setup() {
     serverUrl: "https://cadenza.test",
     posts: POSTS,
     markers: MARKERS,
-    resolveFile: jest.fn<(sha256: string) => Promise<string>>(async () => "https://files.test/a"),
+    resolveFile: jest.fn<(sha256: string, again?: boolean) => Promise<string>>(async () => "https://files.test/a"),
     onSpot: jest.fn(),
     onMarker: jest.fn(),
     full: false,
@@ -77,6 +78,50 @@ describe("PostWebView", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+  it("asks for a new link when the page says that the last one didn't help, and says when the server refused", async () => {
+    const props = setup();
+    await render(<PostWebView {...props} />);
+    await frames();
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(props.resolveFile).toHaveBeenLastCalledWith(SHA);
+    await send({ type: "resolve", id: 2, sha256: SHA, again: true });
+    expect(props.resolveFile).toHaveBeenLastCalledWith(SHA, true);
+    props.resolveFile.mockRejectedValueOnce(new ApiError("not_found", "gone", 404));
+    await send({ type: "resolve", id: 3, sha256: SHA });
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("resolved", 3, null, 404));
+    props.resolveFile.mockRejectedValueOnce(new ApiError("offline", "no answer", 0));
+    await send({ type: "resolve", id: 4, sha256: SHA });
+    expect(mockInject).toHaveBeenLastCalledWith(jsCall("resolved", 4, null));
+  });
+  it("tells the page when the source is away and when it answers again, and a new page that it still is away", async () => {
+    const told = () => mockInject.mock.calls.flat().filter((js) => String(js).includes("__cz.server("));
+    const props = setup();
+    const view = await render(<PostWebView {...props} />);
+    await frames();
+    await send({ type: "ready" });
+    expect(told()).toEqual([]);
+    await view.rerender(<PostWebView {...props} away />);
+    await send({ type: "ready" });
+    expect(told()).toEqual([jsCall("server", true), jsCall("server", true)]);
+    await view.rerender(<PostWebView {...props} />);
+    expect(told().slice(2)).toEqual([jsCall("server", false)]);
+  });
+  it("draws a post anew with the next reply while a file is missing, and no longer once it came", async () => {
+    const draws = () => mockInject.mock.calls.flat().filter((js) => String(js).includes("__cz.render(")).length;
+    const props = setup();
+    const view = await render(<PostWebView {...props} />);
+    await frames();
+    await send({ type: "ready" });
+    props.resolveFile.mockRejectedValueOnce(new ApiError("offline", "no answer", 0));
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    await view.rerender(<PostWebView {...props} posts={[...POSTS]} />);
+    expect(draws()).toBe(2);
+    props.resolveFile.mockRejectedValueOnce(new ApiError("offline", "no answer", 0));
+    await send({ type: "resolve", id: 2, sha256: SHA });
+    await send({ type: "resolve", id: 3, sha256: SHA, again: true });
+    await view.rerender(<PostWebView {...props} posts={[...POSTS]} />);
+    expect(draws()).toBe(2);
   });
   it("hands the page the viewer part it asks for, or nothing when there is none", async () => {
     const part = jest.fn(async (name: string) => (name === "chart" ? "window.CadenzaViewerLazy={chart:{}}" : undefined));

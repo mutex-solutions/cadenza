@@ -348,3 +348,33 @@ describe("reading", () => {
 it("a notification with a broken address opens nothing", () => {
   expect(notificationTarget({ url: "/a/%FF" })).toBeNull();
 });
+
+describe("FileUrlCache asked for a new link", () => {
+  const link = (url: string) => ({ url, expires_at: "2099-01-01T00:00:00Z" }) as never;
+
+  it("gives neither the one it remembers nor one nobody answers", async () => {
+    const answers = [Promise.resolve(link("first")), new Promise<never>(() => undefined), Promise.resolve(link("third"))];
+    const fetchUrl = vi.fn(() => answers.shift()!);
+    const c = new FileUrlCache(fetchUrl, () => 0);
+    expect(await c.get("a")).toBe("first");
+    void c.get("a", undefined, undefined, true);
+    expect(await c.get("a", undefined, undefined, true)).toBe("third");
+    expect(fetchUrl).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the request that came last for the others when an earlier one ends", async () => {
+    let fail = () => undefined as void;
+    const first = new Promise<never>((_, no) => (fail = () => no(new Error("late"))));
+    const fetchUrl = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockReturnValue(new Promise(() => undefined));
+    const c = new FileUrlCache(fetchUrl, () => 0);
+    const lost = c.get("a").catch(() => "lost");
+    void c.get("a", undefined, undefined, true);
+    fail();
+    expect(await lost).toBe("lost");
+    void c.get("a");
+    expect(fetchUrl).toHaveBeenCalledTimes(2);
+  });
+});
