@@ -25,6 +25,7 @@ import { rememberAlso } from "../sources/also.ts";
 import { sourceNames } from "../sources/sourceNames.ts";
 import { useSources } from "../sources/useSources.ts";
 import type { Say } from "./Notice.tsx";
+import { useSignedInThere, useSomebodyElse } from "./useSignedInThere.ts";
 import "../sources/registry.ts";
 
 const WHAT: { category: Category; label: string; hint: string }[] = [
@@ -36,13 +37,14 @@ const WHAT: { category: Category; label: string; hint: string }[] = [
 export function SettingsSyncSection({ say }: { say: Say }) {
   const { client, sources } = useServices();
   const st = useSources();
-  const { choice: confirmed, last, completed, later, settled, unnamed } = useSyncChoice();
+  const { choice: confirmed, last, completed, later, settled, unnamed, stoppedAt } = useSyncChoice();
   const [proposal, setProposal] = useState<typeof confirmed>();
   const choice = proposal ?? confirmed;
   const shows = showsSending(client);
   const saving = savesMore(useSyncExternalStore(shows.subscribe, shows.getState)) && choice.categories.includes("notifications");
   const [stopping, setStopping] = useState(false);
-  const [asking, setAsking] = useState(false);
+  /** "empty": the source holds no settings of the account there yet. */
+  const [asking, setAsking] = useState<boolean | "empty">(false);
   /** The category being turned back on: it joins the others only once it is known whose settings to keep. */
   const [adding, setAdding] = useState<Category>();
   const [error, setError] = useState("");
@@ -54,12 +56,13 @@ export function SettingsSyncSection({ say }: { say: Say }) {
   // Where the settings are kept: the source's address, with its name when it has one of its own.
   const hereLabel = `${st.homeName} (${here})`;
   const local = host ? hereLabel : here;
-  const where = !choice.through
-    ? local
-    : chosen && chosen.name !== chosen.id
-      ? `${chosen.name} (${sourceId(chosen.url)})`
-      : sourceId(choice.through);
+  const placeOf = (through: string) => {
+    const source = st.sources.find((v) => v.source.url === through)?.source;
+    return source && source.name !== source.id ? `${source.name} (${sourceId(source.url)})` : sourceId(through);
+  };
+  const where = choice.through ? placeOf(choice.through) : local;
   const via = syncClient(client, sources, choice.through);
+  const who = useSignedInThere(via, choice.through, choice.on);
   const options = [
     { value: "", label: hereLabel },
     ...signedIn.map(({ source }) => ({ value: source.url, label: `${source.name} (${sourceId(source.url)})` })),
@@ -76,13 +79,13 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     const to = syncClient(client, sources, through);
     if (!to) return;
     setProposal({ ...confirmed, on: true, through, joined: false });
-    let ask = false;
+    let ask: typeof asking = false;
     try {
       ask = await turnOn(client, to, through);
     } finally {
       if (!ask) setProposal(undefined);
     }
-    if (ask) setAsking(true);
+    if (ask) setAsking(ask);
   });
   // A source chosen while adding it still needs its first-time answer here.
   const resume = useRef(choice.on && !choice.joined);
@@ -153,6 +156,7 @@ export function SettingsSyncSection({ say }: { say: Say }) {
     // Answered already, but the source could not be reached: that category goes again, and the others stay.
     else if (choice.categories.includes(adding)) toggle(adding);
   };
+  useSomebodyElse(via, choice.through, !!asking, close);
   const choose = (through: string) => {
     if (choice.on) void turn.run(true, through);
     else syncThrough(through);
@@ -168,7 +172,9 @@ export function SettingsSyncSection({ say }: { say: Say }) {
       <h2 id="set-sync" className="set-lbl">
         Settings sync
       </h2>
-      <div className="set-cells">
+      {/* Its room is kept, so that the switch stays where it is when the name comes. */}
+      {choice.through && via && <p className="set-note">{who ? `Signed in at ${where} as ${who}` : "\u00a0"}</p>}
+      <div className="set-cells set-after">
         <SwitchRow
           label="Sync this browser's settings"
           hint={`${choice.on ? "Your" : "Off. When on, your"} settings are kept on ${where} and nowhere else. Your other phones and browsers that sync through it get the same settings.`}
@@ -188,6 +194,11 @@ export function SettingsSyncSection({ say }: { say: Say }) {
             />
           ))}
       </div>
+      {!choice.on && stoppedAt && (
+        <p className="set-note" role="status">
+          Off since somebody else signed in at {placeOf(stoppedAt)}.
+        </p>
+      )}
       {options.length > 1 && (
         <div className="set-form">
           <div className="sync-source">
@@ -233,17 +244,22 @@ export function SettingsSyncSection({ say }: { say: Say }) {
           {choice.on && via && <Button onClick={() => setStopping(true)}>Stop here and delete synced settings</Button>}
         </div>
       )}
-      {asking && (
+      {asking && who !== undefined && (
         <Dialog title="Which settings?" onClose={close}>
-          <p className="dlg-hint">{where} has settings from another device.</p>
+          <p className="dlg-hint">
+            {where}
+            {who && `, signed in as ${who},`} has {asking === "empty" ? "no settings yet" : "settings from another device"}.
+          </p>
           <ErrorText error={answer.error} />
           <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
               Use this browser's
             </Button>
-            <Button variant="pri" busy={answer.busy} onClick={() => void answer.run("theirs")}>
-              Use synced settings
-            </Button>
+            {asking !== "empty" && (
+              <Button variant="pri" busy={answer.busy} onClick={() => void answer.run("theirs")}>
+                Use synced settings
+              </Button>
+            )}
           </div>
         </Dialog>
       )}

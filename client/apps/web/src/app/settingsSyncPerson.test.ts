@@ -245,6 +245,79 @@ it("stops in every tab, also in one that still knows the server that was there b
   expect(stored().joined).toBe(true);
 });
 
+describe("the account at the source isn't the one of last time", () => {
+  /** The next person is there, with no settings of their own yet. */
+  async function empty(tab: Tab, person: string) {
+    await stranger(tab, person);
+    world.other.docs.appearance = {};
+    world.other.sent.length = 0;
+    return structuredClone([world.home.docs, world.other.docs]);
+  }
+
+  it.each([true, false])("asks before anything is sent, also when it has no settings yet (page loaded again: %s)", async (again) => {
+    let tab = await answered();
+    const before = await empty(tab, "second");
+    if (again) tab = await reload(tab);
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe("empty");
+    await later();
+    nothingMoved(tab, before);
+    // Closed without an answer: asked again.
+    tab.setSyncChoice({ ...choice, on: false, joined: false });
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe("empty");
+    nothingMoved(tab, before);
+    await tab.join(world.home.client, world.other.client, "mine");
+    expect(world.other.docs.appearance?.appearance?.v).toBe("dark");
+    // Answered: this is the person of last time now.
+    tab.setSyncChoice({ ...choice, on: false });
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe(false);
+  });
+
+  it("asks when sync went through another source in between", async () => {
+    const tab = await answered();
+    const before = await empty(tab, "second");
+    expect(await tab.turnOn(world.home.client, world.home.client, "")).toBe(false);
+    expect(await tab.turnOn(world.home.client, world.other.client, OTHER)).toBe("empty");
+    expect(world.other.sent).toEqual([]);
+    expect(world.other.docs).toEqual(before[1]);
+  });
+
+  it("asks when sync was turned off by hand before the next person came", async () => {
+    const tab = await answered();
+    tab.setSyncChoice({ ...choice, on: false });
+    const before = await empty(tab, "second");
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe("empty");
+    nothingMoved(tab, before);
+    // Nothing went off by itself.
+    expect(stored()).not.toHaveProperty("stoppedAt");
+  });
+
+  it("asks nothing of the same person whose settings there were deleted", async () => {
+    const tab = await answered();
+    tab.setSyncChoice({ ...choice, on: false, joined: false });
+    world.other.docs.appearance = {};
+    expect(await tab.turnOn(world.home.client, world.other.client)).toBe(false);
+    expect(world.other.docs.appearance?.appearance?.v).toBe("dark");
+  });
+});
+
+it("remembers where sync went off by itself until the switch is used again", async () => {
+  const { renderHook } = await import("@testing-library/react");
+  let tab = await answered();
+  const stoppedAt = () => renderHook(() => tab.useSyncChoice()).result.current.stoppedAt;
+  expect(stoppedAt()).toBeUndefined();
+  await stranger(tab, "second");
+  expect(stoppedAt()).toBe(OTHER);
+  tab = await reload(tab);
+  expect(stoppedAt()).toBe(OTHER);
+  // Choosing another source is not using the switch.
+  tab.syncThrough("");
+  expect(stoppedAt()).toBe(OTHER);
+  await tab.turnOn(world.home.client, world.home.client, "");
+  expect(stoppedAt()).toBeUndefined();
+  tab.setSyncChoice({ ...choice, through: "", on: false });
+  expect(stoppedAt()).toBeUndefined();
+});
+
 it("another source can be chosen while nobody is signed in at the last one", async () => {
   const tab = await reload(await answered());
   tab.signOut();

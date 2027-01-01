@@ -474,6 +474,7 @@ export {
   syncNotifications,
   toSynced,
 } from "./sync/settingsSync.ts";
+export { signedInAs } from "./sync/signedInAs.ts";
 export type { JoinMode, SeenChoices, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
 export { RECENT_KEY, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
