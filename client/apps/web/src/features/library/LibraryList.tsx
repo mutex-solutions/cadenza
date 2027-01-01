@@ -188,12 +188,15 @@ export function LibraryList({ state: latest, compact, currentId, shut: allShut =
   if (!state.ready) return <p className="muted lib-msg">{S.app.loading}</p>;
   if (state.error && !state.items.length && !drafts.length)
     return (
-      <div className="lib-msg">
-        <ErrorText error={state.error} />
-        <button type="button" className="btn" onClick={() => void library.reload()}>
-          {S.library.retry}
-        </button>
-      </div>
+      <>
+        <ClosedNoteRows now={now} />
+        <div className="lib-msg">
+          <ErrorText error={state.error} />
+          <button type="button" className="btn" onClick={() => void library.reload()}>
+            {S.library.retry}
+          </button>
+        </div>
+      </>
     );
   if (empty) return <LibraryEmpty state={state} paired={seen.size > 0} />;
 

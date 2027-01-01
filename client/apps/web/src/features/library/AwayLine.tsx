@@ -56,7 +56,7 @@ export function AwayLine({ away, onRetry }: { away: boolean; onRetry: () => void
       <div className="lib-foot" role="status">
         {away && (
           <p ref={shown} className="lib-offline">
-            Can't reach the server.{" "}
+            Can't reach the server. Showing what was loaded before.{" "}
             <button type="button" className="linkbtn" onClick={onRetry}>
               {S.library.retry}
             </button>

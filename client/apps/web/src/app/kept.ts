@@ -60,6 +60,9 @@ export function forgetWayIn(): void {
 /** The session a sign-out could not end because the server was out of reach, by its CSRF value. */
 export const OWED_KEY = "cadenza.signout-owed";
 
+/** Before the name of each thing this server said last that it can do (useFeature.ts). */
+export const FEATURES = "cadenza.feature/";
+
 /** The drafts saved in this browser lately, on any source: their notes are your own also after a reload (ownWork). */
 export const SAVES_KEY = "cadenza.saves";
 export const keptSaves = { read: () => read(SAVES_KEY), write: (text: string) => write(SAVES_KEY, text) };

@@ -19,7 +19,7 @@ import { EditorWindow } from "./EditorWindow.tsx";
 import { openKeptDrawing } from "./keptRequests.ts";
 // Loaded with the file: their first load is not what a test here waits for.
 import "./DrawingEditor.tsx";
-import "./KeptDrawing.tsx";
+import KeptDrawing from "./KeptDrawing.tsx";
 
 const board = vi.hoisted(() => ({ shapes: [] as string[] }));
 beforeAll(async () => void (await loadLate()));
@@ -368,7 +368,7 @@ it.each([
     showLibrary(services);
     await waitFor(() => expect(words.read("home", "drawing", "new")).toBeNull());
     // The row was pressed before that, and the editor only opens now.
-    act(() => openKeptDrawing({ name: "new", app: services, base: "" }));
+    act(() => openKeptDrawing({ name: "new", app: services, base: "", Window: KeptDrawing }));
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull();
     expect(versions).toEqual(["a"]);
