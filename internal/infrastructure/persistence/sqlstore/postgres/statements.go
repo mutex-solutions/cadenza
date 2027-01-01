@@ -587,6 +587,10 @@ SELECT COUNT(*) FROM invites WHERE invited_by = $1 AND created_at >= $2
 SELECT COUNT(*) FROM pairings
 WHERE source = $1 AND status = 'pending' AND expires_at > $2 AND private_origin = TRUE
 `
+	case "CountLiveEmailCodes":
+		return `-- name: CountLiveEmailCodes :one
+SELECT COUNT(*) FROM email_codes WHERE attempt_hash = $1 AND used_at IS NULL
+`
 	case "CountLiveMachines":
 		return `-- name: CountLiveMachines :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM machines

@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -57,8 +58,12 @@ type Service struct {
 	toldAgain *accountWindow
 	// mails are the emails going out behind an answer.
 	mails sync.WaitGroup
-	// mailing keeps those to one address in their order.
-	mailing mailOrder
+	// mailing keeps those to one address in their order and tries them again
+	// until trying ends (FinishMail); unsent counts those given up for that.
+	mailing  account.MailLine
+	trying   context.Context
+	endTries context.CancelFunc
+	unsent   atomic.Int64
 }
 
 // Deps are the Service's collaborators.
@@ -129,6 +134,7 @@ func NewService(d Deps) *Service {
 		checks:   newAsking(d.Clock, 30, 2),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
 		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), agentNobody: newHourly(d.Clock, sharingdomain.AgentNobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
+	s.trying, s.endTries = context.WithCancel(context.Background())
 	s.wrapSources()
 	return s
 }

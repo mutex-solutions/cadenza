@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"io"
 	"net"
 	"net/smtp"
 	"net/textproto"
@@ -148,9 +147,14 @@ func checkAddresses(mail account.Mail) error {
 func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
-	c, err := m.dial(ctx)
+	conn, err := m.dial(ctx)
 	if err != nil {
 		return unavailable("connecting to the mail server failed", err)
+	}
+	defer conn.Close()
+	c, err := m.greet(conn)
+	if err != nil {
+		return err
 	}
 	defer c.Close()
 	if err := m.secure(c); err != nil {
@@ -169,12 +173,19 @@ func (m *Mailer) send(ctx context.Context, mail account.Mail) error {
 	if err := m.deliver(c, mail); err != nil {
 		return err
 	}
-	// The server has the message now: how it says goodbye changes nothing.
+	// The server has the message now: how it says goodbye changes nothing,
+	// and nobody waits long for it.
+	if late, _ := ctx.Deadline(); time.Until(late) > goodbye {
+		_ = conn.SetDeadline(time.Now().Add(goodbye))
+	}
 	_ = c.Quit()
 	return nil
 }
 
-func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
+// goodbye is how long a mail server that took the message may take to end.
+const goodbye = time.Second
+
+func (m *Mailer) dial(ctx context.Context) (net.Conn, error) {
 	dial := m.dialFn
 	if dial == nil {
 		d := net.Dialer{}
@@ -190,14 +201,27 @@ func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
 			return nil, err
 		}
 	}
+	return conn, nil
+}
+
+// greet hears the mail server's greeting and what it offers. net/smtp keeps a
+// refused EHLO to itself until the next step, where it would read as that
+// step's, or as a server without TLS.
+func (m *Mailer) greet(conn net.Conn) (*smtp.Client, error) {
 	if m.implicitTLS {
 		conn = tls.Client(conn, m.tlsConfig)
 	}
 	c, err := smtp.NewClient(conn, m.host)
-	if err != nil {
-		conn.Close()
+	if _, cert := errors.AsType[*tls.CertificateVerificationError](err); cert {
+		return nil, unavailable("connecting to the mail server failed", err)
 	}
-	return c, err
+	if err == nil {
+		err = c.Hello("localhost")
+	}
+	if err != nil {
+		return nil, stopped("greeting", err)
+	}
+	return c, nil
 }
 
 // secure starts TLS unless the connection has it; only a server on this
@@ -240,7 +264,13 @@ func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
 		return stopped("message", err)
 	}
 	if err := w.Close(); err != nil {
-		return stopped("message", err)
+		err := stopped("message", err)
+		// Without an answer the server may have the whole message: sent again
+		// it could arrive twice.
+		if why, ok := errors.AsType[*cause](err); ok && why.reply() == nil {
+			why.final = true
+		}
+		return err
 	}
 	return nil
 }
@@ -249,13 +279,12 @@ func (m *Mailer) deliver(c *smtp.Client, mail account.Mail) error {
 // that hangs, drops the line or defers has nothing against what it was told.
 func stopped(step string, err error) error {
 	var reply *textproto.Error
-	var lost net.Error
 	switch {
 	case errors.As(err, &reply) && reply.Code >= 500:
 		return unavailable("the mail server refused the "+step, err)
 	case errors.As(err, &reply) && reply.Code >= 400:
 		return unavailable("the mail server asks to try again later ("+step+")", err)
-	case errors.As(err, &lost), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	case noAnswer(err):
 		return unavailable("the mail server didn't answer ("+step+")", err)
 	}
 	return unavailable("sending stopped at the "+step, err)
@@ -263,6 +292,6 @@ func stopped(step string, err error) error {
 
 func unavailable(msg string, err error) error {
 	e := kernel.Unavailable("smtp: %s", msg)
-	e.Err = &cause{err}
+	e.Err = &cause{err: err}
 	return e
 }

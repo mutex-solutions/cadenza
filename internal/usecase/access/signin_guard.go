@@ -55,7 +55,7 @@ func (s *Signin) deviceMail(ctx context.Context, n CodeApproval) error {
 		return err
 	}
 	m := Mail{To: acct.Email, Subject: "A new device signed in to your Cadenza account", Text: codeSigninText(n, s.d.WebURL)}
-	return s.mail(ctx, place, m, true, s.d.Clock.Now().Add(noticeWindow))
+	return s.mail(ctx, place, queuedMail{m: m, deliver: true, until: s.d.Clock.Now().Add(noticeWindow)})
 }
 
 func codeSigninText(n CodeApproval, server string) string {
