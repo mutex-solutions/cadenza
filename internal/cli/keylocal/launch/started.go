@@ -103,7 +103,7 @@ func notGiven(program, word string) error {
 			return &UnsureStartError{Word: "bunx", By: "bunx", Why: NotGiven}
 		}
 	}
-	if !whole {
+	if !whole || throughItself(program) {
 		return &UnsureStartError{Word: filepath.Base(program)}
 	}
 	return nil
@@ -348,6 +348,9 @@ func (l *looking) script(words []string, interpreter, program string) error {
 		}
 	}
 	path := l.ways(words[at])[0]
+	if throughItself(path) {
+		return &UnsureStartError{Word: words[at], By: interpreter}
+	}
 	if _, _, ok := firstLine(path); !ok || !l.compared(path) {
 		return unclear(path)
 	}
